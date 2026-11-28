@@ -26,7 +26,27 @@ export class ApiClient {
   private readonly sockets = inject(SocketService);
   private readonly reloadAfterOrganisationSwitch = inject(ORGANISATION_SWITCH_NAVIGATOR);
 
+  private requestsInFlight = 0;
+
+  /**
+   * How many API requests are under way. A plain number rather than a signal: it is polled by UI that
+   * waits for a page to finish loading (HoldHeightOnSwitchDirective), and request() runs inside
+   * effects, where a tracked read or a signal write would tie unrelated reactive code together.
+   */
+  get inFlight(): number {
+    return this.requestsInFlight;
+  }
+
   async request<T>(path: string, init: RequestInit = {}, conditional?: ConditionalResponse<T>): Promise<T> {
+    this.requestsInFlight++;
+    try {
+      return await this.send(path, init, conditional);
+    } finally {
+      this.requestsInFlight--;
+    }
+  }
+
+  private async send<T>(path: string, init: RequestInit, conditional?: ConditionalResponse<T>): Promise<T> {
     if (untracked(() => this.auth.offlineSession?.())) {
       throw new ApiError(0, { message: OFFLINE_COPY_MESSAGE });
     }

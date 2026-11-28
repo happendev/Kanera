@@ -141,6 +141,22 @@
         height: 34px;
         padding: 0 10px;
         font-size: 13.5px;
+        // The highlight moves instantly, and the hit area bridges the 2px gap. With the shared 120ms
+        // button fade, sliding the pointer down the column dimmed one row before the next lit, with
+        // frames over the gap and no row at all, so the highlight flickered at every crossing. The
+        // ::before reaches 1px past each edge behind the row's own box (z-index -1), so it only catches
+        // the pointer in the gap; the visible rows keep their spacing. Same recipe as .k-menu-item.
+        position: relative;
+        transition: none;
+
+        // -2px, not -1px: the inset is measured from inside the row's 1px transparent border (from the
+        // shared button rule), so 2px reaches 1px past the row's visible edge, halfway across the gap.
+        &::before {
+          content: "";
+          position: absolute;
+          inset: -2px 0;
+          z-index: -1;
+        }
 
         i {
           width: 18px;

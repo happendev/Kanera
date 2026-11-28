@@ -10,6 +10,9 @@ import { TooltipDirective } from "../tooltip.directive";
 /** How long the "copied" confirmation replaces a button label before it resets. */
 const COPIED_RESET_MS = 2500;
 
+/** Stands in for the MCP address while it loads; never visible, only there to size the layout. */
+const PENDING_MCP_URL = "https://mcp.example.com/mcp";
+
 /**
  * "Connect an AI agent": the MCP address plus the one-paste setup prompt, shared by the blank home
  * page and the personal API-keys settings tab so the copy and clipboard handling cannot drift
@@ -41,8 +44,10 @@ export class AgentConnectCardComponent implements OnInit {
   readonly copied = signal<"prompt" | "url" | "snippet" | null>(null);
   readonly snippetClients = AGENT_SNIPPET_CLIENTS;
   readonly snippetClient = signal<AgentSnippetClient>("claude-code");
+  /** The address as laid out: the real one once loaded, a same-shaped placeholder until then. */
+  readonly displayUrl = computed(() => this.mcpUrl() || (this.loading() ? PENDING_MCP_URL : ""));
   readonly snippet = computed(() => {
-    const url = this.mcpUrl();
+    const url = this.displayUrl();
     return url ? buildAgentSetupSnippet(this.snippetClient(), url) : null;
   });
   readonly docsUrl = `${KANERA_DOCS_URL}/ai-mcp-oauth`;
