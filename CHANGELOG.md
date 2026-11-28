@@ -16,6 +16,8 @@ All notable changes to Kanera are documented here.
 - **See when someone changes your Up next:** when somebody else adds, moves or removes cards in your Up next, its button lights up until you open it (on phones, the menu button shows a dot), so there's no need to tell people their priorities changed. Opening Up next on one device clears it everywhere.
 - **Copy prompt for coding agents:** a card's menu, and the ⋯ menu in an open card, can copy a ready-to-paste prompt with the card's key, link, title, description and checklists, asking a coding agent to carry out the card and track its work there through the Kanera MCP.
 - **Emailed organisation invites:** add an address when creating an invite in Users and Kanera sends the invite link to it. The link still works however you share it.
+- **Mark a day of notifications read:** grouped by day, each day heading in the notifications drawer has a mark-read button that clears that day, including older notifications not yet scrolled into view, while keeping the current tab, board, user and search filters.
+- **Scratchpad, quicker in and out:** press ⌘K/Ctrl+K, type, and choose **Add to scratchpad** to drop a task onto your scratchpad's Inbox page without opening it. From the scratchpad's ⋯ menu, **Create card from this line** opens a board's new-card form with that line as the title. Page search now looks inside pages too, and shows the line that matched.
 - **Clickable totals on My Cards and Team Cards:** the overdue, due next 7 days and completed counts above the list are now buttons, like the Dependencies view's, that filter the list to exactly those cards. Click it again to clear the filter.
 
 ### Changed
@@ -28,6 +30,7 @@ All notable changes to Kanera are documented here.
 
 ### Fixed
 
+- The scratchpad no longer loses what you type straight after clicking "Start typing" on an empty scratchpad, and new pages open ready to write in instead of asking for a name. Pages are named after their first line until you rename them, and **Not saved** can be clicked to try again.
 - Picking up a card on a board no longer makes it slide away from the cursor, which happened most on wide screens and on cards far from the top-left corner. The card you drag now looks exactly like the card on the board, at the same size, with everything in the same place.
 - Signing out or losing a session clears offline copies, local drafts, recent history and pending shares from the browser. Cleanup failures recover automatically without interrupting sign-in.
 

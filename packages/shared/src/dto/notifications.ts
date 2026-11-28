@@ -1,5 +1,6 @@
 import { offsetTimestamp } from "./_dates.js";
 import { z } from "zod";
+import { calendarDate } from "./_dates.js";
 import { ianaTimeZone } from "./_time-zone.js";
 import type { ActivityEvent } from "../schema/activity-event.js";
 import type { Notification, NotificationReason } from "../schema/notification.js";
@@ -253,6 +254,17 @@ export const markAllNotificationsReadBody = z.object({
   mentionsOnly: z.boolean().default(false),
 });
 export type MarkAllNotificationsReadBody = z.infer<typeof markAllNotificationsReadBody>;
+
+// A day band's "mark read" in the by-day inbox. It carries the drawer's current tab and filters so it
+// clears exactly what the band lists, and the viewer's time zone so the server's day boundary is the
+// same one the band (and the by-day group counts) were drawn with.
+export const markNotificationDayReadBody = listNotificationsQuery
+  .pick({ agentOnly: true, mentionsOnly: true, boardId: true, actorId: true, q: true })
+  .extend({
+    day: calendarDate,
+    timeZone: ianaTimeZone,
+  });
+export type MarkNotificationDayReadBody = z.infer<typeof markNotificationDayReadBody>;
 
 export interface NotificationCardThumbnail {
   id: string;

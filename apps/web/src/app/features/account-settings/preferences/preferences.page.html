@@ -18,7 +18,7 @@
           <input type="checkbox" [checked]="settings.user()?.showScratchpad ?? true" (change)="settings.setShowScratchpad($any($event.target).checked)" [disabled]="settings.scratchpadVisibilitySaving()" />
           <span class="push-toggle-copy">
             <span class="push-toggle-title" i18n>Show scratchpad</span>
-            <span class="push-toggle-help" i18n>Keep the scratchpad button available in the app header. Turn this off if you do not use the scratchpad.</span>
+            <span class="push-toggle-help" i18n>Keep the scratchpad button in the sidebar. Turn this off if you do not use the scratchpad.</span>
           </span>
         </label>
         @if (settings.scratchpadVisibilityError()) { <p class="form-error">{{ settings.scratchpadVisibilityError() }}</p> }

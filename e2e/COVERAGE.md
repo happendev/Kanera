@@ -86,6 +86,7 @@ concurrent request bursts do not replace deterministic database race tests.
 | [realtime-compression](realtime-compression.spec.ts) | Configured websocket negotiation and ordered, intact small/large updates through the real outbox/Valkey path. |
 | [reconciliation](reconciliation.spec.ts) | Failed and late card moves on the board and in Global Work never undoing a teammate's newer move, and both converging on a public API edit after a socket outage. |
 | [reconnect](reconnect.spec.ts) | Proven socket outages recovering card and agent-run snapshots; brief foreground returns avoiding redundant requests. |
+| [scratchpad-capture](scratchpad-capture.spec.ts) | Empty-state typing without lost keystrokes, first-line page names, page search by text, ⌘K capture to the Inbox arriving live, and a scratchpad line opening the new-card form on and off a board. |
 | [scratchpad-save-recovery](scratchpad-save-recovery.spec.ts) | Scratchpad foreground/reconnect preservation, idle-session autosave isolation, and note draft ownership across browser tabs. |
 | [scratchpad-idle-recovery](scratchpad-idle-recovery.spec.ts) | Single-tab editor recovery after failed background reads, subsequent overwrite risk, and late acknowledgements preserving closed-dock drafts. |
 | [rich-card-create](rich-card-create.spec.ts) | SDK/MCP/CLI single/bulk creation preserving typed fields and external identities, idempotency, atomic validation, and live rendering. |

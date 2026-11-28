@@ -22,6 +22,7 @@ An organisation invite can now grant specific boards as **Editor** or **Observer
 - [Cards] JSON attachments open in the preview, pretty-printed
 - [Up next] Up next lights up when someone else changes it, until you open it
 - [Cards] Copy prompt in the card menu hands a card to a coding agent, ready to paste
+- [Scratchpad] Add to scratchpad from ⌘K, and turn a scratchpad line into a card
 
 ## Improvements
 
@@ -30,9 +31,11 @@ An organisation invite can now grant specific boards as **Editor** or **Observer
 - [Onboarding] Signing up asks only for your name, email and password
 - [Notifications] Emails name the card or person, and card emails have an Open card button
 - [Mobile] Setup keeps its Create board and Continue buttons in view on phones
+- [Scratchpad] Pages are named after their first line, and page search looks inside pages
 
 ## Bug fixes
 
 - [Security] Signing out clears offline copies, drafts, recent history and pending shares
+- [Scratchpad] Typing into an empty scratchpad no longer loses the first words
 
 - [Security] Malformed input returns validation errors, and exports can't inject formulas

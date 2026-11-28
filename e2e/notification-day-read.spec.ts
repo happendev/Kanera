@@ -1,0 +1,72 @@
+import { execFileSync } from "node:child_process";
+import path from "node:path";
+import type { APIResponse, Page } from "@playwright/test";
+import { expect, test } from "./support/fixtures";
+
+// A by-day band's "Mark day as read" clears that day and only that day, and the user's other open
+// tab drops the band through realtime without reloading. Older days need backdated rows, which only
+// the database can make, so the setup writes created_at directly.
+
+async function json<T>(response: APIResponse): Promise<T> {
+  expect(response.ok(), await response.text()).toBe(true);
+  return response.json() as Promise<T>;
+}
+
+function psql(statement: string): string {
+  return execFileSync("docker", [
+    "compose", "-p", "kanera-e2e", "-f", path.join(__dirname, "../docker-compose.e2e.yml"),
+    "exec", "-T", "postgres", "psql", "-U", "kanera_test", "-d", "kanera_test_e2e", "-v", "ON_ERROR_STOP=1", "-At", "-c", statement,
+  ], { encoding: "utf8", timeout: 10_000 }).trim();
+}
+
+type NotificationRow = { id: string; cardId: string | null; readAt: string | null };
+
+test("mark day as read clears one day band and the other tab follows live", async ({ page, signIn, pageAs, apiAs, testWorkspace, uniqueName }) => {
+  const amelia = await apiAs("amelia");
+  const marcusApi = await apiAs("marcus");
+  const marcus = await json<{ id: string }>(await marcusApi.get("/api/me"));
+  const listId = testWorkspace.lists.get("Backlog")!;
+  const titles = [uniqueName("Older day A"), uniqueName("Older day B"), uniqueName("Today card")];
+  const cards: { id: string }[] = [];
+  for (const title of titles) {
+    cards.push(await json<{ id: string }>(await amelia.post(`/api/boards/${testWorkspace.boardId}/lists/${listId}/cards`, {
+      data: { title, assigneeIds: [marcus.id] },
+    })));
+  }
+
+  // Assignment notifications are written asynchronously; wait for all three.
+  const unreadFor = async () => (await json<{ items: NotificationRow[] }>(await marcusApi.get("/api/notifications/unread?limit=100")))
+    .items.filter((n) => cards.some((card) => card.id === n.cardId));
+  await expect.poll(async () => (await unreadFor()).length, { timeout: 30_000 }).toBe(3);
+  const rows = await unreadFor();
+  const older = rows.filter((n) => n.cardId === cards[0]!.id || n.cardId === cards[1]!.id).map((n) => n.id);
+  const today = rows.find((n) => n.cardId === cards[2]!.id)!.id;
+  // Two days back at midday UTC (the browser runs in UTC), so the band is unambiguously a past day.
+  expect(psql(`UPDATE notification SET created_at = date_trunc('day', now()) - interval '2 days' + interval '12 hours'
+    WHERE id IN (${older.map((id) => `'${id}'`).join(",")})`)).toBe("UPDATE 2");
+
+  const band = (target: Page, title: string) => target.locator(".notif-group").filter({ hasText: title });
+  const openDrawer = async (target: Page) => {
+    await target.getByRole("button", { name: /^Notifications/ }).click();
+    await expect(band(target, titles[0]!)).toBeVisible();
+  };
+
+  const sibling = await pageAs("marcus");
+  await openDrawer(sibling);
+  await signIn(page, "marcus");
+  await openDrawer(page);
+
+  const olderBand = band(page, titles[0]!);
+  await expect(olderBand).toContainText(titles[1]!);
+  await expect(olderBand).not.toContainText(titles[2]!);
+  // Today's band has its own button; the older band's clears only the older day.
+  await expect(band(page, titles[2]!).getByRole("button", { name: "Mark day as read" })).toBeVisible();
+  await olderBand.getByRole("button", { name: "Mark day as read" }).click();
+
+  await expect(olderBand).toHaveCount(0);
+  await expect(band(page, titles[2]!)).toBeVisible();
+  await expect(band(sibling, titles[0]!)).toHaveCount(0);
+  await expect(band(sibling, titles[2]!)).toBeVisible();
+
+  await expect.poll(async () => (await unreadFor()).map((n) => n.id)).toEqual([today]);
+});

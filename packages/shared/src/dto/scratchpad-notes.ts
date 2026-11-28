@@ -5,7 +5,7 @@ import type { ScratchpadNoteAttachment } from "../schema/scratchpad-note-attachm
 
 export const createScratchpadNoteBody = z.object({
   title: z.string().max(200).optional(),
-  content: z.string().max(50000).optional(),
+  content: z.string().max(NOTE_CONTENT_MAX_LENGTH).optional(),
 });
 export type CreateScratchpadNoteBody = z.infer<typeof createScratchpadNoteBody>;
 

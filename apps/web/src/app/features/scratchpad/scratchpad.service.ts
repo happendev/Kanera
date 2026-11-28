@@ -6,28 +6,17 @@ import { scratchpadActiveNoteKey, STORAGE_KEYS } from "../../core/browser/browse
 import { EditorDrafts } from "../../core/browser/editor-drafts";
 import { registerSocketHandlers } from "../../core/realtime/socket-handlers";
 import { SocketService } from "../../core/realtime/socket.service";
-import { formatDate, formatTime } from "../../shared/date-format";
 import { byPosition } from "../../shared/position-sort";
+import { ToastService } from "../../shared/toast.service";
+import { autoTitleFromMarkdown } from "./scratchpad-text";
 
 /**
  * Autosave debounce. Long enough that ordinary typing produces one request per pause rather than one
- * per word, short enough that "Saved" appears while the user is still looking at the page. Every
- * boundary that could lose text (tab switch, panel close, window blur, pagehide, teardown) flushes
- * instead of waiting for it, so the debounce only ever delays a save, never risks one.
+ * per word, short enough that a crash loses almost nothing. Every boundary that could lose text (tab
+ * switch, panel close, window blur, pagehide, teardown) flushes instead of waiting for it, so the
+ * debounce only ever delays a save, never risks one.
  */
 const AUTOSAVE_DEBOUNCE_MS = 600;
-/** How long "Saved" lingers before the indicator goes quiet again. */
-const SAVED_FLASH_MS = 1600;
-/**
- * How long a save must already have been in flight before a spinner is shown.
- *
- * Typing must never put a spinner on screen. Queuing a save therefore does not touch the indicator
- * at all, and even a real in-flight request stays silent for this long — on a healthy connection a
- * PATCH finishes well inside it, so the whole autosave cycle is invisible apart from the "Saved"
- * flash. A spinner appearing at all is information: the network is slow enough to be worth knowing
- * about.
- */
-const SAVING_INDICATOR_DELAY_MS = 450;
 
 export const SCRATCHPAD_MIN_WIDTH = 320;
 export const SCRATCHPAD_MAX_WIDTH = 720;
@@ -46,7 +35,13 @@ const SHEET_DEFAULT_FRACTION = 0.5;
  */
 export const MAX_SCRATCHPAD_NOTES = 50;
 
-export type ScratchpadSaveState = "idle" | "saving" | "saved" | "error";
+/**
+ * Autosave is silent while it works, so the only state the panel shows is failure: some text is
+ * still only in this browser. There is deliberately no "saving"/"saved" — a writing surface that
+ * flickers a status on every pause is a distraction, and the page list already carries each page's
+ * last-updated time.
+ */
+export type ScratchpadSaveState = "idle" | "error";
 
 /**
  * The live editor for the active page, as the service needs to see it.
@@ -82,6 +77,7 @@ export class ScratchpadService {
   private readonly auth = inject(AuthService);
   private readonly sockets = inject(SocketService);
   private readonly drafts = inject(EditorDrafts);
+  private readonly toasts = inject(ToastService);
 
   private readonly _notes = signal<WireScratchpadNote[]>([]);
   /** Position-sorted, which is the tab-strip order. */
@@ -106,9 +102,6 @@ export class ScratchpadService {
   private requestVersion = 0;
   /** Invalidates autosave callbacks that outlive a logout or organisation switch. */
   private lifecycleVersion = 0;
-  private savedFlashTimer: ReturnType<typeof setTimeout> | null = null;
-  /** Armed when a request goes on the wire; only its firing ever shows a spinner. */
-  private savingIndicatorTimer: ReturnType<typeof setTimeout> | null = null;
   private listeningToWindow = false;
 
   /** Per-note debounce timers, pending field patches, and in-flight guards. */
@@ -202,10 +195,6 @@ export class ScratchpadService {
     this.saveTimers.clear();
     this.pending.clear();
     this.inFlight.clear();
-    if (this.savingIndicatorTimer) clearTimeout(this.savingIndicatorTimer);
-    this.savingIndicatorTimer = null;
-    if (this.savedFlashTimer) clearTimeout(this.savedFlashTimer);
-    this.savedFlashTimer = null;
     this.lastSavedAt.clear();
     this.lastAckedContent.clear();
     if (this.listeningToWindow) {
@@ -366,19 +355,40 @@ export class ScratchpadService {
 
   // ── Mutations ──────────────────────────────────────────────────────────────
 
-  async createNote(title = ""): Promise<WireScratchpadNote | null> {
+  /**
+   * Add a blank page and make it the active one. `initialContent` lets the empty state hand over
+   * whatever was typed while this request was on the wire, so none of it is lost to the round trip.
+   * A failure is reported here rather than as "Not saved": no text of the user's is at risk, there is
+   * simply no page yet.
+   */
+  async createNote(initialContent: () => string = () => ""): Promise<WireScratchpadNote | null> {
     if (this.atCapacity()) return null;
     try {
-      const note = await this.api.post<WireScratchpadNote>("/scratchpad/notes", title ? { title } : {});
-      this.upsert(note);
+      const note = await this.api.post<WireScratchpadNote>("/scratchpad/notes", {});
+      this.adoptCreated(note);
       // Switch to it deliberately rather than waiting for the realtime echo: pressing "+" is a
       // request to start writing, and the echo may be a round trip away.
       this.setActiveNote(note.id);
+      // Read only now, after the round trip, so keystrokes made while it was in flight are included.
+      // Through the ordinary pipeline, so the first words name the page exactly as typing would.
+      const content = initialContent();
+      if (content) this.updateContent(note.id, content);
       return note;
     } catch {
-      this.saveState.set("error");
+      this.toasts.error($localize`:Toast when a new scratchpad page could not be created:Couldn't add a page. Try again in a moment.`);
       return null;
     }
+  }
+
+  /**
+   * Quick capture from anywhere in the app: one open task appended to the Inbox page (created when
+   * missing) without opening the panel. The server appends under the page's row lock, the same
+   * endpoint agents use, so a capture can never drop an edit typed into that page a moment earlier.
+   * The result reaches an open panel through the ordinary realtime update, which already knows how
+   * to merge into a clean editor and to stand back from a dirty one.
+   */
+  async capture(text: string): Promise<void> {
+    await this.api.post("/scratchpad/capture", { text });
   }
 
   /** Rename. Debounced through the same pipeline as the body so typing a title is not a request storm. */
@@ -392,13 +402,14 @@ export class ScratchpadService {
     const before = this._notes().find((note) => note.id === noteId);
     this._notes.update((notes) => notes.map((note) => (note.id === noteId ? { ...note, content: markdown } : note)));
     this.syncDraft(noteId, markdown);
-    // A page that is written into while still unnamed gets named after the moment it was started, so
-    // the tab strip is never a row of identical "Untitled" pills the user has to open to tell apart.
-    // Gated on the page having been *empty* until now, which is what makes this fire exactly once —
-    // it can never rename a page later, and it can never fight someone who deliberately cleared the
-    // title of a page that already has content.
-    if (before && !before.title.trim() && !before.content.trim() && markdown.trim()) {
-      this.renameNote(noteId, this.defaultTitle());
+    // A page is named by its first line until someone names it on purpose, so the page list reads as
+    // what is on each page instead of a column of "Untitled" or timestamps. Stateless on purpose: a
+    // page counts as auto-named exactly while its title still equals what its content would produce
+    // (a blank page included). Renaming it, or clearing the title of a page that has content, breaks
+    // that equality and the page keeps the user's choice from then on.
+    if (before && before.title === autoTitleFromMarkdown(before.content)) {
+      const title = autoTitleFromMarkdown(markdown);
+      if (title !== before.title) this.renameNote(noteId, title);
     }
     this.queueSave(noteId, { content: markdown });
   }
@@ -419,12 +430,6 @@ export class ScratchpadService {
     const note = this._notes().find((row) => row.id === noteId);
     if (note?.content === markdown) return;
     this.updateContent(noteId, markdown);
-  }
-
-  /** `11 Aug at 14:32` in the user's locale — a name you can place in time without opening the page. */
-  private defaultTitle(): string {
-    const now = new Date();
-    return $localize`:Default name for a new scratchpad page, for example "11 Aug at 2.32 PM":${formatDate(now, "short")}:date: at ${formatTime(now)}:time:`;
   }
 
   /**
@@ -456,7 +461,7 @@ export class ScratchpadService {
           this.forget(noteId);
         } catch {
           restore();
-          this.saveState.set("error");
+          this.toasts.error($localize`:Toast when deleting a scratchpad page failed and the page was put back:Couldn't delete the page. It's back in your scratchpad.`);
         }
       },
     };
@@ -472,9 +477,6 @@ export class ScratchpadService {
    */
   private queueSave(noteId: string, patch: PendingPatch): void {
     this.pending.set(noteId, { ...this.pending.get(noteId), ...patch });
-    // Deliberately does NOT touch `saveState`. Setting "saving" here put a spinning icon in the
-    // header on every keystroke, which is exactly the fidgeting a writing surface must not do — the
-    // indicator is owned by `sendPending`, and only once a request is genuinely slow.
     const existing = this.saveTimers.get(noteId);
     if (existing) clearTimeout(existing);
     this.saveTimers.set(noteId, setTimeout(() => {
@@ -493,6 +495,12 @@ export class ScratchpadService {
     for (const timer of this.saveTimers.values()) clearTimeout(timer);
     this.saveTimers.clear();
     for (const noteId of [...this.pending.keys()]) void this.sendPending(noteId);
+  }
+
+  /** The "Not saved" control. A failed patch otherwise waits for the next keystroke or reconnect. */
+  retrySaves(): void {
+    this.flushAll();
+    this.settleSaveState();
   }
 
   private cancelPending(noteId: string): void {
@@ -516,7 +524,6 @@ export class ScratchpadService {
     if (this.inFlight.has(noteId)) return;
     this.pending.delete(noteId);
     this.inFlight.set(noteId, patch);
-    this.armSavingIndicator();
     const lifecycleVersion = this.lifecycleVersion;
     let succeeded = false;
     try {
@@ -533,20 +540,17 @@ export class ScratchpadService {
       this.saveState.set("error");
     } finally {
       if (lifecycleVersion === this.lifecycleVersion) {
-        // Cleared BEFORE the two calls below, both of which ask whether anything is still outstanding.
-        // With this left until after them, `flashSaved` would always see itself in flight and "Saved"
-        // would never appear.
+        // Cleared BEFORE the calls below, which ask whether anything is still outstanding.
         this.inFlight.delete(noteId);
-        this.disarmSavingIndicator();
         if (!succeeded) {
           // Deliberately no immediate retry: re-sending here would spin a tight loop against a network
-          // that is down. The patch stays queued for the next keystroke or flush boundary.
+          // that is down. The patch stays queued for the next keystroke, flush boundary or Retry.
         } else if (this.pending.has(noteId)) {
           // An edit that arrived mid-flight has already waited out a full round trip, so it goes now
           // rather than being re-debounced.
           void this.sendPending(noteId);
         } else {
-          this.flashSaved();
+          this.settleSaveState();
         }
       }
     }
@@ -581,32 +585,13 @@ export class ScratchpadService {
   }
 
   /**
-   * Start the clock on the spinner. Only fires if the request is still outstanding when it expires,
-   * so a normal save never shows one — and the "error" label is never overwritten by a later,
-   * unrelated attempt starting up.
+   * Clear "Not saved" once nothing is left unsent. Checks every page rather than the one that just
+   * succeeded: a failed patch for another page waits in `pending` without a timer, and a success
+   * elsewhere must not hide that its text is still only in this browser.
    */
-  private armSavingIndicator(): void {
-    if (this.savingIndicatorTimer) return;
-    this.savingIndicatorTimer = setTimeout(() => {
-      this.savingIndicatorTimer = null;
-      if (this.inFlight.size > 0) this.saveState.set("saving");
-    }, SAVING_INDICATOR_DELAY_MS);
-  }
-
-  private disarmSavingIndicator(): void {
-    if (this.inFlight.size > 0) return;
-    if (this.savingIndicatorTimer) clearTimeout(this.savingIndicatorTimer);
-    this.savingIndicatorTimer = null;
-  }
-
-  private flashSaved(): void {
-    if (this.saveTimers.size > 0 || this.inFlight.size > 0) return;
-    this.saveState.set("saved");
-    if (this.savedFlashTimer) clearTimeout(this.savedFlashTimer);
-    this.savedFlashTimer = setTimeout(() => {
-      this.savedFlashTimer = null;
-      if (this.saveState() === "saved") this.saveState.set("idle");
-    }, SAVED_FLASH_MS);
+  private settleSaveState(): void {
+    if (this.pending.size > 0 || this.inFlight.size > 0) return;
+    this.saveState.set("idle");
   }
 
   // ── Drafts ─────────────────────────────────────────────────────────────────
@@ -644,7 +629,7 @@ export class ScratchpadService {
     const socket = this.sockets.connect();
     const handlers: Partial<ServerToClientEvents> = {
       [SERVER_EVENTS.SCRATCHPAD_NOTE_CREATED]: ({ note }) => {
-        if (note.clientId === this.activeClientId()) this.upsert(note);
+        if (note.clientId === this.activeClientId()) this.adoptCreated(note);
       },
 
       /**
@@ -734,6 +719,17 @@ export class ScratchpadService {
         ? notes.map((existing) => (existing.id === note.id ? note : existing))
         : [...notes, note]);
     this.ensureActiveNote();
+  }
+
+  /**
+   * Add a page from a creation snapshot, but only one this tab does not hold yet. A create arrives
+   * twice — the POST response and its realtime echo, in either order — and by the second one the page
+   * may already have text typed into it. The snapshot is blank, so adopting it again would wipe the
+   * local title and body.
+   */
+  private adoptCreated(note: WireScratchpadNote): void {
+    if (this._notes().some((existing) => existing.id === note.id)) return;
+    this.upsert(note);
   }
 
   /** Everything except the body — used when the body on screen must not be disturbed. */

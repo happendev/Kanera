@@ -23,7 +23,9 @@
   position: absolute;
   inset: 0;
   border: 1px solid transparent;
-  border-radius: inherit;
+  // inset: 0 is the padding box, one border-width inside the host's outer edge; an inherited radius
+  // would leave the ring's corners bowing away from the border as a lighter double line.
+  border-radius: calc(var(--radius) - 1px);
   pointer-events: none;
   opacity: 0;
   transition: opacity var(--motion-fast), border-color var(--motion-fast);
@@ -307,19 +309,17 @@
 }
 
 :host.is-selected {
-  background: color-mix(in srgb, var(--accent) 6%, var(--card-bg));
-  border-color: color-mix(in srgb, var(--accent) 42%, var(--border));
+  background: var(--card-bg);
+  border-color: var(--accent);
 }
 
 :host.is-selected::after {
-  opacity: 1;
-  border-color: color-mix(in srgb, var(--accent) 62%, transparent);
+  opacity: 0;
 }
 
 :host.is-bulk-selected {
-  background: color-mix(in srgb, var(--accent) 12%, var(--card-bg));
+  background: color-mix(in srgb, var(--accent) 5%, var(--card-bg));
   border-color: var(--accent);
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 24%, transparent);
 }
 
 :host.is-bulk-selected::after {
@@ -413,6 +413,30 @@
 
 :host:hover {
   box-shadow: var(--shadow-card-hover);
+}
+
+// Selection, two weights. The open card (one at a time) takes the shadcn focus look: a solid accent
+// border with a soft outer halo, on the plain tile fill so its content reads unchanged. Bulk
+// selection marks many tiles at once, so it is an inner mark instead: a crisp 2px ring (border plus
+// the ::after ring) over a faint wash, with no halo to merge between stacked neighbours. Declared
+// after the elevation rules, or :host:hover would drop the halo under the pointer.
+:host.is-selected,
+:host.is-selected:hover {
+  box-shadow:
+    var(--shadow-card),
+    0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent);
+}
+
+:host.is-bulk-selected,
+:host.is-bulk-selected:hover {
+  box-shadow: var(--shadow-card);
+}
+
+// The completed (and completed + unread) border rules sit above at equal or higher specificity;
+// a selected done card keeps its success wash but must still show the accent edge.
+:host.is-selected.is-completed-card,
+:host.is-bulk-selected.is-completed-card {
+  border-color: var(--accent);
 }
 
 .card-cover {

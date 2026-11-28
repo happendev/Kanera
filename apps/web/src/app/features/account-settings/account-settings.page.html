@@ -1,6 +1,6 @@
 <div class="page">
   <main class="content settings-content account-settings-page">
-    <section class="ws-card settings-card">
+    <section class="ws-card settings-card" [kHoldHeightOnSwitch]="selectedTab()">
       <k-page-header variant="page" class="settings-header" icon="settings" [iconBadge]="true" title="Settings" i18n-title="Page title" />
 
       <nav class="settings-tabs account-settings-tabs" kTabStrip aria-label="Settings sections" i18n-aria-label>

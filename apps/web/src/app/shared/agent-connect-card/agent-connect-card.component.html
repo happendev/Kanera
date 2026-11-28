@@ -9,7 +9,11 @@
   </header>
   }
 
-  @if (mcpUrl()) {
+  <!-- While the address loads, the real controls are laid out invisibly (and inert) around a
+       placeholder address, so the card keeps its final height. Rendering nothing until the request
+       returned made the card, and everything below it, jump by ~200px on every visit. -->
+  @if (mcpUrl() || loading()) {
+  <div class="agent-card-body" [class.is-pending]="loading()" [attr.inert]="loading() ? '' : null">
   <div class="agent-card-actions">
     <button type="button" class="sm" (click)="copyPrompt()">
       <i aria-hidden="true" [class]="copied() === 'prompt' ? 'ti ti-check' : 'ti ti-sparkles'"></i>
@@ -25,7 +29,7 @@
   </div>
   <div class="agent-card-address">
     <i aria-hidden="true" class="ti ti-world"></i>
-    <code>{{ mcpUrl() }}</code>
+    <code>{{ displayUrl() }}</code>
     <button type="button" class="ghost icon" (click)="copyUrl()" aria-label="Copy MCP address" i18n-aria-label [kTooltip]="copied() === 'url' ? copiedLabel : copyUrlLabel">
       <i aria-hidden="true" [class]="copied() === 'url' ? 'ti ti-check' : 'ti ti-copy'"></i>
     </button>
@@ -49,7 +53,8 @@
     </div>
   </div>
   }
-  } @else if (!loading()) {
+  </div>
+  } @else {
   <div class="agent-card-actions">
     <a class="ghost sm" [href]="docsUrl" target="_blank" rel="noopener noreferrer">
       <ng-container i18n="Link to the agent setup documentation">Setup guide</ng-container> <i aria-hidden="true" class="ti ti-external-link"></i>

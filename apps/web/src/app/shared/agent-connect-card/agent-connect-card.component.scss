@@ -21,6 +21,15 @@
   }
 }
 
+// Its children stay grid items of .agent-card, so wrapping them changes nothing about the layout.
+.agent-card-body {
+  display: contents;
+
+  &.is-pending {
+    visibility: hidden;
+  }
+}
+
 .agent-card-header {
   display: flex;
   gap: 12px;

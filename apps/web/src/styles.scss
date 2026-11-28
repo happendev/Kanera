@@ -1861,7 +1861,20 @@ k-app-shell {
   text-decoration: none;
   white-space: nowrap;
   cursor: pointer;
-  transition: background-color var(--motion-fast), color var(--motion-fast);
+  // The highlight moves instantly, and the hit area spans the 0–2px gap menus leave between rows.
+  // A fade plus a gap made the highlight flicker as the pointer slid down a menu: the row being left
+  // dimmed before the next one lit, with frames over no row at all. The ::before reaches 1px past
+  // each edge, sitting behind the row's own box (z-index -1), so it only catches the pointer in the
+  // gap and never covers the row's content or a control inside it.
+  position: relative;
+  transition: none;
+
+  &::before {
+    content: "";
+    position: absolute;
+    inset: -1px 0;
+    z-index: -1;
+  }
 
   > i,
   > .ti {

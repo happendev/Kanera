@@ -29,6 +29,7 @@ import { AutosaveTracker } from "../../shared/autosave-tracker";
 import { ConfirmService } from "../../shared/confirm.service";
 import { PageHeaderComponent } from "../../shared/page-header.component";
 import { TabStripDirective } from "../../shared/tab-strip.directive";
+import { HoldHeightOnSwitchDirective } from "../../shared/hold-height-on-switch.directive";
 import { SeatPaymentService } from "../../shared/seat-payment.service";
 import { ToastService } from "../../shared/toast.service";
 import { UpgradePromptService } from "../../shared/upgrade-prompt.service";
@@ -234,7 +235,7 @@ function formatCents(value: number): string {
 @Component({
   selector: "k-account-settings",
   standalone: true,
-  imports: [AccountSettingsAccountSecurityPage, AccountSettingsPreferencesPage, PageHeaderComponent, RouterLink, TabStripDirective, AccountSettingsProfilePage, AccountSettingsNotificationsPage, AccountSettingsApiKeysPage, AccountSettingsUsersPage, AccountSettingsOrgPage, AccountSettingsSecurityPage, AccountSettingsIntegrationsPage, AccountSettingsStoragePage, AccountSettingsPlanPage],
+  imports: [AccountSettingsAccountSecurityPage, AccountSettingsPreferencesPage, PageHeaderComponent, RouterLink, TabStripDirective, HoldHeightOnSwitchDirective, AccountSettingsProfilePage, AccountSettingsNotificationsPage, AccountSettingsApiKeysPage, AccountSettingsUsersPage, AccountSettingsOrgPage, AccountSettingsSecurityPage, AccountSettingsIntegrationsPage, AccountSettingsStoragePage, AccountSettingsPlanPage],
   changeDetection: ChangeDetectionStrategy.OnPush,
   encapsulation: ViewEncapsulation.None,
   templateUrl: "./account-settings.page.html",
