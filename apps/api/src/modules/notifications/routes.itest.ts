@@ -30,7 +30,7 @@ import {
   workspaceApiKeys,
   workspaces,
 } from "@kanera/shared/schema";
-import { and, eq } from "drizzle-orm";
+import { and, eq, isNull } from "drizzle-orm";
 import assert from "node:assert/strict";
 import { after, mock, test } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
@@ -539,6 +539,38 @@ void test("the Mentions tab: mentionsOnly filters to @-mentions and mention-coun
   assert.equal(otherUnread?.readAt, null);
   const after = await f.app.inject({ method: "GET", url: "/notifications/mention-counts", headers });
   assert.deepEqual(after.json(), { total: 2, unread: 0 });
+});
+
+void test("read-day clears one viewer-local day under the drawer's filters, and nothing else", async () => {
+  const f = await seed();
+  const headers = { authorization: `Bearer ${f.memberToken}` };
+  const base = { userId: f.member.id, cardId: f.publicCard.id, listId: f.publicCard.listId, boardId: f.publicBoard.id, workspaceId: f.workspace.id };
+  // Auckland is UTC+13 in January: 12:00Z on the 10th is already the 11th there, 09:00Z is still the 10th.
+  // A UTC day boundary would put these on the wrong bands.
+  const [lateWatching, earlyWatching, lateMention] = await insertTestNotifications(db, [
+    { ...base, reason: "watching" as const, createdAt: new Date("2026-01-10T12:00:00Z") },
+    { ...base, reason: "watching" as const, createdAt: new Date("2026-01-10T09:00:00Z") },
+    { ...base, reason: "mentioned" as const, createdAt: new Date("2026-01-10T12:30:00Z") },
+  ]).returning();
+  const day = { day: "2026-01-11", timeZone: "Pacific/Auckland" };
+
+  // The Mentions tab's band clears only its mention.
+  const mentions = await f.app.inject({ method: "POST", url: "/notifications/read-day", headers, payload: { ...day, mentionsOnly: true } });
+  assert.equal(mentions.statusCode, 200);
+  assert.deepEqual(mentions.json().readIds, [lateMention!.id]);
+
+  const all = await f.app.inject({ method: "POST", url: "/notifications/read-day", headers, payload: day });
+  assert.equal(all.statusCode, 200);
+  assert.deepEqual(all.json().readIds, [lateWatching!.id]);
+
+  const stillUnread = await db.select({ id: notifications.id }).from(notifications)
+    .where(and(eq(notifications.userId, f.member.id), isNull(notifications.readAt)));
+  const unreadIds = new Set(stillUnread.map((row) => row.id));
+  assert.ok(unreadIds.has(earlyWatching!.id), "the previous local day stays unread");
+  assert.ok(unreadIds.has(f.unread.id), "today stays unread");
+
+  const badZone = await f.app.inject({ method: "POST", url: "/notifications/read-day", headers, payload: { day: "2026-01-11", timeZone: "Not/AZone" } });
+  assert.equal(badZone.statusCode, 400);
 });
 
 void test("keyset pagination does not skip notifications that share a createdAt across a page boundary", async () => {

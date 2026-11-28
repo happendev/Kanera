@@ -3057,6 +3057,7 @@
     "1616968388083998795": "Marquer comme lue",
     "3500379431674273405": "Retirer le pouce levé",
     "4778071335193190633": "Marquer comme non lue",
+    "1645893002715719303": "Marquer la journée comme lue",
     "8326533032861878912": "Carte sans titre",
     "8503614604533481616": "Notifications ({count} non lues)",
     "9173289997822785490": "{count, plural, one {# notification non lue est masquée par un filtre actif.} other {# notifications non lues sont masquées par un filtre actif.}}",

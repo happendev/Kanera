@@ -21593,6 +21593,13 @@
       "src/app/features/notifications/notifications-panel.component.ts"
     ]
   },
+  "1645893002715719303": "Mark day as read",
+  "@1645893002715719303": {
+    "description": "Button on a day heading in the notifications drawer - marks every notification from that day as read",
+    "x-files": [
+      "src/app/features/notifications/notifications-panel.component.ts"
+    ]
+  },
   "8326533032861878912": "Untitled card",
   "@8326533032861878912": {
     "description": "Fallback title for a card without one",

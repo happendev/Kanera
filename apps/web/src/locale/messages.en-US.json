@@ -3057,6 +3057,7 @@
     "1616968388083998795": "Mark as read",
     "3500379431674273405": "Remove thumbs up",
     "4778071335193190633": "Mark as unread",
+    "1645893002715719303": "Mark day as read",
     "8326533032861878912": "Untitled card",
     "8503614604533481616": "Notifications ({count} unread)",
     "9173289997822785490": "{count, plural, one {# unread notification is hidden by an active filter.} other {# unread notifications are hidden by an active filter.}}",
