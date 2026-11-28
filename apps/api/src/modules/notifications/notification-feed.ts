@@ -1,8 +1,9 @@
 import { dto } from "@kanera/shared";
 import type { ListNotificationsQuery, NotificationGroupCountsResponse, NotificationsPage } from "@kanera/shared/dto";
 import { activityEvents, boards, cardChecklistItems, cardKeyPrefixReservations, cards, lists, NOTIFICATION_REASON, notifications } from "@kanera/shared/schema";
-import { and, desc, eq, gte, ilike, isNotNull, isNull, lt, or, sql, type SQL } from "drizzle-orm";
+import { and, desc, eq, gte, ilike, inArray, isNotNull, isNull, lt, or, sql, type SQL } from "drizzle-orm";
 import { db } from "../../db.js";
+import { emitToUser } from "../../realtime/emit.js";
 import {
   countUnreadNotifications,
   enrichNotifications,
@@ -130,6 +131,35 @@ export async function listNotificationsPage({
     nextCursor: hasMore ? encodeNotificationCursor(pageRows[pageRows.length - 1]!) : null,
     unreadCount,
   };
+}
+
+/**
+ * `POST /notifications/read-day`: marks one by-day band read. It reuses the feed's own predicate, so a
+ * filtered or searched drawer never clears notifications the band was not showing.
+ */
+export async function markNotificationDayRead({ userId, body }: { userId: string; body: dto.MarkNotificationDayReadBody }) {
+  const readAt = new Date();
+  const conditions = notificationFeedConditions(userId, { ...body, includeRead: false });
+  // Same day expression as the by-day group counts, so the band and this update agree on midnight.
+  conditions.push(sql`to_char(timezone(${body.timeZone}, ${notifications.createdAt}), 'YYYY-MM-DD') = ${body.day}`);
+  const matching = db
+    .select({ id: notifications.id })
+    .from(notifications)
+    .leftJoin(activityEvents, eq(activityEvents.id, notifications.activityId))
+    .leftJoin(cards, eq(cards.id, notifications.cardId))
+    .leftJoin(cardChecklistItems, eq(cardChecklistItems.id, notifications.checklistItemId))
+    .leftJoin(lists, eq(lists.id, notifications.listId))
+    .leftJoin(boards, eq(boards.id, notifications.boardId))
+    .where(and(...conditions));
+  const updated = await db
+    .update(notifications)
+    .set({ readAt })
+    .where(and(eq(notifications.userId, userId), isNull(notifications.readAt), inArray(notifications.id, matching)))
+    .returning({ id: notifications.id });
+  const readIds = updated.map((r) => r.id);
+  // Per-id event, like the board-scoped read, so sibling tabs keep the rest of the inbox unread.
+  if (readIds.length > 0) emitToUser(userId, "notification:read", { notificationIds: readIds, readAt: readAt.toISOString() });
+  return { readIds };
 }
 
 export async function notificationGroupCounts(userId: string, rawQuery: unknown): Promise<NotificationGroupCountsResponse> {

@@ -3069,6 +3069,15 @@
         "apps/api/src/modules/card-priorities/routes.ts"
       ],
       "directValidator": "dto.markCardPrioritiesSeenBody.parse(req.body"
+    },
+    "v541e98afd106": {
+      "status": "validated",
+      "reason": "Runtime schema: dto.markNotificationDayReadBody. Zod enforces declared fields (calendar date, IANA time zone, UUID filters, bounded search text); unrecognised object keys follow that schema strip/strict policy.",
+      "references": [
+        "apps/api/src/modules/notifications/routes.ts",
+        "packages/shared/src/dto/notifications.ts#markNotificationDayReadBody"
+      ],
+      "directValidator": "dto.markNotificationDayReadBody.parse(req.body"
     }
   },
   "evidenceFiles": {
@@ -3138,8 +3147,8 @@
     "apps/api/src/modules/notes/routes.ts": "6a36cea7ae8bb4347fe4aa17c8740156b4a9f5a62d460a8ad378a1df4662d2a5",
     "apps/api/src/modules/notifications/follow.routes.ts": "93cd89342e89b5cf5ab456e478d9ecb7d012ad7a979fa3b86c4ccd8a28dffd1e",
     "apps/api/src/modules/notifications/inbox.routes.ts": "a28be9e73bbb2cd585826f61bf6f1aedba66a79ec65e745ae6ebd542a0247f49",
-    "apps/api/src/modules/notifications/routes.ts": "1086e876f711206b00c22e18bd2bfa76d474cc7ee300dfac5f55610d9b6284c0",
-    "apps/api/src/modules/notifications/notification-feed.ts": "c1a16174f506f060499c0efe84ae4b64fcdfdb1cf2df6873f2d60cab0956f972",
+    "apps/api/src/modules/notifications/routes.ts": "99776fe7bc175bdfdff6e02988ef29177c81437eea718c8c97e2df826f997779",
+    "apps/api/src/modules/notifications/notification-feed.ts": "7bdc27d991406f1f67bdf800a3c0a480a66bcb1189d9d7d971d003b690c0edf9",
     "apps/api/src/modules/scratchpad/routes.ts": "76d4bf7615529f1f9149ecd92de5f7b833da07acabae48292e7716afc10de4a2",
     "apps/api/src/modules/search/routes.ts": "aa0513518edbf7e8bc662d28ce469531e02821cb6320b52c062be75359bac175",
     "apps/api/src/modules/separators/routes.ts": "427fe1526a7ea100a7ec3ff0b6e045127c8dfca656dd83e9d57a9cc26a74de46",
@@ -3194,7 +3203,7 @@
     "packages/shared/src/dto/name-limits.ts": "b8af469bf8ac4935efa894113c84083a6ae74d755aface053b2ef5873e6fa2b4",
     "packages/shared/src/dto/note-attachments.ts": "4cac31a4600812a995b3f3ec498cc48a9b560e750a723914d1d54bc8f7447fea",
     "packages/shared/src/dto/notes.ts": "b18c6567456830347e555cb153edb61c7a7525c4261c5eff4f61ede5a8d3b732",
-    "packages/shared/src/dto/notifications.ts": "1a67e1451567b6bf4dfd8bb4432fc85b9c7754a9c2db18bf1e9f1ab6683907e4",
+    "packages/shared/src/dto/notifications.ts": "0d679156dcc9e7687dfa299b8c3e49509944922a64aec753d32d60547bf655a7",
     "packages/shared/src/dto/plan-usage-limits.ts": "038698e4463ecead8a3df19e259cdc1768e9b657273d4ebefb46b32e40c8a6ec",
     "packages/shared/src/dto/plan-usage.ts": "0c82026f6067c0d348849f40c0a0d42e156e3b59447fdad8bfe85bbc8459f084",
     "packages/shared/src/dto/public-api.ts": "699d089658d3f3570f663b9bdd364807070f608d7e49ac463083017e33d2406b",
@@ -3202,7 +3211,7 @@
     "packages/shared/src/dto/reminder-limits.ts": "1f3bcaf1bbd3f74208999c215edf57ca70f432104d8c1a1264598edb6c67ec34",
     "packages/shared/src/dto/route-params.ts": "73a1b04a8f21b7c38d784511b0283879ba0ae9dc065ff1230cc616e6b90bc107",
     "packages/shared/src/dto/schedule.ts": "c85d8513a23ec7b61be66fab7f4dcc23bbd12a7c8f7a91d883a7852d959a971d",
-    "packages/shared/src/dto/scratchpad-notes.ts": "b4321f96bb830fc7eded3f2a8fedcba5b52a1bc110511a3b1d679d363ed0eaa5",
+    "packages/shared/src/dto/scratchpad-notes.ts": "3962ff7a4a7b940b040cf0f4d2747d275a656436faf7bc1ed486c0d6577eed7e",
     "packages/shared/src/dto/search.ts": "26fca999791c031820c2a7b91c328697861918ac724f554aec86dd46ef1739a1",
     "packages/shared/src/dto/separators.ts": "edd3f589daea2c98a6da11cd9e0a100fc98a7691c9e8b476a4158401be8286af",
     "packages/shared/src/dto/storage-limits.ts": "d79cb4de62092e820493a98a2a03fcc4060d7bcefc635c02bc1150c8fd9e3065",
@@ -6410,6 +6419,14 @@
       "params": "v322750628d67",
       "query": "v322750628d67",
       "body": "vcc7876f93408",
+      "headers": "v990063495562",
+      "cookies": "v66f21e980a63"
+    },
+    "apps/api/src/modules/notifications/routes.ts#http:POST /notifications/read-day": {
+      "handlerSha256": "7f321e9d7a4cc0b0078df0c98c2429da6e5179e7c44e5fc11dad159d83863f50",
+      "params": "v322750628d67",
+      "query": "v322750628d67",
+      "body": "v541e98afd106",
       "headers": "v990063495562",
       "cookies": "v66f21e980a63"
     },

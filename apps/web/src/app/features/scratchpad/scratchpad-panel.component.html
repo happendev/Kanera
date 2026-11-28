@@ -1,23 +1,3 @@
-<!--
-  The trigger lives here rather than in the shell header so the whole feature is one component: the
-  button, the dock, and the sheet all read the same open signal. The popped-out page has no trigger:
-  it is already the scratchpad, and a fixed floating button there would sit over its own header.
--->
-@if (!isPage() && !embedded()) {
-<button
-  type="button"
-  class="scratch-btn"
-  [class.active]="open()"
-  [kTooltip]="open() ? closeScratchpadLabel : scratchpadLabel"
-  [attr.aria-expanded]="open()"
-  aria-label="Scratchpad"
-  i18n-aria-label="Button label: toggle the scratchpad"
-  (click)="toggle()"
->
-  <i aria-hidden="true" class="ti ti-notes"></i>
-</button>
-}
-
 @if (visible()) {
 <!--
   No backdrop and no focus trap by design — see the component doc comment. The board underneath stays
@@ -139,11 +119,15 @@
           failure earns a place in the header, because silently losing text is the one thing a
           scratchpad must never do.
         -->
-        @if (saveState() === 'error') {
-        <span class="save-error" role="status" aria-live="polite" kTooltip="Your latest changes have not been saved. Check your connection." i18n-kTooltip="Tooltip on the scratchpad save error">
-          <i class="ti ti-alert-triangle" aria-hidden="true"></i><span i18n="Scratchpad save status: the latest changes failed to save">Not saved</span>
-        </span>
-        }
+        <!-- A button, not a label: a failed save otherwise waits for the next keystroke or reconnect,
+             and someone who has stopped typing needs a way to try again without editing the page. -->
+        <div role="status" aria-live="polite" class="save-status">
+          @if (saveState() === 'error') {
+          <button type="button" class="save-error" kTooltip="Your latest changes have not been saved. Click to try again." i18n-kTooltip="Tooltip on the scratchpad save error button" (click)="scratchpad.retrySaves()">
+            <i class="ti ti-alert-triangle" aria-hidden="true"></i><span i18n="Scratchpad save status: the latest changes failed to save">Not saved</span>
+          </button>
+          }
+        </div>
         <button
           type="button"
           class="icon-btn"
@@ -213,19 +197,23 @@
     <div class="k-menu-heading" i18n="Heading of the scratchpad page list">Pages</div>
     }
     <div class="page-list-rows">
-      @for (note of filteredPages(); track note.id) {
+      @for (row of filteredPages(); track row.note.id) {
       <button
         type="button"
         class="k-menu-item page-list-item"
-        [class.is-current]="note.id === activeNote()?.id"
+        [class.is-current]="row.note.id === activeNote()?.id"
         role="menuitem"
-        [attr.aria-current]="note.id === activeNote()?.id ? 'page' : null"
-        (click)="selectPageFromList(note.id)"
+        [attr.aria-current]="row.note.id === activeNote()?.id ? 'page' : null"
+        (click)="selectPageFromList(row.note.id)"
       >
         <!-- A fixed-width slot for the tick keeps every name on the same left edge, current or not. -->
         <span class="page-list-mark"><i class="ti ti-check" aria-hidden="true"></i></span>
-        <span class="page-list-name">{{ tabLabel(note) }}</span>
-        <span class="page-list-when" [kTooltip]="metaLine(note)">{{ stampLine(note) }}</span>
+        <span class="page-list-text">
+          <span class="page-list-name">{{ tabLabel(row.note) }}</span>
+          <!-- Why a page matched when its name does not say: the line of text that holds the words. -->
+          @if (row.match) { <span class="page-list-match">{{ row.match }}</span> }
+        </span>
+        <span class="page-list-when" [kTooltip]="metaLine(row.note)">{{ stampLine(row.note) }}</span>
       </button>
       } @empty {
       <p class="page-list-empty" i18n="Empty state of the scratchpad page search">No pages found</p>
@@ -243,6 +231,17 @@
   @if (panelMenu(); as open) {
   <div class="panel-menu" role="menu" aria-label="Scratchpad options" i18n-aria-label="Label for the scratchpad options menu" kMenu kAnchoredPanel [apAnchor]="open.anchor" [apPlacement]="panelMenuPlacement" (apDismissed)="closePanelMenu()">
     @if (open.note; as note) {
+    <!--
+      The scratchpad's bridge to the boards: a jotted line becomes real work without retyping it. The
+      board's own composer opens with the line as the title, so list, labels and assignees are chosen
+      the usual way. Offered only in the dock, which sits beside a board; the popped-out page has none.
+    -->
+    @if (!isPage()) {
+    <button type="button" class="k-menu-item" role="menuitem" [disabled]="!cardSourceText()" (click)="createCardFromLine()">
+      <i aria-hidden="true" class="ti ti-square-rounded-plus"></i><span i18n="Menu item: create a card whose title is the scratchpad line the caret is on, or the selected text">Create card from this line</span>
+    </button>
+    <div class="k-menu-separator" role="separator"></div>
+    }
     <button type="button" class="k-menu-item" role="menuitem" (click)="startRename(note.id, $event)">
       <i aria-hidden="true" class="ti ti-pencil"></i><span i18n="Menu item: rename the scratchpad page">Rename page</span>
     </button>
@@ -290,9 +289,19 @@
       "new page" action, and the placeholder does the one line of teaching the editor's own
       placeholder will repeat once a page exists.
     -->
-    <button type="button" class="panel-blank" (click)="addNote()">
+    <button
+      type="button"
+      class="panel-blank"
+      [attr.aria-busy]="creatingFirstPage()"
+      (click)="startFirstPage($event)"
+      (keydown)="onBlankKeydown($event)"
+    >
+      @if (typedAhead()) {
+      <span class="panel-blank-typed">{{ typedAhead() }}</span>
+      } @else {
       <span class="panel-blank-placeholder" i18n="Placeholder in an empty scratchpad">Start typing. Paste a screenshot, drop a file, or write a list…</span>
-      <span class="panel-blank-hint" i18n="Hint in an empty scratchpad">A private page only you can see. It saves as you type.</span>
+      <span class="panel-blank-hint" i18n="Hint in an empty scratchpad that has no pages yet">A private page only you can see.</span>
+      }
     </button>
     } @else if (activeNote(); as note) {
     <!--
@@ -314,7 +323,7 @@
       [showActions]="false"
       [allowAttachments]="true"
       [mentionMembers]="[]"
-      [autofocus]="false"
+      [autofocus]="seed.focus"
       placeholder="Start typing. Paste a screenshot, drop a file, or write a list…"
       i18n-placeholder="Placeholder in an empty scratchpad"
       (contentChange)="onContentChange($event)"

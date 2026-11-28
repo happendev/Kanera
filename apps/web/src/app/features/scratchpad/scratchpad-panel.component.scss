@@ -22,58 +22,9 @@
   // widens the gutter (below) and every one of them follows.
   --scratch-gutter: 16px;
 
-  // `display: contents` lets the trigger stay fixed-positioned while `.panel` becomes a real grid
-  // child of the shell — the host itself must not introduce a box between them.
+  // `display: contents` makes `.panel` a real grid child of the shell — the host itself must not
+  // introduce a box between them.
   display: contents;
-}
-
-// ─── Trigger ─────────────────────────────────────────────────────────────────
-
-.scratch-btn {
-  position: fixed;
-  // Same safe-area treatment as the notifications bell, then offset left past both it (16px) and the
-  // Up-next queue button (62px) so the three sit in one row under the notch.
-  top: env(safe-area-inset-top);
-  right: env(safe-area-inset-right);
-  margin-top: 9px;
-  // Plus the docked width, so the whole trigger row moves off the dock together. See the bell button
-  // in notifications-panel.component.scss, which publishes the same treatment.
-  margin-right: calc(108px + var(--scratchpad-dock-offset, 0px));
-  z-index: 50;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  // Explicit box: styles.scss pins a global button height, which would otherwise stretch this pill.
-  width: 38px;
-  height: 38px;
-  min-width: 0;
-  padding: 0;
-  border-radius: 999px;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  color: var(--text);
-  cursor: pointer;
-  transition: background-color var(--motion-fast) ease, box-shadow var(--motion-fast) ease, border-color var(--motion-fast) ease;
-
-  i {
-    font-size: 18px;
-    color: var(--text);
-  }
-
-  &:hover {
-    background: var(--surface-2);
-    box-shadow: 0 2px 6px rgb(0 0 0 / 8%);
-  }
-
-  // While the dock is open the trigger reads as a pressed toggle rather than a call to action.
-  &.active {
-    background: var(--surface-2);
-    border-color: var(--border-strong, var(--border));
-
-    i {
-      color: var(--text);
-    }
-  }
 }
 
 // ─── Docked panel ────────────────────────────────────────────────────────────
@@ -150,7 +101,7 @@
   padding: 0 8px 0 var(--scratch-gutter);
 }
 
-// `.drawer-title`'s recipe for the glyph; the text beside it is two lines, an eyebrow and the page name.
+// `.drawer-title`'s recipe for the glyph, then the page name (which is also the page switcher).
 .header-title {
   display: flex;
   align-items: center;
@@ -251,15 +202,33 @@
   min-width: 0;
 }
 
+.save-status {
+  display: contents;
+}
+
+// Text-weight, not a filled button: it is a status first and a control second. Global button styles
+// (36px, accent fill on hover) are restated away here.
 .save-error {
   display: inline-flex;
   align-items: center;
   gap: var(--space-1);
+  height: var(--h-sm);
   margin-right: 4px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
   font-size: var(--text-xs);
+  font-weight: 500;
   line-height: 16px;
   color: var(--danger);
   white-space: nowrap;
+  cursor: pointer;
+
+  &:hover:not(:disabled) {
+    background: var(--danger-soft);
+    color: var(--danger);
+  }
 
   i {
     font-size: var(--text-base);
@@ -377,12 +346,25 @@
     visibility: hidden;
   }
 
-  > .page-list-name {
+  > .page-list-text {
+    display: flex;
     flex: 1;
+    flex-direction: column;
     min-width: 0;
+  }
+
+  .page-list-name,
+  .page-list-match {
     overflow: hidden;
     white-space: nowrap;
     text-overflow: ellipsis;
+  }
+
+  // The matching line under a name that did not explain the hit. Card-meta tier, never bold.
+  .page-list-match {
+    color: var(--text-3);
+    font-size: var(--text-xs);
+    font-weight: 400;
   }
 
   > .page-list-when {
@@ -502,12 +484,15 @@
     // Same derivation as `.pages-row`, for a 26px tool around the same 14px glyph: this is what puts
     // the B on the gutter the note's first character sits on.
     padding: 6px calc(var(--scratch-gutter) - 6px);
+    // Off the 2px default: 20 gaps at 2px were exactly what pushed Redo onto its own row at 500px.
+    gap: 1px;
   }
 
   // Tighter than the card form's toolbar, purely to buy width. The toolbar wraps, and a dock through
   // most of its range fitted every tool but one — a lone Redo on a second row is more chrome and less
-  // order than a slightly denser single row. Together these keep the full set on one line from about
-  // 500px up. Narrower docks still wrap, which is the right outcome there: every tool stays reachable.
+  // order than a slightly denser single row. Together with the 1px gap on `.de-toolbar` these keep the
+  // full set on one line from the default 500px up (measured: 471px of tools in 479px). Narrower docks
+  // still wrap, which is the right outcome there: every tool stays reachable.
   //
   // `padding: 0` is what makes the width real, and it is not cosmetic: styles.scss gives every button
   // `padding: 0 14px`, which `.de-tool` never overrides, so in a flex row `min-width: auto` floors each
@@ -566,6 +551,16 @@
   line-height: 1.5;
 }
 
+// What was typed while the first page was being created, set exactly like the editor's text so the
+// hand-over to the real page does not visibly jump.
+.panel-blank-typed {
+  color: var(--text);
+  font-size: var(--text-md);
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
 .panel-blank-hint {
   color: var(--text-muted);
   font-size: var(--text-sm);
@@ -608,8 +603,8 @@
 // geometry and nothing else. The header, menus and editor are deliberately untouched, because a
 // popped-out notepad that looked different from the docked one would read as a second feature.
 :host(.as-page) {
-  // The dock's `display: contents` is there so the fixed trigger and the grid-child panel can coexist
-  // under one host. Neither exists here, so the host is a real box that owns the viewport.
+  // The dock's `display: contents` is there so the panel can be a grid child of the shell. There is no
+  // shell grid here, so the host is a real box that owns the viewport.
   display: block;
   height: 100%;
   // A full tab can afford a wider margin than a 320px dock. Setting it here moves the logo, the page
@@ -671,6 +666,24 @@
 
   to {
     transform: translateY(0);
+  }
+}
+
+// One swipeable row instead of wrapping. On a phone the wrapped toolbar took two rows, about a fifth
+// of a half-height sheet, out of the writing area; sideways scrolling is the familiar mobile pattern
+// for a formatting bar, and every tool stays reachable with a swipe.
+:host(.sheet) .scratch-editor ::ng-deep .de-toolbar {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+
+  &::-webkit-scrollbar {
+    display: none;
+  }
+
+  > * {
+    flex: none;
   }
 }
 
@@ -741,9 +754,4 @@
     padding-left: calc(var(--scratch-gutter) - 9px);
     padding-right: calc(var(--scratch-gutter) - 9px);
   }
-
-  // `.scratch-btn` is deliberately NOT enlarged here. It is the third button in the shell's fixed
-  // trigger row, and the bell and Up next stay 38px on every pointer type — growing only this one
-  // would break the row's alignment and overflow the `--bell-clearance` band that page headers
-  // reserve for all three.
 }

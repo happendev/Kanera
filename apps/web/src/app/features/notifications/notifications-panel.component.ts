@@ -38,6 +38,8 @@ interface NotificationGroupView {
   label: string;
   count: number;
   items: NotificationRow[];
+  /** Loaded unread rows in the band; a by-day band offers "mark day read" while there are any. */
+  unreadIds: string[];
   /** What actually renders: `items` projected onto rows and card+day blocks. */
   entries: NotificationFeedEntry[];
   icon: string;
@@ -260,6 +262,7 @@ export class NotificationsPanelComponent {
       // would silently under-report a busy card.
       count: this.notifications.groupCount(key) || items.length,
       items,
+      unreadIds: items.filter((n) => !n.readAt).map((n) => n.id),
       entries: buildFeedEntries(items, this.summariseRow),
       boardIcon: null as string | null,
       iconColor: null as string | null,
@@ -520,6 +523,17 @@ export class NotificationsPanelComponent {
     await this.notifications.markAllRead();
   }
 
+  canMarkDayRead(group: NotificationGroupView): boolean {
+    return this.groupBy() === "day" && group.unreadIds.length > 0;
+  }
+
+  /** A by-day band's own "mark read": the day under the current tab and filters, nothing else. */
+  async markDayRead(group: NotificationGroupView): Promise<void> {
+    if (!this.online() || this.groupBy() !== "day") return;
+    await this.notifications.markDayRead(group.key.slice("day:".length), group.unreadIds);
+  }
+
+
   /**
    * `options.readIds` lets a card+day block mark all of its entries while reusing this one
    * navigation path — the cross-organisation switch and the pretty card URL stay in one place.
@@ -673,6 +687,7 @@ export class NotificationsPanelComponent {
   readonly addThumbsUpLabel = $localize`:Button on a mention notification - react to the comment without opening the card:React with thumbs up`;
   readonly removeThumbsUpLabel = $localize`:Button on a mention notification - undo your thumbs-up on the comment:Remove thumbs up`;
   readonly markUnreadLabel = $localize`:Button label - mark a notification as unread:Mark as unread`;
+  readonly markDayReadLabel = $localize`:Button on a day heading in the notifications drawer - marks every notification from that day as read:Mark day as read`;
   readonly markAllReadLabel = $localize`:Tooltip on the Mark all read button:Mark all read`;
   readonly aiAgentLabel = $localize`:Fallback name for an AI agent:AI agent`;
   readonly untitledCardLabel = $localize`:Fallback title for a card without one:Untitled card`;

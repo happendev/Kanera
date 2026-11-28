@@ -62,6 +62,7 @@ import { blockedByCountOf } from "./card-relations.util";
 import { dependencyRisk } from "../dependencies/dependency-map.layout";
 import { BoardGroupColumnComponent, type GroupCardDropPayload } from "./board-group-column.component";
 import { CardComposerDialogComponent, type CardComposerSeed } from "./card-composer.dialog";
+import { COMPOSE_TITLE_STATE, NEW_CARD_EVENT, type NewCardRequest } from "./new-card-request";
 import { BoardTableViewComponent } from "./table-view/board-table-view.component";
 import { matchesCfConditions } from "./table-view/filter.util";
 import type { CfFilterCondition, FilterValue } from "./table-view/filter.types";
@@ -955,7 +956,7 @@ export class BoardPage implements OnDestroy {
     document.removeEventListener("click", this.handleDocumentClick);
     document.removeEventListener("keydown", this.handleDocumentKeydown);
     document.removeEventListener("keydown", this.handleSelectionEscape, true);
-    window.removeEventListener("kanera:new-card", this.handlePaletteNewCard);
+    window.removeEventListener(NEW_CARD_EVENT, this.handlePaletteNewCard);
     this.clearSearchDebounce();
     this.cancelScheduledListGrowth();
     this.stopListTitleHeightSync();
@@ -1130,15 +1131,17 @@ export class BoardPage implements OnDestroy {
     document.addEventListener("click", this.handleDocumentClick);
     document.addEventListener("keydown", this.handleDocumentKeydown);
     document.addEventListener("keydown", this.handleSelectionEscape, true);
-    window.addEventListener("kanera:new-card", this.handlePaletteNewCard);
+    window.addEventListener(NEW_CARD_EVENT, this.handlePaletteNewCard);
     effect(() => {
       if (this.compose() !== "card" || !ready()) return;
       // canEdit also needs the socket, which connects a beat after the board renders, so wait for it
       // rather than consuming the param on the skeleton and opening nothing. A viewer-only role can
       // never satisfy it: strip the param and leave the composer closed.
       if (this.state.canEditRole() && !this.state.canEdit()) return;
+      // Read before the replace below, which starts a history entry without it.
+      const title = (history.state as Record<string, unknown> | null)?.[COMPOSE_TITLE_STATE];
       void this.router.navigate([], { queryParams: { compose: null }, queryParamsHandling: "merge", replaceUrl: true });
-      untracked(() => this.openComposer());
+      untracked(() => this.openComposer(typeof title === "string" && title ? { title } : null));
     });
     effect((onCleanup) => {
       if (!this.overviewOpen()) return;
@@ -1689,7 +1692,10 @@ export class BoardPage implements OnDestroy {
 
   readonly composerOpen = signal(false);
   readonly composerSeed = signal<CardComposerSeed | null>(null);
-  private readonly handlePaletteNewCard = () => this.openComposer();
+  private readonly handlePaletteNewCard = (event: Event) => {
+    const title = (event as CustomEvent<NewCardRequest | null>).detail?.title;
+    this.openComposer(title ? { title } : null);
+  };
 
   /**
    * Opens the full composer. `seed` carries whatever the opening surface already decided — the

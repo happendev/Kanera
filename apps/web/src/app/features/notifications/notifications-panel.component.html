@@ -167,9 +167,22 @@
             @if (group.count > 1) {
             <span class="notif-group-count" [attr.aria-label]="groupCountLabel(group.count)">{{ group.count }}</span>
             }
+            @if (canMarkDayRead(group)) {
+            <!-- Holds the place of "mark day read", which sits over it from outside this button. -->
+            <span class="notif-group-read-slot" aria-hidden="true"></span>
+            }
             <i class="ti ti-chevron-down notif-group-chevron" aria-hidden="true"></i>
           </span>
         </button>
+        <!-- Outside the toggle (a button can't nest in a button), positioned over the toggle's slot so it
+             sits between the count and the chevron. Bands only show it while they hold unread rows, so it
+             doubles as a "this day still has something new" cue. -->
+        @if (canMarkDayRead(group)) {
+        <button type="button" class="ghost icon notif-group-read" (click)="markDayRead(group)" [disabled]="!online()"
+          [attr.aria-label]="markDayReadLabel" [kTooltip]="online() ? markDayReadLabel : offlineTitle">
+          <i aria-hidden="true" class="ti ti-checks"></i>
+        </button>
+        }
       </header>
       <div class="notif-group-content" [id]="'notification-group-items-' + $index">
       @if (!isGroupCollapsed(group.key)) {

@@ -41,7 +41,7 @@ import type { DueDateSlotSelection } from "./due-date.util";
       </button>
       <div class="k-menu-separator" role="separator"></div>
       <div class="cam-sub">
-        <button type="button" class="k-menu-item cam-item" [class.is-active]="quickEditOpen()" (click)="toggleQuickEdit($event)">
+        <button type="button" class="k-menu-item cam-item" [class.is-active]="quickEditOpen()" aria-haspopup="dialog" [attr.aria-expanded]="quickEditOpen()" (click)="toggleQuickEdit($event)">
           <i aria-hidden="true" class="ti ti-pencil"></i>
           <span i18n="Card menu item">Quick edit…</span>
           <i aria-hidden="true" class="ti ti-chevron-right k-menu-chevron"></i>
@@ -85,7 +85,7 @@ import type { DueDateSlotSelection } from "./due-date.util";
       <!-- A reminder on an archived card would fire silently, so the menu does not offer one. -->
       @if (!archivedAt()) {
       <div class="cam-sub">
-        <button type="button" class="k-menu-item cam-item" [class.is-active]="reminderOpen()" (click)="toggleReminder($event)">
+        <button type="button" class="k-menu-item cam-item" [class.is-active]="reminderOpen()" aria-haspopup="dialog" [attr.aria-expanded]="reminderOpen()" (click)="toggleReminder($event)">
           <i aria-hidden="true" class="ti ti-alarm"></i>
           @if (hasPendingReminder()) {
           <span i18n="Card menu item">Change reminder…</span>
@@ -107,7 +107,7 @@ import type { DueDateSlotSelection } from "./due-date.util";
       <!-- Archived cards are read-only, and relations to or from them are refused. -->
       @if (!archivedAt()) {
       <div class="cam-sub">
-        <button type="button" class="k-menu-item cam-item" [class.is-active]="relationsOpen()" (click)="toggleRelations($event)">
+        <button type="button" class="k-menu-item cam-item" [class.is-active]="relationsOpen()" aria-haspopup="dialog" [attr.aria-expanded]="relationsOpen()" (click)="toggleRelations($event)">
           <i aria-hidden="true" class="ti ti-git-merge"></i>
           <span i18n="Card menu item: set what blocks this card, what it blocks and related cards">Dependencies…</span>
           <i aria-hidden="true" class="ti ti-chevron-right k-menu-chevron"></i>
@@ -135,7 +135,7 @@ import type { DueDateSlotSelection } from "./due-date.util";
       @if (workspaceId()) {
         @if (allowCopyToBoard()) {
         <div class="cam-sub">
-          <button type="button" class="k-menu-item cam-item" [class.is-active]="copyOpen()" (click)="toggleCopy($event)">
+          <button type="button" class="k-menu-item cam-item" [class.is-active]="copyOpen()" aria-haspopup="dialog" [attr.aria-expanded]="copyOpen()" (click)="toggleCopy($event)">
             <i aria-hidden="true" class="ti ti-copy-plus"></i>
             <span i18n="Card menu item">Copy to board…</span>
             <i aria-hidden="true" class="ti ti-chevron-right k-menu-chevron"></i>
@@ -158,7 +158,7 @@ import type { DueDateSlotSelection } from "./due-date.util";
         }
         @if (canMoveToBoard()) {
         <div class="cam-sub">
-          <button type="button" class="k-menu-item cam-item" [class.is-active]="moveOpen()" (click)="toggleMove($event)">
+          <button type="button" class="k-menu-item cam-item" [class.is-active]="moveOpen()" aria-haspopup="dialog" [attr.aria-expanded]="moveOpen()" (click)="toggleMove($event)">
             <i aria-hidden="true" class="ti ti-arrow-right"></i>
             <span i18n="Card menu item">Move to board…</span>
             <i aria-hidden="true" class="ti ti-chevron-right k-menu-chevron"></i>

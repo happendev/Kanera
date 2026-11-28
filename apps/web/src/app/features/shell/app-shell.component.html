@@ -698,7 +698,7 @@
 @if (showScratchpad()) {
 <!-- Retain the panel after its first open so autosave and close/resize cleanup keep their lifetime. -->
 @defer (when scratchpad.open()) {
-<k-scratchpad-panel [embedded]="true" (resizeStateChange)="scratchpadResizing.set($event)" />
+<k-scratchpad-panel (resizeStateChange)="scratchpadResizing.set($event)" (createCard)="createCardFromScratchpad($event)" />
 }
 }
 

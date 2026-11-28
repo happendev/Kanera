@@ -427,9 +427,28 @@ describe("ScratchpadService", () => {
     await vi.runOnlyPendingTimersAsync();
 
     expect(patch).toHaveBeenLastCalledWith(`/scratchpad/notes/${NOTE_A}`, { content: "important" });
-    // Recovered. Not asserted as "saved": running pending timers also runs the "Saved" flash out to
-    // idle, and either of those means the same thing here — the error cleared.
-    expect(service.saveState()).not.toBe("error");
+    expect(service.saveState()).toBe("idle");
+  });
+
+  it("retries from the Not saved control without another keystroke, and keeps the error while any page is unsent", async () => {
+    const { service, patch } = setup([note(NOTE_A), note(NOTE_B, { position: "2000.0000000000" })]);
+    service.initialise();
+    await vi.runOnlyPendingTimersAsync();
+
+    patch.mockRejectedValueOnce(new Error("network"));
+    service.updateContent(NOTE_A, "lost on the wire");
+    await vi.advanceTimersByTimeAsync(700);
+    expect(service.saveState()).toBe("error");
+
+    // Another page saving fine must not hide that page A's text is still only in this browser.
+    service.updateContent(NOTE_B, "fine");
+    await vi.advanceTimersByTimeAsync(700);
+    expect(service.saveState()).toBe("error");
+
+    service.retrySaves();
+    await vi.runOnlyPendingTimersAsync();
+    expect(patch).toHaveBeenLastCalledWith(`/scratchpad/notes/${NOTE_A}`, { content: "lost on the wire" });
+    expect(service.saveState()).toBe("idle");
   });
 
   it("retries a failed autosave as soon as the connection returns", async () => {
@@ -503,47 +522,79 @@ describe("ScratchpadService", () => {
     expect(service.notes().some((row) => row.id === NOTE_A)).toBe(false);
   });
 
-  it("shows no saving indicator while the user is typing", async () => {
-    const { service } = setup();
-    service.initialise();
-    await vi.runOnlyPendingTimersAsync();
-    service.registerEditor(new EditorStub(NOTE_A));
-
-    // A spinner appearing on every keystroke is the fidgeting a writing surface must not do, so
-    // queuing a save has to leave the indicator alone — this is the regression that guards it.
-    for (const text of ["a", "ab", "abc", "abcd"]) {
-      service.updateContent(NOTE_A, text);
-      await vi.advanceTimersByTimeAsync(120);
-      expect(service.saveState()).toBe("idle");
-    }
-
-    // Nor does a healthy round trip ever reach "saving": the request resolves well inside the
-    // indicator's delay, so the whole cycle is invisible apart from the "Saved" flash.
-    await vi.advanceTimersByTimeAsync(700);
-    expect(service.saveState()).toBe("saved");
-  });
-
-  it("names a blank page after the moment it is first written into", async () => {
+  it("names a page after its first line until the user names it", async () => {
     const { service, patch } = setup([note(NOTE_A, { title: "", content: "" })]);
     service.initialise();
     await vi.runOnlyPendingTimersAsync();
     service.registerEditor(new EditorStub(NOTE_A));
 
-    service.updateContent(NOTE_A, "first words");
+    service.updateContent(NOTE_A, "- [ ] Ask **Sam**");
+    service.updateContent(NOTE_A, "- [ ] Ask **Sam** about the release\n\nmore below");
     await vi.advanceTimersByTimeAsync(700);
 
-    const title = service.notes()[0]?.title ?? "";
-    expect(title).not.toBe("");
-    // The title rides along in the same coalesced patch rather than costing a second request.
+    // Follows the first line while it is being typed, and rides in the same coalesced patch.
+    expect(service.notes()[0]?.title).toBe("Ask Sam about the release");
     expect(patch).toHaveBeenCalledTimes(1);
-    expect(patch).toHaveBeenLastCalledWith(`/scratchpad/notes/${NOTE_A}`, { content: "first words", title });
+    expect(patch).toHaveBeenLastCalledWith(`/scratchpad/notes/${NOTE_A}`, {
+      content: "- [ ] Ask **Sam** about the release\n\nmore below",
+      title: "Ask Sam about the release",
+    });
+    // Typing never puts a status on screen; only failure does.
+    expect(service.saveState()).toBe("idle");
 
-    // Fires exactly once: a later edit must never rename a page, and clearing the title of a page
-    // that already has content is the user's decision to keep.
+    // A deliberate name, or a deliberately cleared one, is kept from then on.
+    service.renameNote(NOTE_A, "Release");
+    service.updateContent(NOTE_A, "Something else entirely");
+    expect(service.notes()[0]?.title).toBe("Release");
     service.renameNote(NOTE_A, "");
-    service.updateContent(NOTE_A, "second words");
-    await vi.advanceTimersByTimeAsync(700);
+    service.updateContent(NOTE_A, "Yet another first line");
     expect(service.notes()[0]?.title).toBe("");
+  });
+
+  it("leaves pages with an existing name alone, including timestamp names from before first-line naming", async () => {
+    const { service } = setup([note(NOTE_A, { title: "29 Nov at 2:45", content: "old text" })]);
+    service.initialise();
+    await vi.runOnlyPendingTimersAsync();
+
+    service.updateContent(NOTE_A, "new first line");
+    expect(service.notes()[0]?.title).toBe("29 Nov at 2:45");
+  });
+
+  it("gives a new page the text typed while it was being created", async () => {
+    const { service, patch, post } = setup([]);
+    service.initialise();
+    await vi.runOnlyPendingTimersAsync();
+
+    let typed = "he";
+    let resolveCreate!: (value: WireScratchpadNote) => void;
+    post.mockImplementationOnce(() => new Promise<WireScratchpadNote>((resolve) => { resolveCreate = resolve; }));
+    const created = service.createNote(() => typed);
+    typed = "hello";
+    resolveCreate(note(NOTE_A, { title: "", content: "" }));
+    await created;
+    await vi.advanceTimersByTimeAsync(700);
+
+    expect(service.activeNoteId()).toBe(NOTE_A);
+    expect(patch).toHaveBeenLastCalledWith(`/scratchpad/notes/${NOTE_A}`, { content: "hello", title: "hello" });
+  });
+
+  it("never lets a page's blank creation snapshot overwrite text typed into it", async () => {
+    const { service, socket, post } = setup([]);
+    service.initialise();
+    await vi.runOnlyPendingTimersAsync();
+
+    // The realtime echo can beat the POST response; the page is written into in between.
+    const blank = note(NOTE_A, { title: "", content: "" });
+    let resolveCreate!: (value: WireScratchpadNote) => void;
+    post.mockImplementationOnce(() => new Promise<WireScratchpadNote>((resolve) => { resolveCreate = resolve; }));
+    const created = service.createNote();
+    socket.trigger(SERVER_EVENTS.SCRATCHPAD_NOTE_CREATED, { note: blank });
+    service.updateContent(NOTE_A, "typed already");
+    resolveCreate(blank);
+    await created;
+    socket.trigger(SERVER_EVENTS.SCRATCHPAD_NOTE_CREATED, { note: blank });
+
+    expect(service.notes()[0]).toMatchObject({ title: "typed already", content: "typed already" });
   });
 
   it("remembers the sheet height and clamps it to the viewport", () => {

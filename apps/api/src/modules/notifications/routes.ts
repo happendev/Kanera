@@ -22,7 +22,7 @@ import {
 import { verifyLifecycleUnsubscribeToken } from "../../lib/lifecycle-emails.js";
 import { verifyNotificationUnsubscribeToken } from "../../lib/notification-unsubscribe.js";
 import { markAllNotificationsRead, markBoardNotificationsRead, markCardNotificationsRead, markNotificationsRead, markNotificationsUnread } from "./mark-notifications-read.js";
-import { boardUnreadCounts, cardUnreadCounts, feedCounts, listNotificationsPage, notificationGroupCounts, orgUnreadCounts } from "./notification-feed.js";
+import { boardUnreadCounts, cardUnreadCounts, feedCounts, listNotificationsPage, markNotificationDayRead, notificationGroupCounts, orgUnreadCounts } from "./notification-feed.js";
 import { visibleWorkspaceRuleResponses } from "./notification-rules.js";
 import { deleteNotificationWorkspaceRule, putNotificationWorkspaceRule } from "./notification-workspace-rules.js";
 import { rotateWebhookSecret, testPersonalChannel } from "./personal-channels.js";
@@ -212,6 +212,11 @@ export async function notificationsRoutes(app: FastifyInstance) {
   app.post("/notifications/read-all", async (req) => {
     const body = dto.markAllNotificationsReadBody.parse(req.body ?? {});
     return markAllNotificationsRead({ userId: req.auth.sub, body });
+  });
+
+  app.post("/notifications/read-day", async (req) => {
+    const body = dto.markNotificationDayReadBody.parse(req.body);
+    return markNotificationDayRead({ userId: req.auth.sub, body });
   });
 
   app.get("/card-watches", async (req) => {

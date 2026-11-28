@@ -29,13 +29,14 @@ import {
   SCRATCHPAD_MIN_WIDTH,
   ScratchpadService,
 } from "./scratchpad.service";
+import { scratchpadMatchLine, scratchpadPlainLines } from "./scratchpad-text";
 import { formatDateTime } from "../../shared/date-format";
 import { mediaQuerySignal } from "../../shared/media-query.signal";
 
 /** Below this the dock has no room to be a dock and becomes a bottom sheet. Matches the shell's
  * auto-collapse breakpoint, so the sidebar and the scratchpad change shape at the same width. */
 const SHEET_QUERY = "(max-width: 900px)";
-/** The popped-out route. Exported so the shell and the route table cannot drift from each other. */
+/** The popped-out route, as registered in `app.routes.ts`. */
 const SCRATCHPAD_ROUTE = "/scratchpad";
 /** Named target so repeated pop-outs reuse one top-level window instead of opening duplicates. */
 const SCRATCHPAD_POPOUT_TARGET = "kanera-scratchpad";
@@ -96,6 +97,12 @@ export class ScratchpadPanelComponent implements OnDestroy {
   readonly variant = input<"dock" | "page">("dock");
   /** Lets the shell suspend its grid transition while the dock is following a live pointer drag. */
   readonly resizeStateChange = output<boolean>();
+  /**
+   * "Create card from this line", with the line's text as the card title. The shell decides which
+   * board it lands on and opens that board's own composer, so the scratchpad never needs to know about
+   * boards, lists or permissions. Dock only: the popped-out page has no board to open a composer on.
+   */
+  readonly createCard = output<string>();
   protected readonly isPage = computed(() => this.variant() === "page");
   /**
    * Whether the panel is on screen and owns an editor. The popped-out page is always on screen — it has
@@ -106,20 +113,10 @@ export class ScratchpadPanelComponent implements OnDestroy {
 
   protected readonly notes = this.scratchpad.notes;
   protected readonly activeNote = this.scratchpad.activeNote;
-  protected readonly open = this.scratchpad.open;
-  /**
-   * True when the shell renders this panel's trigger in its sidebar utility row. The panel then
-   * paints no fixed button of its own; the shell calls toggle() directly.
-   */
-  readonly embedded = input(false);
-
   protected readonly saveState = this.scratchpad.saveState;
   protected readonly loading = this.scratchpad.loading;
   protected readonly loadError = this.scratchpad.loadError;
   protected readonly atCapacity = this.scratchpad.atCapacity;
-  protected readonly maxNotes = MAX_SCRATCHPAD_NOTES;
-  protected readonly closeScratchpadLabel = $localize`:Tooltip on the scratchpad button while it is open:Close scratchpad`;
-  protected readonly scratchpadLabel = $localize`:Tooltip on the scratchpad button:Scratchpad`;
   protected readonly newPageLabel = $localize`:Tooltip - add a scratchpad page:New page`;
   protected readonly capacityLabel = icu(
     $localize`:Tooltip on the disabled new-page button:A scratchpad holds up to {count, plural, one {# page} other {# pages}}`,
@@ -144,6 +141,12 @@ export class ScratchpadPanelComponent implements OnDestroy {
     const anchor = this.panelMenuAnchor();
     return anchor ? { anchor, note: this.activeNote() } : null;
   });
+  /**
+   * What "Create card from this line" would use, read from the editor as the menu opens. Read then
+   * rather than tracked: the editor's selection is not a signal, and opening the menu does not move
+   * it, so the snapshot is what the user was pointing at.
+   */
+  protected readonly cardSourceText = signal("");
   protected readonly panelMenuPlacement: AnchoredPanelPlacement = {
     side: "bottom",
     align: "end",
@@ -166,10 +169,26 @@ export class ScratchpadPanelComponent implements OnDestroy {
   protected readonly pageQuery = signal("");
   /** Search only earns its row once the list is long enough to need it. */
   protected readonly showPageSearch = computed(() => this.notes().length > 5);
+  /**
+   * Pages whose name or text holds every word of the query. Searching the text, not just the name,
+   * is what makes fifty pages findable: names are often a page's first line or something short, and
+   * the thing you remember is usually further down. Every page body is already in memory (the list
+   * read returns them all), so this costs no request.
+   *
+   * `match` is the line that explains a hit the name does not, shown under the name in the list.
+   */
   protected readonly filteredPages = computed(() => {
-    const query = this.pageQuery().trim().toLocaleLowerCase();
-    if (!query) return this.notes();
-    return this.notes().filter((note) => this.tabLabel(note).toLocaleLowerCase().includes(query));
+    const tokens = this.pageQuery().trim().toLocaleLowerCase().split(/\s+/).filter(Boolean);
+    const rows = this.notes().map((note) => ({ note, match: null as string | null }));
+    if (tokens.length === 0) return rows;
+    return rows.flatMap((row) => {
+      const title = this.tabLabel(row.note).toLocaleLowerCase();
+      const text = scratchpadPlainLines(row.note.content).join("\n").toLocaleLowerCase();
+      if (!tokens.every((token) => title.includes(token) || text.includes(token))) return [];
+      if (tokens.every((token) => title.includes(token))) return [row];
+      const inText = tokens.filter((token) => !title.includes(token));
+      return [{ ...row, match: scratchpadMatchLine(row.note.content, inText) ?? scratchpadMatchLine(row.note.content, inText.slice(0, 1)) }];
+    });
   });
   protected readonly pageListPlacement: AnchoredPanelPlacement = {
     side: "bottom",
@@ -186,6 +205,15 @@ export class ScratchpadPanelComponent implements OnDestroy {
     !this.loading() && !this.loadError() && this.notes().length === 0,
   );
   protected readonly showInitialLoading = computed(() => this.loading() && this.notes().length === 0);
+  /**
+   * The empty state's first page is on its way. Anything typed meanwhile is held in `typedAhead` and
+   * shown in place of the placeholder, then becomes the page's opening text, so "Start typing" means
+   * exactly that even though there is no page to type into for one round trip.
+   */
+  protected readonly creatingFirstPage = signal(false);
+  protected readonly typedAhead = signal("");
+  /** The next seeded editor takes focus: set by the two gestures that mean "I am about to write". */
+  private focusNextSeed = false;
 
   /**
    * What the editor mounts with, resolved once per page rather than per keystroke.
@@ -196,7 +224,7 @@ export class ScratchpadPanelComponent implements OnDestroy {
    * appeared. `seedList` exists purely to give the template something to key on: `@for` with
    * `track noteId` is what forces a fresh editor (and a fresh undo stack) per page.
    */
-  protected readonly editorSeed = signal<{ noteId: string; value: string; baseline: string | null } | null>(null);
+  protected readonly editorSeed = signal<{ noteId: string; value: string; baseline: string | null; focus: boolean } | null>(null);
   /**
    * Which page the editor should be seeded from, as a plain id — the dependency the re-seed effect
    * below is allowed to have.
@@ -251,12 +279,23 @@ export class ScratchpadPanelComponent implements OnDestroy {
         if (!note) return;
         const recovered = this.scratchpad.recoveredMarkdown(note);
         if (recovered !== null) this.scratchpad.restoreRecoveredContent(note.id, recovered);
+        const focus = this.focusNextSeed;
+        this.focusNextSeed = false;
+        // The first page's realtime "created" event can arrive before its POST resolves, mounting the
+        // editor while the typed-ahead text is still only here. Hand it over now, through the ordinary
+        // pipeline, and clear it so the POST's own hand-over (`createNote`) finds nothing left to add.
+        const typed = this.creatingFirstPage() && !note.content ? this.typedAhead() : "";
+        if (typed) {
+          this.typedAhead.set("");
+          this.scratchpad.updateContent(note.id, typed);
+        }
         this.editorSeed.set({
           noteId,
-          value: recovered ?? note.content,
+          value: typed || (recovered ?? note.content),
           // Non-null tells the editor it opened on unsaved work, so it starts dirty (and keeps the
           // leave-the-page prompt armed) instead of pretending the recovered text is saved.
           baseline: recovered === null ? null : note.content,
+          focus,
         });
       });
     });
@@ -290,10 +329,6 @@ export class ScratchpadPanelComponent implements OnDestroy {
 
   protected close(): void {
     this.scratchpad.setOpen(false);
-  }
-
-  protected toggle(): void {
-    this.scratchpad.toggle();
   }
 
   /**
@@ -351,12 +386,64 @@ export class ScratchpadPanelComponent implements OnDestroy {
     this.scratchpad.setActiveNote(noteId);
   }
 
+  /**
+   * New page, caret in it. Not into the name field: on a scratchpad you write first, and the first
+   * line names the page anyway (see `ScratchpadService.updateContent`). Renaming stays one double-click
+   * or menu item away for anyone who wants a name that is not the first line.
+   */
   protected async addNote(): Promise<void> {
     if (this.atCapacity()) return;
+    this.focusNextSeed = true;
     const note = await this.scratchpad.createNote();
-    // Land straight in rename so a new page gets a name while the intent is fresh. Leaving it blank is
-    // fine too: the first thing typed into the page names it after the time (see `updateContent`).
-    if (note) this.startRename(note.id);
+    if (!note) this.focusNextSeed = false;
+  }
+
+  /**
+   * The empty state's one action. The blank page is a button, so it keeps keyboard focus while the
+   * page is created — which is what lets `onBlankKeydown` hold the keystrokes instead of letting them
+   * fall through to the page underneath as single-key shortcuts.
+   */
+  protected async startFirstPage(event?: Event): Promise<void> {
+    // Safari does not focus a button on click; without this the typed-ahead keys would land on <body>.
+    (event?.currentTarget as HTMLElement | undefined)?.focus();
+    if (this.creatingFirstPage() || this.atCapacity()) return;
+    this.creatingFirstPage.set(true);
+    this.focusNextSeed = true;
+    try {
+      const note = await this.scratchpad.createNote(() => this.typedAhead());
+      if (!note) this.focusNextSeed = false;
+    } finally {
+      this.creatingFirstPage.set(false);
+      this.typedAhead.set("");
+    }
+  }
+
+  protected onBlankKeydown(event: KeyboardEvent): void {
+    if (event.ctrlKey || event.metaKey || event.altKey || event.isComposing) return;
+    if (event.key === "Backspace") {
+      if (!this.creatingFirstPage()) return;
+      event.preventDefault();
+      this.typedAhead.update((text) => text.slice(0, -1));
+      return;
+    }
+    // Enter and Space are the button's own activation; a second press mid-request must not queue
+    // another page, and is otherwise harmless to drop.
+    if ((event.key === "Enter" || event.key === " ") && this.creatingFirstPage()) {
+      event.preventDefault();
+      if (event.key === " ") this.typedAhead.update((text) => text + " ");
+      return;
+    }
+    if (event.key.length !== 1 || event.key === " ") return;
+    // Claim the key: prevented events are ignored by the shortcut dispatcher.
+    event.preventDefault();
+    this.typedAhead.update((text) => text + event.key);
+    void this.startFirstPage();
+  }
+
+  protected createCardFromLine(): void {
+    const title = this.cardSourceText();
+    this.closePanelMenu();
+    if (title) this.createCard.emit(title);
   }
 
   protected onContentChange(markdown: string): void {
@@ -414,6 +501,7 @@ export class ScratchpadPanelComponent implements OnDestroy {
     event.stopPropagation();
     this.closePageList();
     const open = this.panelMenuAnchor() !== null;
+    if (!open) this.cardSourceText.set(this.editorComponent()?.selectedOrCurrentLineText() ?? "");
     this.panelMenuAnchor.set(open ? null : (event.currentTarget as HTMLElement));
   }
 
@@ -453,7 +541,7 @@ export class ScratchpadPanelComponent implements OnDestroy {
       const first = this.filteredPages()[0];
       if (!first) return;
       event.preventDefault();
-      this.selectPageFromList(first.id);
+      this.selectPageFromList(first.note.id);
       return;
     }
     if (event.key === "ArrowDown") {
@@ -474,7 +562,6 @@ export class ScratchpadPanelComponent implements OnDestroy {
     this.toasts.undoable({ message: $localize`:Undo toast after deleting a scratchpad page:Page "${label}:title:" deleted.`, icon: "trash", undo: restore, commit });
   }
 
-  /** Reorder from the panel menu (Move page up / down): reachable by pointer, touch and keyboard alike. */
   // ── Resize ─────────────────────────────────────────────────────────────────
 
   protected onResizePointerDown(event: PointerEvent): void {
