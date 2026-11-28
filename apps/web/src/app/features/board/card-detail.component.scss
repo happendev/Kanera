@@ -2447,7 +2447,7 @@
 
 .checklist-actions {
   display: flex;
-  align-items: flex-start;
+  align-items: center; // The outlined 30px "Add checklist" and the ghost 26px template button share a centre line.
   flex-wrap: wrap;
   gap: 6px;
   position: relative;
@@ -3285,8 +3285,10 @@ button.checklist-hide-toggle {
   }
 
   // The outlined section button keeps its 30px look, as .attach-upload does: the 10px section gap
-  // above and 20px below leave room for a 44px halo.
-  .checklist-actions > .checklist-add-btn {
+  // above and 20px below leave room for a 44px halo. "Add from template" shares that row, so it
+  // takes the same 30px + halo or it would sit lower than "Add checklist".
+  .checklist-actions > .checklist-add-btn,
+  .checklist-template-wrap > .checklist-add-btn {
     position: relative;
     height: var(--h-md);
 
