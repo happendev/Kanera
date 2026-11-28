@@ -15,6 +15,7 @@ import { DatePickerPopover } from "./date-picker.popover";
 import type { DueDateSlotSelection } from "./due-date.util";
 import { ANCHORED_HOST_STYLES, type AnchoredPanelPlacement } from "../../shared/anchored-panel";
 import { AnchoredPanelDirective } from "../../shared/anchored-panel.directive";
+import { MenuDirective } from "../../shared/menu.directive";
 import { byPosition } from "../../shared/position-sort";
 
 type AnyCard = Card | WireCard | WireCardSummary;
@@ -25,11 +26,11 @@ const BULK_MENU_WIDTH = 232;
 @Component({
   selector: "k-bulk-card-actions-menu",
   standalone: true,
-  imports: [AnchoredPanelDirective, AvatarComponent, BoardPickerPopover, DatePickerPopover],
+  imports: [AnchoredPanelDirective, AvatarComponent, BoardPickerPopover, DatePickerPopover, MenuDirective],
   hostDirectives: [AnchoredPanelDirective],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <div class="bcam-panel" (click)="$event.stopPropagation()">
+    <div kMenu class="bcam-panel" (click)="$event.stopPropagation()">
       <div class="bcam-head">
         <span i18n>{ selectedCount(), plural, other {{{ selectedCount() }} selected} }</span>
         @if (selectedBoardCount() > 1) {
@@ -37,17 +38,17 @@ const BULK_MENU_WIDTH = 232;
         }
       </div>
 
-      <button type="button" class="bcam-item" (click)="setCompletion($event, true)" [disabled]="saving()">
+      <button type="button" class="k-menu-item bcam-item" (click)="setCompletion($event, true)" [disabled]="saving()">
         <i aria-hidden="true" class="ti ti-circle-check"></i>
         <span i18n="Bulk card menu item">Mark complete</span>
       </button>
-      <button type="button" class="bcam-item" (click)="setCompletion($event, false)" [disabled]="saving()">
+      <button type="button" class="k-menu-item bcam-item" (click)="setCompletion($event, false)" [disabled]="saving()">
         <i aria-hidden="true" class="ti ti-circle"></i>
         <span i18n="Bulk card menu item">Mark incomplete</span>
       </button>
 
       <div class="bcam-sub">
-        <button #dateTrigger type="button" class="bcam-item" [class.is-active]="dateOpen()" (click)="toggleSub($event, 'date')">
+        <button #dateTrigger type="button" class="k-menu-item bcam-item" [class.is-active]="dateOpen()" aria-haspopup="dialog" [attr.aria-expanded]="dateOpen()" (click)="toggleSub($event, 'date')">
           <i aria-hidden="true" class="ti ti-calendar-event"></i>
           <span i18n="Bulk card menu item">Set due date...</span>
           <i aria-hidden="true" class="ti ti-chevron-right bcam-chev"></i>
@@ -65,7 +66,7 @@ const BULK_MENU_WIDTH = 232;
       </div>
 
       <div class="bcam-sub">
-        <button #labelsTrigger type="button" class="bcam-item" [class.is-active]="labelsOpen()" (click)="toggleSub($event, 'labels')" [disabled]="!workspaceActionsEnabled()" [title]="workspaceActionsEnabled() ? '' : oneWorkspaceHint">
+        <button #labelsTrigger type="button" class="k-menu-item bcam-item" [class.is-active]="labelsOpen()" aria-haspopup="dialog" [attr.aria-expanded]="labelsOpen()" (click)="toggleSub($event, 'labels')" [disabled]="!workspaceActionsEnabled()" [title]="workspaceActionsEnabled() ? '' : oneWorkspaceHint">
           <i aria-hidden="true" class="ti ti-tag"></i>
           <span i18n="Bulk card menu item: edit labels">Labels</span>
           <i aria-hidden="true" class="ti ti-chevron-right bcam-chev"></i>
@@ -93,7 +94,7 @@ const BULK_MENU_WIDTH = 232;
       </div>
 
       <div class="bcam-sub">
-        <button #membersTrigger type="button" class="bcam-item" [class.is-active]="membersOpen()" (click)="toggleSub($event, 'members')">
+        <button #membersTrigger type="button" class="k-menu-item bcam-item" [class.is-active]="membersOpen()" aria-haspopup="dialog" [attr.aria-expanded]="membersOpen()" (click)="toggleSub($event, 'members')">
           <i aria-hidden="true" class="ti ti-users"></i>
           <span i18n="Bulk card menu item: edit assignees">Assignees</span>
           <i aria-hidden="true" class="ti ti-chevron-right bcam-chev"></i>
@@ -121,7 +122,7 @@ const BULK_MENU_WIDTH = 232;
       </div>
 
       <div class="bcam-sub">
-        <button #listsTrigger type="button" class="bcam-item" [class.is-active]="listsOpen()" (click)="toggleSub($event, 'lists')" [disabled]="!workspaceActionsEnabled()" [title]="workspaceActionsEnabled() ? '' : oneWorkspaceHint">
+        <button #listsTrigger type="button" class="k-menu-item bcam-item" [class.is-active]="listsOpen()" aria-haspopup="dialog" [attr.aria-expanded]="listsOpen()" (click)="toggleSub($event, 'lists')" [disabled]="!workspaceActionsEnabled()" [title]="workspaceActionsEnabled() ? '' : oneWorkspaceHint">
           <i aria-hidden="true" class="ti ti-arrows-transfer-down"></i>
           <span i18n="Bulk card menu item">Move to list</span>
           <i aria-hidden="true" class="ti ti-chevron-right bcam-chev"></i>
@@ -129,7 +130,7 @@ const BULK_MENU_WIDTH = 232;
         @if (listsOpen()) {
           <div class="bcam-picker" kAnchoredPanel [apAnchor]="listsTrigger" [apPlacement]="submenuPlacement" (apDismissed)="listsOpen.set(false)">
             @for (list of lists(); track list.id) {
-              <button type="button" class="bcam-picker-row" (click)="moveToList(list.id)" [disabled]="saving()">
+              <button type="button" class="k-menu-item bcam-picker-row" (click)="moveToList(list.id)" [disabled]="saving()">
                 <i aria-hidden="true" [class]="'ti ti-' + (list.icon || 'list')" [style.color]="list.color ? 'var(--color-' + list.color + ')' : null"></i>
                 <span>{{ list.name }}</span>
               </button>
@@ -138,18 +139,18 @@ const BULK_MENU_WIDTH = 232;
         }
       </div>
 
-      <button type="button" class="bcam-item" (click)="openCustomFields($event)" [disabled]="saving() || !workspaceActionsEnabled()" [title]="workspaceActionsEnabled() ? '' : oneWorkspaceHint">
+      <button type="button" class="k-menu-item bcam-item" (click)="openCustomFields($event)" [disabled]="saving() || !workspaceActionsEnabled()" [title]="workspaceActionsEnabled() ? '' : oneWorkspaceHint">
         <i aria-hidden="true" class="ti ti-forms"></i>
         <span i18n="Bulk card menu item">Custom fields...</span>
       </button>
 
-      <button type="button" class="bcam-item" (click)="duplicate($event)" [disabled]="saving()">
+      <button type="button" class="k-menu-item bcam-item" (click)="duplicate($event)" [disabled]="saving()">
         <i aria-hidden="true" class="ti ti-copy"></i>
         <span i18n="Bulk card menu item">Duplicate cards</span>
       </button>
 
       <div class="bcam-sub">
-        <button type="button" class="bcam-item" [class.is-active]="copyBoardOpen()" (click)="toggleSub($event, 'copyBoard')" [disabled]="saving()">
+        <button type="button" class="k-menu-item bcam-item" [class.is-active]="copyBoardOpen()" aria-haspopup="dialog" [attr.aria-expanded]="copyBoardOpen()" (click)="toggleSub($event, 'copyBoard')" [disabled]="saving()">
           <i aria-hidden="true" class="ti ti-copy-plus"></i>
           <span i18n="Bulk card menu item">Copy to board...</span>
           <i aria-hidden="true" class="ti ti-chevron-right bcam-chev"></i>
@@ -179,7 +180,7 @@ const BULK_MENU_WIDTH = 232;
           <button type="button" class="bcam-confirm-cancel" (click)="hideArchiveConfirmation($event)" i18n>Cancel</button>
         </div>
       } @else {
-        <button type="button" class="bcam-item bcam-danger" (click)="showArchiveConfirmation($event)" [disabled]="saving()">
+        <button type="button" class="k-menu-item bcam-item bcam-danger" (click)="showArchiveConfirmation($event)" [disabled]="saving()">
           <i aria-hidden="true" class="ti ti-archive"></i>
           <span i18n="Bulk card menu item">Archive cards</span>
         </button>
@@ -256,7 +257,10 @@ const BULK_MENU_WIDTH = 232;
         white-space: nowrap;
       }
 
+      /* :focus-visible restated: the transparent fill above out-ranks the shared .k-menu-item focus
+         wash, which left the keyboard-focused row invisible. */
       &:hover,
+      &:focus-visible,
       &.is-active {
         background: var(--surface-hover);
       }
@@ -391,6 +395,7 @@ const BULK_MENU_WIDTH = 232;
       }
 
       &:hover:not(:disabled),
+      &:focus-visible,
       &:active:not(:disabled) {
         background: var(--danger-soft);
       }

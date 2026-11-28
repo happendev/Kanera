@@ -35,7 +35,7 @@
       }
       @if (showBulkListActions() && otherLists().length) {
       <div class="menu-sub">
-        <button #moveListBtn class="k-menu-item" [class.is-active]="showMoveListPicker()" (click)="toggleMoveListPicker()">
+        <button #moveListBtn class="k-menu-item" [class.is-active]="showMoveListPicker()" aria-haspopup="menu" [attr.aria-expanded]="showMoveListPicker()" (click)="toggleMoveListPicker()">
           <i aria-hidden="true" class="ti ti-arrows-transfer-down"></i>
           <span i18n="List menu item">Move all cards to…</span>
           <i aria-hidden="true" class="ti ti-chevron-right k-menu-chevron"></i>
