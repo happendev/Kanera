@@ -2028,6 +2028,21 @@ export class DescriptionEditorComponent implements AfterViewInit, OnDestroy {
     this.unsavedWork.setDirty(this.unsavedWorkSource, this.differsFromClean(this.markdown()));
   }
 
+  /**
+   * The words the user is pointing at: the selection when there is one, otherwise the whole block
+   * the caret sits in (a paragraph, heading, or one list/task item). Plain text, for hosts that turn
+   * a line into something else, such as the scratchpad's "Create card from this line".
+   */
+  selectedOrCurrentLineText(): string {
+    const editor = this.editor;
+    if (!editor) return "";
+    const { from, to, $head } = editor.state.selection;
+    const text = from !== to
+      ? editor.state.doc.textBetween(from, to, " ", " ")
+      : $head.parent.isTextblock ? $head.parent.textContent : "";
+    return text.replace(/\s+/g, " ").trim();
+  }
+
   // Whether this editor instance currently holds unsaved changes (live edits or a recovered draft).
   // Lets an owning view scope an unsaved-work prompt to just this editor rather than the whole page.
   isDirty(): boolean {

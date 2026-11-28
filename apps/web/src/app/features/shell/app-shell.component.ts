@@ -29,6 +29,7 @@ import { MyPrioritiesService } from "../../core/priorities/my-priorities.service
 import { KANERA_DOCS_URL } from "../../shared/docs-link.component";
 import { PwaInstallService } from "../../core/install/pwa-install.service";
 import { ToastService } from "../../shared/toast.service";
+import { COMPOSE_TITLE_STATE, NEW_CARD_EVENT, type NewCardRequest } from "../board/new-card-request";
 import { GettingStartedService } from "../../core/getting-started/getting-started.service";
 import { ScratchpadPanelComponent } from "../scratchpad/scratchpad-panel.component";
 import { ScratchpadService } from "../scratchpad/scratchpad.service";
@@ -116,8 +117,6 @@ type SidebarSwipe = {
   styleUrl: "./app-shell.component.scss",
   host: {
     "[style.--sidebar-swipe-width]": "sidebarSwipeWidth() === null ? null : sidebarSwipeWidth() + 'px'",
-    // Removing the left-most scratchpad trigger also shrinks the page-header exclusion band. The
-    // bell and Up next keep their fixed positions, so their row stays aligned at every viewport size.
     // The bell, Up next and scratchpad triggers live in the sidebar utility row, so no page header
     // has to reserve a band for them. The token stays declared for the height contract only.
     "[style.--bell-clearance]": "'0px'",
@@ -126,10 +125,10 @@ type SidebarSwipe = {
     "[class.scratchpad-docked]": "showScratchpad() && scratchpad.open() && !isScratchpadSheet()",
     "[class.scratchpad-resizing]": "scratchpadResizing()",
     "[style.--scratchpad-width.px]": "scratchpad.width()",
-    // How far the fixed top-right trigger buttons (bell, Up next, scratchpad) must move left to stay
-    // over the page instead of floating on top of the dock's own header. Published here because all
-    // three live in sibling components that position against the viewport, and the shell is the only
-    // place that knows the dock's current width. 0 whenever the dock is closed or in sheet mode.
+    // How far the notifications and Up next drawers' fixed elements must move left to stay over the
+    // page instead of the dock. Published here because those live in sibling components that position
+    // against the viewport, and the shell is the only place that knows the dock's current width. 0
+    // whenever the dock is closed or in sheet mode.
     "[style.--scratchpad-dock-offset.px]": "showScratchpad() && scratchpad.open() && !isScratchpadSheet() ? scratchpad.width() : 0",
   },
 })
@@ -960,6 +959,17 @@ export class AppShellComponent implements OnInit, OnDestroy {
         run: () => this.scratchpad.toggle(),
       },
       {
+        // Capture without leaving what you are doing: ⌘K, type, Enter on this row. Same Inbox page and
+        // server-side append as the MCP/CLI capture, so there is one quick-capture model everywhere.
+        id: "scratchpad-capture",
+        label: $localize`:Command palette action that adds the typed text to the scratchpad:Add to scratchpad`,
+        detail: (query) => $localize`:Command palette action detail - the typed text becomes a task on the scratchpad page named Inbox. Keep "Inbox" in English, it is the page's literal name:"${query}:text:" becomes a task on your Inbox page`,
+        icon: "notes",
+        takesQuery: true,
+        when: () => this.showScratchpad() && this.online(),
+        run: (query) => this.captureToScratchpad(query),
+      },
+      {
         id: "scratchpad-close",
         label: $localize`:Command palette action:Close scratchpad`,
         detail: $localize`:Command palette action detail:Hide your personal notes`,
@@ -1029,18 +1039,47 @@ export class AppShellComponent implements OnInit, OnDestroy {
     return boardId ? { boardId, here: false } : null;
   }
 
-  private paletteNewCard(): void {
+  private paletteNewCard(title?: string): void {
     const target = this.paletteNewCardTarget();
     if (!target) return;
     if (target.here) {
       // The palette lives above the routed page. This narrow event keeps it decoupled from the
       // route-scoped BoardState while still opening the board's one canonical composer.
-      window.dispatchEvent(new CustomEvent("kanera:new-card"));
+      window.dispatchEvent(new CustomEvent<NewCardRequest>(NEW_CARD_EVENT, { detail: { title } }));
       return;
     }
     // Off-board the page does not exist yet, so the request rides the URL and the board page opens
-    // the composer once it has loaded enough to know the user may edit.
-    void this.router.navigate(["/b", target.boardId], { queryParams: { compose: "card" } });
+    // the composer once it has loaded enough to know the user may edit. A title rides in history
+    // state rather than the query string: it is the user's own text and has no business in a URL.
+    void this.router.navigate(["/b", target.boardId], {
+      queryParams: { compose: "card" },
+      ...(title ? { state: { [COMPOSE_TITLE_STATE]: title } } : {}),
+    });
+  }
+
+  /**
+   * The scratchpad's "Create card from this line": the same target as the palette's new-card verb
+   * (this board, else the most recent one), with the line as the title. Nothing opens when there is no
+   * board the user may add to, so the menu item fails quietly rather than with a dead end.
+   */
+  protected createCardFromScratchpad(title: string): void {
+    if (!this.paletteNewCardTarget()) {
+      this.toast.info($localize`:Toast when a scratchpad line cannot become a card because the user cannot add cards to any board:There's no board you can add cards to.`, "square-rounded-plus");
+      return;
+    }
+    this.paletteNewCard(title);
+  }
+
+  /** ⌘K's "Add to scratchpad": the typed query becomes a task on the scratchpad's Inbox page. */
+  private captureToScratchpad(text: string): void {
+    const value = text.trim();
+    if (!value) return;
+    void this.toast.promise(this.scratchpad.capture(value), {
+      loading: $localize`:Toast while a quick capture is being added to the scratchpad:Adding to your scratchpad…`,
+      success: $localize`:Toast after a quick capture was added to the scratchpad page named Inbox. Keep "Inbox" in English, it is the page's literal name:Added to your scratchpad Inbox.`,
+      error: $localize`:Toast when a quick capture to the scratchpad failed:Couldn't add that to your scratchpad. Try again in a moment.`,
+      icon: "notes",
+    }).catch(() => undefined);
   }
 
   async ngOnInit() {

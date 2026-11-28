@@ -94,7 +94,7 @@ type FlatResult =
                   </button>
                 }
               }
-              @if (flat().length === 0 && !search.loading() && hasQuery()) {
+              @if (flat().length === queryCommands().length && !search.loading() && hasQuery()) {
                 <div class="empty" role="status" aria-live="polite">
                   <i aria-hidden="true" class="ti ti-mood-empty"></i>
                   <span i18n="Search empty state">No results for "{{ search.query() // i18n(ph="query") }}"</span>
@@ -206,6 +206,30 @@ type FlatResult =
                       <span class="snippet" [innerHTML]="a.snippet"></span>
                       <span class="meta">{{ attachmentMeta(a) }}</span>
                     </span>
+                  </button>
+                }
+              }
+
+              <!-- Verbs that act on the query itself; last, so Enter still opens a matching result. -->
+              @if (queryCommands().length) {
+                <div class="group-label"><i aria-hidden="true" class="ti ti-bolt"></i> <ng-container i18n="Search result group heading - actions that use the typed text, such as adding it to the scratchpad">Use this text</ng-container></div>
+                @for (command of queryCommands(); track command.id; let i = $index) {
+                  <button
+                    [id]="resultId(queryCommandsOffset() + i)"
+                    type="button"
+                    class="row command-row"
+                    role="option"
+                    [class.active]="highlightedIndex() === queryCommandsOffset() + i"
+                    [attr.aria-selected]="highlightedIndex() === queryCommandsOffset() + i"
+                    (mouseenter)="highlightedIndex.set(queryCommandsOffset() + i)"
+                    (click)="select(command)"
+                  >
+                    <span class="row-icon"><i aria-hidden="true" [class]="'ti ti-' + command.icon"></i></span>
+                    <span class="row-main">
+                      <span class="row-title">{{ command.label }}</span>
+                      <span class="meta">{{ command.detail }}</span>
+                    </span>
+                    <i class="ti ti-arrow-right command-arrow" aria-hidden="true"></i>
                   </button>
                 }
               }
@@ -469,12 +493,27 @@ export class GlobalSearchOverlayComponent {
       { id: "settings", label: $localize`:Command palette action:Open Settings`, detail: $localize`:Command palette action description:Workspace and account preferences`, icon: "settings", keys: "g s", run: () => void this.router.navigate(["/settings"]) },
     ];
     return [...this.palette.actions(), ...navigation]
-      .filter((action) => (action.when?.() ?? true) && actionMatchesQuery(action, query))
-      .map((action): PaletteCommand => {
-        const keys = typeof action.keys === "function" ? action.keys() : action.keys;
-        return { ...action, kind: "command", detail: resolveDetail(action.detail), keys: keys ? formatShortcut(keys) : null };
-      });
+      .filter((action) => !action.takesQuery && (action.when?.() ?? true) && actionMatchesQuery(action, query))
+      .map((action) => this.toCommand(action, query));
   });
+
+  /**
+   * Verbs that act on the query (see `PaletteAction.takesQuery`), listed after every content result.
+   * Withheld while a search is in flight: the results have not arrived yet, and Enter would otherwise
+   * act on the query in the instant before the card the user was looking for appears above it.
+   */
+  readonly queryCommands = computed<PaletteCommand[]>(() => {
+    const query = this.search.query().trim();
+    if (!query || this.search.loading()) return [];
+    return this.palette.actions()
+      .filter((action) => action.takesQuery && (action.when?.() ?? true))
+      .map((action) => this.toCommand(action, query));
+  });
+
+  private toCommand(action: PaletteAction, query: string): PaletteCommand {
+    const keys = typeof action.keys === "function" ? action.keys() : action.keys;
+    return { ...action, kind: "command", detail: resolveDetail(action.detail, query), keys: keys ? formatShortcut(keys) : null };
+  }
 
   // Group offsets into the flattened list used for keyboard navigation.
   readonly cardsOffset = computed(() => this.commands().length);
@@ -483,6 +522,7 @@ export class GlobalSearchOverlayComponent {
   readonly attachmentsOffset = computed(
     () => this.commands().length + this.cards().length + this.notes().length + this.comments().length,
   );
+  readonly queryCommandsOffset = computed(() => this.attachmentsOffset() + this.attachments().length);
 
   readonly flat = computed<FlatResult[]>(() => [
     ...this.commands(),
@@ -490,6 +530,7 @@ export class GlobalSearchOverlayComponent {
     ...this.notes().map((data): FlatResult => ({ kind: "note", data })),
     ...this.comments().map((data): FlatResult => ({ kind: "comment", data })),
     ...this.attachments().map((data): FlatResult => ({ kind: "attachment", data })),
+    ...this.queryCommands(),
   ]);
 
   readonly highlightedIndex = signal(0);
@@ -553,7 +594,7 @@ export class GlobalSearchOverlayComponent {
 
   select(item: FlatResult) {
     if (item.kind === "command") {
-      item.run();
+      item.run(this.search.query().trim());
     } else if (item.kind === "note") {
       const note = item.data;
       if (note.boardId) {

@@ -12,8 +12,9 @@ export interface PaletteAction {
   /**
    * One line under the label: where the action lands or what it changes. A function when the target
    * depends on state, e.g. which board a new card lands on; read inside a computed, so it may use signals.
+   * A `takesQuery` action receives the trimmed query, so it can say what will happen to it.
    */
-  detail: string | (() => string);
+  detail: string | ((query: string) => string);
   /** Tabler icon name without the `ti-` prefix. */
   icon: string;
   /** Extra words the query may match that are not in the label, e.g. "dark" for the theme toggle. */
@@ -28,7 +29,14 @@ export interface PaletteAction {
    * lives: an action the user is not allowed to take must not be listed, rather than listed and refused.
    */
   when?: () => boolean;
-  run: () => void;
+  /**
+   * The action acts on the query itself rather than being found by it ("Add 'call the bank' to the
+   * scratchpad"). Such an action is offered for any non-empty query, and the overlay lists it after
+   * the content results: Enter on a query that finds a card must still open the card.
+   */
+  takesQuery?: boolean;
+  /** `query` is the trimmed palette query; only `takesQuery` actions need it. */
+  run: (query: string) => void;
 }
 
 /**
@@ -61,6 +69,6 @@ export function actionMatchesQuery(action: Pick<PaletteAction, "label" | "detail
   return tokens.every((token) => haystack.includes(token));
 }
 
-export function resolveDetail(detail: PaletteAction["detail"]): string {
-  return typeof detail === "function" ? detail() : detail;
+export function resolveDetail(detail: PaletteAction["detail"], query = ""): string {
+  return typeof detail === "function" ? detail(query) : detail;
 }

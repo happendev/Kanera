@@ -101,7 +101,6 @@
       "src/app/app.routes.ts",
       "src/app/features/account-settings/preferences/preferences.page.html",
       "src/app/features/scratchpad/scratchpad-panel.component.html",
-      "src/app/features/scratchpad/scratchpad-panel.component.ts",
       "src/app/features/scratchpad/scratchpad.page.ts",
       "src/app/features/shell/app-shell.component.html",
       "src/app/features/shell/app-shell.component.ts"
@@ -6417,8 +6416,8 @@
       "src/app/features/account-settings/preferences/preferences.page.html"
     ]
   },
-  "57119331648237355": "Keep the scratchpad button available in the app header. Turn this off if you do not use the scratchpad.",
-  "@57119331648237355": {
+  "1181273579421625138": "Keep the scratchpad button in the sidebar. Turn this off if you do not use the scratchpad.",
+  "@1181273579421625138": {
     "x-files": [
       "src/app/features/account-settings/preferences/preferences.page.html"
     ]
@@ -22654,9 +22653,9 @@
       "src/app/features/scratchpad/scratchpad-panel.component.html"
     ]
   },
-  "8451861101491485623": "Your latest changes have not been saved. Check your connection.",
-  "@8451861101491485623": {
-    "description": "Tooltip on the scratchpad save error",
+  "3710111157360332193": "Your latest changes have not been saved. Click to try again.",
+  "@3710111157360332193": {
+    "description": "Tooltip on the scratchpad save error button",
     "x-files": [
       "src/app/features/scratchpad/scratchpad-panel.component.html"
     ]
@@ -22688,7 +22687,6 @@
   "@3217727036148665262": {
     "x-files": [
       "src/app/features/scratchpad/scratchpad-panel.component.html",
-      "src/app/features/scratchpad/scratchpad-panel.component.ts",
       "src/app/features/shell/app-shell.component.ts"
     ]
   },
@@ -22723,6 +22721,13 @@
   "8529361575098374019": "No pages found",
   "@8529361575098374019": {
     "description": "Empty state of the scratchpad page search",
+    "x-files": [
+      "src/app/features/scratchpad/scratchpad-panel.component.html"
+    ]
+  },
+  "5449635391295229761": "Create card from this line",
+  "@5449635391295229761": {
+    "description": "Menu item: create a card whose title is the scratchpad line the caret is on, or the selected text",
     "x-files": [
       "src/app/features/scratchpad/scratchpad-panel.component.html"
     ]
@@ -22776,9 +22781,9 @@
       "src/app/features/scratchpad/scratchpad-panel.component.html"
     ]
   },
-  "4916961649634356235": "A private page only you can see. It saves as you type.",
-  "@4916961649634356235": {
-    "description": "Hint in an empty scratchpad",
+  "490361059840111705": "A private page only you can see.",
+  "@490361059840111705": {
+    "description": "Hint in an empty scratchpad that has no pages yet",
     "x-files": [
       "src/app/features/scratchpad/scratchpad-panel.component.html"
     ]
@@ -22825,9 +22830,16 @@
       "src/app/features/scratchpad/scratchpad.service.ts"
     ]
   },
-  "3632174471633208548": "{$date} at {$time}",
-  "@3632174471633208548": {
-    "description": "Default name for a new scratchpad page, for example \"11 Aug at 2.32 PM\"",
+  "791080634922174986": "Couldn't add a page. Try again in a moment.",
+  "@791080634922174986": {
+    "description": "Toast when a new scratchpad page could not be created",
+    "x-files": [
+      "src/app/features/scratchpad/scratchpad.service.ts"
+    ]
+  },
+  "6667689868601639143": "Couldn't delete the page. It's back in your scratchpad.",
+  "@6667689868601639143": {
+    "description": "Toast when deleting a scratchpad page failed and the page was put back",
     "x-files": [
       "src/app/features/scratchpad/scratchpad.service.ts"
     ]
@@ -22870,6 +22882,13 @@
   "6377946989545534165": "No results for \"{$QUERY}\"",
   "@6377946989545534165": {
     "description": "Search empty state",
+    "x-files": [
+      "src/app/features/search/global-search-overlay.component.ts"
+    ]
+  },
+  "5585167500648699532": "Use this text",
+  "@5585167500648699532": {
+    "description": "Search result group heading - actions that use the typed text, such as adding it to the scratchpad",
     "x-files": [
       "src/app/features/search/global-search-overlay.component.ts"
     ]
@@ -23867,6 +23886,20 @@
       "src/app/features/shell/app-shell.component.ts"
     ]
   },
+  "349256267671001301": "Add to scratchpad",
+  "@349256267671001301": {
+    "description": "Command palette action that adds the typed text to the scratchpad",
+    "x-files": [
+      "src/app/features/shell/app-shell.component.ts"
+    ]
+  },
+  "1306209685453459529": "\"{$text}\" becomes a task on your Inbox page",
+  "@1306209685453459529": {
+    "description": "Command palette action detail - the typed text becomes a task on the scratchpad page named Inbox. Keep \"Inbox\" in English, it is the page's literal name",
+    "x-files": [
+      "src/app/features/shell/app-shell.component.ts"
+    ]
+  },
   "3067135806319003080": "Hide your personal notes",
   "@3067135806319003080": {
     "description": "Command palette action detail",
@@ -23933,6 +23966,34 @@
   "2876998204371065429": "help keys",
   "@2876998204371065429": {
     "description": "Extra search words for the \"Keyboard shortcuts\" command palette action, space-separated",
+    "x-files": [
+      "src/app/features/shell/app-shell.component.ts"
+    ]
+  },
+  "8311471155496207163": "There's no board you can add cards to.",
+  "@8311471155496207163": {
+    "description": "Toast when a scratchpad line cannot become a card because the user cannot add cards to any board",
+    "x-files": [
+      "src/app/features/shell/app-shell.component.ts"
+    ]
+  },
+  "8111806761903340245": "Adding to your scratchpad…",
+  "@8111806761903340245": {
+    "description": "Toast while a quick capture is being added to the scratchpad",
+    "x-files": [
+      "src/app/features/shell/app-shell.component.ts"
+    ]
+  },
+  "473805830523837664": "Added to your scratchpad Inbox.",
+  "@473805830523837664": {
+    "description": "Toast after a quick capture was added to the scratchpad page named Inbox. Keep \"Inbox\" in English, it is the page's literal name",
+    "x-files": [
+      "src/app/features/shell/app-shell.component.ts"
+    ]
+  },
+  "27305165605857448": "Couldn't add that to your scratchpad. Try again in a moment.",
+  "@27305165605857448": {
+    "description": "Toast when a quick capture to the scratchpad failed",
     "x-files": [
       "src/app/features/shell/app-shell.component.ts"
     ]

@@ -3211,7 +3211,7 @@
     "packages/shared/src/dto/reminder-limits.ts": "1f3bcaf1bbd3f74208999c215edf57ca70f432104d8c1a1264598edb6c67ec34",
     "packages/shared/src/dto/route-params.ts": "73a1b04a8f21b7c38d784511b0283879ba0ae9dc065ff1230cc616e6b90bc107",
     "packages/shared/src/dto/schedule.ts": "c85d8513a23ec7b61be66fab7f4dcc23bbd12a7c8f7a91d883a7852d959a971d",
-    "packages/shared/src/dto/scratchpad-notes.ts": "b4321f96bb830fc7eded3f2a8fedcba5b52a1bc110511a3b1d679d363ed0eaa5",
+    "packages/shared/src/dto/scratchpad-notes.ts": "3962ff7a4a7b940b040cf0f4d2747d275a656436faf7bc1ed486c0d6577eed7e",
     "packages/shared/src/dto/search.ts": "26fca999791c031820c2a7b91c328697861918ac724f554aec86dd46ef1739a1",
     "packages/shared/src/dto/separators.ts": "edd3f589daea2c98a6da11cd9e0a100fc98a7691c9e8b476a4158401be8286af",
     "packages/shared/src/dto/storage-limits.ts": "d79cb4de62092e820493a98a2a03fcc4060d7bcefc635c02bc1150c8fd9e3065",
