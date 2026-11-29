@@ -18,8 +18,10 @@
   border-color: var(--border-strong);
 }
 
+// Scope the no-theme check to <html>, where data-theme lives: a bare :not([data-theme]) also
+// matches <body>, so these light values would leak into dark/carbon on a light-mode OS.
 @media (prefers-color-scheme: light) {
-  :host-context(:not([data-theme])) {
+  :host-context(html:not([data-theme])) {
     box-shadow: none;
     border-color: var(--border-strong);
   }
