@@ -210,8 +210,10 @@
   }
 }
 
+// Scope the no-theme check to <html>, where data-theme lives: a bare :not([data-theme]) also
+// matches <body>, so these light values would leak into dark/carbon on a light-mode OS.
 @media (prefers-color-scheme: light) {
-  :host-context(:not([data-theme])) {
+  :host-context(html:not([data-theme])) {
     .strip-toggle.is-engaged,
     .strip-toggle.is-engaged:hover:not(:disabled) {
       background: var(--surface-hover);
@@ -799,7 +801,7 @@
 }
 
 @media (prefers-color-scheme: light) {
-  :host-context(:not([data-theme])) {
+  :host-context(html:not([data-theme])) {
     .section-icon {
       color: var(--section-tone);
       box-shadow: inset 0 0 0 1px var(--border);
