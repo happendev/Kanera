@@ -19,7 +19,7 @@ export interface ActivityStripSeries {
   counts: ReadonlyMap<string, number>;
 }
 
-/** One day column. `weekStart` marks Mondays, which get a subtle separator. */
+/** One day column. `weekStart` marks Mondays, which open a new week group. */
 export interface ActivityStripCell {
   date: string;
   count: number;
@@ -64,8 +64,8 @@ export function buildActivityStripCells(
       count,
       level: count === 0 ? 0 : (Math.min(4, Math.ceil((count / Math.max(peak, 1)) * 4)) as 1 | 2 | 3 | 4),
       label: $localize`:Activity strip day tooltip, e.g. "3 moves · Wed, 22 Jul":${activityCountLabel(series, count)}:count: · ${formatDate(day, "weekday", { now: day })}:day:`,
-      // Monday starts a new week: a stronger left edge keeps the eye from losing its place across
-      // dozens of otherwise undifferentiated columns.
+      // Monday starts a new week group (a wider gap before it), which keeps the eye from losing its
+      // place across dozens of otherwise undifferentiated columns.
       weekStart: day.getDay() === 1,
     });
   }
@@ -104,23 +104,10 @@ export function buildActivityStripCells(
         </div>
       </header>
       <div class="activity-strips">
-        <!-- The period as a faint column wash behind every strip, so it reads across all the rows
-             rather than only above the bar under the last one. Out of flow (absolutely placed on the
-             strips' grid rows), so it takes no part in the layout. -->
-        @if (rangeBand(); as band) {
-          <i
-            class="activity-range-wash"
-            aria-hidden="true"
-            [style.grid-row]="'2 / span ' + rows().length"
-            [style.--band-start]="band.start"
-            [style.--band-span]="band.span"
-            [style.--band-columns]="band.columns"
-          ></i>
-        }
         <span class="activity-row-label"></span>
         <div class="activity-months" aria-hidden="true">
           @for (month of monthCells(); track $index) {
-            <span>{{ month }}</span>
+            <span [class.week-start]="month.weekStart">{{ month.label }}</span>
           }
         </div>
         @for (row of rows(); track row.key) {
@@ -135,7 +122,7 @@ export function buildActivityStripCells(
                   type="button"
                   class="activity-cell"
                   [class.week-start]="cell.weekStart"
-                  [class.is-selected]="cell.date === selectedDate()"
+                  [attr.aria-pressed]="cell.date === selectedDate()"
                   [class.out-of-range]="isOutOfRange(cell.date)"
                   [attr.data-level]="cell.level"
                   [attr.aria-label]="cell.label"
@@ -160,6 +147,12 @@ export function buildActivityStripCells(
                 [style.--band-start]="band.start"
                 [style.--band-span]="band.span"
                 [style.--band-columns]="band.columns"
+                [style.--band-breaks]="band.breaks"
+                [style.--band-breaks-before]="band.breaksBefore"
+                [style.--band-breaks-within]="band.breaksWithin"
+            [style.--band-breaks]="band.breaks"
+            [style.--band-breaks-before]="band.breaksBefore"
+            [style.--band-breaks-within]="band.breaksWithin"
               ></i>
             }
           </div>
@@ -234,8 +227,11 @@ export class ActivityStripComponent {
 
   /**
    * The host's period as one bar under the strips, in column units of the window. One continuous
-   * marker rather than a ring per day: seven ringed cells read as seven inputs, and the bar also
-   * spans the gaps between columns, so the period reads as a single stretch of time.
+   * marker rather than a ring per day: seven ringed cells read as seven inputs, and the bar also spans
+   * the gaps between columns, so the period reads as a single stretch of time. A clicked day is a
+   * one-day period and gets the same marker, so selecting never switches to a second visual language.
+   * Week breaks are counted too: each one widens the gap before a Monday, so the bar's position and
+   * width depend on how many breaks precede and fall inside it (see .activity-range).
    */
   readonly rangeBand = computed(() => {
     if (!this.hasRange()) return null;
@@ -244,10 +240,18 @@ export class ActivityStripComponent {
     if (start < 0) return null;
     let end = start;
     while (end + 1 < cells.length && !this.isOutOfRange(cells[end + 1].date)) end += 1;
-    // A one-day period that is the selected day already wears the selected outline in every row; a
-    // bar under it as well only doubles the marker.
-    if (start === end && cells[start].date === this.selectedDate()) return null;
-    return { start, span: end - start + 1, columns: cells.length };
+    // A Monday in the first column has nothing before it to separate from, so it is no break.
+    const breakAt = (index: number) => (index > 0 && cells[index].weekStart ? 1 : 0);
+    let breaks = 0;
+    let breaksBefore = 0;
+    let breaksWithin = 0;
+    cells.forEach((_, index) => {
+      const isBreak = breakAt(index);
+      breaks += isBreak;
+      if (index <= start) breaksBefore += isBreak;
+      else if (index <= end) breaksWithin += isBreak;
+    });
+    return { start, span: end - start + 1, columns: cells.length, breaks, breaksBefore, breaksWithin };
   });
 
   readonly windowEnds = computed(() => {
@@ -280,17 +284,18 @@ export class ActivityStripComponent {
    * One entry per day column, carrying text only where a new month starts, so the labels ride exactly
    * the same columns as the cells below them.
    */
-  readonly monthCells = computed<string[]>(() => {
+  readonly monthCells = computed<{ label: string; weekStart: boolean }[]>(() => {
     let previous = "";
     return this.rows()[0]?.cells.map((cell, index) => {
       const month = cell.date.slice(0, 7);
-      if (month === previous) return "";
+      // Carries the week break too, so the label columns keep the cells' wider Monday gaps.
+      const weekStart = cell.weekStart;
+      if (month === previous) return { label: "", weekStart };
       previous = month;
       // The window rarely starts on the 1st; the opening column is labelled anyway so the strip is
       // never left without a date anchor on its left edge.
-      return index === 0 || cell.date.endsWith("-01")
-        ? formatDate(cell.date, "month")
-        : "";
+      const label = index === 0 || cell.date.endsWith("-01") ? formatDate(cell.date, "month") : "";
+      return { label, weekStart };
     }) ?? [];
   });
 }
