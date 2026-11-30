@@ -142,7 +142,7 @@ async function searchData(
   take: number,
   requestedScope?: WorkScope,
   requestedTypes: readonly SearchResultType[] = dto.SEARCH_RESULT_TYPES,
-  relationFilter?: { cardId: string; direction: string },
+  relationFilter?: { cardId: string; boardId: string; direction: string },
 ) {
   const scope = await buildAccessScope(auth, requestedScope);
   const types = new Set(requestedTypes);
@@ -208,7 +208,21 @@ async function searchData(
             ((cr.source_card_id = ${relationFilter.cardId}::uuid and cr.target_card_id = ${cards.id}) or
              (cr.target_card_id = ${relationFilter.cardId}::uuid and cr.source_card_id = ${cards.id})))
         )` : undefined))
-      .orderBy(sql`case when ${exactCardKeyMatch} then 1 else 0 end desc`, sql`ts_rank(${cards.searchVector}, ${tsq}) desc`)
+      .orderBy(...(relationFilter
+        // The relation picker links a card to its neighbours, usually on the same board and usually
+        // recent work. Term-frequency rank alone surfaced old cards from other boards first, so it
+        // buckets by board and title match and lets recency decide within a bucket.
+        ? [
+          sql`case when ${exactCardKeyMatch} then 1 else 0 end desc`,
+          sql`case when ${cards.boardId} = ${relationFilter.boardId}::uuid then 1 else 0 end desc`,
+          sql`case when ${cardTitleMatch} or ts_filter(${cards.searchVector}, '{a}') @@ ${tsq} then 1 else 0 end desc`,
+          sql`${cards.updatedAt} desc`,
+        ]
+        : [
+          sql`case when ${exactCardKeyMatch} then 1 else 0 end desc`,
+          sql`ts_rank(${cards.searchVector}, ${tsq}) desc`,
+          sql`${cards.updatedAt} desc`,
+        ]))
       .limit(take) : Promise.resolve([]),
 
     types.has("note") ? db
@@ -299,14 +313,16 @@ export async function searchRoutes(app: FastifyInstance) {
 
   app.get("/search", async (req) => {
     const { q, limit, workspaceId, relationCardId, relationDirection } = dto.searchQuery.parse(req.query);
+    let relationBoardId: string | undefined;
     if (relationCardId) {
       const [card] = await db.select().from(cards).where(eq(cards.id, relationCardId)).limit(1);
       if (!card) throw notFound();
       await assertCardAccess(req.auth, card);
+      relationBoardId = card.boardId;
     }
     const take = limit ?? DEFAULT_LIMIT;
     const { cardRows, noteRows, commentRows, attachmentRows } = await searchData(req.auth, q, take, workspaceId ? { allAccessible: false, workspaceIds: [workspaceId], organisationIds: [], boardIds: [] } : undefined, undefined,
-      relationCardId && relationDirection ? { cardId: relationCardId, direction: relationDirection } : undefined);
+      relationBoardId && relationCardId && relationDirection ? { cardId: relationCardId, boardId: relationBoardId, direction: relationDirection } : undefined);
     const result: WireSearchResults = {
       cards: cardRows.map(({ rank: _rank, exactPriority: _exactPriority, ...row }) => ({ ...row, webUrl: cardUrl(row.organisationKey, row.cardKey) })) satisfies CardSearchResult[],
       notes: noteRows.map(({ rank: _rank, ...row }) => ({ ...row, webUrl: noteUrl(row) })) satisfies NoteSearchResult[],
