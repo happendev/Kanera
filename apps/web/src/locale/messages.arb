@@ -21571,6 +21571,13 @@
       "src/app/features/notifications/notifications-panel.component.ts"
     ]
   },
+  "2630706300489412299": "Mark all from {$name} as read",
+  "@2630706300489412299": {
+    "description": "Button on a person's heading in the notifications drawer (grouped by user) - marks every notification from them as read",
+    "x-files": [
+      "src/app/features/notifications/notifications-panel.component.ts"
+    ]
+  },
   "1616968388083998795": "Mark as read",
   "@1616968388083998795": {
     "description": "Button label - mark a notification as read",
@@ -21595,6 +21602,20 @@
   "1645893002715719303": "Mark day as read",
   "@1645893002715719303": {
     "description": "Button on a day heading in the notifications drawer - marks every notification from that day as read",
+    "x-files": [
+      "src/app/features/notifications/notifications-panel.component.ts"
+    ]
+  },
+  "4619943492905516914": "Mark board as read",
+  "@4619943492905516914": {
+    "description": "Button on a board heading in the notifications drawer - marks every notification from that board as read",
+    "x-files": [
+      "src/app/features/notifications/notifications-panel.component.ts"
+    ]
+  },
+  "2715957930793692993": "Mark organisation as read",
+  "@2715957930793692993": {
+    "description": "Button on an organisation heading in the notifications drawer - marks every notification from that organisation as read",
     "x-files": [
       "src/app/features/notifications/notifications-panel.component.ts"
     ]

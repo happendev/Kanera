@@ -3,7 +3,7 @@ import path from "node:path";
 import type { APIResponse, Page } from "@playwright/test";
 import { expect, test } from "./support/fixtures";
 
-// A by-day band's "Mark day as read" clears that day and only that day, and the user's other open
+// A band's own mark-read clears that band and only that band. The day test also checks the user's other open
 // tab drops the band through realtime without reloading. Older days need backdated rows, which only
 // the database can make, so the setup writes created_at directly.
 
@@ -69,4 +69,36 @@ test("mark day as read clears one day band and the other tab follows live", asyn
   await expect(band(sibling, titles[2]!)).toBeVisible();
 
   await expect.poll(async () => (await unreadFor()).map((n) => n.id)).toEqual([today]);
+});
+
+test("grouped by board, mark board as read clears that board's band only", async ({ page, signIn, apiAs, testWorkspace, uniqueName }) => {
+  const amelia = await apiAs("amelia");
+  const marcusApi = await apiAs("marcus");
+  const marcus = await json<{ id: string }>(await marcusApi.get("/api/me"));
+  const listId = testWorkspace.lists.get("Backlog")!;
+  const otherBoardId = await testWorkspace.addBoard(uniqueName("E2E other board"));
+  const titles = [uniqueName("Primary A"), uniqueName("Primary B"), uniqueName("Other board card")];
+  const boardIds = [testWorkspace.boardId, testWorkspace.boardId, otherBoardId];
+  const cards: { id: string }[] = [];
+  for (const [index, title] of titles.entries()) {
+    cards.push(await json<{ id: string }>(await amelia.post(`/api/boards/${boardIds[index]}/lists/${listId}/cards`, {
+      data: { title, assigneeIds: [marcus.id] },
+    })));
+  }
+  const unreadFor = async () => (await json<{ items: NotificationRow[] }>(await marcusApi.get("/api/notifications/unread?limit=100")))
+    .items.filter((n) => cards.some((card) => card.id === n.cardId));
+  await expect.poll(async () => (await unreadFor()).length, { timeout: 30_000 }).toBe(3);
+  const otherBoardRow = (await unreadFor()).find((n) => n.cardId === cards[2]!.id)!.id;
+
+  await signIn(page, "marcus");
+  await page.getByRole("button", { name: /^Notifications/ }).click();
+  await page.getByRole("combobox", { name: "Group notifications" }).selectOption("board");
+  const band = (title: string) => page.locator(".notif-group").filter({ hasText: title });
+  await expect(band(titles[0]!)).toContainText(titles[1]!);
+  await expect(band(titles[0]!)).not.toContainText(titles[2]!);
+
+  await band(titles[0]!).getByRole("button", { name: "Mark board as read" }).click();
+  await expect(band(titles[0]!)).toHaveCount(0);
+  await expect(band(titles[2]!)).toBeVisible();
+  await expect.poll(async () => (await unreadFor()).map((n) => n.id)).toEqual([otherBoardRow]);
 });

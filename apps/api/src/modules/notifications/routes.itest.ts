@@ -541,7 +541,7 @@ void test("the Mentions tab: mentionsOnly filters to @-mentions and mention-coun
   assert.deepEqual(after.json(), { total: 2, unread: 0 });
 });
 
-void test("read-day clears one viewer-local day under the drawer's filters, and nothing else", async () => {
+void test("read-group clears one viewer-local day band under the drawer's filters, and nothing else", async () => {
   const f = await seed();
   const headers = { authorization: `Bearer ${f.memberToken}` };
   const base = { userId: f.member.id, cardId: f.publicCard.id, listId: f.publicCard.listId, boardId: f.publicBoard.id, workspaceId: f.workspace.id };
@@ -552,14 +552,14 @@ void test("read-day clears one viewer-local day under the drawer's filters, and 
     { ...base, reason: "watching" as const, createdAt: new Date("2026-01-10T09:00:00Z") },
     { ...base, reason: "mentioned" as const, createdAt: new Date("2026-01-10T12:30:00Z") },
   ]).returning();
-  const day = { day: "2026-01-11", timeZone: "Pacific/Auckland" };
+  const day = { groupBy: "day", key: "day:2026-01-11", timeZone: "Pacific/Auckland" };
 
   // The Mentions tab's band clears only its mention.
-  const mentions = await f.app.inject({ method: "POST", url: "/notifications/read-day", headers, payload: { ...day, mentionsOnly: true } });
+  const mentions = await f.app.inject({ method: "POST", url: "/notifications/read-group", headers, payload: { ...day, mentionsOnly: true } });
   assert.equal(mentions.statusCode, 200);
   assert.deepEqual(mentions.json().readIds, [lateMention!.id]);
 
-  const all = await f.app.inject({ method: "POST", url: "/notifications/read-day", headers, payload: day });
+  const all = await f.app.inject({ method: "POST", url: "/notifications/read-group", headers, payload: day });
   assert.equal(all.statusCode, 200);
   assert.deepEqual(all.json().readIds, [lateWatching!.id]);
 
@@ -569,8 +569,40 @@ void test("read-day clears one viewer-local day under the drawer's filters, and 
   assert.ok(unreadIds.has(earlyWatching!.id), "the previous local day stays unread");
   assert.ok(unreadIds.has(f.unread.id), "today stays unread");
 
-  const badZone = await f.app.inject({ method: "POST", url: "/notifications/read-day", headers, payload: { day: "2026-01-11", timeZone: "Not/AZone" } });
+  const badZone = await f.app.inject({ method: "POST", url: "/notifications/read-group", headers, payload: { ...day, timeZone: "Not/AZone" } });
   assert.equal(badZone.statusCode, 400);
+});
+
+void test("read-group clears a board band or a person band using the same keys as group-counts", async () => {
+  const f = await seed();
+  const headers = { authorization: `Bearer ${f.memberToken}` };
+  const unreadIds = async () => new Set((await db.select({ id: notifications.id }).from(notifications)
+    .where(and(eq(notifications.userId, f.member.id), isNull(notifications.readAt)))).map((row) => row.id));
+  const [privateRow] = await insertTestNotifications(db, {
+    userId: f.member.id, cardId: f.privateCard.id, listId: f.privateCard.listId, boardId: f.privateBoard.id, workspaceId: f.workspace.id, reason: "watching",
+  }).returning();
+  const [byOther] = await db.insert(activityEvents).values({
+    boardId: f.publicBoard.id, workspaceId: f.workspace.id, actorId: f.other.id, entityType: "card", entityId: f.publicCard.id, action: "updated", payload: {},
+  }).returning();
+  const [otherRow] = await insertTestNotifications(db, {
+    userId: f.member.id, activityId: byOther!.id, cardId: f.publicCard.id, listId: f.publicCard.listId, boardId: f.publicBoard.id, workspaceId: f.workspace.id, reason: "watching",
+  }).returning();
+
+  // The person band's key comes straight from group-counts, so the client and server can't disagree on it.
+  const counts = await f.app.inject({ method: "GET", url: "/notifications/group-counts?groupBy=user&timeZone=UTC", headers });
+  const ownerKey = `user:${f.owner.id}`;
+  assert.ok(counts.json().groups.some((group: { key: string }) => group.key === ownerKey));
+  const byOwner = await f.app.inject({ method: "POST", url: "/notifications/read-group", headers, payload: { groupBy: "user", key: ownerKey, timeZone: "UTC" } });
+  assert.equal(byOwner.statusCode, 200);
+  assert.deepEqual(byOwner.json().readIds, [f.unread.id]);
+  let unread = await unreadIds();
+  assert.ok(unread.has(otherRow!.id) && unread.has(privateRow!.id), "other people's bands stay unread");
+
+  const board = await f.app.inject({ method: "POST", url: "/notifications/read-group", headers, payload: { groupBy: "board", key: `board:${f.publicBoard.id}`, timeZone: "UTC" } });
+  assert.equal(board.statusCode, 200);
+  assert.deepEqual(board.json().readIds, [otherRow!.id]);
+  unread = await unreadIds();
+  assert.ok(unread.has(privateRow!.id), "other boards stay unread");
 });
 
 void test("keyset pagination does not skip notifications that share a createdAt across a page boundary", async () => {

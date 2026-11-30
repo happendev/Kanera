@@ -633,7 +633,7 @@
   }
 }
 
-// A by-day band's "mark day read", between the count and the chevron. It can't live inside the toggle
+// A band's own "mark read", between the count and the chevron. It can't live inside the toggle
 // (no nested buttons), so the toggle reserves a slot and this sits over it: right offset = the toggle's
 // 16px gutter + the chevron glyph (1em at --text-md) + the controls' 6px gap.
 .notif-group-header {
