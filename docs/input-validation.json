@@ -3244,7 +3244,7 @@
     "apps/api/src/modules/imports/kanera-importer.ts": "fbde2a7a1c80cf5ebb198510685611b1fb00a699a8e73140a09fcc32e7c0def7",
     "apps/api/src/modules/imports/csv/derive.ts": "d07b049f10bb3c19f290b623982543bf069ebb5785330db3d64728bea6df18b9",
     "apps/api/src/modules/imports/trello-attachment-download.ts": "4640eb115653842ee6f0537a0813fc16c61b3dea6880b1f1850aaabe689de040",
-    "apps/web/src/app/features/board/description-viewer.component.ts": "5e943762ae732e38c0cb66443ad32d815cb66a215ea032aa636270824b57a8b6",
+    "apps/web/src/app/features/board/description-viewer.component.ts": "42bf92e006c17c4bef166aa1b3bf3b2bc13f24c458cdfd046ee9034df4706fad",
     "apps/api/src/modules/boards/board-queries.ts": "586142204ae67dd36d837fed49a319bdbb6f7ffa259ac69513102f9b1868d72b",
     "apps/api/src/lib/work-done.ts": "325d8063c4923244062fa8c95d9ded90dc86631cc491760914cfb54a0be9886c",
     "packages/shared/src/schema/_icon-text.ts": "67ee8d2ba5512740e9fff3fb38d33c71a6e340b5af09663f527176aa895c3afc",

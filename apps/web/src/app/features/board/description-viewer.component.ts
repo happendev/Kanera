@@ -40,6 +40,9 @@ DOMPurify.addHook("afterSanitizeAttributes", (node) => {
   }
 });
 
+/** Diagram zoom levels, relative to the size that fits the frame. */
+const DIAGRAM_ZOOM_STEPS = [0.5, 0.75, 1, 1.5, 2, 3, 4];
+
 const ALLOWED_TAGS = [
   // marked emits <del> for strikethrough; the editor's HTML uses <s>.
   "p", "br", "strong", "em", "s", "del", "code", "pre", "blockquote",
@@ -221,7 +224,7 @@ function normalizePlainText(value: string): string {
             <i aria-hidden="true" class="ti" [class.ti-copy]="!copied()" [class.ti-copy-check]="copied()"></i>
           </button>
         }
-        <div class="dv-body" [class.dv-compact]="compact()" [innerHTML]="html()" (click)="onClick($event)"></div>
+        <div class="dv-body" [class.dv-compact]="compact()" [innerHTML]="html()" (click)="onClick($event)" (pointerdown)="startDiagramPan($event)" (pointermove)="moveDiagramPan($event)" (pointerup)="endDiagramPan($event)" (pointercancel)="endDiagramPan($event)"></div>
       </div>
     }
   `,
@@ -614,23 +617,91 @@ function normalizePlainText(value: string): string {
     }
 
     .dv-body .dv-mermaid {
+      position: relative;
       margin: 0 0 10px;
-      padding: 16px;
       border: 1px solid var(--border);
       border-radius: var(--radius);
       background: var(--surface);
-      overflow-x: auto;
+    }
+
+    .dv-body .dv-mermaid-frame {
+      /* Capped so a tall or zoomed diagram scrolls inside the frame with both scrollbars in view,
+         rather than growing the description past the screen. */
+      max-height: 70dvh;
+      padding: 16px;
+      overflow: auto;
+      overscroll-behavior: contain;
+      border-radius: inherit;
+    }
+
+    /* Mouse users pan a zoomed diagram by dragging; touch already pans by swiping. */
+    @media (pointer: fine) {
+      .dv-body .dv-mermaid.is-zoomed .dv-mermaid-frame { cursor: grab; }
+      .dv-body .dv-mermaid-frame.is-panning { cursor: grabbing; user-select: none; }
     }
 
     .dv-body .dv-mermaid svg {
       display: block;
-      width: 100%;
+      /* Fit the frame by default (never upscaled past the drawing's own size); the zoom controls
+         scale from that fitted size, and the frame scrolls once a zoomed diagram outgrows it. */
+      width: calc(min(100%, var(--dv-mermaid-width, 100%)) * var(--dv-mermaid-zoom, 1));
+      max-width: none;
       height: auto;
-      /* Allow only 10% shrinkage: a fixed width floor made large diagrams' labels microscopic.
-         Wider diagrams scroll inside the frame at every viewport size. */
-      min-width: calc(var(--dv-mermaid-width, 100%) * 0.9);
-      max-width: var(--dv-mermaid-width, 100%);
       margin: 0 auto;
+    }
+
+    .dv-body .dv-mermaid-zoom {
+      position: absolute;
+      top: 6px;
+      right: 6px;
+      display: flex;
+      gap: 2px;
+      padding: 2px;
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      background: var(--surface);
+      opacity: 0;
+      transition: opacity 120ms ease;
+    }
+
+    .dv-body .dv-mermaid:hover .dv-mermaid-zoom,
+    .dv-body .dv-mermaid:focus-within .dv-mermaid-zoom,
+    .dv-body .dv-mermaid.is-zoomed .dv-mermaid-zoom {
+      opacity: 1;
+    }
+
+    /* No hover on touch screens: keep the controls visible, above the drawing rather than on it,
+       with full-size touch targets. */
+    @media (hover: none), (pointer: coarse), (any-pointer: coarse) {
+      .dv-body .dv-mermaid-zoom { opacity: 1; }
+      .dv-body .dv-mermaid-zoom button { width: 44px; height: 44px; }
+      .dv-body .dv-mermaid-frame { padding-top: 60px; }
+    }
+
+    .dv-body .dv-mermaid-zoom button {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 28px;
+      height: 28px;
+      padding: 0;
+      border: none;
+      border-radius: var(--radius-sm);
+      background: transparent;
+      color: var(--text-muted);
+      font-size: 16px;
+      cursor: pointer;
+    }
+
+    .dv-body .dv-mermaid-zoom button:hover:not(:disabled),
+    .dv-body .dv-mermaid-zoom button:focus-visible {
+      background: var(--surface-2);
+      color: var(--text);
+    }
+
+    .dv-body .dv-mermaid-zoom button:disabled {
+      opacity: 0.4;
+      cursor: default;
     }
 
     .dv-body .dv-mermaid-error {
@@ -808,6 +879,17 @@ export class DescriptionViewerComponent {
   /** Rendered SVG by cache key; `null` marks a source Mermaid could not parse. */
   private readonly renderedDiagrams = signal<Record<string, string | null>>({});
   private readonly diagramErrorLabel = $localize`:Shown under a diagram's source when it has a syntax error:This diagram couldn't be drawn.`;
+  private readonly zoomInLabel = $localize`:Button on a diagram - enlarges it:Zoom in`;
+  private readonly zoomOutLabel = $localize`:Button on a diagram - shrinks it:Zoom out`;
+  private readonly zoomFitLabel = $localize`:Button on a diagram - resets the zoom so the whole diagram fits:Fit to width`;
+  /**
+   * Zoom per diagram (by fence order). Applied straight to the DOM so zooming doesn't rebuild the
+   * body; kept here so a re-render (a link resolving, a theme change) keeps the reader's zoom.
+   */
+  private readonly diagramZoom = new Map<number, number>();
+  private diagramPan: { frame: HTMLElement; pointerId: number; x: number; y: number; left: number; top: number; moved: boolean } | null = null;
+  /** Set when a drag-pan ends so the click that follows it doesn't reach the host (which opens the editor). */
+  private swallowNextClick = false;
 
   private readonly cleanHtml = computed(() => {
     const html = this.renderMarkdown(this.visibleValue());
@@ -943,7 +1025,18 @@ export class DescriptionViewerComponent {
   }
 
   onClick(event: MouseEvent) {
+    if (this.swallowNextClick) {
+      this.swallowNextClick = false;
+      event.stopPropagation();
+      return;
+    }
     const target = event.target as HTMLElement | null;
+    const zoomButton = target?.closest<HTMLButtonElement>(".dv-mermaid-zoom button[data-zoom]");
+    if (zoomButton) {
+      event.stopPropagation();
+      this.zoomDiagram(zoomButton);
+      return;
+    }
     if (target?.tagName === "IMG") {
       if (!this.handleImageClicks()) return;
       const src = (target as HTMLImageElement).src;
@@ -974,6 +1067,69 @@ export class DescriptionViewerComponent {
       return;
     }
     void this.downloadMediaLink(anchor.href, fileName);
+  }
+
+  private zoomDiagram(button: HTMLButtonElement) {
+    const figure = button.closest<HTMLElement>(".dv-mermaid");
+    const frame = figure?.querySelector<HTMLElement>(".dv-mermaid-frame");
+    if (!figure || !frame) return;
+    const index = Number(figure.dataset["diagram"]);
+    const current = this.diagramZoom.get(index) ?? 1;
+    const step = button.dataset["zoom"];
+    const next = step === "fit" ? 1
+      : step === "in" ? DIAGRAM_ZOOM_STEPS.find((zoom) => zoom > current) ?? current
+      : [...DIAGRAM_ZOOM_STEPS].reverse().find((zoom) => zoom < current) ?? current;
+    if (next === current) return;
+    // Keep the centre of what the reader was looking at in view.
+    const centreX = (frame.scrollLeft + frame.clientWidth / 2) / Math.max(frame.scrollWidth, 1);
+    const centreY = (frame.scrollTop + frame.clientHeight / 2) / Math.max(frame.scrollHeight, 1);
+    this.diagramZoom.set(index, next);
+    this.applyDiagramZoom(figure, next);
+    frame.scrollLeft = centreX * frame.scrollWidth - frame.clientWidth / 2;
+    frame.scrollTop = centreY * frame.scrollHeight - frame.clientHeight / 2;
+  }
+
+  startDiagramPan(event: PointerEvent) {
+    // A new press starts fresh, in case the browser sent no click after the last drag.
+    this.swallowNextClick = false;
+    // Touch and pen already scroll the frame natively; only a mouse needs drag-to-pan.
+    if (event.pointerType !== "mouse" || event.button !== 0) return;
+    const frame = (event.target as HTMLElement | null)?.closest<HTMLElement>(".dv-mermaid-frame");
+    if (!frame || (frame.scrollWidth <= frame.clientWidth && frame.scrollHeight <= frame.clientHeight)) return;
+    event.preventDefault();
+    frame.setPointerCapture(event.pointerId);
+    frame.classList.add("is-panning");
+    this.diagramPan = { frame, pointerId: event.pointerId, x: event.clientX, y: event.clientY, left: frame.scrollLeft, top: frame.scrollTop, moved: false };
+  }
+
+  moveDiagramPan(event: PointerEvent) {
+    const pan = this.diagramPan;
+    if (!pan || pan.pointerId !== event.pointerId) return;
+    const dx = event.clientX - pan.x;
+    const dy = event.clientY - pan.y;
+    // A few pixels of jitter is still a click, which should keep its normal meaning.
+    if (Math.abs(dx) + Math.abs(dy) > 4) pan.moved = true;
+    pan.frame.scrollLeft = pan.left - dx;
+    pan.frame.scrollTop = pan.top - dy;
+  }
+
+  endDiagramPan(event: PointerEvent) {
+    const pan = this.diagramPan;
+    if (!pan || pan.pointerId !== event.pointerId) return;
+    pan.frame.classList.remove("is-panning");
+    this.swallowNextClick = pan.moved && event.type === "pointerup";
+    this.diagramPan = null;
+  }
+
+  private applyDiagramZoom(figure: HTMLElement, zoom: number) {
+    figure.style.setProperty("--dv-mermaid-zoom", String(zoom));
+    figure.classList.toggle("is-zoomed", zoom !== 1);
+    for (const button of Array.from(figure.querySelectorAll<HTMLButtonElement>(".dv-mermaid-zoom button"))) {
+      const step = button.dataset["zoom"];
+      button.disabled = step === "fit" ? zoom === 1
+        : step === "in" ? zoom >= DIAGRAM_ZOOM_STEPS.at(-1)!
+        : zoom <= DIAGRAM_ZOOM_STEPS[0]!;
+    }
   }
 
   async copyText(event: MouseEvent) {
@@ -1200,11 +1356,30 @@ export class DescriptionViewerComponent {
       }
       const figure = doc.createElement("div");
       figure.className = "dv-mermaid";
-      figure.innerHTML = svg;
+      figure.dataset["diagram"] = String(index);
+      const frame = doc.createElement("div");
+      frame.className = "dv-mermaid-frame";
+      frame.innerHTML = svg;
       // The viewBox includes diagram padding; Mermaid's inline max-width can omit it. Use the
-      // full drawing width so the scale floor protects the actual label size.
-      const width = figure.querySelector("svg")?.viewBox.baseVal.width;
+      // full drawing width as the fitted size's upper bound.
+      const width = frame.querySelector("svg")?.viewBox.baseVal.width;
       if (width) figure.style.setProperty("--dv-mermaid-width", `${width}px`);
+      const controls = doc.createElement("div");
+      controls.className = "dv-mermaid-zoom";
+      for (const [step, label, icon] of [["out", this.zoomOutLabel, "zoom-out"], ["fit", this.zoomFitLabel, "zoom-reset"], ["in", this.zoomInLabel, "zoom-in"]] as const) {
+        const button = doc.createElement("button");
+        button.type = "button";
+        button.dataset["zoom"] = step;
+        button.setAttribute("aria-label", label);
+        button.title = label;
+        const glyph = doc.createElement("i");
+        glyph.className = `ti ti-${icon}`;
+        glyph.setAttribute("aria-hidden", "true");
+        button.append(glyph);
+        controls.append(button);
+      }
+      figure.append(frame, controls);
+      this.applyDiagramZoom(figure, this.diagramZoom.get(index) ?? 1);
       pre.replaceWith(figure);
     });
     return changed ? doc.body.innerHTML : html;
