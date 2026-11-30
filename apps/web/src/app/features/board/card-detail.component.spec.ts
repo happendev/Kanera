@@ -2134,13 +2134,11 @@ describe("CardDetailComponent realtime regressions", () => {
     fixture.detectChanges();
 
     expect(fixture.nativeElement.querySelector(".description-diff-modal")?.textContent).toContain("Description changes");
-    // Single unified view: old/new lines shown together with −/+ markers, no split/combined toggle.
-    expect(fixture.nativeElement.querySelector(".description-diff-view-toggle")).toBeNull();
-    const unified = fixture.nativeElement.querySelector(".description-diff-unified") as HTMLElement | null;
-    expect(unified?.textContent).toContain("−");
-    expect(unified?.textContent).toContain("+");
-    expect(unified?.textContent).toContain("Hello world");
-    expect(unified?.textContent).toContain("Hello brave world");
+    // The edit renders as the description reads, with the inserted word marked in place.
+    const changed = fixture.nativeElement.querySelector(".description-diff-block.is-changed") as HTMLElement | null;
+    expect(changed?.querySelector("ins.k-diff-ins")?.textContent).toBe("brave");
+    expect(changed?.querySelector("del")).toBeNull();
+    expect(changed?.textContent).toContain("Hello brave world");
 
     (fixture.nativeElement.querySelector(".description-diff-modal .ghost.icon") as HTMLButtonElement | null)?.click();
     fixture.detectChanges();
@@ -2224,13 +2222,13 @@ describe("CardDetailComponent realtime regressions", () => {
     fixture.detectChanges();
 
     // Text content is unchanged but markdown formatting changed: the button stays and the
-    // modal explains it rather than leaving "updated the description" unexplained.
+    // edited block is labelled rather than leaving "updated the description" unexplained.
     const button = fixture.nativeElement.querySelector(".activity-diff-toggle") as HTMLButtonElement | null;
     expect(button).not.toBeNull();
     button?.click();
     fixture.detectChanges();
-    expect(fixture.nativeElement.querySelector(".description-diff-note")?.textContent).toContain("Only cosmetic formatting changed");
-    expect(fixture.nativeElement.querySelector(".description-diff-unified")).toBeNull();
+    expect(fixture.nativeElement.querySelector(".description-diff-caption")?.textContent).toContain("Formatting changed");
+    expect(fixture.nativeElement.querySelector(".description-diff-block.is-changed ins")).toBeNull();
   });
 
   it("renders coalesced description activity wording with the net diff", () => {
@@ -2254,8 +2252,8 @@ describe("CardDetailComponent realtime regressions", () => {
     expect(fixture.nativeElement.querySelector(".activity-text")?.textContent?.trim()).toContain("updated the description 3 times");
     (fixture.nativeElement.querySelector(".activity-diff-toggle") as HTMLButtonElement | null)?.click();
     fixture.detectChanges();
-    expect(fixture.nativeElement.querySelector(".description-diff-modal")?.textContent).toContain("Original copy");
-    expect(fixture.nativeElement.querySelector(".description-diff-modal")?.textContent).toContain("Final copy");
+    expect(fixture.nativeElement.querySelector(".description-diff-modal del.k-diff-del")?.textContent).toBe("Original");
+    expect(fixture.nativeElement.querySelector(".description-diff-modal ins.k-diff-ins")?.textContent).toBe("Final");
   });
 
   it("hides legacy aggregate mirror-sync activity", () => {

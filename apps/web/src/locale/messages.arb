@@ -10821,8 +10821,32 @@
       "src/app/features/board/card-activity.component.html"
     ]
   },
-  "8375452382857290060": "Only cosmetic formatting changed — the semantic content is unchanged.",
-  "@8375452382857290060": {
+  "231679111972850796": "Added",
+  "@231679111972850796": {
+    "description": "Legend in the description change view - highlighted text was added",
+    "x-files": [
+      "src/app/features/board/card-activity.component.html",
+      "src/app/features/board/card-activity.component.ts"
+    ]
+  },
+  "5406093358072761930": "Removed",
+  "@5406093358072761930": {
+    "description": "Legend in the description change view - struck-through text was removed",
+    "x-files": [
+      "src/app/features/board/card-activity.component.html",
+      "src/app/features/board/card-activity.component.ts"
+    ]
+  },
+  "7542013360937394430": "Show unchanged text",
+  "@7542013360937394430": {
+    "description": "Button in the description change view - reveals paragraphs that were not edited",
+    "x-files": [
+      "src/app/features/board/card-activity.component.html"
+    ]
+  },
+  "5717026121224359641": "Formatting changed",
+  "@5717026121224359641": {
+    "description": "Label on a paragraph whose words are the same but whose styling (bold, heading size) changed",
     "x-files": [
       "src/app/features/board/card-activity.component.html"
     ]
@@ -13338,35 +13362,6 @@
       "src/app/features/board/date-picker.popover.ts"
     ]
   },
-  "2981219928115418649": "Link",
-  "@2981219928115418649": {
-    "description": "Stand-in text for a link with no label, in a description change preview",
-    "x-files": [
-      "src/app/features/board/description-diff.ts",
-      "src/app/features/board/description-editor-toolbar.component.ts"
-    ]
-  },
-  "2032085151886948725": "Image: {$alt}",
-  "@2032085151886948725": {
-    "description": "Description change preview for an image; alt is its alt text",
-    "x-files": [
-      "src/app/features/board/description-diff.ts"
-    ]
-  },
-  "3012906865384504293": "Image",
-  "@3012906865384504293": {
-    "description": "Description change preview for an image with no alt text",
-    "x-files": [
-      "src/app/features/board/description-diff.ts"
-    ]
-  },
-  "3299343401024279939": "{count, plural, =1 {1 unchanged line} other {# unchanged lines}}",
-  "@3299343401024279939": {
-    "description": "Collapsed run of lines in a description change preview",
-    "x-files": [
-      "src/app/features/board/description-diff.ts"
-    ]
-  },
   "2460473953782847634": "Bold (Ctrl+B)",
   "@2460473953782847634": {
     "x-files": [
@@ -13432,6 +13427,13 @@
   "1103299628984958400": "Quote",
   "@1103299628984958400": {
     "description": "Editor toolbar button: format as a block quote",
+    "x-files": [
+      "src/app/features/board/description-editor-toolbar.component.ts"
+    ]
+  },
+  "2981219928115418649": "Link",
+  "@2981219928115418649": {
+    "description": "Editor toolbar button: insert or edit a link",
     "x-files": [
       "src/app/features/board/description-editor-toolbar.component.ts"
     ]

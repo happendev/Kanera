@@ -171,6 +171,8 @@ export class CardActivityComponent {
   readonly feedFilter = signal<"all" | "comments" | "agents">("all");
   readonly commentSearchQuery = signal("");
   readonly commentSearchOpen = signal(false);
+  readonly addedLabel = $localize`:Legend in the description change view - highlighted text was added:Added`;
+  readonly removedLabel = $localize`:Legend in the description change view - struck-through text was removed:Removed`;
   readonly selectedDescriptionDiffId = signal<string | null>(null);
   readonly selectedDescriptionDiff = computed(() => {
     const id = this.selectedDescriptionDiffId();

@@ -1,189 +1,183 @@
 import { describe, expect, it } from "vitest";
-import { descriptionDiff, type DescriptionDiffLineKind, type DescriptionDiffUnifiedLine } from "./description-diff";
+import { descriptionDiff, hasDescriptionChanges, markInlineChanges, type DescriptionDiffSegment } from "./description-diff";
 
-function lineText(line: DescriptionDiffUnifiedLine): string {
-  return line.chunks.map((chunk) => chunk.text).join("");
+function of(segments: DescriptionDiffSegment[], kind: DescriptionDiffSegment["kind"]): string[] {
+  return segments.filter((segment) => segment.kind === kind).map((segment) => segment.markdown);
 }
 
-function textOf(lines: DescriptionDiffUnifiedLine[], kind: DescriptionDiffLineKind): string[] {
-  return lines.filter((line) => line.kind === kind).map(lineText);
-}
-
-function changedText(lines: DescriptionDiffUnifiedLine[], kind: DescriptionDiffLineKind): string[] {
-  return lines
-    .filter((line) => line.kind === kind)
-    .map((line) => line.chunks.filter((chunk) => chunk.changed).map((chunk) => chunk.text).join(""));
+function marks(fromHtml: string, toHtml: string) {
+  const doc = new DOMParser().parseFromString(markInlineChanges(fromHtml, toHtml), "text/html");
+  const texts = (selector: string) => [...doc.querySelectorAll(selector)].map((node) => node.textContent);
+  return {
+    inserted: texts("ins.k-diff-ins"),
+    deleted: texts("del.k-diff-del"),
+    changed: [...doc.querySelectorAll(".k-diff-changed")].map((node) => node.tagName),
+    text: doc.body.textContent,
+  };
 }
 
 describe("descriptionDiff", () => {
-  it("shows added lines", () => {
-    const diff = descriptionDiff("Keep this", "Keep this\nAdd this");
+  it("shows added and removed blocks as rendered Markdown, not lines", () => {
+    const added = descriptionDiff("Keep this", "Keep this\n\n## Summary\n\nNew paragraph");
+    const removed = descriptionDiff("Keep this\n\nRemove this", "Keep this");
 
-    expect(diff.hasChanges).toBe(true);
-    expect(textOf(diff.lines, "context")).toEqual(["Keep this"]);
-    expect(textOf(diff.lines, "added")).toEqual(["Add this"]);
-    expect(changedText(diff.lines, "added")).toEqual(["Add this"]);
-    expect(textOf(diff.lines, "removed")).toEqual([]);
+    expect(added.hasChanges).toBe(true);
+    expect(of(added.segments, "context")).toEqual(["Keep this"]);
+    // Consecutive new blocks are one run; blank lines are not changes of their own.
+    expect(of(added.segments, "added")).toEqual(["## Summary\n\nNew paragraph"]);
+    expect(of(removed.segments, "removed")).toEqual(["Remove this"]);
   });
 
-  it("shows removed lines", () => {
-    const diff = descriptionDiff("Keep this\nRemove this", "Keep this");
-
-    expect(textOf(diff.lines, "context")).toEqual(["Keep this"]);
-    expect(textOf(diff.lines, "removed")).toEqual(["Remove this"]);
-    expect(changedText(diff.lines, "removed")).toEqual(["Remove this"]);
-    expect(textOf(diff.lines, "added")).toEqual([]);
-  });
-
-  it("highlights changed words within changed lines", () => {
+  it("pairs an edited paragraph with its earlier version", () => {
     const diff = descriptionDiff("Build the small audit view", "Build the detailed audit view");
 
-    expect(textOf(diff.lines, "removed")).toEqual(["Build the small audit view"]);
-    expect(textOf(diff.lines, "added")).toEqual(["Build the detailed audit view"]);
-    expect(changedText(diff.lines, "removed")).toEqual(["small"]);
-    expect(changedText(diff.lines, "added")).toEqual(["detailed"]);
-  });
-
-  it("shows empty-to-text changes as added lines", () => {
-    const diff = descriptionDiff(null, "Fresh notes");
-
-    expect(diff.hasChanges).toBe(true);
-    expect(textOf(diff.lines, "added")).toEqual(["Fresh notes"]);
-    expect(textOf(diff.lines, "removed")).toEqual([]);
-  });
-
-  it("shows text-to-empty changes as removed lines", () => {
-    const diff = descriptionDiff("Old notes", "");
-
-    expect(diff.hasChanges).toBe(true);
-    expect(textOf(diff.lines, "removed")).toEqual(["Old notes"]);
-    expect(textOf(diff.lines, "added")).toEqual([]);
-  });
-
-  it("keeps surrounding context lines around a change", () => {
-    const from = "L1\nL2\nL3\nOLD\nL5\nL6\nL7";
-    const to = "L1\nL2\nL3\nNEW\nL5\nL6\nL7";
-    const diff = descriptionDiff(from, to);
-
-    // Up to 3 lines of context kept on each side; no gap because there are only 3.
-    expect(textOf(diff.lines, "context")).toEqual(["L1", "L2", "L3", "L5", "L6", "L7"]);
-    expect(textOf(diff.lines, "removed")).toEqual(["OLD"]);
-    expect(textOf(diff.lines, "added")).toEqual(["NEW"]);
-    expect(textOf(diff.lines, "gap")).toEqual([]);
-  });
-
-  it("collapses a large unchanged region into a gap separator", () => {
-    const before = ["X", "a", "b", "c", "d", "e", "f", "g", "h"]; // 9 unchanged lines after the change
-    const from = ["OLD", ...before].join("\n");
-    const to = ["NEW", ...before].join("\n");
-    const diff = descriptionDiff(from, to);
-
-    expect(textOf(diff.lines, "removed")).toEqual(["OLD"]);
-    expect(textOf(diff.lines, "added")).toEqual(["NEW"]);
-    // Trailing context keeps the first 3 lines; the remaining 6 collapse to a gap.
-    expect(textOf(diff.lines, "context")).toEqual(["X", "a", "b"]);
-    expect(textOf(diff.lines, "gap")).toEqual(["6 unchanged lines"]);
-  });
-
-  it("flags blank-line-only changes as neither content nor formatting changes", () => {
-    const diff = descriptionDiff("Keep this", "\n\nKeep this\n");
-
-    expect(diff.hasChanges).toBe(false);
-    expect(diff.formattingOnly).toBe(false);
-    expect(diff.lines).toEqual([]);
-  });
-
-  it("flags cosmetic emphasis changes as formatting-only", () => {
-    const diff = descriptionDiff("Ship **this**", "Ship _this_");
-
-    expect(diff.hasChanges).toBe(false);
-    expect(diff.formattingOnly).toBe(true);
-    expect(diff.lines).toEqual([]);
-  });
-
-  it("shows a Markdown autolink alongside the reported list additions", () => {
-    const from = ["Make sure exports still work.", "", "This will be a huge win."].join("\n");
-    const to = [
-      "Make sure exports still work.",
-      "",
-      "This will be a huge win.",
-      "",
-      "<https://antel-portal-prod.happen.zone/Uplift/UpliftList>",
-      " - Filters",
-      " - Searching",
-    ].join("\n");
-    const diff = descriptionDiff(from, to);
-
-    expect(textOf(diff.lines, "added").filter(Boolean)).toEqual([
-      "https://antel-portal-prod.happen.zone/Uplift/UpliftList",
-      "- Filters",
-      "- Searching",
+    expect(diff.segments).toEqual([
+      { kind: "changed", markdown: "Build the detailed audit view", from: "Build the small audit view", formatting: false },
     ]);
-    expect(textOf(diff.lines, "added").filter((line) => line === "")).toHaveLength(2);
   });
 
-  it("shows changed link destinations even when their labels match", () => {
-    const diff = descriptionDiff("[docs](https://old.example)", "[docs](https://new.example)");
+  it("shows a rewrite as removed then added rather than an edit", () => {
+    const diff = descriptionDiff("Totally different words here", "Nothing in common at all");
 
-    expect(textOf(diff.lines, "removed")).toEqual(["docs <https://old.example>"]);
-    expect(textOf(diff.lines, "added")).toEqual(["docs <https://new.example>"]);
+    expect(diff.segments.map((segment) => segment.kind)).toEqual(["removed", "added"]);
   });
 
-  it("shows changed mention targets even when their labels match", () => {
-    const from = "@[Ada](kanera-user:11111111-1111-1111-1111-111111111111)";
-    const to = "@[Ada](kanera-user:22222222-2222-2222-2222-222222222222)";
-    const diff = descriptionDiff(from, to);
+  it("finds the edited block when new blocks are inserted before it", () => {
+    const diff = descriptionDiff("Ship the export flow", "A brand new intro\n\nShip the export flow today");
 
-    expect(textOf(diff.lines, "removed")).toEqual(["@Ada <kanera-user:11111111-1111-1111-1111-111111111111>"]);
-    expect(textOf(diff.lines, "added")).toEqual(["@Ada <kanera-user:22222222-2222-2222-2222-222222222222>"]);
+    expect(diff.segments.map((segment) => segment.kind)).toEqual(["added", "changed"]);
   });
 
-  it("shows image sources, including images without alt text", () => {
-    const diff = descriptionDiff("![](https://old.example/image.png)", "![Chart](https://new.example/image.png)");
+  it("labels styling-only edits as formatting", () => {
+    const diff = descriptionDiff("# Release", "## Release");
 
-    expect(textOf(diff.lines, "removed")).toEqual(["Image <https://old.example/image.png>"]);
-    expect(textOf(diff.lines, "added")).toEqual(["Image: Chart <https://new.example/image.png>"]);
+    expect(diff.segments).toEqual([{ kind: "changed", markdown: "## Release", from: "# Release", formatting: true }]);
   });
 
-  it("shows task state changes", () => {
-    const diff = descriptionDiff("- [ ] Ship", "- [x] Ship");
-
-    expect(textOf(diff.lines, "removed")).toEqual(["- [ ] Ship"]);
-    expect(textOf(diff.lines, "added")).toEqual(["- [x] Ship"]);
+  it("ignores Markdown spellings that render the same", () => {
+    expect(descriptionDiff("Ship **this**", "Ship __this__").hasChanges).toBe(false);
+    expect(descriptionDiff("Keep this", "\n\nKeep this\n").hasChanges).toBe(false);
+    expect(hasDescriptionChanges("Ship **this**", "Ship __this__")).toBe(false);
+    expect(hasDescriptionChanges("Ship **this**", "Ship _this_")).toBe(true);
   });
 
-  it("shows list hierarchy and heading-level changes", () => {
-    const listDiff = descriptionDiff("- Parent\n  - Child", "- Parent\n- Child");
-    const headingDiff = descriptionDiff("## Release", "### Release");
+  it("collapses long unchanged runs and keeps one block of context", () => {
+    const tail = ["A", "B", "C", "D"].map((text) => `Para ${text}`);
+    const diff = descriptionDiff(["Old intro", ...tail].join("\n\n"), ["Old intro changed", ...tail].join("\n\n"));
 
-    expect(textOf(listDiff.lines, "removed")).toContain("  - Child");
-    expect(textOf(listDiff.lines, "added")).toContain("- Child");
-    expect(textOf(headingDiff.lines, "removed")).toEqual(["## Release"]);
-    expect(textOf(headingDiff.lines, "added")).toEqual(["### Release"]);
+    expect(diff.segments.map((segment) => segment.kind)).toEqual(["changed", "context", "collapsed"]);
+    expect(of(diff.segments, "collapsed")).toEqual(["Para B\n\nPara C\n\nPara D"]);
   });
 
-  it("shows ordered-list starts and paragraph boundaries", () => {
-    const listDiff = descriptionDiff("1. First\n2. Second", "3. First\n4. Second");
-    const paragraphDiff = descriptionDiff("First\nSecond", "First\n\nSecond");
+  it("does not hide a single unchanged block behind a button", () => {
+    const diff = descriptionDiff("One\n\nTwo\n\nThree", "One changed\n\nTwo\n\nThree changed");
 
-    expect(textOf(listDiff.lines, "removed")).toEqual(["1. First", "2. Second"]);
-    expect(textOf(listDiff.lines, "added")).toEqual(["3. First", "4. Second"]);
-    expect(textOf(paragraphDiff.lines, "added")).toEqual([""]);
+    expect(of(diff.segments, "collapsed")).toEqual([]);
+    expect(of(diff.segments, "context")).toEqual(["Two"]);
   });
 
-  it("preserves punctuation and meaningful whitespace in code", () => {
-    const diff = descriptionDiff("```ts\nconst value = foo_bar *  2; // ~exact~\n```", "```ts\nconst value = foo_bar * 2; // ~exact~\n```");
+  it("compares list items one by one and keeps runs as one list", () => {
+    const diff = descriptionDiff("- [ ] Ship\n- [ ] Test\n- [ ] Docs", "- [ ] Ship\n- [x] Test\n- [ ] Docs\n- [ ] Release");
 
-    expect(textOf(diff.lines, "removed")).toEqual(["const value = foo_bar *  2; // ~exact~"]);
-    expect(textOf(diff.lines, "added")).toEqual(["const value = foo_bar * 2; // ~exact~"]);
+    expect(diff.segments.map((segment) => segment.kind)).toEqual(["context", "changed", "context", "added"]);
+    expect(diff.segments[1]).toMatchObject({ markdown: "- [x] Test", from: "- [ ] Test", formatting: false });
+    expect(of(diff.segments, "added")).toEqual(["- [ ] Release"]);
   });
 
-  it("does not mistake comparison text or raw HTML for disposable tags", () => {
-    const comparisonDiff = descriptionDiff("Keep", "Keep\nx < y and z > q");
-    const htmlDiff = descriptionDiff('<widget data-mode="old">', '<widget data-mode="new">');
+  it("numbers ordered items drawn apart from their list, without marking renumbered items", () => {
+    const diff = descriptionDiff("1. First\n2. Second\n3. Third", "1. Intro\n2. First\n3. Second\n4. Third");
 
-    expect(textOf(comparisonDiff.lines, "added")).toEqual(["x < y and z > q"]);
-    expect(textOf(htmlDiff.lines, "removed")).toEqual(['<widget data-mode="old">']);
-    expect(textOf(htmlDiff.lines, "added")).toEqual(['<widget data-mode="new">']);
+    expect(of(diff.segments, "added")).toEqual(["1. Intro"]);
+    expect(of(diff.segments, "context")).toEqual(["2. First"]);
+    expect(of(diff.segments, "collapsed")).toEqual(["3. Second\n4. Third"]);
+  });
+
+  it("shows added, removed and replaced images", () => {
+    const old = "![Chart](https://media.example/chart-v1.png)";
+    const replaced = "![Chart](https://media.example/chart-v2.png)";
+
+    expect(descriptionDiff("Intro", `Intro\n\n${old}`).segments.map((segment) => segment.kind)).toEqual(["context", "added"]);
+    expect(of(descriptionDiff(`Intro\n\n${old}`, "Intro").segments, "removed")).toEqual([old]);
+    expect(descriptionDiff(old, replaced).segments).toEqual([{ kind: "changed", markdown: replaced, from: old, formatting: false }]);
+  });
+
+  it("shows code and diagram edits as old then new", () => {
+    const diff = descriptionDiff("```mermaid\ngraph TD\nA-->B\n```", "```mermaid\ngraph TD\nA-->C\n```");
+
+    expect(diff.segments.map((segment) => segment.kind)).toEqual(["removed", "added"]);
+  });
+
+  it("shows raw HTML blocks as source so the viewer's sanitiser can't blank them", () => {
+    const diff = descriptionDiff('<widget data-mode="old">', '<widget data-mode="new">');
+
+    expect(of(diff.segments, "added")).toEqual(['```\n<widget data-mode="new">\n```']);
+  });
+
+  it("keeps reference-link definitions available to every run", () => {
+    const diff = descriptionDiff("See [docs][d]\n\n[d]: https://old.example", "See [docs][d]\n\n[d]: https://new.example");
+
+    expect(diff.segments).toEqual([{
+      kind: "changed",
+      markdown: "See [docs][d]\n\n[d]: https://new.example",
+      from: "See [docs][d]\n\n[d]: https://old.example",
+      formatting: false,
+    }]);
+  });
+});
+
+describe("markInlineChanges", () => {
+  it("marks inserted and deleted words in place", () => {
+    const result = marks("<p>Build the small audit view</p>", "<p>Build the detailed audit view</p>");
+
+    expect(result.inserted).toEqual(["detailed"]);
+    expect(result.deleted).toEqual(["small"]);
+    expect(result.text).toBe("Build the smalldetailed audit view");
+  });
+
+  it("marks words across formatting without breaking it", () => {
+    const result = marks("<p>Ship <strong>the export</strong> now</p>", "<p>Ship <strong>the new export</strong> soon</p>");
+
+    expect(result.inserted).toEqual(["new", "soon"]);
+    expect(result.deleted).toEqual(["now"]);
+  });
+
+  it("rings a link, image or checkbox that changed while its words did not", () => {
+    expect(marks('<p><a href="https://old.example">docs</a></p>', '<p><a href="https://new.example">docs</a></p>').changed).toEqual(["A"]);
+    expect(marks('<p><img src="old.png"></p>', '<p><img src="new.png"></p>').changed).toEqual(["IMG"]);
+    expect(marks('<ul><li><input type="checkbox"> Ship</li></ul>', '<ul><li><input type="checkbox" checked> Ship</li></ul>').changed).toEqual(["INPUT"]);
+  });
+
+  it("keeps the replaced image beside its replacement", () => {
+    const html = markInlineChanges('<p>See <img src="v1.png" alt="Chart"></p>', '<p>See <img src="v2.png" alt="Chart"></p>');
+    const doc = new DOMParser().parseFromString(html, "text/html");
+
+    expect(doc.querySelector("del.k-diff-del img")?.getAttribute("src")).toBe("v1.png");
+    expect(doc.querySelector("img.k-diff-changed")?.getAttribute("src")).toBe("v2.png");
+  });
+
+  it("reads a multi-word replacement as one edit", () => {
+    const result = marks("<p>Northstar received a duplicate billing export</p>", "<p>Northstar received the same billing export</p>");
+
+    expect(result.deleted).toEqual(["a duplicate"]);
+    expect(result.inserted).toEqual(["the same"]);
+  });
+
+  it("keeps the space before a deletion and marks only changed punctuation", () => {
+    const result = marks(
+      "<p>Reproduce the sequence and make delivery creation idempotent.</p>",
+      "<p>Reproduce the sequence, make delivery creation idempotent, and leave one entry.</p>",
+    );
+
+    expect(result.text).not.toMatch(/\S(?:and)(?=,)/);
+    expect(result.text).toContain("sequence and, make");
+    expect(result.deleted).toEqual(["and"]);
+    expect(result.inserted).toEqual([",", ", and leave one entry"]);
+  });
+
+  it("does not mark whitespace-only differences", () => {
+    const result = marks("<p>Keep\nthis</p>", "<p>Keep this</p>");
+
+    expect(result.inserted).toEqual([]);
+    expect(result.deleted).toEqual([]);
   });
 });

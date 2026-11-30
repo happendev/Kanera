@@ -31,6 +31,13 @@ Everywhere:
   them with が ("がこのカードを作成しました"); the API's push wording (`activity` in
   `apps/api/src/lib/i18n/messages/<locale>.ts`) matches the web drawer, minus that particle.
 - Keep keyboard keys (`Ctrl`, `Shift`, `Esc`, `Enter`), file types, units and code unchanged.
+- **Card** always means a Kanera card. A bank card (billing, trials, "no card required") is a
+  *payment card*, written out in full in every language (see the row below): never the bare card term,
+  which reads as the product's own cards. Prefer "payment method" where the English does.
+- Write numbers as digits in Japanese (10ボード, not テンボード). Never transliterate a number word into
+  katakana.
+- Leave no English words in the middle of translated copy (titles, headings, list names). Only product,
+  plan and technical names stay in Latin script.
 - Translate the meaning, not the words. UI labels stay short. If a literal translation would
   overflow a button, use the shorter natural term.
 
@@ -107,6 +114,7 @@ Everywhere:
 | seat (billing) | seat | puesto | licença | siège | Lizenz | シート | licentie | lisens | 席位 | 席位 |
 | trial | trial | prueba | avaliação | essai | Testphase | トライアル | proefperiode | prøveperiode | 试用 | 試用 |
 | plan | plan | plan | plano | forfait | Tarif | プラン | abonnement | abonnement | 订阅方案 | 訂閱方案 |
+| payment card (credit / debit card) | credit card | tarjeta de crédito | cartão de crédito | carte bancaire | Kreditkarte | クレジットカード | creditcard | kredittkort | 信用卡 | 信用卡 |
 | API key | API key | clave de API | chave de API | clé API | API-Schlüssel | APIキー | API-sleutel | API-nøkkel | API 密钥 | API 金鑰 |
 | AI agent | AI agent | agente de IA | agente de IA | agent IA | KI-Agent | AIエージェント | AI-agent | KI-agent | AI 代理 | AI 代理 |
 | run (agent run) | run | ejecución | execução | exécution | Ausführung | 実行 | uitvoering | kjøring | 运行 | 執行 |

@@ -27,6 +27,7 @@ All notable changes to Kanera are documented here.
 - **Shorter signup:** creating an account asks only for your name, email and password. Your organisation starts as "Private" and can be renamed in settings, and the theme follows your device until you pick one.
 - **Clearer emails:** subjects name the card or person, card emails have an Open card button, footers say why you got the email, and every email includes a plain-text version.
 - On phones, setup keeps its Create board and Continue buttons in view instead of below every template.
+- **Readable description changes:** View changes on a description edit now shows the description as it reads on the card, with headings, lists, links and diagrams drawn, instead of a line-by-line Markdown diff.
 
 ### Fixed
 
