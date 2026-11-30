@@ -36,13 +36,17 @@ test("long description history keeps exact changed words when the diff is opened
   await expect(detail).toBeVisible();
   await detail.getByRole("button", { name: /View changes/ }).click();
   const diff = page.getByRole("dialog", { name: /Description changes/ });
-  await expect(diff.locator(".is-removed .is-changed")).toHaveText("word1");
-  await expect(diff.locator(".is-added .is-changed")).toHaveText("replacement1");
-  // This is the rendered feed-to-modal integration guard: neither lazy eligibility nor the
-  // bounded-memory algorithm may truncate text. CPU/heap regression checks live in the repeatable
-  // benchmarks/performance/frontend.mjs comparison rather than machine-dependent E2E deadlines.
-  await expect(diff.locator(".is-removed .description-diff-unified-text")).toHaveText(original);
-  await expect(diff.locator(".is-added .description-diff-unified-text")).toHaveText(updated);
+  const paragraph = diff.locator(".dv-body");
+  await expect(paragraph.locator("del")).toHaveText("word1");
+  await expect(paragraph.locator("ins")).toHaveText("replacement1");
+  // Reconstruct both versions from the inline diff to catch truncation anywhere in the paragraph.
+  const [before, after] = await paragraph.evaluate((element) => ["ins", "del"].map((mark) => {
+    const copy = element.cloneNode(true) as Element;
+    copy.querySelectorAll(mark).forEach((change) => change.remove());
+    return copy.textContent.replace(/\s+/g, " ").trim();
+  }));
+  expect(before).toBe(original);
+  expect(after).toBe(updated);
   await diff.screenshot({ path: testInfo.outputPath("long-description-exact-diff.png") });
   await testInfo.attach("reproduction.json", { body: JSON.stringify({ command: "pnpm test:e2e -- e2e/performance-frontend.spec.ts", boardId: board.boardId, cardId: card.id, words: 2500, changedToken: "word1" }), contentType: "application/json" });
 });
