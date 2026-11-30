@@ -1,81 +1,72 @@
 import { marked } from "marked";
 import { stripEmptyTaskItems } from "../../shared/markdown-content";
-import { icu } from "../../core/i18n/icu";
 
-export type DescriptionDiffSide = "removed" | "added";
-
-// A unified diff line. "context" is an unchanged line shown for orientation,
-// "gap" is a separator standing in for a run of unchanged lines that were
-// collapsed away (its single chunk carries the human label, e.g. "12 unchanged lines").
-export type DescriptionDiffLineKind = "context" | "removed" | "added" | "gap";
-
-export interface DescriptionDiffChunk {
-  text: string;
-  changed: boolean;
-}
-
-export interface DescriptionDiffUnifiedLine {
-  kind: DescriptionDiffLineKind;
-  chunks: DescriptionDiffChunk[];
-  placeholder: boolean;
-}
+/**
+ * A run of the description shown in the change view. Each run is Markdown that the normal
+ * description viewer draws, so readers see headings, lists, links and diagrams rather than
+ * Markdown source.
+ * - context: unchanged text kept next to a change for orientation.
+ * - collapsed: a longer unchanged run, hidden until the reader asks for it.
+ * - added / removed: whole paragraphs, list items, tables, etc. that appeared or disappeared.
+ * - changed: edited blocks. `markdown` is the new version and `from` the old one; the viewer
+ *   marks the inserted and deleted words inside the rendered text. `formatting` is true when the
+ *   words, links, images and checkboxes are identical, so only styling (bold, heading level…)
+ *   changed and there are no word marks to show.
+ */
+export type DescriptionDiffSegment =
+  | { kind: "context" | "collapsed" | "added" | "removed"; markdown: string }
+  | { kind: "changed"; markdown: string; from: string; formatting: boolean };
 
 export interface DescriptionDiff {
-  lines: DescriptionDiffUnifiedLine[];
-  // True when the semantic description content changed (drives the actual diff body).
+  segments: DescriptionDiffSegment[];
   hasChanges: boolean;
-  // True when from/to differ but the semantic form is identical, meaning only
-  // cosmetic markdown changed. See whitespaceNormalize.
-  formattingOnly: boolean;
 }
 
-type LineOp =
-  | { type: "equal"; value: string }
-  | { type: "removed"; value: string }
-  | { type: "added"; value: string };
-
-type MarkdownToken = {
+interface Block {
+  markdown: string;
+  // Rendered HTML of the block. Two blocks are "the same" when they render the same, so
+  // `**x**` → `__x__` or reflowed whitespace is not reported as a change.
+  key: string;
   type: string;
-  raw?: string;
-  text?: string;
-  href?: string;
-  title?: string | null;
-  depth?: number;
-  lang?: string;
-  ordered?: boolean;
-  start?: number | "";
-  task?: boolean;
-  checked?: boolean;
-  tokens?: MarkdownToken[];
-  items?: MarkdownToken[];
-  header?: MarkdownToken[];
-  rows?: MarkdownToken[][];
-};
+  // Consecutive items of one list are rejoined with a single newline so they stay one list.
+  list: number | null;
+}
 
-// Number of unchanged lines kept on each side of a change for orientation.
-const CONTEXT = 3;
+interface Side {
+  blocks: Block[];
+  // Reference-link definitions render nothing themselves, but every run drawn on its own needs
+  // them so `[label][ref]` links still resolve.
+  defs: string;
+}
+
+type BlockOp =
+  | { type: "equal"; block: Block }
+  | { type: "removed"; block: Block }
+  | { type: "added"; block: Block };
+
+// Unchanged blocks kept visible on each side of a change.
+const CONTEXT = 1;
+// Code (including Mermaid diagrams), rules and raw HTML read better as old-then-new than with
+// word marks threaded through them.
+const UNPAIRABLE = new Set(["code", "hr", "html"]);
+// Share of words two blocks need in common before an edit is shown inline rather than as a
+// removed block followed by an added one.
+const PAIR_SIMILARITY = 0.5;
 
 export function descriptionDiff(fromValue: unknown, toValue: unknown): DescriptionDiff {
-  const from = normalizeDescriptionValue(fromValue);
-  const to = normalizeDescriptionValue(toValue);
-  const ops = lineDiff(splitLines(from), splitLines(to));
+  const from = splitBlocks(fromValue);
+  const to = splitBlocks(toValue);
+  const ops = blockDiff(from.blocks, to.blocks);
   const hasChanges = ops.some((op) => op.type !== "equal");
-
-  if (!hasChanges) {
-    // No readable-text change. If the raw values still differ once whitespace is
-    // normalized (but markdown syntax is kept), the edit was formatting/link/image only.
-    const formattingOnly = whitespaceNormalize(fromValue) !== whitespaceNormalize(toValue);
-    return { lines: [], hasChanges: false, formattingOnly };
-  }
-
-  return { lines: buildUnifiedLines(ops), hasChanges: true, formattingOnly: false };
+  return { segments: hasChanges ? buildSegments(ops, from.defs, to.defs) : [], hasChanges };
 }
 
-/** Feed rows only need to know whether their View changes button belongs there. Keep the
- * semantic/formatting rules identical to the modal without constructing an edit script. */
+/** Feed rows only need to know whether their View changes button belongs there. Uses the same
+ * block comparison as the modal without building the segments. */
 export function hasDescriptionChanges(fromValue: unknown, toValue: unknown): boolean {
-  return normalizeDescriptionValue(fromValue) !== normalizeDescriptionValue(toValue)
-    || whitespaceNormalize(fromValue) !== whitespaceNormalize(toValue);
+  const from = splitBlocks(fromValue).blocks;
+  const to = splitBlocks(toValue).blocks;
+  return from.length !== to.length || from.some((block, index) => block.key !== to[index]!.key);
 }
 
 export function hasDescriptionDiffPayload(payload: Record<string, unknown>): boolean {
@@ -83,269 +74,376 @@ export function hasDescriptionDiffPayload(payload: Record<string, unknown>): boo
     && Object.prototype.hasOwnProperty.call(payload, "toValue");
 }
 
-// Canonicalizes Markdown into readable, semantic lines. Regex stripping used here
-// previously erased autolinks, task state, link/image targets, list hierarchy, and
-// literal punctuation in code. Token traversal lets cosmetic emphasis disappear
-// while every content-bearing construct remains visible in the audit diff.
-function normalizeDescriptionValue(value: unknown): string {
-  if (typeof value !== "string") return "";
+type MarkdownToken = {
+  type: string;
+  raw: string;
+  ordered?: boolean;
+  start?: number | "";
+  items?: MarkdownToken[];
+};
+
+function splitBlocks(value: unknown): Side {
+  if (typeof value !== "string") return { blocks: [], defs: "" };
   const markdown = stripEmptyTaskItems(value).replace(/\r\n?/g, "\n");
-  const tokens = marked.lexer(markdown, { gfm: true, breaks: true }) as MarkdownToken[];
-  return renderBlocks(tokens).join("\n").trim();
-}
-
-function renderBlocks(tokens: MarkdownToken[] | undefined): string[] {
-  const blocks: string[][] = [];
-  for (const token of tokens ?? []) {
-    if (token.type === "space") continue;
-    const lines = renderBlock(token);
-    if (lines.length) blocks.push(lines);
-  }
-  return blocks.flatMap((block, index) => index === 0 ? block : ["", ...block]);
-}
-
-function renderBlock(token: MarkdownToken): string[] {
-  switch (token.type) {
-    case "heading":
-      return [`${"#".repeat(token.depth ?? 1)} ${renderInline(token.tokens, token.text)}`];
-    case "paragraph":
-    case "text":
-      return renderInline(token.tokens, token.text).split("\n");
-    case "list":
-      return renderList(token, 0);
-    case "blockquote":
-      return renderBlocks(token.tokens).map((line) => line ? `> ${line}` : ">");
-    case "code": {
-      const fence = `\`\`\`${token.lang?.trim() ?? ""}`;
-      return [fence, ...(token.text ?? "").split("\n"), "```"];
-    }
-    case "table":
-      return renderTable(token);
-    case "hr":
-      return ["---"];
-    default: {
-      // Unknown and raw-HTML tokens must remain auditable. Angular renders these
-      // lines as text, so retaining the source here cannot inject markup.
-      const fallback = token.raw ?? token.text ?? "";
-      return fallback.replace(/\r\n?/g, "\n").replace(/\n$/, "").split("\n").filter((line) => line.length > 0);
-    }
-  }
-}
-
-function renderList(token: MarkdownToken, depth: number): string[] {
-  const lines: string[] = [];
-  const start = typeof token.start === "number" ? token.start : 1;
-  for (const [index, item] of (token.items ?? []).entries()) {
-    const marker = token.ordered ? `${start + index}.` : "-";
-    const task = item.task ? `${item.checked ? "[x]" : "[ ]"} ` : "";
-    const itemLines = renderListItem(item, depth);
-    const indent = "  ".repeat(depth);
-    lines.push(`${indent}${marker} ${task}${itemLines[0] ?? ""}`.trimEnd());
-    lines.push(...itemLines.slice(1));
-  }
-  return lines;
-}
-
-function renderListItem(item: MarkdownToken, depth: number): string[] {
-  const lines: string[] = [];
-  for (const child of item.tokens ?? []) {
-    // GFM exposes the checkbox as its own child token as well as item.task;
-    // the stable marker is emitted by renderList, so do not duplicate it here.
-    if (child.type === "checkbox") continue;
-    if (child.type === "list") {
-      lines.push(...renderList(child, depth + 1));
+  const tokens = marked.lexer(markdown, { gfm: true, breaks: true }) as unknown as MarkdownToken[];
+  const defs = tokens.filter((token) => token.type === "def").map((token) => token.raw.trim()).join("\n");
+  const blocks: Block[] = [];
+  let listId = 0;
+  for (const token of tokens) {
+    if (token.type === "space" || token.type === "def") continue;
+    if (token.type === "list") {
+      listId += 1;
+      // List items are compared one by one so ticking a box or adding an item marks that item,
+      // not the whole list.
+      const start = typeof token.start === "number" ? token.start : 1;
+      for (const [index, item] of (token.items ?? []).entries()) {
+        const raw = item.raw.replace(/\s+$/, "");
+        // An item drawn apart from its list would restart at 1, so it carries its real number.
+        // The key uses a fixed number so inserting an item doesn't mark every later one.
+        const numbered = token.ordered ? raw.replace(/^(\s*)\d+([.)])/, `$1${start + index}$2`) : raw;
+        const keyed = token.ordered ? raw.replace(/^(\s*)\d+([.)])/, "$11$2") : raw;
+        blocks.push({ markdown: numbered, key: renderKey(keyed, defs), type: "list_item", list: listId });
+      }
       continue;
     }
-    const rendered = child.type === "text"
-      ? renderInline(child.tokens, child.text).split("\n")
-      : renderBlock(child);
-    const continuationIndent = "  ".repeat(depth + 1);
-    lines.push(...rendered.map((line, index) => index === 0 && lines.length === 0 ? line : `${continuationIndent}${line}`));
+    const raw = token.raw.trim();
+    if (!raw) continue;
+    // The viewer's sanitiser drops unknown tags, which would leave a changed raw-HTML block
+    // looking empty. Showing its source keeps the change auditable.
+    const markdown = token.type === "html" ? `\`\`\`\n${raw}\n\`\`\`` : raw;
+    blocks.push({ markdown, key: renderKey(raw, defs), type: token.type, list: null });
   }
-  return lines;
+  return { blocks, defs };
 }
 
-function renderTable(token: MarkdownToken): string[] {
-  const header = (token.header ?? []).map(renderTableCell);
-  const rows = (token.rows ?? []).map((row) => row.map(renderTableCell));
-  if (!header.length) return rows.map(renderTableRow);
-  return [renderTableRow(header), renderTableRow(header.map(() => "---")), ...rows.map(renderTableRow)];
+function renderKey(markdown: string, defs: string): string {
+  const html = marked.parse(defs ? `${markdown}\n\n${defs}` : markdown, { async: false, gfm: true, breaks: true }) as string;
+  return html.replace(/\s+/g, " ").trim();
 }
 
-function renderTableCell(token: MarkdownToken): string {
-  return renderInline(token.tokens, token.text).replace(/\s+/g, " ").trim();
-}
-
-function renderTableRow(cells: string[]): string {
-  return `| ${cells.join(" | ")} |`;
-}
-
-function renderInline(tokens: MarkdownToken[] | undefined, fallback = ""): string {
-  if (!tokens?.length) return fallback;
-  return tokens.map((token) => {
-    switch (token.type) {
-      case "text":
-      case "strong":
-      case "em":
-      case "del":
-        return renderInline(token.tokens, token.text ?? "");
-      case "codespan":
-        return `\`${token.text ?? ""}\``;
-      case "br":
-        return "\n";
-      case "link": {
-        const label = renderInline(token.tokens, token.text ?? "").trim();
-        const href = token.href ?? "";
-        const target = label === href ? href : `${label || $localize`:Stand-in text for a link with no label, in a description change preview:Link`} <${href}>`;
-        return token.title ? `${target} "${token.title}"` : target;
-      }
-      case "image": {
-        const alt = token.text?.trim();
-        const image = alt
-          ? $localize`:Description change preview for an image; alt is its alt text:Image: ${alt}:alt:`
-          : $localize`:Description change preview for an image with no alt text:Image`;
-        const target = `${image} <${token.href ?? ""}>`;
-        return token.title ? `${target} "${token.title}"` : target;
-      }
-      case "escape":
-        return token.text ?? "";
-      default:
-        return token.raw ?? token.text ?? renderInline(token.tokens);
-    }
-  }).join("");
-}
-
-// Collapses whitespace and drops blank lines but KEEPS markdown syntax. Used only
-// to tell "formatting changed" apart from "nothing meaningful changed": a blank-line
-// edit normalizes identically here, while a heading/bold/link edit does not.
-function whitespaceNormalize(value: unknown): string {
-  if (typeof value !== "string") return "";
-  return value
-    .replace(/\r\n/g, "\n")
-    .split("\n")
-    .map((line) => line.replace(/\s+/g, " ").trim())
-    .filter(Boolean)
-    .join("\n");
-}
-
-function splitLines(value: string): string[] {
-  return value ? value.split("\n") : [];
-}
-
-// Walks the ordered op list into a unified line list: each change run emits its
-// removed lines (word-diffed) then its added lines, and surrounding unchanged runs
-// are trimmed to CONTEXT lines with the omitted middle collapsed into a gap line.
-// hasChanges (the only caller's guard) ensures at least one change run, so the
-// result is always non-empty. Empty→text / text→empty become all-added / all-removed.
-function buildUnifiedLines(ops: LineOp[]): DescriptionDiffUnifiedLine[] {
-  const lines: DescriptionDiffUnifiedLine[] = [];
+function blockDiff(from: Block[], to: Block[]): BlockOp[] {
+  const matches = commonPairs(from.map((block) => block.key), to.map((block) => block.key));
+  const ops: BlockOp[] = [];
   let i = 0;
-  let seenChange = false;
-
-  while (i < ops.length) {
-    if (ops[i]!.type === "equal") {
-      const start = i;
-      while (i < ops.length && ops[i]!.type === "equal") i += 1;
-      const equals = ops.slice(start, i).map((op) => op.value);
-      const moreAfter = i < ops.length;
-      pushEqualRun(lines, equals, seenChange, moreAfter);
-      continue;
-    }
-
-    // Consecutive removed/added ops form one change run. Pair removed[k] with
-    // added[k] for word-level highlighting (same index-based pairing as before).
-    const removed: string[] = [];
-    const added: string[] = [];
-    while (i < ops.length && ops[i]!.type !== "equal") {
-      const op = ops[i]!;
-      if (op.type === "removed") removed.push(op.value);
-      else added.push(op.value);
+  let j = 0;
+  for (const [mi, mj] of [...matches, [from.length, to.length]]) {
+    while (i < mi!) ops.push({ type: "removed", block: from[i++]! });
+    while (j < mj!) ops.push({ type: "added", block: to[j++]! });
+    if (i < from.length) {
+      ops.push({ type: "equal", block: to[j]! });
       i += 1;
-    }
-    seenChange = true;
-
-    for (let k = 0; k < removed.length; k += 1) {
-      lines.push({ chunks: wordDiffChunks(removed[k], added[k], "removed"), placeholder: false, kind: "removed" });
-    }
-    for (let k = 0; k < added.length; k += 1) {
-      lines.push({ chunks: wordDiffChunks(removed[k], added[k], "added"), placeholder: false, kind: "added" });
-    }
-  }
-
-  return lines;
-}
-
-// Emits an unchanged run as context lines. Leading context (before the first change)
-// keeps only its last CONTEXT lines; trailing context (after the last change) keeps
-// only its first CONTEXT; an interior run keeps CONTEXT on each side. Anything omitted
-// becomes a single gap line carrying the count.
-function pushEqualRun(
-  lines: DescriptionDiffUnifiedLine[],
-  values: string[],
-  seenChange: boolean,
-  moreAfter: boolean,
-): void {
-  const leadKeep = seenChange ? CONTEXT : 0;
-  const trailKeep = moreAfter ? CONTEXT : 0;
-
-  if (values.length <= leadKeep + trailKeep) {
-    for (const value of values) lines.push(contextLine(value));
-    return;
-  }
-
-  for (let k = 0; k < leadKeep; k += 1) lines.push(contextLine(values[k]!));
-  const omitted = values.length - leadKeep - trailKeep;
-  if (omitted > 0) lines.push(gapLine(omitted));
-  for (let k = values.length - trailKeep; k < values.length; k += 1) lines.push(contextLine(values[k]!));
-}
-
-function contextLine(value: string): DescriptionDiffUnifiedLine {
-  return { kind: "context", chunks: [{ text: value, changed: false }], placeholder: false };
-}
-
-function gapLine(count: number): DescriptionDiffUnifiedLine {
-  const label = icu($localize`:Collapsed run of lines in a description change preview:{count, plural, =1 {1 unchanged line} other {# unchanged lines}}`, { count });
-  return { kind: "gap", chunks: [{ text: label, changed: false }], placeholder: false };
-}
-
-function lineDiff(fromLines: string[], toLines: string[]): LineOp[] {
-  const matches = commonPairs(fromLines, toLines);
-  const ops: LineOp[] = [];
-  let from = 0;
-  let to = 0;
-  for (const [i, j] of [...matches, [fromLines.length, toLines.length]]) {
-    while (from < i!) ops.push({ type: "removed", value: fromLines[from++]! });
-    while (to < j!) ops.push({ type: "added", value: toLines[to++]! });
-    if (i! < fromLines.length) {
-      ops.push({ type: "equal", value: fromLines[from++]! });
-      to += 1;
+      j += 1;
     }
   }
   return ops;
 }
 
-function wordDiffChunks(fromLine: string | undefined, toLine: string | undefined, side: DescriptionDiffSide): DescriptionDiffChunk[] {
-  const text = side === "removed" ? fromLine ?? "" : toLine ?? "";
-  const other = side === "removed" ? toLine : fromLine;
-  if (other === undefined) return [{ text, changed: true }];
+type Piece =
+  | { kind: "context" | "collapsed" | "added" | "removed"; blocks: Block[] }
+  | { kind: "changed"; blocks: Block[]; from: Block[] };
 
-  const tokens = tokenizeWords(text);
-  const commonIndexes = new Set(commonPairs(tokens, tokenizeWords(other)).map(([index]) => index));
-  return mergeChunks(tokens.map((token, index) => ({ text: token, changed: !commonIndexes.has(index) })));
-}
+function buildSegments(ops: BlockOp[], fromDefs: string, toDefs: string): DescriptionDiffSegment[] {
+  const pieces: Piece[] = [];
+  const push = (kind: Piece["kind"], block: Block, from?: Block) => {
+    const last = pieces[pieces.length - 1];
+    if (last && last.kind === kind) {
+      last.blocks.push(block);
+      if (last.kind === "changed") last.from.push(from!);
+    } else if (kind === "changed") {
+      pieces.push({ kind, blocks: [block], from: [from!] });
+    } else {
+      pieces.push({ kind, blocks: [block] });
+    }
+  };
 
-function tokenizeWords(value: string): string[] {
-  return value.match(/\s+|[^\s]+/g) ?? [];
-}
+  let i = 0;
+  let seenChange = false;
+  while (i < ops.length) {
+    if (ops[i]!.type === "equal") {
+      const start = i;
+      while (i < ops.length && ops[i]!.type === "equal") i += 1;
+      const run = ops.slice(start, i).map((op) => op.block);
+      const lead = seenChange ? CONTEXT : 0;
+      const trail = i < ops.length ? CONTEXT : 0;
+      // Hiding a single block behind a button costs more than showing it.
+      if (run.length <= lead + trail + 1) {
+        for (const block of run) push("context", block);
+      } else {
+        for (const block of run.slice(0, lead)) push("context", block);
+        for (const block of run.slice(lead, run.length - trail)) push("collapsed", block);
+        for (const block of run.slice(run.length - trail)) push("context", block);
+      }
+      continue;
+    }
 
-function mergeChunks(chunks: DescriptionDiffChunk[]): DescriptionDiffChunk[] {
-  const merged: DescriptionDiffChunk[] = [];
-  for (const chunk of chunks) {
-    const last = merged[merged.length - 1];
-    if (last && last.changed === chunk.changed) last.text += chunk.text;
-    else merged.push({ ...chunk });
+    const removed: Block[] = [];
+    const added: Block[] = [];
+    while (i < ops.length && ops[i]!.type !== "equal") {
+      const op = ops[i]!;
+      (op.type === "removed" ? removed : added).push(op.block);
+      i += 1;
+    }
+    seenChange = true;
+
+    // Pair each removed block with the next similar added block, in order, so an edited
+    // paragraph shows once with its word changes. Added blocks skipped over are new.
+    let next = 0;
+    for (const old of removed) {
+      const match = added.findIndex((block, index) => index >= next && pairable(old, block));
+      if (match < 0) {
+        push("removed", old);
+        continue;
+      }
+      for (const block of added.slice(next, match)) push("added", block);
+      push("changed", added[match]!, old);
+      next = match + 1;
+    }
+    for (const block of added.slice(next)) push("added", block);
   }
-  return merged;
+
+  return pieces.map((piece): DescriptionDiffSegment => {
+    const defs = piece.kind === "removed" ? fromDefs : toDefs;
+    const markdown = joinBlocks(piece.blocks, defs);
+    if (piece.kind !== "changed") return { kind: piece.kind, markdown };
+    const from = joinBlocks(piece.from, fromDefs);
+    return { kind: "changed", markdown, from, formatting: !hasInlineChanges(renderPlain(from), renderPlain(markdown)) };
+  });
+}
+
+function pairable(from: Block, to: Block): boolean {
+  if (from.type !== to.type || UNPAIRABLE.has(from.type)) return false;
+  return wordSimilarity(from.markdown, to.markdown) >= PAIR_SIMILARITY;
+}
+
+// Dice coefficient over word multisets: cheap, order-free, good enough to tell "edited" from
+// "replaced".
+function wordSimilarity(a: string, b: string): number {
+  const words = (value: string) => value.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
+  const left = words(a);
+  const right = words(b);
+  if (!left.length && !right.length) return 1;
+  const counts = new Map<string, number>();
+  for (const word of left) counts.set(word, (counts.get(word) ?? 0) + 1);
+  let common = 0;
+  for (const word of right) {
+    const count = counts.get(word) ?? 0;
+    if (count > 0) {
+      common += 1;
+      counts.set(word, count - 1);
+    }
+  }
+  return (2 * common) / (left.length + right.length);
+}
+
+function joinBlocks(blocks: Block[], defs: string): string {
+  let markdown = "";
+  blocks.forEach((block, index) => {
+    if (index > 0) markdown += block.list !== null && block.list === blocks[index - 1]!.list ? "\n" : "\n\n";
+    markdown += block.markdown;
+  });
+  return defs ? `${markdown}\n\n${defs}` : markdown;
+}
+
+function renderPlain(markdown: string): string {
+  return marked.parse(markdown, { async: false, gfm: true, breaks: true }) as string;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Inline word marks inside rendered HTML.
+//
+// The viewer renders both versions of an edited block through its normal pipeline and then calls
+// markInlineChanges. Marks are placed on the rendered DOM's text nodes, never in the Markdown, so
+// they cannot break link, emphasis or list syntax. The result keeps the new version's structure:
+// inserted words are wrapped in <ins>, deleted words are added back as <del> text where they used
+// to be, and a changed link target, image or checkbox gets a highlight ring.
+// ---------------------------------------------------------------------------------------------
+
+const MARK_INSERTED = "k-diff-ins";
+const MARK_DELETED = "k-diff-del";
+const MARK_CHANGED = "k-diff-changed";
+
+type InlineToken =
+  | { kind: "text"; key: string; node: Text; start: number; end: number }
+  | { kind: "atom"; key: string; element: Element };
+
+/** True when the two rendered versions differ in words, links, images or checkboxes. */
+function hasInlineChanges(fromHtml: string, toHtml: string): boolean {
+  const from = inlineTokens(fromHtml);
+  const to = inlineTokens(toHtml);
+  if (!from || !to) return fromHtml !== toHtml;
+  const matched = commonPairs(from.tokens.map((token) => token.key), to.tokens.map((token) => token.key));
+  const visible = (token: InlineToken) => token.kind === "atom" || token.key.trim().length > 0;
+  return from.tokens.filter(visible).length !== matched.filter(([i]) => visible(from.tokens[i]!)).length
+    || to.tokens.filter(visible).length !== matched.filter(([, j]) => visible(to.tokens[j]!)).length;
+}
+
+export function markInlineChanges(fromHtml: string, toHtml: string): string {
+  const from = inlineTokens(fromHtml);
+  const to = inlineTokens(toHtml);
+  if (!from || !to) return toHtml;
+  const doc = to.doc;
+  const matches = alignTokens(from.tokens, to.tokens);
+  const matchedTo = new Set(matches.map(([, j]) => j));
+
+  // Per text node: inserted character ranges and deleted text to put back at an offset.
+  const edits = new Map<Text, { inserted: [number, number][]; deleted: { at: number; content: Node }[] }>();
+  const editsFor = (node: Text) => {
+    let entry = edits.get(node);
+    if (!entry) edits.set(node, entry = { inserted: [], deleted: [] });
+    return entry;
+  };
+
+  // Deleted runs: each gap between two matches holds old tokens to put back before the next
+  // surviving (or inserted) new token, or after the last new token at the end.
+  let fromIndex = 0;
+  let toIndex = 0;
+  for (const [mi, mj] of [...matches, [from.tokens.length, to.tokens.length]]) {
+    const deleted = from.tokens.slice(fromIndex, mi!);
+    const content = deletedContent(doc, deleted);
+    if (content) placeDeleted(content, to.tokens, toIndex, editsFor);
+    fromIndex = mi! + 1;
+    toIndex = mj! + 1;
+  }
+
+  // Inserted runs, trimmed of edge whitespace and merged within one text node.
+  let run: Extract<InlineToken, { kind: "text" }>[] = [];
+  const flush = () => {
+    const words = run.filter((token) => token.key.trim());
+    if (words.length) editsFor(words[0]!.node).inserted.push([words[0]!.start, words[words.length - 1]!.end]);
+    run = [];
+  };
+  to.tokens.forEach((token, index) => {
+    const inserted = !matchedTo.has(index);
+    if (token.kind === "atom") {
+      flush();
+      if (inserted) token.element.classList.add(MARK_CHANGED);
+      return;
+    }
+    if (!inserted || (run.length && run[0]!.node !== token.node)) flush();
+    if (inserted) run.push(token);
+  });
+  flush();
+
+  for (const [node, edit] of edits) applyEdits(doc, node, edit.inserted, edit.deleted);
+  return doc.body.innerHTML;
+}
+
+/**
+ * Matches the two token lists, then lets go of any space shared by two neighbouring edits. Kept,
+ * that space splits "a duplicate" → "the same" into two choppy word swaps; dropped, the edit reads
+ * as one phrase.
+ */
+function alignTokens(from: InlineToken[], to: InlineToken[]): [number, number][] {
+  const matches = commonPairs(from.map((token) => token.key), to.map((token) => token.key));
+  return matches.filter(([i, j], k) => {
+    if (from[i]!.key !== " ") return true;
+    const previous = matches[k - 1];
+    const next = matches[k + 1];
+    const changedBefore = previous ? previous[0] !== i - 1 || previous[1] !== j - 1 : i > 0 || j > 0;
+    const changedAfter = next ? next[0] !== i + 1 || next[1] !== j + 1 : i < from.length - 1 || j < to.length - 1;
+    return !(changedBefore && changedAfter);
+  });
+}
+
+function deletedContent(doc: Document, tokens: InlineToken[]): Node | null {
+  const raw = tokens.map((token) => token.kind === "text" ? token.key : "").join("");
+  const text = raw.trim();
+  const images = tokens.filter((token): token is Extract<InlineToken, { kind: "atom" }> => token.kind === "atom" && token.element.tagName === "IMG");
+  if (!text && !images.length) return null;
+  const del = doc.createElement("del");
+  del.className = MARK_DELETED;
+  for (const image of images) del.append(doc.importNode(image.element, false));
+  if (text) del.append(doc.createTextNode(text));
+  // The deleted words' own surrounding spaces stay outside the mark, so a deletion never glues
+  // itself to the word before it. HTML collapses any doubled space this leaves.
+  const fragment = doc.createDocumentFragment();
+  if (/^\s/.test(raw)) fragment.append(doc.createTextNode(" "));
+  fragment.append(del);
+  if (text && /\s$/.test(raw)) fragment.append(doc.createTextNode(" "));
+  return fragment;
+}
+
+function placeDeleted(
+  content: Node,
+  tokens: InlineToken[],
+  index: number,
+  editsFor: (node: Text) => { deleted: { at: number; content: Node }[] },
+): void {
+  const next = tokens[index];
+  if (next?.kind === "text") {
+    editsFor(next.node).deleted.push({ at: next.start, content });
+  } else if (next) {
+    next.element.before(content);
+  } else {
+    const last = tokens[tokens.length - 1];
+    if (last?.kind === "text") editsFor(last.node).deleted.push({ at: last.end, content });
+    else if (last) last.element.after(content);
+  }
+}
+
+function applyEdits(doc: Document, node: Text, inserted: [number, number][], deleted: { at: number; content: Node }[]): void {
+  const text = node.data;
+  const cuts = [...new Set([0, text.length, ...inserted.flat(), ...deleted.map((entry) => entry.at)])].sort((a, b) => a - b);
+  const fragment = doc.createDocumentFragment();
+  for (let k = 0; k < cuts.length; k += 1) {
+    const at = cuts[k]!;
+    for (const entry of deleted) if (entry.at === at) fragment.append(entry.content);
+    const end = cuts[k + 1];
+    if (end === undefined || end === at) continue;
+    const piece = text.slice(at, end);
+    if (inserted.some(([start, stop]) => at >= start && end <= stop)) {
+      const ins = doc.createElement("ins");
+      ins.className = MARK_INSERTED;
+      ins.textContent = piece;
+      fragment.append(ins);
+    } else {
+      fragment.append(doc.createTextNode(piece));
+    }
+  }
+  node.replaceWith(fragment);
+}
+
+function inlineTokens(html: string): { doc: Document; tokens: InlineToken[] } | null {
+  if (typeof DOMParser === "undefined") return null;
+  const doc = new DOMParser().parseFromString(html, "text/html");
+  const tokens: InlineToken[] = [];
+  const walk = (node: Node) => {
+    if (node.nodeType === 3) {
+      const text = node as Text;
+      // Words and punctuation are separate tokens, so "idempotent." → "idempotent," marks only
+      // the full stop rather than the whole word.
+      for (const match of text.data.matchAll(/\s+|[\p{L}\p{N}]+(?:['’][\p{L}\p{N}]+)*|[^\s\p{L}\p{N}]/gu)) {
+        // Whitespace compares as one space: the HTML's own line breaks between tags are noise.
+        const key = /^\s/.test(match[0]) ? " " : match[0];
+        tokens.push({ kind: "text", key, node: text, start: match.index!, end: match.index! + match[0].length });
+      }
+      return;
+    }
+    if (node.nodeType !== 1) return;
+    const element = node as Element;
+    // Atoms carry what the words don't show: where a link or mention points, which image is
+    // shown and whether a task is ticked. The \u0000 prefix keeps them from matching text.
+    const atom = atomKey(element);
+    if (atom) tokens.push({ kind: "atom", key: `\u0000${atom}`, element });
+    node.childNodes.forEach(walk);
+  };
+  doc.body.childNodes.forEach(walk);
+  return { doc, tokens };
+}
+
+function atomKey(element: Element): string | null {
+  switch (element.tagName) {
+    case "A":
+      return `a:${element.getAttribute("href") ?? ""}`;
+    case "IMG":
+      return `img:${element.getAttribute("src") ?? ""}`;
+    case "INPUT":
+      return element.getAttribute("type") === "checkbox" ? `task:${element.hasAttribute("checked")}` : null;
+    default: {
+      const userId = element.getAttribute("data-user-id");
+      return userId ? `user:${userId}` : null;
+    }
+  }
 }
 
 /**

@@ -6,7 +6,7 @@ import { db } from "../../db.js";
 import { assignedCardVisibility, assertBoardAccess } from "../../lib/access.js";
 import { fetchReactionsByComment } from "../../lib/comment-reactions.js";
 import { badRequest } from "../../lib/errors.js";
-import { signedAvatarUrl, signEmbeddedMediaUrls } from "../../lib/media-keys.js";
+import { signedAvatarUrl, signEmbeddedMediaUrls, withSignedDescriptionChange } from "../../lib/media-keys.js";
 import { cardFeedSortPriority, compareCardFeedItems, feedAfterCursor } from "../../lib/card-feed.js";
 import { commentAuthorColumns } from "../../lib/comment-rows.js";
 
@@ -115,7 +115,7 @@ export async function activityRoutes(app: FastifyInstance) {
       ...activityRows
         .map(({ actorClientId, actorAvatarUrl, ...event }) => ({
           type: "activity" as const,
-          data: { ...event, actorAvatarUrl: signedAvatarUrl(actorClientId, actorAvatarUrl) },
+          data: { ...withSignedDescriptionChange(event, req.auth.cid), actorAvatarUrl: signedAvatarUrl(actorClientId, actorAvatarUrl) },
         })),
       ...commentRows.map(({ authorClientId, authorAvatarUrl, ...comment }) => ({
         type: "comment" as const,

@@ -812,15 +812,15 @@ export class NotificationsService {
   }
 
   /**
-   * Clears one by-day band. `visibleUnreadIds` is what the band shows, read at once; the server clears
-   * the rest of that day under the same tab and filters (rows not paged in yet), and reconciliation
-   * catches those up.
+   * Clears one drawer band (a day, board, person or organisation). `visibleUnreadIds` is what the band
+   * shows, read at once; the server clears the rest of that band under the same tab and filters (rows
+   * not paged in yet), and reconciliation catches those up.
    */
-  async markDayRead(day: string, visibleUnreadIds: readonly string[]): Promise<void> {
+  async markGroupRead(key: string, visibleUnreadIds: readonly string[]): Promise<void> {
     if (!this.online()) return;
     this.applyReadLocal([...visibleUnreadIds], new Date().toISOString());
     const mode = this.feedMode();
-    const body: Record<string, unknown> = { day, timeZone: viewerTimeZone() };
+    const body: Record<string, unknown> = { groupBy: this.groupBy(), key, timeZone: viewerTimeZone() };
     if (isFilteredFeed(mode)) body[FILTERED_FEEDS[mode].param] = true;
     const boardId = this.boardFilter();
     if (boardId) body["boardId"] = boardId;
@@ -830,7 +830,7 @@ export class NotificationsService {
     if (q) body["q"] = q;
     const session = this.sessionVersion;
     try {
-      await this.postReadChange(`/notifications/read-day`, body);
+      await this.postReadChange(`/notifications/read-group`, body);
     } catch {
       if (session !== this.sessionVersion) return;
       await this.loadFirstPage().catch(() => undefined);

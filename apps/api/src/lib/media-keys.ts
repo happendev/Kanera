@@ -65,6 +65,22 @@ export function signEmbeddedMediaUrls(html: string | null, clientId: string): st
   });
 }
 
+/**
+ * Description activity keeps the description text exactly as stored, where embedded images are
+ * bare `/api/media/...` paths that the media route refuses. Sign the before/after text on the way
+ * out, like card descriptions and comment bodies, so the change view can show the images.
+ * Other activity payloads pass through untouched.
+ */
+export function withSignedDescriptionChange<T extends { payload: unknown }>(event: T, clientId: string): T {
+  const payload = event.payload;
+  if (!payload || typeof payload !== "object" || !("description" in payload)) return event;
+  const signed: Record<string, unknown> = { ...(payload as Record<string, unknown>) };
+  for (const field of ["fromValue", "toValue"] as const) {
+    if (typeof signed[field] === "string") signed[field] = signEmbeddedMediaUrls(signed[field], clientId);
+  }
+  return { ...event, payload: signed };
+}
+
 export function stripSignedEmbeddedMediaUrls(html: string | null, clientId: string): string | null {
   if (!html) return html;
   const withHtmlSources = html.replace(/\bsrc=(["'])([^"']+)\1/g, (match, quote: string, src: string) => {

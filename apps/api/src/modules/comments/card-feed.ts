@@ -4,7 +4,7 @@ import { and, asc, desc, eq, getTableColumns, ne, or, sql, type SQL } from "driz
 import { union } from "drizzle-orm/pg-core";
 import { db } from "../../db.js";
 import { fetchReactionsByComment } from "../../lib/comment-reactions.js";
-import { signedAvatarUrl } from "../../lib/media-keys.js";
+import { signedAvatarUrl, withSignedDescriptionChange } from "../../lib/media-keys.js";
 import { cardFeedSortPriority, compareCardFeedItems, feedAfterCursor } from "../../lib/card-feed.js";
 import { commentAuthorColumns } from "../../lib/comment-rows.js";
 import { encodeCursor, mirrorIdsByCommentId, signedCommentRow, type CardFeedCursor } from "./comment-queries.js";
@@ -104,7 +104,7 @@ export async function loadCardFeedPage({
     ...activityRows
       .map(({ actorClientId, actorAvatarUrl, ...event }) => ({
         type: "activity" as const,
-        data: { ...event, actorAvatarUrl: actorClientId ? signedAvatarUrl(actorClientId, actorAvatarUrl) : null },
+        data: { ...withSignedDescriptionChange(event, clientId), actorAvatarUrl: actorClientId ? signedAvatarUrl(actorClientId, actorAvatarUrl) : null },
       })),
   ];
 

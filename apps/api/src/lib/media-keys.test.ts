@@ -74,3 +74,23 @@ void test("storageKeyFromMediaUrl only accepts current media paths for the expec
   assert.equal(storageKeyFromMediaUrl("/media/client-1/cards/card-1/image.jpg", "client-1"), null);
   assert.equal(storageKeyFromMediaUrl("http://api.test/uploads/client-1/cards_card-1_image.jpg", "client-1"), null);
 });
+
+void test("withSignedDescriptionChange signs both sides of a description edit and nothing else", async () => {
+  const { withSignedDescriptionChange } = await import("./media-keys.js");
+  const clock = mock.method(Date, "now", () => 1_700_000_001_000);
+  try {
+    const image = "![](/api/media/client-1/cards/card-1/image.jpg)";
+    const edit = withSignedDescriptionChange({ id: "a1", payload: { description: "Updated", fromValue: image, toValue: `${image}\n\nMore` } }, "client-1");
+    const payload = edit.payload as Record<string, string>;
+
+    assert.match(payload.fromValue!, /^!\[\]\(http:\/\/api\.test\/api\/media\/client-1\/cards\/card-1\/image\.jpg\?t=.+&e=\d+\)$/);
+    assert.match(payload.toValue!, /^!\[\]\(http:\/\/api\.test\/api\/media\/client-1\/cards\/card-1\/image\.jpg\?t=.+&e=\d+\)\n\nMore$/);
+    // Same window, same URL: the change view must not report an untouched image as replaced.
+    assert.equal(payload.fromValue, payload.toValue!.split("\n")[0]);
+
+    const other = { id: "a2", payload: { title: "Renamed", fromValue: image, toValue: image } };
+    assert.equal(withSignedDescriptionChange(other, "client-1"), other);
+  } finally {
+    clock.mock.restore();
+  }
+});

@@ -793,125 +793,116 @@ button.xs {
   flex: 0 0 auto;
 }
 
-.description-diff-note {
+.description-diff-legend {
   display: flex;
-  align-items: center;
-  gap: 8px;
+  flex-wrap: wrap;
+  gap: var(--space-2);
   margin: 0;
-  padding: 12px 14px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  background: var(--surface-subtle);
+  font-size: var(--text-xs);
   color: var(--text-muted);
-  font-size: var(--text-base);
-
-  i {
-    font-size: var(--text-lg);
-    flex: 0 0 auto;
-  }
 }
 
-.description-diff-section {
-  min-width: 0;
-  min-height: 0;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  overflow: hidden;
-  display: flex;
-  flex-direction: column;
-}
+.description-diff-key {
+  padding: 1px 6px;
+  border-radius: 3px;
 
-.description-diff-unified {
-  flex: 1 1 auto;
-}
-
-.description-diff-unified-line {
-  display: grid;
-  grid-template-columns: 18px minmax(0, 1fr);
-  gap: 4px;
-  border-radius: var(--radius-sm);
-  padding: 2px 4px;
-
-  &.is-context {
-    color: var(--text-muted);
-
-    .description-diff-marker {
-      color: var(--text-muted);
-    }
+  &.is-added {
+    color: var(--text);
+    background: var(--success-soft);
+    text-decoration: underline 2px var(--success);
+    text-underline-offset: 3px;
   }
 
   &.is-removed {
-    color: var(--danger);
     background: var(--danger-soft);
+    text-decoration: line-through var(--danger);
+  }
+}
 
-    .is-changed {
-      background: color-mix(in srgb, var(--danger) 13%, transparent);
-    }
+// The description as it reads in the card, one rendered run per change. Unchanged runs stay
+// plain so the washes on added and removed text carry the eye straight to the edits.
+.description-diff-body {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 2px;
+}
+
+.description-diff-block {
+  flex: none;
+  min-width: 0;
+  padding: 6px 10px;
+  border-radius: var(--radius-sm);
+
+  &.is-context {
+    color: var(--text-3);
   }
 
   &.is-added {
-    color: var(--success-strong, #4ade80);
-    background: color-mix(in srgb, var(--success) 14%, transparent);
+    background: var(--success-soft);
+  }
 
-    .is-changed {
-      background: color-mix(in srgb, var(--success) 20%, transparent);
+  &.is-removed {
+    background: var(--danger-soft);
+    color: var(--text-muted);
+    text-decoration: line-through;
+    text-decoration-color: var(--danger);
+
+    // A struck-through diagram or image is unreadable; fading says "gone" well enough.
+    :is(img, svg) {
+      opacity: 0.55;
     }
   }
-}
 
-.description-diff-gap {
-  display: grid;
-  grid-template-columns: 18px minmax(0, 1fr);
-  gap: 4px;
-  padding: 2px 4px;
-  color: var(--text-muted);
-  font-style: italic;
-  user-select: none;
-
-  i {
-    font-size: var(--text-base);
+  &.is-changed {
+    box-shadow: inset 0 0 0 1px var(--divider);
   }
 }
 
-.description-diff-marker {
-  font-weight: 700;
-  text-align: center;
-  user-select: none;
-}
-
-.description-diff-unified-text {
-  min-width: 0;
-  color: inherit;
-}
-
-.description-diff-lines {
+.description-diff-caption {
   display: flex;
-  flex-direction: column;
+  align-items: center;
   gap: 4px;
-  padding: 8px;
-  flex: 1 1 auto;
-  min-height: 0;
-  overflow: auto;
+  margin: 0 0 4px;
+  font-size: var(--text-xs);
+  color: var(--text-muted);
 }
 
-.description-diff-line {
-  margin: 0;
-  padding: 2px 0;
-  font-family: var(--mono);
-  font-size: var(--text-sm);
-  line-height: 1.7;
-  color: var(--text);
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-  word-break: normal;
+.description-diff-collapsed {
+  flex: none;
 
-  .is-changed {
-    display: inline;
-    line-height: inherit;
-    box-decoration-break: clone;
-    -webkit-box-decoration-break: clone;
-    border-radius: 3px;
-    padding: 0 1px;
+  > summary {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 10px;
+    border-radius: var(--radius-sm);
+    color: var(--text-muted);
+    font-size: var(--text-sm);
+    cursor: pointer;
+    list-style: none;
+
+    &::-webkit-details-marker {
+      display: none;
+    }
+
+    &:hover {
+      color: var(--text);
+      background: var(--surface-subtle);
+    }
+  }
+
+  // Once shown the text simply takes its place; there's nothing to collapse back to.
+  &[open] > summary {
+    display: none;
+  }
+
+  > .description-diff-block {
+    display: block;
   }
 }
 
@@ -1012,14 +1003,6 @@ button.xs {
     background: var(--surface);
   }
 
-  .description-diff-unified-line.is-added {
-    color: var(--success);
-    background: var(--success-soft);
-
-    .is-changed {
-      background: color-mix(in srgb, var(--success) 14%, transparent);
-    }
-  }
 }
 
 // Scope the no-theme check to <html>, where data-theme lives: a bare :not([data-theme]) also
@@ -1039,14 +1022,6 @@ button.xs {
       background: var(--surface);
     }
 
-    .description-diff-unified-line.is-added {
-      color: var(--success);
-      background: var(--success-soft);
-
-      .is-changed {
-        background: color-mix(in srgb, var(--success) 14%, transparent);
-      }
-    }
   }
 }
 
@@ -1059,20 +1034,6 @@ button.xs {
   .description-diff-modal {
     min-height: min(440px, calc(100vh - 20px));
     max-height: calc(100vh - 20px);
-  }
-
-  .description-diff-modal-header {
-    flex-direction: column;
-  }
-
-  .description-diff-modal-actions {
-    width: 100%;
-    justify-content: space-between;
-  }
-
-  .description-diff-section,
-  .description-diff-lines {
-    min-height: 0;
   }
 }
 
