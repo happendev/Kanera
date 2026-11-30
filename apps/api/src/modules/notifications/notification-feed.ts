@@ -134,14 +134,14 @@ export async function listNotificationsPage({
 }
 
 /**
- * `POST /notifications/read-day`: marks one by-day band read. It reuses the feed's own predicate, so a
- * filtered or searched drawer never clears notifications the band was not showing.
+ * `POST /notifications/read-group`: marks one drawer band read. It reuses the feed's own predicate and
+ * the group-counts key expression, so a filtered or searched drawer never clears notifications the
+ * band was not showing, and a day band's midnight is the one it was drawn with.
  */
-export async function markNotificationDayRead({ userId, body }: { userId: string; body: dto.MarkNotificationDayReadBody }) {
+export async function markNotificationGroupRead({ userId, body }: { userId: string; body: dto.MarkNotificationGroupReadBody }) {
   const readAt = new Date();
   const conditions = notificationFeedConditions(userId, { ...body, includeRead: false });
-  // Same day expression as the by-day group counts, so the band and this update agree on midnight.
-  conditions.push(sql`to_char(timezone(${body.timeZone}, ${notifications.createdAt}), 'YYYY-MM-DD') = ${body.day}`);
+  conditions.push(sql`${notificationGroupKey(body.groupBy, body.timeZone)} = ${body.key}`);
   const matching = db
     .select({ id: notifications.id })
     .from(notifications)
@@ -162,14 +162,16 @@ export async function markNotificationDayRead({ userId, body }: { userId: string
   return { readIds };
 }
 
-export async function notificationGroupCounts(userId: string, rawQuery: unknown): Promise<NotificationGroupCountsResponse> {
-  const query = dto.notificationGroupCountsQuery.parse(rawQuery ?? {});
-  const conditions = notificationFeedConditions(userId, query);
-  const groupKey = query.groupBy === "day"
-    ? sql<string>`'day:' || to_char(timezone(${query.timeZone}, ${notifications.createdAt}), 'YYYY-MM-DD')`
-    : query.groupBy === "organisation"
+/**
+ * A notification's drawer band key. The web client builds the same keys locally (`groupKey` in the
+ * notifications service) to look up these counts and to ask for a band to be marked read.
+ */
+function notificationGroupKey(groupBy: dto.NotificationGroupBy, timeZone: string): SQL<string> {
+  return groupBy === "day"
+    ? sql<string>`'day:' || to_char(timezone(${timeZone}, ${notifications.createdAt}), 'YYYY-MM-DD')`
+    : groupBy === "organisation"
       ? sql<string>`'organisation:' || ${notifications.clientId}::text`
-    : query.groupBy === "board"
+    : groupBy === "board"
       ? sql<string>`case when ${notifications.boardId} is not null then 'board:' || ${notifications.boardId}::text else 'workspace:' || ${notifications.workspaceId}::text end`
       : sql<string>`case
           when ${activityEvents.actorKind} = 'user' and ${activityEvents.actorId} is not null then 'user:' || ${activityEvents.actorId}::text
@@ -178,6 +180,12 @@ export async function notificationGroupCounts(userId: string, rawQuery: unknown)
           when ${activityEvents.actorKind} = 'support' then 'support:' || coalesce(${activityEvents.supportSessionId}::text, ${activityEvents.supportActorEmail}, 'unknown')
           else 'system'
         end`;
+}
+
+export async function notificationGroupCounts(userId: string, rawQuery: unknown): Promise<NotificationGroupCountsResponse> {
+  const query = dto.notificationGroupCountsQuery.parse(rawQuery ?? {});
+  const conditions = notificationFeedConditions(userId, query);
+  const groupKey = notificationGroupKey(query.groupBy, query.timeZone);
 
   const groups = await db
     .select({

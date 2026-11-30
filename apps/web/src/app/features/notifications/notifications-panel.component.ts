@@ -523,16 +523,25 @@ export class NotificationsPanelComponent {
     await this.notifications.markAllRead();
   }
 
-  canMarkDayRead(group: NotificationGroupView): boolean {
-    return this.groupBy() === "day" && group.unreadIds.length > 0;
+  canMarkGroupRead(group: NotificationGroupView): boolean {
+    return group.unreadIds.length > 0;
   }
 
-  /** A by-day band's own "mark read": the day under the current tab and filters, nothing else. */
-  async markDayRead(group: NotificationGroupView): Promise<void> {
-    if (!this.online() || this.groupBy() !== "day") return;
-    await this.notifications.markDayRead(group.key.slice("day:".length), group.unreadIds);
+  /** A band's own "mark read": that band under the current tab and filters, nothing else. */
+  async markGroupRead(group: NotificationGroupView): Promise<void> {
+    if (!this.online()) return;
+    await this.notifications.markGroupRead(group.key, group.unreadIds);
   }
 
+  markGroupReadLabel(group: NotificationGroupView): string {
+    switch (this.groupBy()) {
+      case "board": return this.markBoardReadLabel;
+      case "organisation": return this.markOrganisationReadLabel;
+      case "user":
+        return $localize`:Button on a person's heading in the notifications drawer (grouped by user) - marks every notification from them as read:Mark all from ${group.label}:name: as read`;
+      default: return this.markDayReadLabel;
+    }
+  }
 
   /**
    * `options.readIds` lets a card+day block mark all of its entries while reusing this one
@@ -688,6 +697,8 @@ export class NotificationsPanelComponent {
   readonly removeThumbsUpLabel = $localize`:Button on a mention notification - undo your thumbs-up on the comment:Remove thumbs up`;
   readonly markUnreadLabel = $localize`:Button label - mark a notification as unread:Mark as unread`;
   readonly markDayReadLabel = $localize`:Button on a day heading in the notifications drawer - marks every notification from that day as read:Mark day as read`;
+  readonly markBoardReadLabel = $localize`:Button on a board heading in the notifications drawer - marks every notification from that board as read:Mark board as read`;
+  readonly markOrganisationReadLabel = $localize`:Button on an organisation heading in the notifications drawer - marks every notification from that organisation as read:Mark organisation as read`;
   readonly markAllReadLabel = $localize`:Tooltip on the Mark all read button:Mark all read`;
   readonly aiAgentLabel = $localize`:Fallback name for an AI agent:AI agent`;
   readonly untitledCardLabel = $localize`:Fallback title for a card without one:Untitled card`;

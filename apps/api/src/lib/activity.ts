@@ -6,7 +6,7 @@ import { and, desc, eq, gte, inArray, isNull } from "drizzle-orm";
 import type { Tx } from "../db.js";
 import { queueNotificationFanout } from "./notifications.js";
 import { emitToBoard } from "../realtime/emit.js";
-import { withSignedMedia } from "./media-keys.js";
+import { withSignedDescriptionChange, withSignedMedia } from "./media-keys.js";
 import { getUserDisplay, type UserDisplayMetadata } from "./user-display-cache.js";
 
 interface ActivityActor {
@@ -359,6 +359,9 @@ async function emitEnrichedActivityFeedItem(
   activity: ActivityEvent,
   options?: ActivityEmitOptions,
 ): Promise<void> {
+  // Board rooms carry no viewer, so media is signed for the organisation that recorded the edit,
+  // the same one the matching card:updated event signs the description for.
+  if (activity.clientId) activity = withSignedDescriptionChange(activity, activity.clientId);
   // Prefer caller-supplied actor data. Otherwise use the shared short-lived user
   // display cache so activity bursts do not repeatedly query actor/workspace rows.
   if (options?.actor) {

@@ -256,7 +256,7 @@ export const ja: ErrorCatalog = {
   "code, redirect_uri, and code_verifier are required":
     "code、redirect_uri、code_verifierは必須です。",
   "configure a webhook URL before rotating its secret":
-    "シークレットをローテーションする前にWebhook URLを設定してください。",
+    "シークレットを再生成する前にWebhook URLを設定してください。",
   "could not add workspace member":
     "ワークスペースメンバーを追加できませんでした。",
   "could not create board":
@@ -320,7 +320,7 @@ export const ja: ErrorCatalog = {
   "feedback limit reached; try again later":
     "フィードバックの送信上限に達しました。しばらくしてからもう一度お試しください。",
   "feedback reporting is only available on Kanera Cloud":
-    "フィードバックの送信は Kanera Cloud でのみ利用できます。",
+    "フィードバックの送信はKanera Cloudでのみ利用できます。",
   "file too large":
     "ファイルが大きすぎます。",
   "following and reminders need a personal API key or OAuth connection":
@@ -650,7 +650,7 @@ export const ja: ErrorCatalog = {
   "the mirror provider namespace is reserved":
     "ミラープロバイダーの名前空間は予約されています。",
   "the notification inbox needs a personal API key or OAuth connection":
-    "通知の受信箱には個人用APIキーまたはOAuth接続が必要です。",
+    "通知の受信トレイには個人用APIキーまたはOAuth接続が必要です。",
   "the owner already has access":
     "オーナーはすでにアクセスできます。",
   "the scratchpad needs a personal API key or OAuth connection":

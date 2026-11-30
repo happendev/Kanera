@@ -11,6 +11,12 @@ Signing in this way satisfies an organisation's two-factor requirement. If you t
 
 An organisation invite can now grant specific boards as **Editor** or **Observer**, so the person lands on those boards when they join, and an invite no longer needs a workspace. Owners and admins can create one from a board's members menu. Add an email address when you create an invite in **Users** and Kanera sends the link to it.
 
+## See what changed in a description
+
+![The Description changes dialog: edited words marked in two paragraphs, a removed paragraph struck through on red, and a new section with a sequence diagram on green](media/unreleased/description-changes.jpg "medium")
+
+**View changes** on a description edit now shows the description as it reads on the card, with headings, lists, images and diagrams drawn, instead of a line-by-line comparison of the raw text. New text has a green background, removed text is struck through in red, and an edited paragraph marks just the words that changed. A ticked checkbox, changed link or replaced image is outlined, and long unchanged stretches fold away until you ask for them.
+
 ## New features
 
 - [Security] On Kanera Cloud, sign in with Google, Microsoft or GitHub
@@ -32,6 +38,7 @@ An organisation invite can now grant specific boards as **Editor** or **Observer
 - [Notifications] Emails name the card or person, and card emails have an Open card button
 - [Mobile] Setup keeps its Create board and Continue buttons in view on phones
 - [Scratchpad] Pages are named after their first line, and page search looks inside pages
+- [Cards] View changes on a description shows the edit as the description reads, with new, removed and edited words highlighted in place
 
 ## Bug fixes
 

@@ -300,34 +300,36 @@
         </button>
       </div>
     </header>
-    @if (selected.diff.formattingOnly && !selected.diff.hasChanges) {
-    <p class="description-diff-note">
-      <i aria-hidden="true" class="ti ti-info-circle"></i>
-      &ngsp;<ng-container i18n>Only cosmetic formatting changed — the semantic content is unchanged.</ng-container>
+    <p class="description-diff-legend" aria-hidden="true">
+      <span class="description-diff-key is-added" i18n="Legend in the description change view - highlighted text was added">Added</span>
+      <span class="description-diff-key is-removed" i18n="Legend in the description change view - struck-through text was removed">Removed</span>
     </p>
-    } @else {
-    <section class="description-diff-section description-diff-unified" aria-label="Description changes" i18n-aria-label>
-      <div class="description-diff-lines">
-        @for (line of selected.diff.lines; track $index) {
-        @if (line.kind === 'gap') {
-        <p class="description-diff-line description-diff-gap">
-          <span class="description-diff-marker"><i aria-hidden="true" class="ti ti-dots"></i></span>
-          <span class="description-diff-gap-text">{{ line.chunks[0].text }}</span>
-        </p>
-        } @else {
-        <p class="description-diff-line description-diff-unified-line" [class.is-removed]="line.kind === 'removed'" [class.is-added]="line.kind === 'added'" [class.is-context]="line.kind === 'context'">
-          <span class="description-diff-marker">{{ line.kind === 'removed' ? '−' : line.kind === 'added' ? '+' : '' }}</span>
-          <span class="description-diff-unified-text">
-            @for (chunk of line.chunks; track $index) {
-            <span [class.is-changed]="chunk.changed">{{ chunk.text }}</span>
-            }
-          </span>
-        </p>
+    <section class="description-diff-body" aria-label="Description changes" i18n-aria-label>
+      @for (segment of selected.diff.segments; track $index) {
+      @switch (segment.kind) {
+      @case ('collapsed') {
+      <details class="description-diff-collapsed">
+        <summary><i aria-hidden="true" class="ti ti-dots"></i>&ngsp;<ng-container i18n="Button in the description change view - reveals paragraphs that were not edited">Show unchanged text</ng-container></summary>
+        <k-description-viewer class="description-diff-block is-context" [value]="segment.markdown" [workspaceId]="workspaceId()" [mentionMembers]="members()" [diagrams]="true" [handleImageClicks]="false" />
+      </details>
+      }
+      @case ('changed') {
+      <div class="description-diff-block is-changed">
+        @if (segment.formatting) {
+        <p class="description-diff-caption"><i aria-hidden="true" class="ti ti-typography"></i>&ngsp;<ng-container i18n="Label on a paragraph whose words are the same but whose styling (bold, heading size) changed">Formatting changed</ng-container></p>
         }
-        }
+        <k-description-viewer [value]="segment.markdown" [changedFrom]="segment.from" [workspaceId]="workspaceId()" [mentionMembers]="members()" [diagrams]="true" [handleImageClicks]="false" />
       </div>
+      }
+      @default {
+      <div class="description-diff-block" [class.is-added]="segment.kind === 'added'" [class.is-removed]="segment.kind === 'removed'" [class.is-context]="segment.kind === 'context'"
+        [attr.role]="segment.kind === 'context' ? null : 'group'" [attr.aria-label]="segment.kind === 'added' ? addedLabel : segment.kind === 'removed' ? removedLabel : null">
+        <k-description-viewer [value]="segment.markdown" [workspaceId]="workspaceId()" [mentionMembers]="members()" [diagrams]="true" [handleImageClicks]="false" />
+      </div>
+      }
+      }
+      }
     </section>
-    }
   </section>
 </div>
 }

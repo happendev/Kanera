@@ -28,6 +28,7 @@ import { stripEmptyTaskItems } from "../../shared/markdown-content";
 import { documentMermaidTheme, mermaidCacheKey, mermaidSources, renderMermaid, type MermaidTheme } from "../../shared/mermaid-diagram";
 import { TooltipDirective } from "../../shared/tooltip.directive";
 import { UserProfileCardService } from "../../shared/user-profile/user-profile-card.service";
+import { markInlineChanges } from "./description-diff";
 import { githubStateLabel } from "./github-state-label";
 
 marked.setOptions({ gfm: true, breaks: true });
@@ -709,6 +710,44 @@ function normalizePlainText(value: string): string {
       border-top: 1px solid var(--border);
       margin: 14px 0;
     }
+
+    /* Word marks drawn when changedFrom is set (description change view). A wash plus a line
+       so the mark still reads for colour-blind readers and on every theme. */
+    .dv-body ins.k-diff-ins {
+      color: inherit;
+      background: var(--success-soft);
+      border-radius: 3px;
+      text-decoration: underline;
+      text-decoration-color: var(--success);
+      text-decoration-thickness: 2px;
+      text-underline-offset: 3px;
+    }
+
+    .dv-body del.k-diff-del {
+      color: var(--text-muted);
+      background: var(--danger-soft);
+      border-radius: 3px;
+      text-decoration: line-through;
+      text-decoration-color: var(--danger);
+    }
+
+    .dv-body del.k-diff-del + ins.k-diff-ins {
+      margin-inline-start: 0.2em;
+    }
+
+    /* A replaced image stays beside its replacement, outlined in red to the new one's green. */
+    .dv-body del.k-diff-del img {
+      opacity: 0.5;
+      outline: 2px solid var(--danger);
+      outline-offset: 2px;
+    }
+
+    /* A link target, mention, image or checkbox that changed while its words did not. */
+    .dv-body .k-diff-changed {
+      outline: 2px solid var(--success);
+      outline-offset: 2px;
+      border-radius: 3px;
+    }
   `,
 })
 export class DescriptionViewerComponent {
@@ -743,6 +782,11 @@ export class DescriptionViewerComponent {
    * keeps the old title until the viewer is recreated.
    */
   readonly linkRevision = input(0);
+  /**
+   * An earlier version of `value`. When set, words added since then are marked as inserted and
+   * removed words are shown struck through in place (the description change view).
+   */
+  readonly changedFrom = input<string | null>(null);
   readonly imageClick = output<string>();
   readonly attachmentClick = output<{
     src: string;
@@ -766,16 +810,11 @@ export class DescriptionViewerComponent {
   private readonly diagramErrorLabel = $localize`:Shown under a diagram's source when it has a syntax error:This diagram couldn't be drawn.`;
 
   private readonly cleanHtml = computed(() => {
-    const withBareLinks = this.linkBareGitHubUrls(this.linkBareInternalUrls(this.visibleValue()));
-    const withMentions = withBareLinks.replace(MENTION_RE, (_match, label: string, userId: string) =>
-      this.renderMentionChip(label, userId),
-    );
-    const raw = marked.parse(withMentions, { async: false }) as string;
-    const clean = DOMPurify.sanitize(raw, {
-      ALLOWED_TAGS,
-      ALLOWED_ATTR,
-    });
-    return this.constrainDocumentFormatting(clean);
+    const html = this.renderMarkdown(this.visibleValue());
+    const from = this.changedFrom();
+    // Marks go on the sanitised DOM, after the earlier version went through the same pipeline,
+    // so both sides tokenise identically and the marks never touch Markdown syntax.
+    return from === null ? html : markInlineChanges(this.renderMarkdown(stripEmptyTaskItems(from)), html);
   });
 
   readonly html = computed(() => {
@@ -786,6 +825,19 @@ export class DescriptionViewerComponent {
     const withDiagrams = this.insertDiagrams(withVisibleMedia, this.diagramSources(), this.diagramTheme(), this.renderedDiagrams());
     return this.sanitizer.bypassSecurityTrustHtml(withDiagrams);
   });
+
+  private renderMarkdown(markdown: string): string {
+    const withBareLinks = this.linkBareGitHubUrls(this.linkBareInternalUrls(markdown));
+    const withMentions = withBareLinks.replace(MENTION_RE, (_match, label: string, userId: string) =>
+      this.renderMentionChip(label, userId),
+    );
+    const raw = marked.parse(withMentions, { async: false }) as string;
+    const clean = DOMPurify.sanitize(raw, {
+      ALLOWED_TAGS,
+      ALLOWED_ATTR,
+    });
+    return this.constrainDocumentFormatting(clean);
+  }
 
   constructor() {
     effect(() => {
