@@ -9368,12 +9368,6 @@
       "src/app/features/board/board.page.html"
     ]
   },
-  "6499609125833969313": "Show overdue cards",
-  "@6499609125833969313": {
-    "x-files": [
-      "src/app/features/board/board.page.html"
-    ]
-  },
   "8547153724791757236": "Overdue",
   "@8547153724791757236": {
     "description": "Board overview count: cards past their due date",
@@ -9390,16 +9384,15 @@
       "src/app/shared/user-profile/user-profile-popover.component.html"
     ]
   },
-  "3554284544203774311": "Show cards waiting on another open card",
-  "@3554284544203774311": {
-    "description": "Tooltip on the Blocked count in the board overview",
+  "6499609125833969313": "Show overdue cards",
+  "@6499609125833969313": {
     "x-files": [
       "src/app/features/board/board.page.html"
     ]
   },
-  "8408051157355593241": "Show cards whose blocker is overdue or due after them",
-  "@8408051157355593241": {
-    "description": "Tooltip on the At risk count in the board overview",
+  "3554284544203774311": "Show cards waiting on another open card",
+  "@3554284544203774311": {
+    "description": "Tooltip on the Blocked count in the board overview",
     "x-files": [
       "src/app/features/board/board.page.html"
     ]
@@ -9412,8 +9405,9 @@
       "src/app/features/dependencies/dependency-map.component.ts"
     ]
   },
-  "62814732093089536": "Show unassigned cards",
-  "@62814732093089536": {
+  "8408051157355593241": "Show cards whose blocker is overdue or due after them",
+  "@8408051157355593241": {
+    "description": "Tooltip on the At risk count in the board overview",
     "x-files": [
       "src/app/features/board/board.page.html"
     ]
@@ -9430,6 +9424,12 @@
       "src/app/features/import/trello-import.page.html"
     ]
   },
+  "62814732093089536": "Show unassigned cards",
+  "@62814732093089536": {
+    "x-files": [
+      "src/app/features/board/board.page.html"
+    ]
+  },
   "1859131936150262113": "Inactive",
   "@1859131936150262113": {
     "description": "Board overview count: cards with no recent activity",
@@ -9437,13 +9437,6 @@
       "src/app/features/board/board.page.html",
       "src/app/features/board/table-view/filter-bar.component.ts",
       "src/app/features/board/work-done-view/work-done-report.ts"
-    ]
-  },
-  "1209068326542296680": "Show cards in progress",
-  "@1209068326542296680": {
-    "description": "Tooltip on the In progress count in the board overview",
-    "x-files": [
-      "src/app/features/board/board.page.html"
     ]
   },
   "3307214558906712688": "In progress",
@@ -9458,6 +9451,13 @@
       "src/app/features/onboarding/onboarding.page.html",
       "src/app/features/workspace-settings/lists/lists.page.html",
       "src/app/features/workspace-settings/workspace-settings.page.ts"
+    ]
+  },
+  "1209068326542296680": "Show cards in progress",
+  "@1209068326542296680": {
+    "description": "Tooltip on the In progress count in the board overview",
+    "x-files": [
+      "src/app/features/board/board.page.html"
     ]
   },
   "3544567310933991969": "Too long",
@@ -9625,6 +9625,7 @@
       "src/app/features/board/work-done-view/work-done-report.component.html",
       "src/app/features/board/work-done-view/work-done-report.ts",
       "src/app/features/board/work-done-view/work-done-view.component.ts",
+      "src/app/features/global-work/team-overview.component.html",
       "src/app/features/home/home.page.html",
       "src/app/features/home/home.page.ts",
       "src/app/features/import/trello-import.page.html",
@@ -10715,7 +10716,8 @@
   "4566441654627416894": "Couldn't load activity.",
   "@4566441654627416894": {
     "x-files": [
-      "src/app/features/board/card-activity.component.html"
+      "src/app/features/board/card-activity.component.html",
+      "src/app/features/global-work/team-overview.component.html"
     ]
   },
   "7934833136974560675": "Retry",
@@ -18189,6 +18191,30 @@
     "description": "Tooltip on the Team overview toggle hiding guests",
     "x-files": [
       "src/app/features/global-work/team-overview.component.ts"
+    ]
+  },
+  "1136532011434361735": "{total, plural, =0 {No cards} one {# card} other {# cards}} in {weeks, plural, one {# week} other {# weeks}}",
+  "@1136532011434361735": {
+    "description": "Profile card completed-cards count",
+    "x-files": [
+      "src/app/features/global-work/team-overview.component.ts",
+      "src/app/shared/user-profile/user-profile-popover.component.ts"
+    ]
+  },
+  "3302367616958253018": "Cards you completed on boards you can open, counted as on Work done",
+  "@3302367616958253018": {
+    "description": "Tooltip on your own profile's completed-cards grid; Work done is a board view",
+    "x-files": [
+      "src/app/features/global-work/team-overview.component.ts",
+      "src/app/shared/user-profile/user-profile-popover.component.ts"
+    ]
+  },
+  "2240600259587005633": "Cards {$name} completed on boards you can open, counted as on Work done",
+  "@2240600259587005633": {
+    "description": "Tooltip on a profile's completed-cards grid; Work done is a board view",
+    "x-files": [
+      "src/app/features/global-work/team-overview.component.ts",
+      "src/app/shared/user-profile/user-profile-popover.component.ts"
     ]
   },
   "8564853652858345875": "Done {$time}",
@@ -28937,7 +28963,7 @@
     "description": "Activity heatmap legend: low end of the scale",
     "x-files": [
       "src/app/shared/activity-strip.component.ts",
-      "src/app/shared/user-profile/user-profile-popover.component.html"
+      "src/app/shared/user-profile/activity-week-grid.component.ts"
     ]
   },
   "5937251202465808296": "More",
@@ -28945,7 +28971,7 @@
     "description": "Activity heatmap legend: high end of the scale",
     "x-files": [
       "src/app/shared/activity-strip.component.ts",
-      "src/app/shared/user-profile/user-profile-popover.component.html"
+      "src/app/shared/user-profile/activity-week-grid.component.ts"
     ]
   },
   "9023590373061364853": "Let Claude, Copilot, Codex, ChatGPT, or any other agent set up boards and manage work for you. Your AI Agent can do all the heavy lifting and get you productive faster.",
@@ -29951,6 +29977,13 @@
       "src/app/shared/upgrade-prompt.service.ts"
     ]
   },
+  "40163616127521808": "{total, plural, one {# card completed} other {# cards completed}} over {activeDays, plural, one {# day} other {# days}} in the last {weeks, plural, one {# week} other {# weeks}}",
+  "@40163616127521808": {
+    "description": "Accessible description of the completed-cards grid",
+    "x-files": [
+      "src/app/shared/user-profile/activity-week-grid.component.ts"
+    ]
+  },
   "647880254069070503": "{count, plural, =0 {No completions · {day}} one {# completion · {day}} other {# completions · {day}}}",
   "@647880254069070503": {
     "description": "Activity grid day tooltip, e.g. \"3 completions · Wed, 22 Jul\"",
@@ -30104,34 +30137,6 @@
   "930665378629554490": "Email {$name}",
   "@930665378629554490": {
     "description": "Tooltip on a mailto link",
-    "x-files": [
-      "src/app/shared/user-profile/user-profile-popover.component.ts"
-    ]
-  },
-  "3302367616958253018": "Cards you completed on boards you can open, counted as on Work done",
-  "@3302367616958253018": {
-    "description": "Tooltip on your own profile's completed-cards grid; Work done is a board view",
-    "x-files": [
-      "src/app/shared/user-profile/user-profile-popover.component.ts"
-    ]
-  },
-  "2240600259587005633": "Cards {$name} completed on boards you can open, counted as on Work done",
-  "@2240600259587005633": {
-    "description": "Tooltip on a profile's completed-cards grid; Work done is a board view",
-    "x-files": [
-      "src/app/shared/user-profile/user-profile-popover.component.ts"
-    ]
-  },
-  "1136532011434361735": "{total, plural, =0 {No cards} one {# card} other {# cards}} in {weeks, plural, one {# week} other {# weeks}}",
-  "@1136532011434361735": {
-    "description": "Profile card completed-cards count",
-    "x-files": [
-      "src/app/shared/user-profile/user-profile-popover.component.ts"
-    ]
-  },
-  "40163616127521808": "{total, plural, one {# card completed} other {# cards completed}} over {activeDays, plural, one {# day} other {# days}} in the last {weeks, plural, one {# week} other {# weeks}}",
-  "@40163616127521808": {
-    "description": "Accessible description of the completed-cards grid",
     "x-files": [
       "src/app/shared/user-profile/user-profile-popover.component.ts"
     ]

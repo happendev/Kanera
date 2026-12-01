@@ -1,6 +1,6 @@
 import { GettingStartedService } from "../../../core/getting-started/getting-started.service";
 import { EmptyStateComponent } from "../../../shared/empty-state.component";
-import { ChangeDetectionStrategy, Component, computed, effect, inject, input, output, signal, untracked } from "@angular/core";
+import { ChangeDetectionStrategy, Component, computed, effect, inject, input, linkedSignal, output, signal, untracked } from "@angular/core";
 import type {
   WorkDoneDaySummary,
   WorkDoneEvent,
@@ -50,15 +50,13 @@ type WorkDoneList = {
   color: string | null;
 };
 
-/** Furthest back the historical view may look — mirrors the server-side cap. */
-const MAX_DAYS_BACK = 60;
 /** Number of placeholder rows shown while the timeline loads. */
 const SKELETON_ROW_COUNT = 6;
 
 /**
  * Length of the activity strip window. Wider than any range preset on purpose — the strip's job is to
  * show where the busy days are so you can navigate to them, which needs more history than you are
- * currently reading. Kept under MAX_DAYS_BACK so the request is always inside the server's cap.
+ * currently reading. It ends today until the period moves out of it (see `stripEnd`).
  */
 const STRIP_WINDOW_DAYS = 56;
 
@@ -212,6 +210,12 @@ export class WorkDoneViewComponent {
    * back to the list.
    */
   readonly reportSource = input<WorkDoneReportSource | null>(null);
+  /**
+   * A day the host opened this view on (a day clicked in a completed-cards grid), shown as a
+   * single-day range like a strip column. A fresh object per request, so the same day clicked again
+   * after the reader changed the range still jumps back to it.
+   */
+  readonly focusDay = input<{ date: string } | null>(null);
 
   readonly cardOpened = output<string>();
   readonly cardSummaryOpened = output<WireCardSummary>();
@@ -249,14 +253,28 @@ export class WorkDoneViewComponent {
   readonly stripWindowDays = computed(() => (this.narrowStrip() ? STRIP_WINDOW_DAYS_NARROW : STRIP_WINDOW_DAYS));
 
   private readonly today = startOfLocalDay(new Date());
-  private readonly minDay = addDays(this.today, -(MAX_DAYS_BACK - 1));
-  readonly minInputValue = toDateInputValue(this.minDay);
   readonly maxInputValue = toDateInputValue(this.today);
 
   // Inclusive local-day range. `preset` is remembered per scope; a custom range comes from the picker.
   readonly preset = signal<WorkDoneRangePreset>("7d");
   readonly from = signal<Date>(addDays(startOfLocalDay(new Date()), -(PRESET_DAYS["7d"] - 1)));
   readonly to = signal<Date>(startOfLocalDay(new Date()));
+
+  /**
+   * Last day of the strip's window. It ends today while the period's last day is on screen, and pages
+   * back only once the period leaves it (a day opened from a year-long grid, or paging back), ending
+   * on that day. Sticky rather than derived, so clicking a column never slides the columns under the
+   * pointer.
+   */
+  readonly stripEnd = linkedSignal<{ to: Date; days: number }, Date>({
+    source: () => ({ to: this.to(), days: this.stripWindowDays() }),
+    computation: ({ to, days }, previous) => {
+      const end = previous?.value ?? this.today;
+      const shown = to.getTime() <= end.getTime() && to.getTime() >= addDays(end, -(days - 1)).getTime();
+      if (shown) return end;
+      return to.getTime() >= addDays(this.today, -(days - 1)).getTime() ? this.today : to;
+    },
+  });
 
   constructor() {
     // Boards and My Cards both render this view, so it ticks the "View Work done" step for either.
@@ -267,6 +285,12 @@ export class WorkDoneViewComponent {
       const prefs = readWorkDonePreferences(this.scope());
       const preset = this.layout() === "report" ? (prefs.reportPreset ?? "week") : (prefs.preset ?? "7d");
       if (preset !== "custom") untracked(() => this.applyPreset(preset, false));
+    });
+
+    // After the remembered period above, so a day the host asked for wins on first render.
+    effect(() => {
+      const focus = this.focusDay();
+      if (focus) untracked(() => this.onStripDaySelected(focus.date));
     });
 
     effect(() => {
@@ -304,8 +328,9 @@ export class WorkDoneViewComponent {
     });
 
     effect(() => {
-      // The strip's window is fixed, so it only reloads when the scope or filters change — not when
-      // the visible range moves within it.
+      // The strip reloads when its window pages or the scope or filters change — not when the visible
+      // range moves within it.
+      this.stripEnd();
       this.scope();
       this.boardId();
       this.globalLens();
@@ -424,7 +449,6 @@ export class WorkDoneViewComponent {
     Math.round((this.to().getTime() - this.from().getTime()) / (24 * 60 * 60 * 1000)) + 1
   );
 
-  readonly canGoPrev = computed(() => addDays(this.from(), -1).getTime() >= this.minDay.getTime());
   readonly canGoNext = computed(() => this.to().getTime() < this.today.getTime());
 
   readonly hasActiveFilters = computed(() =>
@@ -612,7 +636,7 @@ export class WorkDoneViewComponent {
   }
 
   /**
-   * Shifts the whole period, clamped to the queryable window. A week (the Week preset, or any
+   * Shifts the whole period, never past today. A week (the Week preset, or any
    * Monday-to-Sunday range) pages by calendar weeks rather than by its own length, so stepping back
    * from "this week so far" on a Monday lands on all of last week, not on Sunday alone.
    */
@@ -621,10 +645,6 @@ export class WorkDoneViewComponent {
     const length = weekly ? 7 : this.rangeLengthDays();
     let from = addDays(this.from(), direction * length);
     let to = weekly ? addDays(from, 6) : addDays(this.to(), direction * length);
-    if (from.getTime() < this.minDay.getTime()) {
-      from = this.minDay;
-      to = addDays(from, length - 1);
-    }
     if (to.getTime() > this.today.getTime()) {
       to = this.today;
       // A week keeps its Monday: forward onto the current week is "this week so far", not the
@@ -641,8 +661,8 @@ export class WorkDoneViewComponent {
     const from = range.from ? this.parseDayInput(range.from) : null;
     const to = range.to ? this.parseDayInput(range.to) : null;
     if (!from && !to) return;
-    // A one-ended selection reads as "that day onwards" / "up to that day" within the window.
-    const start = from ?? this.minDay;
+    // A one-ended selection reads as "that day onwards", or "up to that day" over the longest preset.
+    const start = from ?? addDays(to!, -(PRESET_DAYS["30d"] - 1));
     const end = to ?? this.today;
     if (end.getTime() < start.getTime()) return;
     this.preset.set("custom");
@@ -655,7 +675,7 @@ export class WorkDoneViewComponent {
   /** Jumping from a strip column narrows the view to that single day. */
   onStripDaySelected(dateKey: string) {
     const day = this.parseDayInput(dateKey);
-    if (!day || day.getTime() < this.minDay.getTime() || day.getTime() > this.today.getTime()) return;
+    if (!day || day.getTime() > this.today.getTime()) return;
     this.preset.set("custom");
     this.from.set(day);
     this.to.set(day);
@@ -767,7 +787,7 @@ export class WorkDoneViewComponent {
     const length = this.rangeLengthDays();
     const to = addDays(this.from(), -1);
     const from = addDays(to, -(length - 1));
-    const request = from.getTime() >= this.minDay.getTime() ? this.request({ summary: true, range: { from, to } }) : null;
+    const request = this.request({ summary: true, range: { from, to } });
     const seq = ++this.previousSeq;
     if (!request) {
       this.previousDays.set(null);
@@ -792,8 +812,9 @@ export class WorkDoneViewComponent {
    */
   private request(opts: { summary?: boolean; range?: { from: Date; to: Date } } = {}): { url: string; body?: object } | null {
     const today = startOfLocalDay(new Date());
-    const rangeFrom = opts.range?.from ?? (opts.summary ? addDays(today, -(STRIP_WINDOW_DAYS - 1)) : this.from());
-    const rangeTo = opts.range?.to ?? (opts.summary ? today : this.to());
+    const stripEnd = this.stripEnd();
+    const rangeFrom = opts.range?.from ?? (opts.summary ? addDays(stripEnd, -(STRIP_WINDOW_DAYS - 1)) : this.from());
+    const rangeTo = opts.range?.to ?? (opts.summary ? stripEnd : this.to());
     const from = rangeFrom.toISOString();
     // Exclusive upper bound: start of the day after the last day in the range.
     const to = addDays(rangeTo, 1).toISOString();

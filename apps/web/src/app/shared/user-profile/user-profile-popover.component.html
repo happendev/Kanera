@@ -63,32 +63,11 @@
     <button type="button" class="up-text-btn" (click)="load(true)" i18n="Button: retry loading">Try again</button>
   </div>
   } @else {
-  <section class="up-stats" aria-label="Work summary" i18n-aria-label>
-    <div class="up-stat">
-      @if (profile(); as p) {
-      <strong>{{ p.stats.openCards }}</strong>
-      } @else {
-      <span class="up-skeleton up-skeleton-value"></span>
-      }
-      <span i18n="Profile stat: cards not yet completed">Open cards</span>
-    </div>
-    <div class="up-stat" [class.is-alert]="(profile()?.stats?.overdueCards ?? 0) > 0">
-      @if (profile(); as p) {
-      <strong>{{ p.stats.overdueCards }}</strong>
-      } @else {
-      <span class="up-skeleton up-skeleton-value"></span>
-      }
-      <span i18n="Profile stat: cards past their due date">Overdue</span>
-    </div>
-    <div class="up-stat">
-      @if (profile(); as p) {
-      <strong>{{ p.stats.completedCards }}</strong>
-      } @else {
-      <span class="up-skeleton up-skeleton-value"></span>
-      }
-      <span i18n="Profile stat: cards completed in the last N days; d abbreviates days">Done · {{ profile()?.stats?.completedDays ?? 30 // i18n(ph="days") }}d</span>
-    </div>
-  </section>
+  <k-stat-bar class="up-stats" role="group" aria-label="Work summary" i18n-aria-label [columns]="3">
+    <k-stat label="Open cards" i18n-label="Profile stat: cards not yet completed" [value]="profile()?.stats?.openCards ?? null" />
+    <k-stat label="Overdue" i18n-label="Profile stat: cards past their due date" [value]="profile()?.stats?.overdueCards ?? null" [tone]="(profile()?.stats?.overdueCards ?? 0) > 0 ? 'danger' : 'neutral'" />
+    <k-stat label="Done · {{ profile()?.stats?.completedDays ?? 30 // i18n(ph='days') }}d" i18n-label="Profile stat: cards completed in the last N days; d abbreviates days" [value]="profile()?.stats?.completedCards ?? null" />
+  </k-stat-bar>
 
   <section class="up-section up-activity" aria-label="Completed cards" i18n-aria-label>
     <div class="up-section-head">
@@ -98,54 +77,7 @@
       }
       <i aria-hidden="true" class="ti ti-info-circle up-hint" [kTooltip]="completedHint()"></i>
     </div>
-    <div class="up-grid" [class.is-loading]="!grid()" [style.--up-weeks]="grid()?.weeks?.length ?? skeletonWeeks.length">
-      <div class="up-grid-days" aria-hidden="true">
-        <span class="up-grid-month-spacer"></span>
-        @for (label of weekdayLabels; track $index) {
-        <span>{{ label }}</span>
-        }
-      </div>
-      <div class="up-grid-body">
-        @if (grid(); as g) {
-        <div class="up-grid-months" aria-hidden="true">
-          @for (month of g.months; track $index) {
-          <span>{{ month }}</span>
-          }
-        </div>
-        <div class="up-grid-weeks" role="img" [attr.aria-label]="gridLabel(g.activeDays)">
-          @for (week of g.weeks; track week[0].date) {
-          <div class="up-week">
-            @for (cell of week; track cell.date) {
-            @if (cell.level === 'future') {
-            <i class="up-cell is-future"></i>
-            } @else {
-            <i class="up-cell" [attr.data-level]="cell.level" [kTooltip]="cell.label"></i>
-            }
-            }
-          </div>
-          }
-        </div>
-        } @else {
-        <div class="up-grid-months"><span></span></div>
-        <div class="up-grid-weeks">
-          @for (week of skeletonWeeks; track week) {
-          <div class="up-week">
-            @for (day of weekdayLabels; track $index) {
-            <i class="up-cell is-skeleton"></i>
-            }
-          </div>
-          }
-        </div>
-        }
-      </div>
-    </div>
-    <div class="up-legend" aria-hidden="true">
-      <span i18n="Activity heatmap legend: low end of the scale">Less</span>
-      @for (level of legendLevels; track level) {
-      <i class="up-cell" [attr.data-level]="level"></i>
-      }
-      <span i18n="Activity heatmap legend: high end of the scale">More</span>
-    </div>
+    <k-activity-week-grid [counts]="activityCounts()" [today]="profile()?.today ?? null" [weeks]="weeks()" />
   </section>
 
   @if (loading() && !profile()) {

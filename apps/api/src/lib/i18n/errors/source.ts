@@ -462,7 +462,6 @@ export const ERROR_MESSAGES = [
   "invalid {provider} credentials",
   "remindAt must be within {days} days",
   "this attachment has no {variant} image",
-  "work-done history is limited to the last {days} days",
   "This sign-in has expired. Start again.",
   "This sign-in can't create an account.",
   "This sign-in can't be linked to your account.",

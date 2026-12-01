@@ -17,6 +17,8 @@ export interface ProfileActivityGrid {
   months: string[];
   /** Days within the window with at least one completion. */
   activeDays: number;
+  /** Completions within the window. */
+  total: number;
 }
 
 /**
@@ -37,11 +39,15 @@ export function buildProfileActivityGrid(
   const weekday = (end.getDay() + 6) % 7;
   const start = addDays(end, -weekday - (weeks - 1) * 7);
 
+  // Peak over the shown window only: a caller may hold a longer series than fits, and a busy day
+  // off the left edge must not flatten every level that is on screen.
+  const startKey = localDateKey(start);
   let peak = 0;
-  for (const value of counts.values()) peak = Math.max(peak, value);
+  for (const [date, value] of counts) if (date >= startKey && date <= today) peak = Math.max(peak, value);
 
   const grid: ProfileActivityCell[][] = [];
   let activeDays = 0;
+  let total = 0;
   for (let column = 0; column < weeks; column += 1) {
     const cells: ProfileActivityCell[] = [];
     for (let row = 0; row < 7; row += 1) {
@@ -53,6 +59,7 @@ export function buildProfileActivityGrid(
       }
       const count = counts.get(date) ?? 0;
       if (count > 0) activeDays += 1;
+      total += count;
       cells.push({
         date,
         count,
@@ -80,5 +87,5 @@ export function buildProfileActivityGrid(
     months[column] = formatDate(grid[column]![0]!.date, "month");
     lastLabelColumn = column;
   }
-  return { weeks: grid, months, activeDays };
+  return { weeks: grid, months, activeDays, total };
 }

@@ -456,13 +456,6 @@
   );
 }
 
-// The stat number's own box (20px at 1.1), so the row keeps its height when the count lands.
-.stat-skeleton {
-  width: 22px;
-  height: 18px;
-  margin-block: 2px;
-}
-
 .person-open {
   display: inline-flex;
   flex: none;
@@ -485,125 +478,26 @@
   }
 }
 
-// Stats double as toggles for the drill-down, so each is a button; the selected one reads as a tab
-// resting on the list beneath it.
-// No rule of its own underneath: the sections below always start with one (see .section).
+// The shared stat bar, framed and inset under the header as on the profile card and the board
+// overview, so a person's counts read the same wherever they appear.
 .person-stats {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  margin: 10px 12px;
 }
 
-// Home's stat-tile typography at panel density: a left-aligned sentence-case label over the number.
-// The single column is explicit because the global button reset centres content, which centred an
-// auto-sized track (and so label and number) in every wide cell.
-.stat {
-  display: grid;
-  // Label above, value pinned to the bottom: when a narrow cell wraps its label to two lines the
-  // numbers across the row still sit on one baseline.
-  grid-template-columns: minmax(0, 1fr);
-  grid-template-rows: 1fr auto;
-  gap: 2px;
-  justify-content: stretch;
-  justify-items: start;
-  min-width: 0;
-  height: auto;
-  padding: 8px 12px;
-  color: var(--text);
-  font: inherit;
-  text-align: left;
-  background: none;
-  border: none;
-  border-radius: 0;
-  box-shadow: inset 0 -2px 0 transparent;
-
-  & + .stat {
-    border-left: 1px solid var(--divider);
-  }
-
-  &:hover:not(:disabled) {
-    background: var(--surface-2);
-  }
-
-  &:focus-visible {
-    outline: 2px solid var(--accent);
-    outline-offset: -2px;
-  }
-
-  // The selected stat is the drill-down showing below it, so it stays marked while hovered or not:
-  // the shared --accent-soft engaged wash plus the accent rule the tab rests on.
-  &.is-selected,
-  &.is-selected:hover:not(:disabled) {
-    background: var(--accent-soft);
-    box-shadow: inset 0 -2px 0 var(--accent);
-
-    .stat-label {
-      color: var(--text);
-    }
-  }
-
-  &.is-alert .stat-value {
-    color: var(--danger);
-  }
-
-  &.is-active .stat-value {
-    color: var(--accent);
-  }
-
-  // --warning, not the --color-amber identity hue: that is ~2:1 on a light surface where --warning
-  // clears 4.5:1 (dark mode lightens it). On the hourglass only; the count itself stays neutral.
-  .stat-aging {
-    display: inline-flex;
-    flex: none;
-    align-items: center;
-    justify-content: center;
-    width: 20px;
-    height: 20px;
-    margin-left: 2px;
-    color: var(--warning);
-    font-size: var(--text-sm);
-    background: var(--warning-soft);
-    border-radius: var(--radius-sm);
-  }
-}
-
-// Sentence case at --text-sm, not an 11px micro-label (--text-xs is for uppercase ones). Muted, one
-// tier below Home's tile label: here four labels sit in a tight row right over their 20px numbers,
-// and at --text-3 they competed with the values they name. The selected stat lifts its label back.
-.stat-label {
-  overflow: hidden;
-  max-width: 100%;
-  color: var(--text-muted);
-  font-size: var(--text-sm);
-  font-weight: 500;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-
-// A quarter of a phone column is ~85px: less padding, and the label may wrap rather than end
-// "In progr…" (the restated white-space beats the button reset's nowrap).
-@media (max-width: 480px) {
-  .stat {
-    padding: 8px 8px;
-  }
-
-  .stat-label {
-    line-height: 1.25;
-    white-space: normal;
-    overflow-wrap: anywhere;
-  }
-}
-
-// 20px: off the type scale on purpose, the compact counterpart of the stat tile's 26px figure, so a
-// row of four still fits a 340px panel while the numbers keep their weight over the labels.
-.stat-value {
+// --warning, not the --color-amber identity hue: that is ~2:1 on a light surface where --warning
+// clears 4.5:1 (dark mode lightens it). On the hourglass only; the count itself stays neutral.
+.stat-aging {
   display: inline-flex;
-  gap: 4px;
+  flex: none;
   align-items: center;
-  font-size: 20px;
-  font-weight: 650;
-  line-height: 1.1;
-  letter-spacing: var(--tracking-tight);
-  font-variant-numeric: tabular-nums;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  margin-left: 2px;
+  color: var(--warning);
+  font-size: var(--text-sm);
+  background: var(--warning-soft);
+  border-radius: var(--radius-sm);
 }
 
 // Stacked inside a panel (the team grid, phones), every section draws its own top hairline, so the
@@ -663,30 +557,16 @@
   .person.is-docked {
     border: 0;
 
-    .person-head,
-    .person-stats {
+    .person-card {
       border-color: var(--accent);
     }
-
-    .person-head {
-      border-bottom-color: var(--divider);
-    }
   }
 
-  .person-head {
-    border: 1px solid var(--border);
-    border-bottom-color: var(--divider);
-    border-radius: var(--radius-lg) var(--radius-lg) 0 0;
-  }
-
-  // Pulled up against the header by the panel's gap, so the two read as one card.
-  .person-stats {
-    margin-top: calc(var(--space-3) * -1);
+  .person-card {
     overflow: hidden;
     background: var(--surface);
     border: 1px solid var(--border);
-    border-top: 0;
-    border-radius: 0 0 var(--radius-lg) var(--radius-lg);
+    border-radius: var(--radius-lg);
     box-shadow: var(--shadow-card);
   }
 
@@ -863,6 +743,23 @@
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: 999px;
+}
+
+// "12 cards in 18 weeks" after the Completed title: muted detail, not a count pill, since the grid
+// itself is the count.
+.section-summary {
+  overflow: hidden;
+  margin-left: auto;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+  font-weight: 500;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+// The grid fills the section: a wider panel shows more weeks at the profile card's cell size.
+.completed-body {
+  padding: 10px 12px 12px;
 }
 
 .section-empty,

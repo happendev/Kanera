@@ -900,8 +900,6 @@ export const de: ErrorCatalog = {
     "remindAt muss innerhalb der nächsten {days} Tage liegen.",
   "this attachment has no {variant} image":
     "Dieser Anhang hat kein {variant}-Bild.",
-  "work-done history is limited to the last {days} days":
-    "Der Verlauf erledigter Arbeit ist auf die letzten {days} Tage begrenzt.",
   "a card cannot be related to itself": "Eine Karte kann nicht mit sich selbst verknüpft werden.",
   "a completed card cannot block another card": "Eine erledigte Karte kann keine andere Karte blockieren.",
   "cards must be in the same workspace to be related": "Karten müssen im selben Arbeitsbereich liegen, um verknüpft zu werden.",

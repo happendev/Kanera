@@ -9,6 +9,11 @@ import { ianaTimeZoneName } from "./_time-zone.js";
  */
 export const USER_PROFILE_ACTIVITY_WEEKS = 18;
 export const USER_PROFILE_ACTIVITY_DAYS = USER_PROFILE_ACTIVITY_WEEKS * 7;
+/**
+ * Longest window a caller may ask for with `activityWeeks`: a year of week columns, for a grid on a
+ * panel wide enough to show more than the popover's 18 without enlarging the cells.
+ */
+export const USER_PROFILE_ACTIVITY_MAX_WEEKS = 53;
 /** Window for the "Completed" tile: the most recent stretch of the grid's own series. */
 export const USER_PROFILE_COMPLETED_DAYS = 30;
 export const USER_PROFILE_BOARD_LIMIT = 4;
@@ -22,6 +27,8 @@ export const USER_PROFILE_RECENT_CARD_LIMIT = 3;
 export const userProfileQuery = z.object({
   timeZone: ianaTimeZoneName.optional(),
   workspaceId: z.uuid().optional(),
+  /** Weeks of completions to return; USER_PROFILE_ACTIVITY_WEEKS when omitted. */
+  activityWeeks: z.coerce.number().int().min(1).max(USER_PROFILE_ACTIVITY_MAX_WEEKS).optional(),
 });
 export type UserProfileQuery = z.infer<typeof userProfileQuery>;
 

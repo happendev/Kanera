@@ -15,19 +15,13 @@ import { signedAvatarUrl } from "./media-keys.js";
 import { wallClockParts } from "./date-time-formatter.js";
 import { escapedSearchPattern } from "./search-pattern.js";
 
-/** Furthest back the historical view may look — keeps the queryable window bounded. */
-const WORK_DONE_MAX_DAYS = 60;
-
 /**
- * Rejects requests whose day falls outside the allowed window: no further back
- * than WORK_DONE_MAX_DAYS, and not in the future. The cap is enforced at query
- * time only. Activity rows may have a longer deployment-configured retention window, but this
- * interactive/reporting query intentionally remains bounded to a small recent window.
+ * Rejects a window that starts in the future or ends before it starts. There is no floor: any day a
+ * completed-cards grid shows can be opened, so how far back work done reaches is the deployment's
+ * activity retention (ACTIVITY_EVENT_RETENTION_DAYS), not a query cap.
  */
 export function assertWorkDoneWindow(from: Date, to: Date): void {
   const now = Date.now();
-  const floor = now - WORK_DONE_MAX_DAYS * 24 * 60 * 60 * 1000;
-  if (from.getTime() < floor) throw badRequest(`work-done history is limited to the last ${WORK_DONE_MAX_DAYS} days`);
   if (from.getTime() > now) throw badRequest("work-done day cannot be in the future");
   if (to.getTime() <= from.getTime()) throw badRequest("invalid work-done day range");
 }

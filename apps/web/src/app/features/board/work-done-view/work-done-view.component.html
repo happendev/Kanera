@@ -33,7 +33,6 @@
         <button
           type="button"
           class="wd-icon-btn"
-          [disabled]="!canGoPrev()"
           aria-label="Previous period"
           i18n-aria-label
           kTooltip="Previous period"
@@ -119,6 +118,7 @@
     <k-activity-strip
       [series]="activitySeries()"
       [windowDays]="stripWindowDays()"
+      [endDate]="stripEnd()"
       [selectable]="true"
       [selectedDate]="from().getTime() === to().getTime() ? fromInputValue() : null"
       [rangeStart]="fromInputValue()"

@@ -72,14 +72,16 @@ export class UserProfileCardService {
     return this.current()?.anchor === anchor;
   }
 
-  load(userId: string, workspaceId: string | null, options: { force?: boolean } = {}): Promise<UserProfileResponse> {
+  /** `activityWeeks` asks for a longer completed-cards window than the popover's default. */
+  load(userId: string, workspaceId: string | null, options: { force?: boolean; activityWeeks?: number } = {}): Promise<UserProfileResponse> {
     const timeZone = viewerTimeZone();
-    const key = `${userId}|${workspaceId ?? ""}|${timeZone}`;
+    const key = `${userId}|${workspaceId ?? ""}|${timeZone}|${options.activityWeeks ?? ""}`;
     const cached = this.cache.get(key);
     if (!options.force && cached && Date.now() - cached.at < PROFILE_CACHE_MS) return cached.promise;
 
     const params = new URLSearchParams({ timeZone });
     if (workspaceId) params.set("workspaceId", workspaceId);
+    if (options.activityWeeks) params.set("activityWeeks", String(options.activityWeeks));
     const promise = this.api.get<UserProfileResponse>(`/users/${encodeURIComponent(userId)}/profile?${params.toString()}`);
     this.cache.set(key, { at: Date.now(), promise });
     // A failure must not be served from cache for the next minute; the retry button should retry.

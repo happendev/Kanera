@@ -9,6 +9,7 @@
   <div class="ovs-grid" aria-hidden="true">
     @for (panel of panels(); track $index) {
       <div class="ovs-panel">
+        <div class="ovs-card">
         <div class="ovs-head">
           <span class="k-skeleton ovs-avatar"></span>
           <span class="ovs-id">
@@ -23,6 +24,7 @@
               <span class="k-skeleton ovs-stat-value"></span>
             </div>
           }
+        </div>
         </div>
         <div class="ovs-sections">
           @for (section of panel.sections; track $index) {

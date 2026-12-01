@@ -243,15 +243,26 @@ void test("work-done emits created/moved/checklist events that day as separate r
   assert.equal(quiet.statusCode, 200);
   assert.deepEqual(quiet.json<{ events: WorkDoneEvent[] }>(), { events: [] });
 
-  // Days older than the 60-day cap are rejected.
-  const staleFrom = new Date(now.getTime() - 61 * DAY_MS).toISOString();
-  const staleTo = new Date(now.getTime() - 61 * DAY_MS + DAY_MS / 2).toISOString();
-  const stale = await app.inject({
+  // Any past day can be opened, however old: a completed-cards grid reaches back a year.
+  const oldFrom = new Date(now.getTime() - 300 * DAY_MS).toISOString();
+  const oldTo = new Date(now.getTime() - 300 * DAY_MS + DAY_MS / 2).toISOString();
+  const old = await app.inject({
     method: "GET",
-    url: `/boards/${board.id}/work-done?from=${encodeURIComponent(staleFrom)}&to=${encodeURIComponent(staleTo)}`,
+    url: `/boards/${board.id}/work-done?from=${encodeURIComponent(oldFrom)}&to=${encodeURIComponent(oldTo)}`,
     headers: { authorization: `Bearer ${accessToken}` },
   });
-  assert.equal(stale.statusCode, 400);
+  assert.equal(old.statusCode, 200);
+  assert.deepEqual(old.json<{ events: WorkDoneEvent[] }>(), { events: [] });
+
+  // A window starting in the future is still rejected.
+  const futureFrom = new Date(now.getTime() + DAY_MS).toISOString();
+  const futureTo = new Date(now.getTime() + 2 * DAY_MS).toISOString();
+  const future = await app.inject({
+    method: "GET",
+    url: `/boards/${board.id}/work-done?from=${encodeURIComponent(futureFrom)}&to=${encodeURIComponent(futureTo)}`,
+    headers: { authorization: `Bearer ${accessToken}` },
+  });
+  assert.equal(future.statusCode, 400);
 });
 
 /** Minimal board/list scaffold for the focused coalesce/completion tests below. */

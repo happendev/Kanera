@@ -137,62 +137,11 @@ k-empty-state.board-empty {
   span { color: var(--text-muted); font-size: var(--text-xs); }
 }
 
+// The shared stat bar in the overlay's own tones: the page's --surface-2 and --divider are tuned
+// against --surface and recede into --surface-overlay on dark (see .board-overview).
 .board-overview-metrics {
-  display: grid;
-  // Two full rows whatever the workspace turned off: six counts in rows of three, eight in rows of
-  // four with both in-progress tracking and dependencies, four in rows of two with neither.
-  grid-template-columns: repeat(3, 1fr);
-  gap: 6px;
-
-  &.has-progress { grid-template-columns: repeat(4, 1fr); }
-  &.is-compact { grid-template-columns: repeat(2, 1fr); }
-
-  // The global button reset pins every <button> to 36px with nowrap, which crushed the count and
-  // label against the tile's top and bottom borders. These tiles are containers, so they size to
-  // their content instead.
-  > button {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    gap: 3px;
-    min-width: 0;
-    height: auto;
-    padding: 10px 6px 9px;
-    line-height: 1.15;
-    white-space: normal;
-    text-align: center;
-    color: var(--text);
-    background: var(--ov-tile-bg);
-    border: 1px solid var(--ov-tile-border);
-    border-radius: var(--radius);
-    cursor: pointer;
-
-    &:hover:not(:disabled) {
-      background: var(--ov-tile-bg-hover);
-      border-color: var(--border-strong);
-    }
-
-    &.is-active,
-    &.is-active:hover:not(:disabled) {
-      background: color-mix(in srgb, var(--accent) 14%, var(--surface-overlay));
-      border-color: color-mix(in srgb, var(--accent) 45%, var(--ov-tile-border));
-      strong { color: var(--accent); }
-    }
-
-    // A zero count is still information, so the tile keeps its frame; only the copy fades. Fading the
-    // whole tile (border and fill included) turned it into an undifferentiated smudge on dark.
-    &:disabled {
-      cursor: default;
-      strong, span { opacity: .45; }
-    }
-  }
-  strong { font-size: 18px; font-weight: 600; font-variant-numeric: tabular-nums; }
-  span { overflow: hidden; max-width: 100%; color: var(--text-muted); font-size: var(--text-xs); text-overflow: ellipsis; white-space: nowrap; }
-  .needs-attention strong { color: var(--danger); }
-  // Work in progress past the alert: amber, not overdue red. --warning, not --color-amber: that is a
-  // fill hue with one value in every theme and fell to ~1.7:1 as text on the light themes.
-  .needs-follow-up strong { color: var(--warning); }
+  --stat-rule: var(--ov-tile-border);
+  --stat-hover: var(--ov-tile-bg-hover);
 }
 
 .board-overview-callout {
