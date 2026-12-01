@@ -13631,6 +13631,31 @@
       "src/app/features/board/description-viewer.component.ts"
     ]
   },
+  "6500061599200357251": "Zoom in",
+  "@6500061599200357251": {
+    "description": "Button on a diagram - enlarges it",
+    "x-files": [
+      "src/app/features/board/description-viewer.component.ts",
+      "src/app/features/board/image-lightbox.component.ts",
+      "src/app/features/board/timeline-view/board-timeline-view.component.html"
+    ]
+  },
+  "944767796496567082": "Zoom out",
+  "@944767796496567082": {
+    "description": "Button on a diagram - shrinks it",
+    "x-files": [
+      "src/app/features/board/description-viewer.component.ts",
+      "src/app/features/board/image-lightbox.component.ts",
+      "src/app/features/board/timeline-view/board-timeline-view.component.html"
+    ]
+  },
+  "5237562042299200880": "Fit to width",
+  "@5237562042299200880": {
+    "description": "Button on a diagram - resets the zoom so the whole diagram fits",
+    "x-files": [
+      "src/app/features/board/description-viewer.component.ts"
+    ]
+  },
   "2053968622636535269": "PR #{$number}: {$title}",
   "@2053968622636535269": {
     "description": "GitHub pull request link label",
@@ -13784,20 +13809,6 @@
   "@848632082171180223": {
     "x-files": [
       "src/app/features/board/image-lightbox.component.ts"
-    ]
-  },
-  "944767796496567082": "Zoom out",
-  "@944767796496567082": {
-    "x-files": [
-      "src/app/features/board/image-lightbox.component.ts",
-      "src/app/features/board/timeline-view/board-timeline-view.component.html"
-    ]
-  },
-  "6500061599200357251": "Zoom in",
-  "@6500061599200357251": {
-    "x-files": [
-      "src/app/features/board/image-lightbox.component.ts",
-      "src/app/features/board/timeline-view/board-timeline-view.component.html"
     ]
   },
   "3787205057553482493": "Reset zoom",

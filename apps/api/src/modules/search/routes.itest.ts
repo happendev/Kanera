@@ -168,6 +168,32 @@ void test("global search ranks current and historical keys and returns the curre
   }
 });
 
+void test("relation search puts the source card's board first, then title matches, newest first", async () => {
+  const app = await buildIntegrationServer();
+  const { client, userA, publicCard } = await seed();
+  const token = app.jwt.sign({ sub: userA.id, cid: client.id, role: "member" });
+  // Same board as the source card. The description-only hit repeats the term so plain ts_rank
+  // would put it first; the other board's card is the newest of all.
+  await db.insert(cards).values([
+    { listId: publicCard.listId, boardId: publicCard.boardId, title: "Old synergy plan", position: "3000.0000000000", createdById: userA.id, updatedAt: new Date("2026-01-01T00:00:00Z") },
+    { listId: publicCard.listId, boardId: publicCard.boardId, title: "Recent synergy plan", position: "4000.0000000000", createdById: userA.id, updatedAt: new Date("2026-06-01T00:00:00Z") },
+    { listId: publicCard.listId, boardId: publicCard.boardId, title: "Unrelated", description: "synergy synergy synergy", position: "5000.0000000000", createdById: userA.id, updatedAt: new Date("2026-10-01T00:00:00Z") },
+  ]);
+
+  const res = await app.inject({
+    method: "GET",
+    url: `/search?q=synergy&relationCardId=${publicCard.id}&relationDirection=relates_to`,
+    headers: { authorization: `Bearer ${token}` },
+  });
+  assert.equal(res.statusCode, 200, res.body);
+  assert.deepEqual(res.json<WireSearchResults>().cards.map((c) => c.cardTitle), [
+    "Recent synergy plan",
+    "Old synergy plan",
+    "Unrelated",
+    "Synergy secret roadmap",
+  ]);
+});
+
 void test("global search matches partial attachment filenames across workspace boards", async () => {
   const app = await buildIntegrationServer();
   const { client, userA } = await seed();
