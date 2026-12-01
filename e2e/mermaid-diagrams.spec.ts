@@ -68,7 +68,7 @@ test("mermaid fences render as diagrams in full viewers and stay code in comment
   await expect(page.locator("k-note-editor .dv-mermaid svg")).toContainText("Approved?");
 });
 
-test("diagrams use the app palette across themes and scroll within phone layouts", async ({ page, apiAs, signIn, testWorkspace, uniqueName }, testInfo) => {
+test("diagrams use the app palette across themes, fit the frame and zoom on phones", async ({ page, apiAs, signIn, testWorkspace, uniqueName }, testInfo) => {
   const api = await apiAs("amelia");
   const title = uniqueName("Diagram styling");
   const sequence = [
@@ -89,6 +89,15 @@ test("diagrams use the app palette across themes and scroll within phone layouts
   if (await more.isVisible()) await more.click();
 
   const shape = figures.locator(".node rect").first();
+  const sequenceFigure = figures.nth(1);
+  const sequenceFrame = sequenceFigure.locator(".dv-mermaid-frame");
+  const fitError = () => figures.locator("svg").evaluateAll((diagrams) => Math.max(...diagrams.map((diagram) => {
+    const frame = diagram.parentElement!;
+    const style = getComputedStyle(frame);
+    const available = frame.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+    const expected = Math.min(available, (diagram as SVGSVGElement).viewBox.baseVal.width);
+    return Math.abs(diagram.getBoundingClientRect().width - expected);
+  })));
   let previousFill = await shape.evaluate((element) => getComputedStyle(element).fill);
   // A theme change must invalidate cached diagrams, including when returning to the first theme.
   for (const theme of ["dark", "light"] as const) {
@@ -101,17 +110,22 @@ test("diagrams use the app palette across themes and scroll within phone layouts
     for (const width of [1440, 390]) {
       await page.setViewportSize({ width, height: 900 });
       await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-      // Large diagrams must retain readable type rather than shrinking to a fixed pixel floor.
-      for (const svg of await figures.locator("svg").all()) {
-        await expect.poll(() => svg.evaluate((element) => element.getBoundingClientRect().width / (element as SVGSVGElement).viewBox.baseVal.width)).toBeGreaterThanOrEqual(0.89);
-      }
-      const sequenceFigure = figures.nth(1);
+      await expect.poll(fitError).toBeLessThanOrEqual(1);
       await sequenceFigure.scrollIntoViewIfNeeded();
       if (width === 390) {
-        expect(await sequenceFigure.evaluate((element) => {
+        const zoomIn = sequenceFigure.getByRole("button", { name: "Zoom in", exact: true });
+        const fit = sequenceFigure.getByRole("button", { name: "Fit to width", exact: true });
+        await expect(fit).toBeDisabled();
+        await zoomIn.click();
+        await zoomIn.click();
+        expect(await sequenceFrame.evaluate((element) => {
           element.scrollLeft = 50;
           return element.scrollLeft;
         })).toBeGreaterThan(0);
+        await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+        await page.screenshot({ path: testInfo.outputPath(`${theme}-${width}-zoomed.png`), animations: "disabled" });
+        await fit.click();
+        await expect.poll(fitError).toBeLessThanOrEqual(1);
       }
       await page.screenshot({ path: testInfo.outputPath(`${theme}-${width}.png`), animations: "disabled" });
     }

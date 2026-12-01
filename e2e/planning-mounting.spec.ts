@@ -37,17 +37,19 @@ test("calendar measures before mounting and keeps crowded days expandable and dr
   // Capping tiles must leave the empty-day drop lists registered.
   const source = calendar.locator(".cal-card").first();
   const title = (await source.locator(".cal-card-title-text").textContent())!;
-  const target = calendar.locator(".calendar-slot-empty .day-cards").first();
+  const destination = calendar.locator(".calendar-grid > :is(.calendar-day, .calendar-slot-empty):not(.is-muted)").nth(1);
+  await expect(destination).toHaveClass(/calendar-slot-empty/);
   await source.scrollIntoViewIfNeeded();
   const from = (await source.boundingBox())!;
-  const to = (await target.boundingBox())!;
   await page.mouse.move(from.x + from.width / 2, from.y + 20);
   await page.mouse.down();
   await page.mouse.move(from.x + from.width / 2 + 10, from.y + 30, { steps: 5 });
-  await page.mouse.move(to.x + to.width / 2, to.y + Math.min(30, to.height / 2), { steps: 10 });
+  // Resolve the target in its current position after drag activation can scroll the calendar.
+  await destination.locator(".day-cards").hover();
+  await expect(destination).toHaveClass(/is-drop-target/);
   await page.mouse.up();
-  await expect(calendar.locator(".calendar-slot-empty").filter({ hasText: title })).toHaveCount(0);
-  await expect(calendar.locator(".calendar-day").filter({ hasText: title }).locator(".cal-card")).toHaveCount(1);
+  await expect(destination.locator(".cal-card")).toHaveCount(1);
+  await expect(destination.locator(".cal-card-title-text")).toHaveText(title);
   await page.setViewportSize({ width: 390, height: 900 });
   // A phone agenda uses the same expansion controls with a larger, readable day limit.
   await calendar.locator(".cal-mini-day:not(.is-muted)").filter({ has: page.locator(".cal-mini-number", { hasText: /^1$/ }) }).click();
