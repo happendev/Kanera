@@ -1,4 +1,5 @@
 import type { CsvColumnMapping, CsvColumnTarget, CsvCustomFieldType } from "@kanera/shared/dto";
+import { CSV_SINGLE_TARGETS } from "@kanera/shared/dto";
 import { inferDateOrder, parseCsvDate } from "./dates.js";
 import { parsedNumber } from "./derive.js";
 
@@ -48,22 +49,31 @@ function suggestMultiValueDelimiter(cells: string[]): CsvColumnMapping["multiVal
   return best.delimiter;
 }
 
-function targetForHeader(header: string, values: string[], repeatedCardIds: boolean): CsvColumnTarget | null {
+// Header vocabulary covers generic spreadsheets plus the exports people migrate from most: Jira,
+// Azure DevOps ("Work Item Type", "Title 1", "Target Date"), ClickUp ("Task Name", "Task Content",
+// "Date Created") and Asana/Monday-style "Section"/"Group" columns.
+function targetForHeader(header: string, values: string[], repeatedCardIds: boolean, headers: Set<string>): CsvColumnTarget | null {
   const name = normalizeHeader(header);
-  if (["title", "name", "summary", "subject"].includes(name)) return { target: "title" };
-  if (["description", "desc", "notes", "details"].includes(name)) return { target: "description" };
-  if (["list", "status", "column", "stage", "state"].includes(name)) return { target: "list" };
-  if (/^(labels?|tags?|categories|components)$/.test(name)) return { target: "labels" };
-  if (/^(assignees?|owners?|members?)$/.test(name)) return { target: "assignees" };
-  if (name === "due" || name.includes("due date") || name.includes("deadline")) return { target: "dueDate" };
-  if (/^(done|completed|resolved)$/.test(name) || name.includes("completed at")) return { target: "completed" };
+  // ClickUp pairs each date with a human-readable "<name> Text" copy; the raw column is the one to map.
+  const textTwin = /^(.*) text$/.exec(name);
+  if (textTwin && headers.has(textTwin[1]!)) return { target: "ignore" };
+  if (["title", "name", "summary", "subject", "task name", "task", "item name", "card name", "work item title"].includes(name)) return { target: "title" };
+  // Tree-query exports put each row's title in the column for its depth.
+  if (/^title \d+$/.test(name)) return { target: "title" };
+  if (["description", "desc", "notes", "details", "task content", "content", "body"].includes(name)) return { target: "description" };
+  if (["list", "status", "column", "stage", "state", "board column", "section", "group", "list name"].includes(name) && !(name === "list name" && headers.has("status"))) return { target: "list" };
+  if (/^(labels?|tags?|categories|components|work item type|issue type|type)$/.test(name)) return { target: "labels" };
+  if (/^(assignees?|owners?|members?|assigned to|assignee name|responsible)$/.test(name)) return { target: "assignees" };
+  if (name === "due" || name.includes("due date") || name.includes("deadline") || name === "target date" || name === "finish date" || name === "end date") return { target: "dueDate" };
+  if (name === "start" || name === "start date" || name === "begin date") return { target: "startDate" };
+  if (/^(done|completed|resolved)$/.test(name) || name.includes("completed at") || ["closed date", "date closed", "resolved date", "date done", "completed date", "completion date"].includes(name)) return { target: "completed" };
   if (/^(archived|closed)$/.test(name) || name.includes("archived at")) return { target: "archived" };
-  if (name === "created" || name.includes("created at") || name.includes("created date")) return { target: "createdAt" };
+  if (name === "created" || name.includes("created at") || name.includes("created date") || name === "date created") return { target: "createdAt" };
   if (/^comments?$/.test(name)) return { target: "comment" };
   if (/^(checklist|checklist items?|sub ?tasks?)$/.test(name)) return { target: "checklistItem" };
   // `Parent` is deliberately excluded: sub-tasks share a parent key, so grouping on it would merge
   // sibling tasks into one card.
-  if (repeatedCardIds && /^(id|key|issue key|card id)$/.test(name)) return { target: "cardId" };
+  if (repeatedCardIds && /^(id|key|issue key|card id|task id)$/.test(name)) return { target: "cardId" };
   if (values.every((value) => !value.trim())) return { target: "ignore" };
   return null;
 }
@@ -73,6 +83,7 @@ export function suggestColumnMapping(rows: string[][], hasHeaderRow: boolean): C
   const dataRows = hasHeaderRow ? rows.slice(1) : rows;
   const headers = hasHeaderRow ? rows[0]! : Array.from({ length: columnCount }, (_, index) => `Column ${index + 1}`);
   const allCells = dataRows.flat();
+  const headerNames = new Set(headers.map(normalizeHeader));
   const columns: Record<string, CsvColumnTarget> = {};
   let usedTitle = false;
   const pendingTitleIndexes: number[] = [];
@@ -81,11 +92,14 @@ export function suggestColumnMapping(rows: string[][], hasHeaderRow: boolean): C
     const values = dataRows.map((row) => row[index] ?? "");
     const nonBlank = values.map((value) => value.trim()).filter(Boolean);
     const repeated = nonBlank.length > new Set(nonBlank.map((value) => value.toLocaleLowerCase())).size;
-    let target = hasHeaderRow ? targetForHeader(headers[index] ?? "", values, repeated) : null;
+    let target = hasHeaderRow ? targetForHeader(headers[index] ?? "", values, repeated, headerNames) : null;
     if (target?.target === "title") {
-      if (usedTitle) target = null;
+      // Only depth columns (Title 1, Title 2) share the title; a second "Name" column is data.
+      if (usedTitle && !/^title \d+$/.test(normalizeHeader(headers[index] ?? ""))) target = null;
       else usedTitle = true;
     }
+    // Single targets keep their first column; later duplicates become custom fields.
+    if (target && (CSV_SINGLE_TARGETS as readonly string[]).includes(target.target) && Object.values(columns).some((entry) => entry.target === target!.target)) target = null;
     if (!target) {
       if (values.every((value) => !value.trim())) target = { target: "ignore" };
       else {

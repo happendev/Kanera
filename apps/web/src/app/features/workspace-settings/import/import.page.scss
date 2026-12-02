@@ -1,4 +1,102 @@
-// The switch itself is k-segmented; only its gap to the importer below belongs to this page.
-.import-source-switch {
+// Source tiles: three across on wide panels, two on phones. Each is a radio in one group.
+.import-sources {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
   margin-bottom: 18px;
+
+  @media (max-width: 640px) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+// `button` is globally pinned to the accent fill and a fixed height (styles.scss), so the tile
+// restates its own surface, height and hover.
+button.import-source {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 10px;
+  min-width: 0;
+  height: auto;
+  min-height: 52px;
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
+  text-align: left;
+  transition: background var(--motion-fast), border-color var(--motion-fast);
+
+  &:hover:not(:disabled) {
+    background: var(--surface-hover);
+    color: var(--text);
+  }
+
+  &.is-active,
+  &.is-active:hover:not(:disabled) {
+    border-color: var(--accent);
+    background: var(--accent-soft);
+    box-shadow: 0 0 0 1px var(--accent);
+  }
+
+
+  @media (hover: none), (pointer: coarse), (any-pointer: coarse) {
+    min-height: 56px;
+  }
+}
+
+.import-source-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.import-source-name {
+  font-size: var(--text-base);
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.import-source-hint {
+  overflow: hidden;
+  font-size: var(--text-xs);
+  color: var(--text-muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+// Logos keep their own colours in both states; selection is carried by the tile's ring and wash.
+.import-source-logo {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+
+  img {
+    display: block;
+    width: 22px;
+    height: 22px;
+  }
+
+  .ti {
+    font-size: 22px;
+    color: var(--text-3);
+  }
+}
+
+.is-active .import-source-logo .ti {
+  color: var(--accent);
+}
+
+.import-source-mono {
+  display: block;
+  width: 22px;
+  height: 22px;
+  background: var(--text);
+  mask-position: center;
+  mask-repeat: no-repeat;
+  mask-size: contain;
 }

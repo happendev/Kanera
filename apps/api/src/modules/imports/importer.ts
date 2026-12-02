@@ -22,7 +22,6 @@ import {
   customFields,
   lists,
   users,
-  workspaceMembers,
   workspaces,
 } from "@kanera/shared/schema";
 import type { ActivityEvent, Board, Card, CardLabel, CustomField, List } from "@kanera/shared/schema";
@@ -32,7 +31,9 @@ import { recordActivity } from "../../lib/activity.js";
 import { allocateCardKeys } from "../../lib/card-keys.js";
 import { downloadTrelloAttachment } from "./trello-attachment-download.js";
 import { badRequest } from "../../lib/errors.js";
-import { localDateParts } from "../../lib/local-date.js";
+import { clampStartToDue } from "../../lib/due-date.js";
+import { wallClockPartsOrUtc } from "../../lib/date-time-formatter.js";
+import { DUE_DATE_SLOT_TIMES, type CardDueDateSlot } from "@kanera/shared/due-date-slots";
 import type { UploadEntitlements } from "../../lib/entitlements.js";
 import { generateCoverImage, generateThumbnail, isProcessableImage } from "../../lib/image.js";
 import { unsignedMediaUrl, withSignedMedia } from "../../lib/media-keys.js";
@@ -42,7 +43,7 @@ import type { StorageProvider } from "../../lib/storage/index.js";
 import { attachmentCoverStorageKey, attachmentThumbnailStorageKey, cardAttachmentStorageKey } from "../../lib/storage/keys.js";
 import { assertBoardLimit } from "../../lib/tier-limits.js";
 import type { NormalizedTrelloBoard, TrelloAttachmentSource, TrelloCardSource, TrelloChecklistSource, TrelloCustomFieldSource } from "./types.js";
-import { insertMany, mapWithConcurrency, toWireImportedCard } from "./shared.js";
+import { importMemberTargets, insertMany, mapWithConcurrency, toWireImportedCard } from "./shared.js";
 import { trelloCustomFieldTypeToKanera } from "./colors.js";
 import { requestScheduleRecheckForBoards } from "../../lib/schedule-events.js";
 
@@ -114,16 +115,43 @@ function ownMapping<T>(mappings: Record<string, T>, id: string): T | undefined {
   return Object.hasOwn(mappings, id) ? mappings[id] : undefined;
 }
 
-function dueParts(iso: string | null, timezone: string) {
-  if (!iso) return { dueDateLocalDate: null, dueDateSlot: null, dueDateTimezone: null };
+function usableInstant(iso: string | null): Date | null {
+  if (!iso) return null;
   const date = new Date(iso);
-  if (Number.isNaN(date.getTime()) || date.getUTCFullYear() < 1) return { dueDateLocalDate: null, dueDateSlot: null, dueDateTimezone: null };
-  const local = localDateParts(date, timezone);
+  return Number.isNaN(date.getTime()) || date.getUTCFullYear() < 1 ? null : date;
+}
+
+// Kanera due dates carry a slot, not a clock time. Take the earliest slot whose cut-off is at or
+// after Trello's time, so an imported card never turns overdue before it would have in Trello.
+const SLOTS_BY_CUTOFF = (Object.entries(DUE_DATE_SLOT_TIMES) as [CardDueDateSlot, { hour: number; minute: number }][])
+  .sort(([, a], [, b]) => a.hour * 60 + a.minute - (b.hour * 60 + b.minute));
+
+function slotForTime(hour: number, minute: number): CardDueDateSlot {
+  const minutes = hour * 60 + minute;
+  return SLOTS_BY_CUTOFF.find(([, cutoff]) => cutoff.hour * 60 + cutoff.minute >= minutes)?.[0] ?? "anyTime";
+}
+
+function dueParts(iso: string | null, timezone: string) {
+  const date = usableInstant(iso);
+  if (!date) return { dueDateLocalDate: null, dueDateSlot: null, dueDateTimezone: null };
+  const local = wallClockPartsOrUtc(date, timezone);
   return {
     dueDateLocalDate: local.date,
-    dueDateSlot: "anyTime",
+    dueDateSlot: slotForTime(local.hour, local.minute),
     dueDateTimezone: timezone,
   } as const;
+}
+
+function localDateOf(iso: string | null, timezone: string): string | null {
+  const date = usableInstant(iso);
+  return date ? wallClockPartsOrUtc(date, timezone).date : null;
+}
+
+/** Trello ids are Mongo ObjectIds: the first 8 hex digits are the creation time in Unix seconds. */
+function trelloIdCreatedAt(id: string): Date | null {
+  if (!/^[0-9a-f]{24}$/iu.test(id)) return null;
+  const date = new Date(Number.parseInt(id.slice(0, 8), 16) * 1_000);
+  return date.getUTCFullYear() >= 2011 && date.getTime() <= Date.now() ? date : null;
 }
 
 function attachmentLinksSection(attachments: TrelloAttachmentSource[]): string | null {
@@ -405,6 +433,7 @@ function customFieldValueFor(
   sourceField: TrelloCustomFieldSource | undefined,
   item: TrelloCardSource["customFieldItems"][number],
   optionMap: Map<string, string>,
+  timezone: string,
 ): Record<string, unknown> | null {
   const value = item.value && typeof item.value === "object" && !Array.isArray(item.value)
     ? item.value as Record<string, unknown>
@@ -420,7 +449,9 @@ function customFieldValueFor(
     return null;
   }
   if (field.type === "date") {
-    const date = typeof value.date === "string" ? value.date.slice(0, 10) : null;
+    // Trello stores the picked day as an instant; reading its UTC date shifts it a day for anyone
+    // east or west of UTC, so take the day in the importer's own timezone.
+    const date = typeof value.date === "string" ? (localDateOf(value.date, timezone) ?? value.date.slice(0, 10)) : null;
     // Plans stored before analyze validated these values can still hold one; skip it, not the import.
     const parsed = date ? customFieldValueColumns.valueDate.safeParse(date) : null;
     return parsed?.success && parsed.data ? { valueDate: parsed.data } : null;
@@ -684,8 +715,8 @@ export async function runTrelloImport(
     targetBoardId: null,
     ...args,
   };
-  const [workspaceUserRows, actorRow] = await Promise.all([
-    tx.select({ userId: workspaceMembers.userId }).from(workspaceMembers).where(eq(workspaceMembers.workspaceId, ctx.workspaceId)),
+  const [workspaceUserIds, actorRow] = await Promise.all([
+    importMemberTargets(tx, ctx.workspaceId),
     tx.select({ timezone: users.timezone, displayName: users.displayName, avatarUrl: users.avatarUrl, homeClientId: users.clientId }).from(users).where(eq(users.id, ctx.actorId)).limit(1),
   ]);
   ctx.actorTimezone = actorRow[0]?.timezone ?? ctx.actorTimezone;
@@ -693,7 +724,6 @@ export async function runTrelloImport(
   ctx.actorAvatarUrl = actorRow[0]
     ? withSignedMedia(actorRow[0].homeClientId, { avatarUrl: actorRow[0].avatarUrl }).avatarUrl
     : null;
-  const workspaceUserIds = new Set(workspaceUserRows.map((row) => row.userId));
   for (const targetUserId of Object.values(ctx.body.members)) {
     if (targetUserId && !workspaceUserIds.has(targetUserId)) throw badRequest("member mapping target not found in workspace");
   }
@@ -725,6 +755,7 @@ export async function runTrelloImport(
     nextPositionByList.set(listId, position);
     const due = dueParts(card.due, ctx.actorTimezone);
     const completedAt = card.dueComplete ? new Date() : null;
+    const createdAt = trelloIdCreatedAt(card.id);
     return {
       ...cardIdentities[cardIndex]!,
       listId,
@@ -735,8 +766,11 @@ export async function runTrelloImport(
       dueDateLocalDate: due.dueDateLocalDate,
       dueDateSlot: due.dueDateSlot,
       dueDateTimezone: due.dueDateTimezone,
+      startDateLocalDate: clampStartToDue(localDateOf(card.start ?? null, ctx.actorTimezone), due.dueDateLocalDate),
       completedAt,
-      archivedAt: card.closed ? new Date() : null,
+      // A card in an archived list was out of sight in Trello too, even if the card itself was open.
+      archivedAt: card.closed || closedListIds.has(card.listId) ? new Date() : null,
+      ...(createdAt ? { createdAt } : {}),
       createdById: ctx.actorId,
     };
   });
@@ -776,7 +810,7 @@ export async function runTrelloImport(
       const field = fieldMapping.map.get(item.fieldId);
       const sourceField = ctx.source.customFields.find((candidate) => candidate.id === item.fieldId);
       if (!field || !sourceField || field.type !== trelloCustomFieldTypeToKanera(sourceField.type)) continue;
-      const value = customFieldValueFor(field, sourceField, item, fieldMapping.optionMap);
+      const value = customFieldValueFor(field, sourceField, item, fieldMapping.optionMap, ctx.actorTimezone);
       if (!value) continue;
       fieldValues.push({ cardId, fieldId: field.id, ...value });
     }

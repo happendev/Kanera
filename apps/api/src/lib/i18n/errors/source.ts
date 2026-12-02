@@ -469,6 +469,23 @@ export const ERROR_MESSAGES = [
   "confirm with your current password",
   "sign-in provider not available",
   "sign-in method not found",
+  "only spreadsheet imports have sheets",
+  "could not read the spreadsheet",
+  "spreadsheet did not contain any rows",
+  "spreadsheet exceeds the {max} row limit",
+  "spreadsheet exceeds the {max} column limit",
+  "sheet {name} was not found in the spreadsheet",
+  "enter an Azure DevOps organization name or URL",
+  "this project has no work items to import",
+  "the selected lists have no tasks to import",
+  "the selected lists have more than {max} tasks",
+  "the project has more than {max} items",
+  "the project has no items this token can read",
+  "could not read from the connected service; try again in a few minutes",
+  "there was nothing to import",
+  "the requested item was not found in the connected service",
+  "the access token was rejected; check it is correct, unexpired and has read access",
+  "the analysis was interrupted; start the import again",
 ] as const;
 
 export type ErrorMessageKey = (typeof ERROR_MESSAGES)[number];

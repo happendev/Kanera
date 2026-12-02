@@ -533,7 +533,7 @@ const es: ServerMessages = {
       preheader: ({ cards, source }) => `${cards} tarjetas transferidas desde ${source}.`,
       heading: "Tu importación se completó",
       intro: ({ firstName, source, board }) => `Hola, ${firstName}: tu importación desde ${source} a ${board} ha terminado. Esto es lo que se importó:`,
-      sources: { trello: "Trello", kanera: "una exportación de tablero de Kanera", csv: "un archivo CSV" },
+      sources: { trello: "Trello", kanera: "una exportación de tablero de Kanera", csv: "un archivo CSV", excel: "una hoja de cálculo de Excel", "azure-devops": "Azure DevOps", clickup: "ClickUp", github: "GitHub" },
       rows: { lists: "Listas", cards: "Tarjetas", checklistItems: "Elementos de listas de verificación", comments: "Comentarios", attachments: "Archivos adjuntos" },
       attachmentsSkipped: ({ count }) =>
         `${count === 1 ? "Se omitió 1 archivo adjunto" : `Se omitieron ${count} archivos adjuntos`}, normalmente porque el archivo era demasiado grande o ya no estaba disponible en el origen.`,

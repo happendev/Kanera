@@ -267,6 +267,29 @@ describe("TrelloImportPage", () => {
     expect(TestBed.inject(ToastService).messages().map((toast) => toast.variant)).toEqual(["success"]);
   });
 
+  it("recovers a timed-out service commit while the board transaction finishes", async () => {
+    const fixture = TestBed.createComponent(TrelloImportPage);
+    fixture.componentRef.setInput("source", "github");
+    fixture.componentRef.setInput("workspaceId", "workspace-1");
+    fixture.detectChanges();
+    const page = fixture.componentInstance;
+    page.manifest.set({ ...trelloManifest(), source: "github" });
+    page.importId.set("import-1");
+    page.boardName.set("Issues");
+    api.request.mockRejectedValueOnce(new Error("gateway timeout"));
+    api.get.mockRejectedValueOnce(new Error("network unavailable"));
+    api.get.mockResolvedValueOnce({ status: "importing" });
+    api.get.mockResolvedValueOnce({ status: "completed", result: importResult() });
+
+    await page.commit();
+
+    expect(api.request).toHaveBeenCalledTimes(1);
+    expect(api.get).toHaveBeenCalledTimes(3);
+    expect(api.get).toHaveBeenLastCalledWith("/imports/service/import-1");
+    expect(page.result()?.createdBoardId).toBe(importResult().createdBoardId);
+    expect(page.step()).toBe("result");
+  });
+
   it("maps CSV columns before initializing workspace mappings", async () => {
     api.request.mockResolvedValueOnce(csvAnalyzeResponse());
     api.request.mockResolvedValueOnce({ manifest: csvManifest(), issues: csvAnalyzeResponse().issues });

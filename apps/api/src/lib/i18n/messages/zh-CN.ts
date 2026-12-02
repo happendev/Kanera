@@ -451,7 +451,7 @@ const zhCN: ServerMessages = {
       preheader: ({ cards, source }) => `已从 ${source} 导入 ${cards} 张卡片。`,
       heading: "你的导入已完成",
       intro: ({ firstName, source, board }) => `你好 ${firstName}，你从 ${source} 导入到 ${board} 的操作已完成。以下是导入的内容：`,
-      sources: { trello: "Trello", kanera: "Kanera 看板导出文件", csv: "CSV 文件" },
+      sources: { trello: "Trello", kanera: "Kanera 看板导出文件", csv: "CSV 文件", excel: "Excel 电子表格", "azure-devops": "Azure DevOps", clickup: "ClickUp", github: "GitHub" },
       rows: { lists: "列表", cards: "卡片", checklistItems: "清单项", comments: "评论", attachments: "附件" },
       attachmentsSkipped: ({ count }) =>
         `${count} 个附件已跳过，通常是因为文件太大或在来源中已不可用。`,

@@ -1,4 +1,4 @@
-import { users } from "@kanera/shared/schema";
+import { users, type ImportSourceName } from "@kanera/shared/schema";
 import { eq } from "drizzle-orm";
 import type { FastifyRequest } from "fastify";
 import { db } from "../../db.js";
@@ -38,7 +38,7 @@ export async function emitImportResult(result: ImportResult, workspaceId: string
   for (const card of result.events.cardsUpdated) await emitToBoard(result.board.id, "card:updated", { boardId: result.board.id, card });
 }
 
-export async function finishImportAnalytics(req: FastifyRequest, workspaceId: string, category: "trello" | "kanera" | "csv"): Promise<void> {
+export async function finishImportAnalytics(req: FastifyRequest, workspaceId: string, category: ImportSourceName): Promise<void> {
   const supportSession = req.auth.authKind === "support";
   void productAnalytics.capture({
     event: "board_imported",
@@ -61,7 +61,7 @@ export async function finishImportAnalytics(req: FastifyRequest, workspaceId: st
  * session (the customer did not start it). Best-effort: it runs inside the commit handler's try, and
  * a mail failure must not flip a completed import to failed.
  */
-export async function sendImportCompletedEmail(req: FastifyRequest, result: ImportResult, source: "trello" | "kanera" | "csv"): Promise<void> {
+export async function sendImportCompletedEmail(req: FastifyRequest, result: ImportResult, source: ImportSourceName): Promise<void> {
   if (req.auth.authKind === "support") return;
   try {
     if (!await userAcceptsEmail(req.auth.sub)) return;

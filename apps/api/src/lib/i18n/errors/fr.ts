@@ -919,4 +919,38 @@ export const fr: ErrorCatalog = {
     "Fournisseur de connexion indisponible.",
   "sign-in method not found":
     "Méthode de connexion introuvable.",
+  "only spreadsheet imports have sheets":
+    "Seules les importations de feuilles de calcul ont des feuilles",
+  "could not read the spreadsheet":
+    "Impossible de lire la feuille de calcul",
+  "spreadsheet did not contain any rows":
+    "La feuille de calcul ne contenait aucune ligne",
+  "spreadsheet exceeds the {max} row limit":
+    "La feuille de calcul dépasse la limite de {max} lignes",
+  "spreadsheet exceeds the {max} column limit":
+    "La feuille de calcul dépasse la limite de {max} colonnes",
+  "sheet {name} was not found in the spreadsheet":
+    "La feuille {name} est introuvable dans la feuille de calcul",
+  "enter an Azure DevOps organization name or URL":
+    "Saisissez le nom ou l’URL d’une organisation Azure DevOps",
+  "this project has no work items to import":
+    "Ce projet ne contient aucun élément de travail à importer",
+  "the selected lists have no tasks to import":
+    "Les listes sélectionnées ne contiennent aucune tâche à importer",
+  "the selected lists have more than {max} tasks":
+    "Les listes sélectionnées contiennent plus de {max} tâches",
+  "the project has more than {max} items":
+    "Le projet contient plus de {max} éléments",
+  "the project has no items this token can read":
+    "Le projet ne contient aucun élément lisible avec ce jeton",
+  "could not read from the connected service; try again in a few minutes":
+    "Impossible de lire le service connecté ; réessayez dans quelques minutes",
+  "there was nothing to import":
+    "Il n’y avait rien à importer",
+  "the requested item was not found in the connected service":
+    "L’élément demandé est introuvable dans le service connecté",
+  "the access token was rejected; check it is correct, unexpired and has read access":
+    "Le jeton d’accès a été refusé ; vérifiez qu’il est correct, qu’il n’a pas expiré et qu’il dispose d’un accès en lecture",
+  "the analysis was interrupted; start the import again":
+    "L’analyse a été interrompue ; relancez l’importation",
 };

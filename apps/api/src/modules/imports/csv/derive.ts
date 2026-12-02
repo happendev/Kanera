@@ -10,6 +10,7 @@ import type {
 import { CARD_LABEL_NAME_MAX_LENGTH, WORKSPACE_ENTITY_NAME_MAX_LENGTH, customFieldValueColumns } from "@kanera/shared/dto";
 import { badRequest } from "../../../lib/errors.js";
 import { positionAtIndex } from "../../../lib/position.js";
+import { htmlToMarkdown } from "../services/html-to-markdown.js";
 import { inferDateOrder, isValidTimezone, parseCsvDate, toInstant, toLocalDate } from "./dates.js";
 import type { CsvSource } from "./parse.js";
 
@@ -36,7 +37,31 @@ function key(value: string): string {
 
 function splitValue(value: string, delimiter: CsvColumnMapping["multiValueDelimiter"]): string[] {
   const token = delimiter === "newline" ? /\r?\n/ : delimiter;
-  return value.split(token).map((item) => item.trim()).filter(Boolean);
+  // ClickUp exports multi-value cells as a bracketed list: `[Ada Lovelace,Grace Hopper]`.
+  const unwrapped = /^\[[^[\]{}"]*\]$/.test(value.trim()) ? value.trim().slice(1, -1) : value;
+  return unwrapped.split(token).map((item) => item.trim()).filter(Boolean);
+}
+
+/**
+ * Values of a select cell. A comma is too common inside one value ("Smith, John", "1,5") to split
+ * on, so only a bracketed list or an unambiguous separator (`;`, `|`, newline) makes a multi-select.
+ */
+function selectValues(cell: string, delimiter: CsvColumnMapping["multiValueDelimiter"]): string[] {
+  const bracketed = /^\[[^[\]{}"]*\]$/.test(cell.trim());
+  if (!bracketed && delimiter === ",") return [cell.trim()];
+  return splitValue(cell, bracketed && delimiter !== "," && !cell.includes(delimiter === "newline" ? "\n" : delimiter) ? "," : delimiter);
+}
+
+/** Splits `Ada Lovelace <ada@example.com>` (Azure DevOps, Outlook) into a name and address. */
+function personValue(value: string): { name: string; email: string | null } {
+  const match = /^(.*?)\s*<([^<>\s]+@[^<>\s]+)>$/.exec(value.trim());
+  if (match) return { name: match[1]!.trim() || match[2]!, email: match[2]! };
+  return { name: value.trim(), email: zEmail(value) ? value.trim() : null };
+}
+
+/** Rich-text exports (Azure DevOps descriptions) arrive as HTML; cards store markdown. */
+function descriptionText(value: string): string {
+  return /<\/?(?:div|p|br|b|strong|i|em|ul|ol|li|span|a|h[1-6]|table|img)\b[^>]*>/i.test(value) ? htmlToMarkdown(value) : value;
 }
 
 const TRUE_WORDS = new Set(["true", "yes", "y", "1", "on", "done", "completed", "resolved", "closed", "x"]);
@@ -142,7 +167,7 @@ export function deriveCsvImport(source: CsvSource, mapping: CsvColumnMapping, ct
 
   const dateOrderByColumn = new Map<number, "dmy" | "mdy">();
   for (const [rawIndex, entry] of Object.entries(mapping.columns)) {
-    if (!["dueDate", "completed", "archived", "createdAt"].includes(entry.target) && !(entry.target === "customField" && entry.type === "date")) continue;
+    if (!["dueDate", "startDate", "completed", "archived", "createdAt"].includes(entry.target) && !(entry.target === "customField" && entry.type === "date")) continue;
     const index = Number(rawIndex);
     if (mapping.dateOrder === "auto") {
       const inferred = inferDateOrder(dataRows.map((row) => row[index] ?? "").filter(Boolean));
@@ -171,6 +196,7 @@ export function deriveCsvImport(source: CsvSource, mapping: CsvColumnMapping, ct
   const labelIndexes = indexesFor(mapping, "labels");
   const assigneeIndexes = indexesFor(mapping, "assignees");
   const dueIndex = indexesFor(mapping, "dueDate")[0];
+  const startIndex = indexesFor(mapping, "startDate")[0];
   const completedIndex = indexesFor(mapping, "completed")[0];
   const archivedIndex = indexesFor(mapping, "archived")[0];
   const createdIndex = indexesFor(mapping, "createdAt")[0];
@@ -192,16 +218,21 @@ export function deriveCsvImport(source: CsvSource, mapping: CsvColumnMapping, ct
     .map(([rawIndex, entry]) => ({ index: Number(rawIndex), ...entry }));
   const effectiveFieldType = new Map<number, CsvCustomFieldType>();
   const optionValuesByField = new Map<number, Map<string, string>>();
+  const multiSelectFields = new Set<number>();
   for (const field of customFieldEntries) {
     let type = field.type;
     if (type === "select") {
       const values = new Map<string, string>();
-      for (const rows of grouped.values()) {
-        const value = firstCell(rows, [field.index]);
-        if (value && !values.has(normalize(value))) values.set(normalize(value), value);
+      const cells = Array.from(grouped.values(), (rows) => firstCell(rows, [field.index])).filter(Boolean);
+      const multiple = cells.some((cell) => selectValues(cell, mapping.multiValueDelimiter).length > 1);
+      for (const cell of cells) {
+        for (const value of multiple ? selectValues(cell, mapping.multiValueDelimiter) : [cell]) {
+          if (!values.has(normalize(value))) values.set(normalize(value), value);
+        }
       }
       if (values.size > 100) type = "text";
       else optionValuesByField.set(field.index, values);
+      if (multiple && type === "select") multiSelectFields.add(field.index);
     }
     effectiveFieldType.set(field.index, type);
   }
@@ -243,20 +274,21 @@ export function deriveCsvImport(source: CsvSource, mapping: CsvColumnMapping, ct
       }
       return toInstant(parsed, timezone);
     };
-    let dueDateLocalDate: string | null = null;
-    if (dueIndex !== undefined) {
-      const raw = firstCell(rows, [dueIndex]);
-      if (raw) {
-        const parsed = parseCsvDate(raw, dateOrderByColumn.get(dueIndex) ?? "dmy");
-        if (parsed) dueDateLocalDate = toLocalDate(parsed, timezone);
-        else issues.unparseableDates += 1;
-      }
-    }
+    const localDateValue = (index: number | undefined): string | null => {
+      if (index === undefined) return null;
+      const raw = firstCell(rows, [index]);
+      if (!raw) return null;
+      const parsed = parseCsvDate(raw, dateOrderByColumn.get(index) ?? "dmy");
+      if (!parsed) issues.unparseableDates += 1;
+      return parsed ? toLocalDate(parsed, timezone) : null;
+    };
+    const dueDateLocalDate = localDateValue(dueIndex);
+    const startDateLocalDate = localDateValue(startIndex);
 
     cards.push({
       id: cardId, clientToken: null, workspaceId: ctx.workspaceId, organisationKey: "", number: 0,
-      key: "", listId, boardId: "", title, description: firstCell(rows, descriptionIndexes).slice(0, 20_000) || null,
-      position: "0", dueDateLocalDate, dueDateSlot: dueDateLocalDate ? "anyTime" : null,
+      key: "", listId, boardId: "", title, description: descriptionText(firstCell(rows, descriptionIndexes)).slice(0, 20_000) || null,
+      position: "0", dueDateLocalDate, dueDateSlot: dueDateLocalDate ? "anyTime" : null, startDateLocalDate,
       dueDateTimezone: dueDateLocalDate ? timezone : null, completedAt: timestampValue(completedIndex),
       archivedAt: timestampValue(archivedIndex), createdById: ctx.actorId, coverAttachmentId: null,
       createdAt, updatedAt: createdAt,
@@ -278,8 +310,9 @@ export function deriveCsvImport(source: CsvSource, mapping: CsvColumnMapping, ct
       }
       for (const index of assigneeIndexes) {
         for (const value of splitValue(row[index] ?? "", mapping.multiValueDelimiter)) {
-          const memberId = `member:${key(value)}`;
-          if (!memberByKey.has(memberId)) memberByKey.set(memberId, { id: memberId, displayName: value, ...(zEmail(value) ? { email: value } : {}) });
+          const person = personValue(value);
+          const memberId = `member:${key(person.email ?? person.name)}`;
+          if (!memberByKey.has(memberId)) memberByKey.set(memberId, { id: memberId, displayName: person.name, ...(person.email ? { email: person.email } : {}) });
           if (!seenMembers.has(memberId)) cardAssignees.push({ cardId, userId: memberId });
           seenMembers.add(memberId);
         }
@@ -352,7 +385,8 @@ export function deriveCsvImport(source: CsvSource, mapping: CsvColumnMapping, ct
         }
         value.valueUrl = url;
       } else {
-        value.valueOptionIds = [`option:${field.index}:${key(raw)}`];
+        const parts = multiSelectFields.has(field.index) ? selectValues(raw, mapping.multiValueDelimiter) : [raw];
+        value.valueOptionIds = Array.from(new Set(parts.map((part) => `option:${field.index}:${key(part)}`)));
       }
       cardCustomFieldValues.push(value);
     }
@@ -371,7 +405,7 @@ export function deriveCsvImport(source: CsvSource, mapping: CsvColumnMapping, ct
     const optionValues = optionValuesByField.get(field.index);
     return {
       id: `field:${field.index}`, workspaceId: ctx.workspaceId, name: field.name, icon: "forms", type,
-      allowMultiple: false, position: positionAtIndex(index), showOnCard: true, archivedAt: null,
+      allowMultiple: multiSelectFields.has(field.index), position: positionAtIndex(index), showOnCard: true, archivedAt: null,
       createdAt: ctx.now, updatedAt: ctx.now,
       options: type === "select" && optionValues ? Array.from(optionValues.entries()).map(([normalized, label], optionIndex) => ({
         id: `option:${field.index}:${encodeURIComponent(normalized)}`, fieldId: `field:${field.index}`, label,

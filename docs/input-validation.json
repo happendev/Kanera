@@ -1946,12 +1946,14 @@
     },
     "vf2cb1d08857c": {
       "status": "validated",
-      "reason": "Multipart parser enforces one-file and byte limits. Decoded CSV checks storage-safe text, rows/columns and encoding before saving; mapping derivation reports invalid numeric cells as preview issues.",
+      "reason": "Multipart uploads enforce a single file and a compressed byte limit. Workbooks also enforce a cumulative expanded-size budget before ExcelJS loads them. CSV and sheet data pass row, populated column index and storage-safe text checks before saving.",
       "references": [
         "apps/api/src/modules/imports/csv/routes.ts",
         "apps/api/src/modules/imports/csv/parse.ts",
         "apps/api/src/modules/imports/csv/derive.ts",
-        "apps/api/src/lib/input-text.ts"
+        "apps/api/src/lib/input-text.ts",
+        "apps/api/src/modules/imports/csv/spreadsheet.ts",
+        "apps/api/src/modules/imports/csv/workbook-size.ts"
       ]
     },
     "v4d12ecd7a591": {
@@ -3078,6 +3080,96 @@
         "packages/shared/src/dto/notifications.ts#markNotificationGroupReadBody"
       ],
       "directValidator": "dto.markNotificationGroupReadBody.parse(req.body"
+    },
+    "v5ac1d7aa9d27": {
+      "status": "validated",
+      "reason": "Runtime schema: dto.uuidParams(\"id\"). Zod enforces declared fields; unrecognised object keys follow that schema's strip/strict policy.",
+      "references": [
+        "apps/api/src/modules/imports/services/routes.ts"
+      ],
+      "directValidator": "dto.uuidParams(\"id\").parse(req.params"
+    },
+    "v366d25ba745c": {
+      "status": "validated",
+      "reason": "Runtime schema: dto.uuidParams(\"importId\"). Zod enforces declared fields; unrecognised object keys follow that schema's strip/strict policy.",
+      "references": [
+        "apps/api/src/modules/imports/services/routes.ts"
+      ],
+      "directValidator": "dto.uuidParams(\"importId\").parse(req.params"
+    },
+    "v85cb8136d132": {
+      "status": "reviewed",
+      "reason": "X-Service-Token is an optional transient Azure DevOps token used only to authenticate attachment downloads from dev.azure.com attachment URLs during this request; it is never stored or logged. Accept-Language is resolved against supported locales; authentication headers remain handled by auth hooks.",
+      "references": [
+        "apps/api/src/modules/imports/services/routes.ts",
+        "apps/api/src/modules/imports/services/azure-devops.ts#azureDevOpsAttachmentFetcher",
+        "apps/api/src/lib/i18n/request-locale.ts#requestLocale",
+        "apps/api/src/auth/plugin.ts"
+      ]
+    },
+    "v4f83aea380e2": {
+      "status": "validated",
+      "reason": "Runtime schema: dto.csvSheetBody. Zod enforces declared fields; unrecognised object keys follow that schema's strip/strict policy.",
+      "references": [
+        "apps/api/src/modules/imports/csv/routes.ts"
+      ],
+      "directValidator": "dto.csvSheetBody.parse(req.body"
+    },
+    "v472a876450f6": {
+      "status": "validated",
+      "reason": "Runtime schema: dto.commitImportBody. Zod enforces declared fields; unrecognised object keys follow that schema's strip/strict policy.",
+      "references": [
+        "apps/api/src/modules/imports/services/routes.ts"
+      ],
+      "directValidator": "dto.commitImportBody.parse(req.body"
+    },
+    "vee064d535184": {
+      "status": "validated",
+      "reason": "Runtime schema: dto.azureDevOpsAnalyzeBody. Zod enforces declared fields; unrecognised object keys follow that schema's strip/strict policy.",
+      "references": [
+        "apps/api/src/modules/imports/services/routes.ts"
+      ],
+      "directValidator": "dto.azureDevOpsAnalyzeBody.parse(req.body"
+    },
+    "vd5ac954059db": {
+      "status": "validated",
+      "reason": "Runtime schema: dto.azureDevOpsConnectBody. Zod enforces declared fields; unrecognised object keys follow that schema's strip/strict policy.",
+      "references": [
+        "apps/api/src/modules/imports/services/routes.ts"
+      ],
+      "directValidator": "dto.azureDevOpsConnectBody.parse(req.body"
+    },
+    "v6f548a8acc6f": {
+      "status": "validated",
+      "reason": "Runtime schema: dto.clickUpAnalyzeBody. Zod enforces declared fields; unrecognised object keys follow that schema's strip/strict policy.",
+      "references": [
+        "apps/api/src/modules/imports/services/routes.ts"
+      ],
+      "directValidator": "dto.clickUpAnalyzeBody.parse(req.body"
+    },
+    "vcb882a705015": {
+      "status": "validated",
+      "reason": "Runtime schema: dto.clickUpConnectBody. Zod enforces declared fields; unrecognised object keys follow that schema's strip/strict policy.",
+      "references": [
+        "apps/api/src/modules/imports/services/routes.ts"
+      ],
+      "directValidator": "dto.clickUpConnectBody.parse(req.body"
+    },
+    "v8b6aab062dac": {
+      "status": "validated",
+      "reason": "Runtime schema: dto.gitHubConnectBody. Zod enforces declared fields; unrecognised object keys follow that schema's strip/strict policy.",
+      "references": [
+        "apps/api/src/modules/imports/services/routes.ts"
+      ],
+      "directValidator": "dto.gitHubConnectBody.parse(req.body"
+    },
+    "v3a76874ee2fc": {
+      "status": "validated",
+      "reason": "Runtime schema: dto.gitHubAnalyzeBody. Zod enforces declared fields; unrecognised object keys follow that schema's strip/strict policy.",
+      "references": [
+        "apps/api/src/modules/imports/services/routes.ts"
+      ],
+      "directValidator": "dto.gitHubAnalyzeBody.parse(req.body"
     }
   },
   "evidenceFiles": {
@@ -3134,9 +3226,9 @@
     "apps/api/src/modules/global-work-separators/routes.ts": "8d55786cec504cd2329a4db66c2db9fc6d90f1740c2e01b8ffdcbf7f6ae7d78d",
     "apps/api/src/modules/home/today.ts": "3dc214125d65b8ba720db17c09bfcc6eebd49a1f1165a11e3f1186eb6706468e",
     "apps/api/src/modules/home/routes.ts": "61c1102bd4f5792c909a215a8ffa134c5cb9e33033fcaa3068db02e5d085accb",
-    "apps/api/src/modules/imports/csv/routes.ts": "876ab8e6d7a5df669001bd06499fc818f81f3b4aa4e1d5d0d9991e6c3b84548f",
-    "apps/api/src/modules/imports/routes.ts": "2a298ed115e2b7995aa630dff3328930c6e1fa6fe1acd21da3c3c40f242a559e",
-    "apps/api/src/modules/imports/parser.ts": "8f8daacb37c7ba6ae1a750f944dac90f9abdf29f0322be85a2a778d751914203",
+    "apps/api/src/modules/imports/csv/routes.ts": "6cc9f721ab764a56915f2f8ae6d484dff1032a36b11bb4eb13a816c78f4af0f4",
+    "apps/api/src/modules/imports/routes.ts": "b9622174071bda9b338173741147a5d958fc6fe2724625739cdc6eaddc619625",
+    "apps/api/src/modules/imports/parser.ts": "6242b6abf2bb8144b65c2c25b172fe3f8c5a98de426988081a656ab1406e5db6",
     "apps/api/src/modules/integrations/mcp-events.routes.ts": "6a1475331bdcbb7485f93cba69cbd727e49a427d51a30eaea78743ae58be2c2a",
     "apps/api/src/modules/integrations/routes.ts": "1da7fd65e5976af831fc4bf766918201fb1d93068bd4d5cebcad19a83ca61df7",
     "apps/api/src/modules/integrations/webhook-endpoint.routes.ts": "49a859431c0139634b24bb556938887bad63bf712e929ab42a5d2630aef44d3c",
@@ -3186,16 +3278,16 @@
     "packages/shared/src/dto/comment-reactions.ts": "d124cfc8b8cec18790bce2e675257fa516a230d83f18725beaea2f03fc84e991",
     "packages/shared/src/dto/comments.ts": "34f72e6cbb0ee0bedfb18871fb9bacf48f880fefd7d005c2a78e7932c263557b",
     "packages/shared/src/dto/completed-cards.ts": "84971a71fe21a3e5e702fa2aaf7c153eeb939ac836f90f5d40dca2d25b18bd32",
-    "packages/shared/src/dto/csv-import-targets.ts": "d89ae1b77984bec25de15bc67e432c741c86eb8919be898919708a63889bd1fd",
-    "packages/shared/src/dto/csv-import.ts": "d197b380c3b7ae8d72192cbc4591d1fd2699b27cf71b63cdf12f22367def1551",
+    "packages/shared/src/dto/csv-import-targets.ts": "2804342fcbc1dcc7dfc1191bbfd43d424da7f09231658658d1bbe37249fa90d5",
+    "packages/shared/src/dto/csv-import.ts": "8e74dc8ed8ac5ff0415359ae37c47c358a847cab5fa0d17dd1a0852710d901a3",
     "packages/shared/src/dto/custom-fields.ts": "dd241412a2658f9e903f830235995d996c3b4d9435345424db50b16a810ee1c6",
     "packages/shared/src/dto/deletion-impact.ts": "0fb59a38926d88b73391239e6cde663c3b123f8c37e82d5a8a8a304562f5e95a",
     "packages/shared/src/dto/deployment.ts": "584e313d7c829e6a3c0870ce3d3d3c9d57b3f99ef0c3a465790b2a8f2d789f13",
     "packages/shared/src/dto/external-links.ts": "245c1bac6f56dd7f3f6c6e34291461d01901fb4952dc0c67315ac323cf874fc6",
     "packages/shared/src/dto/github-links.ts": "77cad54df7e458c20afdc594162182d1c913d3b9bb200149cf441a13f67cb448",
     "packages/shared/src/dto/home.ts": "39d61a810e225bbb4e5215f2f040def7d3190bc12d4ac4b5c8a49bc7745cd7b9",
-    "packages/shared/src/dto/imports.ts": "a1334d43800886036dcf1865e7b5b6608ba586c07d0e35188e2cf075bcd3dcbf",
-    "packages/shared/src/dto/index.ts": "0837882c6f962ff97e8fcc8439fe0ea9f4504da470b56f7497ce952b1be5e8c8",
+    "packages/shared/src/dto/imports.ts": "ed8bb089bf1420b377a52d18811b3c0afee4e265ec0b6247e32396dfb603b5d0",
+    "packages/shared/src/dto/index.ts": "ba4ef0e30d3592c96e03d3c6b57392a913a3c17c4f11ec515f5df97fd28e85cd",
     "packages/shared/src/dto/internal-links.ts": "efc5d2f210c878566baa2961f11de4470da808c74da38ecf6a256dd02b2e720f",
     "packages/shared/src/dto/invites.ts": "5792f134ce0e7bbd9cc6b58748ffbe7e78cd7a8dc8b2bd3e0ec23ce5c5e65588",
     "packages/shared/src/dto/lists.ts": "59dd5e41a6b349186e013f23db13406be9ce4d69dee9c9511fa881a9560dc608",
@@ -3222,7 +3314,7 @@
     "packages/shared/src/dto/workspaces.ts": "1fcc9863ed337aed30e47101105f31c4246913a31ebcbd1c597f202cd17da24d",
     "apps/mcp/src/http.ts": "d48b20c2fbae52eb06e853cf21f2dbc3c019cfc70a316fe34319772e443a6bda",
     "apps/api/src/modules/imports/kanera-parser.ts": "6e0017b2dc021e0c4d9360d40b0a341ad1e95f8ebc1eb613c49beaa04185e6f2",
-    "apps/api/src/modules/imports/csv/parse.ts": "562d42997551a0dc4b61ffe4220fd473da9d1f0c747c2153a59b4b7b2f0d248e",
+    "apps/api/src/modules/imports/csv/parse.ts": "3a553f93a388ffd3c2175ce2d6144681d0654c06129999fdc426261dbf4dce21",
     "apps/api/src/modules/imports/csv/decode.ts": "c49ab2d6612a628312e653e2cf58f3d56b67ba83a56c6763e8e11e1e38655d7b",
     "apps/api/src/lib/public-api-idempotency.ts": "acd68f2f1aa7c326ea1e9d9cb3b9744ea7d99606206a10916ee15a137299d66d",
     "apps/api/src/lib/completed-card-pagination.ts": "d1b50169954f4c6092d96effab2fb557a5d0db0432fe8b02c6b28ab0b16d9a5d",
@@ -3240,9 +3332,9 @@
     "apps/api/src/lib/push-queue.ts": "f2a85b1551dbb73d06fdabe5fff3c6ad384dcb0d0e7753e864b448d3073f84ba",
     "apps/api/src/lib/webhooks.ts": "2e7edab3496c8957a3ce90327574032f4b4382f306ada59b39aa892d15d3a08e",
     "apps/api/src/lib/smtp.ts": "9a77858522de3b423f86123089fc205236230ad68322155be4ecc59da1d26e9b",
-    "apps/api/src/modules/imports/importer.ts": "0fd22ec46f147cf3ab1e4587494b78a8962ebdc1b0b75569b2914a0b6527a16e",
-    "apps/api/src/modules/imports/kanera-importer.ts": "fbde2a7a1c80cf5ebb198510685611b1fb00a699a8e73140a09fcc32e7c0def7",
-    "apps/api/src/modules/imports/csv/derive.ts": "d07b049f10bb3c19f290b623982543bf069ebb5785330db3d64728bea6df18b9",
+    "apps/api/src/modules/imports/importer.ts": "2c5826f1818d939fb0574320761ce0f77a1f012930896a766d2623ccc63eee59",
+    "apps/api/src/modules/imports/kanera-importer.ts": "0634db50bfb34d43db98770dc20311e19fd37707e127195b88eacc311a74b14a",
+    "apps/api/src/modules/imports/csv/derive.ts": "7a2f10f246fa089e9f6fc997cb0d3ca1c7c8597e761a36cf327941dd0b1dcd43",
     "apps/api/src/modules/imports/trello-attachment-download.ts": "4640eb115653842ee6f0537a0813fc16c61b3dea6880b1f1850aaabe689de040",
     "apps/web/src/app/features/board/description-viewer.component.ts": "42bf92e006c17c4bef166aa1b3bf3b2bc13f24c458cdfd046ee9034df4706fad",
     "apps/api/src/modules/boards/board-queries.ts": "586142204ae67dd36d837fed49a319bdbb6f7ffa259ac69513102f9b1868d72b",
@@ -3253,11 +3345,13 @@
     "packages/shared/src/schema/list.ts": "2109bdb7d221ce47bbf83f228a96b9d86d7f2c47697d1ba0595d0acf0becba67",
     "packages/shared/src/schema/note.ts": "5797b18441e9ed8bcc431eec6c56ea3ec545ec137f107b4803cb793c3329195c",
     "packages/shared/src/schema/workspace.ts": "7a2bbeebcf08a57af48a2a264947edb618b53938f29bcb3c93b1144f3c5a46df",
-    "apps/api/src/modules/imports/colors.ts": "198a7f887a5763ac3af570c8fe7bb82a73b6097181dd31d0597e21686333025b",
+    "apps/api/src/modules/imports/colors.ts": "3f1e32150dadf198c69328b1ad048821a97706f0913d2042eb93e77536d1ab75",
     "apps/api/src/env.ts": "05962e216ff9676371ab682bd24e9d018e7e858483154b28124c680d13c4a1bd",
     "apps/api/src/modules/media/authorise-media.ts": "eaa61def92d95aca4e899ce12bc688e36eb355e158f995caa7947b4582684e59",
     "apps/api/src/lib/mcp-event-webhooks.ts": "72137c18b5a80b256ab3f18159fba65341842ea0d772d83483dbc2d7b410ce9a",
-    "apps/api/src/auth/providers/routes.ts": "d6fbe81f68585acd58f6709534ed5921b763833c0b941133e5a4b13c4ee627b1"
+    "apps/api/src/auth/providers/routes.ts": "d6fbe81f68585acd58f6709534ed5921b763833c0b941133e5a4b13c4ee627b1",
+    "apps/api/src/modules/imports/csv/spreadsheet.ts": "f19dbe0059fd885dcd7e2cdbc7b11ac9496c2c11b44402cac8fdb15406555ff0",
+    "apps/api/src/modules/imports/csv/workbook-size.ts": "437ebcd8aa35bee0aaa545cec1e34f5f9efade23abc9b1d489cf5e758399c133"
   },
   "operations": {
     "apps/api/src/admin-server.ts#http:GET /health": {
@@ -5567,15 +5661,23 @@
       "cookies": "v66f21e980a63"
     },
     "apps/api/src/modules/imports/csv/routes.ts#http:POST /imports/csv/:importId/commit": {
-      "handlerSha256": "671e1d7e03712221ff15ad759af0b21f19639d8e1238b3f18b9bc2d5d4d7b305",
+      "handlerSha256": "08eaaab22ad3c7be1813eabe7f5c57b2f25b7b5378c9c9cccec719f8517ad17e",
       "params": "v5c91f0c32cd7",
       "query": "v322750628d67",
       "body": "v66afd8a7ae74",
       "headers": "vc93ab8993eb8",
       "cookies": "v66f21e980a63"
     },
+    "apps/api/src/modules/imports/csv/routes.ts#http:POST /imports/csv/:importId/sheet": {
+      "params": "v5c91f0c32cd7",
+      "query": "v322750628d67",
+      "body": "v4f83aea380e2",
+      "headers": "v990063495562",
+      "cookies": "v66f21e980a63",
+      "handlerSha256": "598db3cbde143349454ac0b2a213f1aff06f3f5397b867f02881e194169129a9"
+    },
     "apps/api/src/modules/imports/csv/routes.ts#http:POST /workspaces/:id/imports/csv/analyze": {
-      "handlerSha256": "ac00f6460009ecb77104c2475647dcef607977378bedeb7fbf00ccf77b644d7e",
+      "handlerSha256": "8e65044ebbd0d5ae1cf804619691d1ea24b562c60d449716da0fb67b6b085b6b",
       "params": "v505a81f0bbec",
       "query": "v322750628d67",
       "body": "vf2cb1d08857c",
@@ -5629,6 +5731,70 @@
       "body": "vd90a5e2bccc3",
       "headers": "v990063495562",
       "cookies": "v66f21e980a63"
+    },
+    "apps/api/src/modules/imports/services/routes.ts#http:GET /imports/service/:importId": {
+      "params": "v366d25ba745c",
+      "query": "v322750628d67",
+      "body": "v322750628d67",
+      "headers": "vc93ab8993eb8",
+      "cookies": "v66f21e980a63",
+      "handlerSha256": "fb2cff929f0578b4cc0e83661811e8c83c72f366b1fe79af3fa81b4998db413f"
+    },
+    "apps/api/src/modules/imports/services/routes.ts#http:POST /imports/service/:importId/commit": {
+      "params": "v366d25ba745c",
+      "query": "v322750628d67",
+      "body": "v472a876450f6",
+      "headers": "v85cb8136d132",
+      "cookies": "v66f21e980a63",
+      "handlerSha256": "be4a59151834d3deeeb1ca35a904d1637a70cdfa9690ad8df6a64c39b1e3bd4a"
+    },
+    "apps/api/src/modules/imports/services/routes.ts#http:POST /workspaces/:id/imports/azure-devops/analyze": {
+      "params": "v5ac1d7aa9d27",
+      "query": "v322750628d67",
+      "body": "vee064d535184",
+      "headers": "v990063495562",
+      "cookies": "v66f21e980a63",
+      "handlerSha256": "af24433a10f491d6b8bf3b433b207ce7baa7df9a2712a78f859f41dad491fe46"
+    },
+    "apps/api/src/modules/imports/services/routes.ts#http:POST /workspaces/:id/imports/azure-devops/projects": {
+      "params": "v5ac1d7aa9d27",
+      "query": "v322750628d67",
+      "body": "vd5ac954059db",
+      "headers": "v990063495562",
+      "cookies": "v66f21e980a63",
+      "handlerSha256": "723288e80ef15413ad97022c9bda94ffdac1bea4245838f0765b883dc542ce2c"
+    },
+    "apps/api/src/modules/imports/services/routes.ts#http:POST /workspaces/:id/imports/clickup/analyze": {
+      "params": "v5ac1d7aa9d27",
+      "query": "v322750628d67",
+      "body": "v6f548a8acc6f",
+      "headers": "v990063495562",
+      "cookies": "v66f21e980a63",
+      "handlerSha256": "24ab7ddd3e5fa38162af6aa923d8dd68f5ae4949e92f8ee7df0da6a2adbdad9a"
+    },
+    "apps/api/src/modules/imports/services/routes.ts#http:POST /workspaces/:id/imports/clickup/lists": {
+      "params": "v5ac1d7aa9d27",
+      "query": "v322750628d67",
+      "body": "vcb882a705015",
+      "headers": "v990063495562",
+      "cookies": "v66f21e980a63",
+      "handlerSha256": "71933bb75413bc50189af005ef100a9b360264c2f57faaf80eab3a5c70b7211b"
+    },
+    "apps/api/src/modules/imports/services/routes.ts#http:POST /workspaces/:id/imports/github/analyze": {
+      "params": "v5ac1d7aa9d27",
+      "query": "v322750628d67",
+      "body": "v3a76874ee2fc",
+      "headers": "v990063495562",
+      "cookies": "v66f21e980a63",
+      "handlerSha256": "4c9795e51eac6c1e64dda83266202a8c947710712bb6487f30e94f879a211a96"
+    },
+    "apps/api/src/modules/imports/services/routes.ts#http:POST /workspaces/:id/imports/github/projects": {
+      "params": "v5ac1d7aa9d27",
+      "query": "v322750628d67",
+      "body": "v8b6aab062dac",
+      "headers": "v990063495562",
+      "cookies": "v66f21e980a63",
+      "handlerSha256": "2e9e2cae27997514b532073ab1c5529d41c05acda030b92e7db99cc4acd43020"
     },
     "apps/api/src/modules/integrations/mcp-events.routes.ts#http:GET /mcp-events": {
       "handlerSha256": "5ff2276babc01a934422b2af24ee9a4b11fa5caf86927d0b9eaf807b90ec99fd",

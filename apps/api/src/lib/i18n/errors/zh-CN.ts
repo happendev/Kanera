@@ -474,4 +474,38 @@ export const zhCN: ErrorCatalog = {
     "登录服务商不可用。",
   "sign-in method not found":
     "未找到登录方式。",
+  "only spreadsheet imports have sheets":
+    "只有电子表格导入才有工作表",
+  "could not read the spreadsheet":
+    "无法读取电子表格",
+  "spreadsheet did not contain any rows":
+    "电子表格中没有任何行",
+  "spreadsheet exceeds the {max} row limit":
+    "电子表格超出 {max} 行限制",
+  "spreadsheet exceeds the {max} column limit":
+    "电子表格超出 {max} 列限制",
+  "sheet {name} was not found in the spreadsheet":
+    "在电子表格中找不到工作表 {name}",
+  "enter an Azure DevOps organization name or URL":
+    "请输入 Azure DevOps 组织名称或 URL",
+  "this project has no work items to import":
+    "此项目没有可导入的工作项",
+  "the selected lists have no tasks to import":
+    "所选列表没有可导入的任务",
+  "the selected lists have more than {max} tasks":
+    "所选列表的任务超过 {max} 个",
+  "the project has more than {max} items":
+    "该项目的条目超过 {max} 个",
+  "the project has no items this token can read":
+    "该项目中没有此令牌可读取的条目",
+  "could not read from the connected service; try again in a few minutes":
+    "无法读取已连接的服务；请几分钟后重试",
+  "there was nothing to import":
+    "没有可导入的内容",
+  "the requested item was not found in the connected service":
+    "在已连接的服务中找不到请求的项目",
+  "the access token was rejected; check it is correct, unexpired and has read access":
+    "访问令牌被拒绝；请检查它是否正确、未过期且具有读取权限",
+  "the analysis was interrupted; start the import again":
+    "分析已中断；请重新开始导入",
 };

@@ -12,6 +12,7 @@ import { getUploadEntitlements } from "../../lib/entitlements.js";
 import { badRequest, conflict, notFound } from "../../lib/errors.js";
 import { getStorageForClient } from "../../lib/storage/index.js";
 import { csvImportRoutes } from "./csv/routes.js";
+import { serviceImportRoutes } from "./services/routes.js";
 import { runTrelloImport } from "./importer.js";
 import { runKaneraBoardImport } from "./kanera-importer.js";
 import { parseKaneraBoardExport } from "./kanera-parser.js";
@@ -27,6 +28,7 @@ function jsonErrorMessage(error: unknown): string {
 export async function importRoutes(app: FastifyInstance) {
   app.addHook("preHandler", app.authenticate);
   await app.register(csvImportRoutes);
+  await app.register(serviceImportRoutes);
 
   app.get("/imports/trello/auth-config", async () => ({
     enabled: !!env.TRELLO_API_KEY,

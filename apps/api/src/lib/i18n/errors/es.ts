@@ -919,4 +919,38 @@ export const es: ErrorCatalog = {
     "El proveedor de inicio de sesión no está disponible.",
   "sign-in method not found":
     "No se encontró el método de inicio de sesión.",
+  "only spreadsheet imports have sheets":
+    "Solo las importaciones de hojas de cálculo tienen hojas",
+  "could not read the spreadsheet":
+    "No se pudo leer la hoja de cálculo",
+  "spreadsheet did not contain any rows":
+    "La hoja de cálculo no contenía filas",
+  "spreadsheet exceeds the {max} row limit":
+    "La hoja de cálculo supera el límite de {max} filas",
+  "spreadsheet exceeds the {max} column limit":
+    "La hoja de cálculo supera el límite de {max} columnas",
+  "sheet {name} was not found in the spreadsheet":
+    "No se encontró la hoja {name} en la hoja de cálculo",
+  "enter an Azure DevOps organization name or URL":
+    "Introduce el nombre o la URL de una organización de Azure DevOps",
+  "this project has no work items to import":
+    "Este proyecto no tiene elementos de trabajo para importar",
+  "the selected lists have no tasks to import":
+    "Las listas seleccionadas no tienen tareas para importar",
+  "the selected lists have more than {max} tasks":
+    "Las listas seleccionadas tienen más de {max} tareas",
+  "the project has more than {max} items":
+    "El proyecto tiene más de {max} elementos",
+  "the project has no items this token can read":
+    "El proyecto no tiene elementos que este token pueda leer",
+  "could not read from the connected service; try again in a few minutes":
+    "No se pudo leer el servicio conectado; vuelve a intentarlo en unos minutos",
+  "there was nothing to import":
+    "No había nada que importar",
+  "the requested item was not found in the connected service":
+    "No se encontró el elemento solicitado en el servicio conectado",
+  "the access token was rejected; check it is correct, unexpired and has read access":
+    "Se rechazó el token de acceso; comprueba que sea correcto, no haya caducado y tenga acceso de lectura",
+  "the analysis was interrupted; start the import again":
+    "Se interrumpió el análisis; vuelve a iniciar la importación",
 };

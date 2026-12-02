@@ -84,6 +84,7 @@ export interface TrelloCardSource {
   pos: number;
   closed: boolean;
   due: string | null;
+  start?: string | null;
   dueComplete: boolean;
   labelIds: string[];
   memberIds: string[];

@@ -1,17 +1,25 @@
 <k-docs-link class="spaced" [path]="docsPath()" label="Learn more about importing" i18n-label />
-<k-segmented
-  class="import-source-switch"
-  [options]="sourceOptions"
-  [value]="source()"
-  [showLabels]="true"
-  ariaLabel="Import source" i18n-ariaLabel
-  (valueChange)="setSource($any($event))"
-/>
+<div class="import-sources" role="radiogroup" aria-label="Import source" i18n-aria-label>
+  @for (option of sourceOptions; track option.id; let index = $index) {
+  <button type="button" class="import-source" role="radio" [class.is-active]="source() === option.id" [attr.aria-checked]="source() === option.id"
+    [attr.tabindex]="source() === option.id ? 0 : -1" (click)="setSource(option.id)" (keydown)="moveSource($event, index)">
+    <span class="import-source-logo" aria-hidden="true">
+      @switch (option.logo.kind) {
+      @case ("image") { <img [src]="$any(option.logo).src" alt="" width="22" height="22" /> }
+      @case ("mono") { <span class="import-source-mono" [style.mask-image]="'url(' + $any(option.logo).src + ')'"></span> }
+      @case ("kanera") { <k-logo variant="icon" [height]="16" /> }
+      @default { <i [class]="'ti ti-' + $any(option.logo).icon" aria-hidden="true"></i> }
+      }
+    </span>
+    <span class="import-source-text">
+      <span class="import-source-name">{{ option.label }}</span>
+      <span class="import-source-hint">{{ option.hint }}</span>
+    </span>
+  </button>
+  }
+</div>
 
-@if (source() === 'trello') {
-<k-trello-import source="trello" [workspaceId]="settings.workspaceId()" [standalone]="settings.isStandalone()" [lists]="settings.lists()" [labels]="settings.labels()" [fields]="settings.fields()" [members]="settings.members()" />
-} @else if (source() === 'kanera') {
-<k-trello-import source="kanera" [workspaceId]="settings.workspaceId()" [standalone]="settings.isStandalone()" [lists]="settings.lists()" [labels]="settings.labels()" [fields]="settings.fields()" [members]="settings.members()" />
-} @else {
-<k-trello-import source="csv" [workspaceId]="settings.workspaceId()" [standalone]="settings.isStandalone()" [lists]="settings.lists()" [labels]="settings.labels()" [fields]="settings.fields()" [members]="settings.members()" />
+<!-- One importer per source: switching source starts from a clean wizard. -->
+@for (current of [source()]; track current) {
+<k-trello-import [source]="current" [workspaceId]="settings.workspaceId()" [standalone]="settings.isStandalone()" [lists]="settings.lists()" [labels]="settings.labels()" [fields]="settings.fields()" [members]="settings.members()" />
 }

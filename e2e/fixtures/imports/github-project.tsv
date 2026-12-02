@@ -1,0 +1,4 @@
+Title	URL	Assignees	Status	Labels	Linked pull requests	Milestone	Repository	Priority	Start date	End date
+Fix login redirect	https://github.com/acme/web/issues/1	octocat, hubot	In progress	bug, auth	https://github.com/acme/web/pull/7	v1	acme/web	P1	2025-03-03	2025-03-07
+Write API docs	https://github.com/acme/web/issues/2		Todo	docs			acme/web	P2		
+Ship dark mode	https://github.com/acme/web/issues/3	octocat	Done	enhancement		v1	acme/web	P1		

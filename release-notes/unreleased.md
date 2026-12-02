@@ -30,6 +30,8 @@ An organisation invite can now grant specific boards as **Editor** or **Observer
 - [Cards] Copy prompt in the card menu hands a card to a coding agent, ready to paste
 - [Scratchpad] Add to scratchpad from ⌘K, and turn a scratchpad line into a card
 - [Team Cards] My overview, and any teammate you pick on Team Cards, shows a completed-cards grid of up to a year; click any day to open its Work done
+- [Import] Import from Azure DevOps, ClickUp and GitHub Projects with an access token, or from their CSV or TSV exports, including attachments and images in descriptions and comments
+- [Import] Import Excel workbooks, choosing which sheet to read
 
 ## Improvements
 
@@ -43,6 +45,7 @@ An organisation invite can now grant specific boards as **Editor** or **Observer
 - [Team Cards] Back and Forward move between My Cards and Team Cards displays, and a copied link opens on the same one
 - [Boards] Work done can show any past day, not just the last 60 days
 - [Cards] View changes on a description shows the edit as the description reads, with new, removed and edited words highlighted in place
+- [Import] Trello imports keep start dates, due times and creation dates, and images in imported descriptions and comments show the copied files
 
 ## Bug fixes
 

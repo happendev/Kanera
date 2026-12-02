@@ -1,0 +1,1051 @@
+{
+  "format": "kanera.board.export",
+  "version": 1,
+  "exportedAt": "2026-12-02T09:44:36.727Z",
+  "board": {
+    "id": "01a2177d-ce2d-7cb2-b318-509f60dd7f80",
+    "workspaceId": "01a2177d-cc99-7395-ac18-228364398c4e",
+    "groupId": null,
+    "standaloneGroupId": null,
+    "name": "Mobile Experience",
+    "inProgressEnabled": true,
+    "inProgressResumedAt": null,
+    "description": "Release board for the mobile roadmap, polish work, and customer-facing UX improvements.",
+    "icon": "device-mobile",
+    "iconColor": "violet",
+    "backgroundGradient": null,
+    "position": "2000.0000000000",
+    "archivedAt": null,
+    "createdAt": "2026-10-22T15:13:27.000Z",
+    "updatedAt": "2026-10-22T15:13:27.000Z"
+  },
+  "lists": [
+    {
+      "id": "01a2177d-cc9b-7a7b-885a-f496fb0a7bc3",
+      "workspaceId": "01a2177d-cc99-7395-ac18-228364398c4e",
+      "name": "Wishlist",
+      "icon": "star",
+      "color": null,
+      "inProgress": false,
+      "position": "1000.0000000000",
+      "archivedAt": null,
+      "createdAt": "2026-10-23T09:18:58.000Z",
+      "updatedAt": "2026-10-23T09:18:58.000Z"
+    },
+    {
+      "id": "01a2177d-cc9b-7b34-9636-e28827e34241",
+      "workspaceId": "01a2177d-cc99-7395-ac18-228364398c4e",
+      "name": "Planning / Review",
+      "icon": "clipboard-list",
+      "color": null,
+      "inProgress": false,
+      "position": "2000.0000000000",
+      "archivedAt": null,
+      "createdAt": "2026-10-23T09:18:58.000Z",
+      "updatedAt": "2026-10-23T09:18:58.000Z"
+    },
+    {
+      "id": "01a2177d-cc9b-7b4f-bcf9-aa1cd0d22d37",
+      "workspaceId": "01a2177d-cc99-7395-ac18-228364398c4e",
+      "name": "Backlog",
+      "icon": "list",
+      "color": null,
+      "inProgress": false,
+      "position": "3000.0000000000",
+      "archivedAt": null,
+      "createdAt": "2026-10-23T09:18:58.000Z",
+      "updatedAt": "2026-10-23T09:18:58.000Z"
+    },
+    {
+      "id": "01a2177d-cc9b-7b5f-b350-3ad0be36f4f0",
+      "workspaceId": "01a2177d-cc99-7395-ac18-228364398c4e",
+      "name": "Bugs / Issues / Feedback",
+      "icon": "bug",
+      "color": null,
+      "inProgress": false,
+      "position": "4000.0000000000",
+      "archivedAt": null,
+      "createdAt": "2026-10-23T09:18:58.000Z",
+      "updatedAt": "2026-10-23T09:18:58.000Z"
+    },
+    {
+      "id": "01a2177d-cc9b-7b6c-8bfa-4e82d6b39062",
+      "workspaceId": "01a2177d-cc99-7395-ac18-228364398c4e",
+      "name": "Awaiting Feedback",
+      "icon": "message-dots",
+      "color": null,
+      "inProgress": false,
+      "position": "5000.0000000000",
+      "archivedAt": null,
+      "createdAt": "2026-10-23T09:18:58.000Z",
+      "updatedAt": "2026-10-23T09:18:58.000Z"
+    },
+    {
+      "id": "01a2177d-cc9b-7b7b-8e64-e82efd77d376",
+      "workspaceId": "01a2177d-cc99-7395-ac18-228364398c4e",
+      "name": "In Progress",
+      "icon": "progress",
+      "color": null,
+      "inProgress": true,
+      "position": "6000.0000000000",
+      "archivedAt": null,
+      "createdAt": "2026-10-23T09:18:58.000Z",
+      "updatedAt": "2026-10-23T09:18:58.000Z"
+    },
+    {
+      "id": "01a2177d-cc9b-7b8a-91b1-1ab80a1d8ca6",
+      "workspaceId": "01a2177d-cc99-7395-ac18-228364398c4e",
+      "name": "Ready for QA",
+      "icon": "checklist",
+      "color": null,
+      "inProgress": false,
+      "position": "7000.0000000000",
+      "archivedAt": null,
+      "createdAt": "2026-10-23T09:18:58.000Z",
+      "updatedAt": "2026-10-23T09:18:58.000Z"
+    },
+    {
+      "id": "01a2177d-cc9b-7ba4-876c-e0a40de28cac",
+      "workspaceId": "01a2177d-cc99-7395-ac18-228364398c4e",
+      "name": "Complete",
+      "icon": "circle-check",
+      "color": null,
+      "inProgress": false,
+      "position": "8000.0000000000",
+      "archivedAt": null,
+      "createdAt": "2026-10-23T09:18:58.000Z",
+      "updatedAt": "2026-10-23T09:18:58.000Z"
+    }
+  ],
+  "labels": [
+    {
+      "id": "01a2177d-cc9e-7a52-8c8a-b55ca3470590",
+      "workspaceId": "01a2177d-cc99-7395-ac18-228364398c4e",
+      "name": "Support",
+      "color": "yellow",
+      "position": "1000.0000000000",
+      "archivedAt": null,
+      "createdAt": "2026-10-23T09:18:58.000Z",
+      "updatedAt": "2026-10-23T09:18:58.000Z"
+    },
+    {
+      "id": "01a2177d-cc9e-7ae0-a890-4d26d09c59c3",
+      "workspaceId": "01a2177d-cc99-7395-ac18-228364398c4e",
+      "name": "Reporting",
+      "color": "orange",
+      "position": "2000.0000000000",
+      "archivedAt": null,
+      "createdAt": "2026-10-23T09:18:58.000Z",
+      "updatedAt": "2026-10-23T09:18:58.000Z"
+    },
+    {
+      "id": "01a2177d-cc9e-7af6-816e-45937c6c6100",
+      "workspaceId": "01a2177d-cc99-7395-ac18-228364398c4e",
+      "name": "Issue / Bug",
+      "color": "red",
+      "position": "3000.0000000000",
+      "archivedAt": null,
+      "createdAt": "2026-10-23T09:18:58.000Z",
+      "updatedAt": "2026-10-23T09:18:58.000Z"
+    },
+    {
+      "id": "01a2177d-cc9e-7b05-96f5-543c92bdd2c4",
+      "workspaceId": "01a2177d-cc99-7395-ac18-228364398c4e",
+      "name": "Chore",
+      "color": "purple",
+      "position": "4000.0000000000",
+      "archivedAt": null,
+      "createdAt": "2026-10-23T09:18:58.000Z",
+      "updatedAt": "2026-10-23T09:18:58.000Z"
+    },
+    {
+      "id": "01a2177d-cc9e-7b14-9d57-c0a9018a7c01",
+      "workspaceId": "01a2177d-cc99-7395-ac18-228364398c4e",
+      "name": "Feature / Enhancement",
+      "color": "blue",
+      "position": "5000.0000000000",
+      "archivedAt": null,
+      "createdAt": "2026-10-23T09:18:58.000Z",
+      "updatedAt": "2026-10-23T09:18:58.000Z"
+    }
+  ],
+  "customFields": [
+    {
+      "id": "01a2177d-cc9c-7a08-8e83-3a726a60caaf",
+      "workspaceId": "01a2177d-cc99-7395-ac18-228364398c4e",
+      "name": "Branch",
+      "icon": "git-branch",
+      "type": "text",
+      "allowMultiple": false,
+      "position": "1000.0000000000",
+      "showOnCard": true,
+      "archivedAt": null,
+      "createdAt": "2026-10-23T09:18:58.000Z",
+      "updatedAt": "2026-10-23T09:18:58.000Z",
+      "options": []
+    },
+    {
+      "id": "01a2177d-cc9c-7a8b-a547-15bd50e80b06",
+      "workspaceId": "01a2177d-cc99-7395-ac18-228364398c4e",
+      "name": "Billing Hours",
+      "icon": "clock-hour-4",
+      "type": "number",
+      "allowMultiple": false,
+      "position": "2000.0000000000",
+      "showOnCard": true,
+      "archivedAt": null,
+      "createdAt": "2026-10-23T09:18:58.000Z",
+      "updatedAt": "2026-10-23T09:18:58.000Z",
+      "options": []
+    },
+    {
+      "id": "01a2177d-cc9c-7aa2-83ff-31f4bcdb034a",
+      "workspaceId": "01a2177d-cc99-7395-ac18-228364398c4e",
+      "name": "Billing Month",
+      "icon": "calendar-month",
+      "type": "text",
+      "allowMultiple": false,
+      "position": "3000.0000000000",
+      "showOnCard": true,
+      "archivedAt": null,
+      "createdAt": "2026-10-23T09:18:58.000Z",
+      "updatedAt": "2026-10-23T09:18:58.000Z",
+      "options": []
+    },
+    {
+      "id": "01a2177d-cc9c-7ab2-ad6d-98fd8c8bc478",
+      "workspaceId": "01a2177d-cc99-7395-ac18-228364398c4e",
+      "name": "Client",
+      "icon": "building",
+      "type": "select",
+      "allowMultiple": false,
+      "position": "4000.0000000000",
+      "showOnCard": true,
+      "archivedAt": null,
+      "createdAt": "2026-10-23T09:18:58.000Z",
+      "updatedAt": "2026-10-23T09:18:58.000Z",
+      "options": [
+        {
+          "id": "01a2177d-cc9d-7840-8dbe-155ce3525cd3",
+          "fieldId": "01a2177d-cc9c-7ab2-ad6d-98fd8c8bc478",
+          "label": "Sprintforge",
+          "color": null,
+          "position": "1000.0000000000",
+          "archivedAt": null,
+          "createdAt": "2026-10-23T09:18:58.000Z",
+          "updatedAt": "2026-10-23T09:18:58.000Z"
+        },
+        {
+          "id": "01a2177d-cc9d-7e36-aaa0-5a9711c6b6aa",
+          "fieldId": "01a2177d-cc9c-7ab2-ad6d-98fd8c8bc478",
+          "label": "Orbiflow",
+          "color": null,
+          "position": "2000.0000000000",
+          "archivedAt": null,
+          "createdAt": "2026-10-23T09:18:58.000Z",
+          "updatedAt": "2026-10-23T09:18:58.000Z"
+        },
+        {
+          "id": "01a2177d-cc9d-7e5a-a949-98ffe79dc54a",
+          "fieldId": "01a2177d-cc9c-7ab2-ad6d-98fd8c8bc478",
+          "label": "Northstar",
+          "color": null,
+          "position": "3000.0000000000",
+          "archivedAt": null,
+          "createdAt": "2026-10-23T09:18:58.000Z",
+          "updatedAt": "2026-10-23T09:18:58.000Z"
+        }
+      ]
+    }
+  ],
+  "members": [
+    {
+      "workspaceId": "01a2177d-cc99-7395-ac18-228364398c4e",
+      "userId": "01a2177d-cb18-7cee-b8a2-48a2d0d13679",
+      "role": "admin",
+      "addedAt": "2026-10-23T08:51:03.000Z",
+      "displayName": "Amelia Hart",
+      "email": "amelia@kanera.test",
+      "avatarUrl": null,
+      "source": "workspace",
+      "boardRole": "editor"
+    },
+    {
+      "workspaceId": "01a2177d-cc99-7395-ac18-228364398c4e",
+      "userId": "01a2177d-cb22-7d1e-b73c-d1b74c53fa7e",
+      "role": "admin",
+      "addedAt": "2026-10-23T08:51:03.000Z",
+      "displayName": "Marcus Cole",
+      "email": "marcus@kanera.test",
+      "avatarUrl": null,
+      "source": "workspace",
+      "boardRole": "editor"
+    },
+    {
+      "workspaceId": "01a2177d-cc99-7395-ac18-228364398c4e",
+      "userId": "01a2177d-cb24-7e50-8a27-d0150d12e851",
+      "role": "admin",
+      "addedAt": "2026-10-23T08:51:03.000Z",
+      "displayName": "Priya Nair",
+      "email": "priya@kanera.test",
+      "avatarUrl": null,
+      "source": "workspace",
+      "boardRole": "editor"
+    },
+    {
+      "workspaceId": "01a2177d-cc99-7395-ac18-228364398c4e",
+      "userId": "01a2177d-cb26-7bb0-9c32-a6476c46b047",
+      "role": "member",
+      "addedAt": "2026-10-23T08:51:03.000Z",
+      "displayName": "Ben Ortega",
+      "email": "ben@kanera.test",
+      "avatarUrl": null,
+      "source": "workspace",
+      "boardRole": "editor"
+    },
+    {
+      "workspaceId": "01a2177d-cc99-7395-ac18-228364398c4e",
+      "userId": "01a2177d-cb28-760d-a825-58889285c705",
+      "role": "member",
+      "addedAt": "2026-10-23T08:51:03.000Z",
+      "displayName": "Nina Park",
+      "email": "nina@kanera.test",
+      "avatarUrl": null,
+      "source": "workspace",
+      "boardRole": "editor"
+    },
+    {
+      "workspaceId": "01a2177d-cc99-7395-ac18-228364398c4e",
+      "userId": "01a2177d-cb2d-7e64-b767-730e4edcf6c6",
+      "role": "member",
+      "addedAt": "2026-10-23T08:51:03.000Z",
+      "displayName": "Omar Ibrahim",
+      "email": "omar@kanera.test",
+      "avatarUrl": null,
+      "source": "workspace",
+      "boardRole": "editor"
+    },
+    {
+      "workspaceId": "01a2177d-cc99-7395-ac18-228364398c4e",
+      "userId": "01a2177d-cb2f-77e6-8005-55c935b625ee",
+      "role": "member",
+      "addedAt": "2026-10-23T08:51:03.000Z",
+      "displayName": "Grace Liu",
+      "email": "grace@kanera.test",
+      "avatarUrl": null,
+      "source": "workspace",
+      "boardRole": "observer"
+    },
+    {
+      "workspaceId": "01a2177d-cc99-7395-ac18-228364398c4e",
+      "userId": "01a2177d-cb2a-76c3-8424-8354a4249d2a",
+      "role": "member",
+      "addedAt": "2026-10-23T08:51:03.000Z",
+      "displayName": "Zoe Mitchell",
+      "email": "zoe@kanera.test",
+      "avatarUrl": null,
+      "source": "workspace",
+      "boardRole": "observer"
+    },
+    {
+      "workspaceId": "01a2177d-cc99-7395-ac18-228364398c4e",
+      "userId": "01a2177d-cb35-7d96-a343-b40631702aad",
+      "role": null,
+      "addedAt": "2026-10-22T15:13:27.000Z",
+      "displayName": "Maya Chen",
+      "email": "maya@external.test",
+      "avatarUrl": null,
+      "source": "board",
+      "boardRole": "editor"
+    }
+  ],
+  "cards": [
+    {
+      "id": "01a2177d-ce68-7ef2-94f1-9a131ed85dce",
+      "clientToken": null,
+      "detailRevision": 12,
+      "workspaceId": "01a2177d-cc99-7395-ac18-228364398c4e",
+      "organisationKey": "2155C646DA382641",
+      "number": 14,
+      "key": "DEVELOPMEN-14",
+      "listId": "01a2177d-cc9b-7a7b-885a-f496fb0a7bc3",
+      "boardId": "01a2177d-ce2d-7cb2-b318-509f60dd7f80",
+      "title": "Prototype compact checklist controls on small screens",
+      "description": "Long checklist cards currently push ownership and due dates below the fold.",
+      "position": "1000.0000000000",
+      "dueDateLocalDate": "2026-12-09",
+      "dueDateSlot": null,
+      "dueDateTimezone": "Europe/London",
+      "startDateLocalDate": "2026-12-08",
+      "completedAt": null,
+      "inProgressSince": null,
+      "inProgressSeconds": 0,
+      "listEnteredAt": "2026-11-18T10:06:03.000Z",
+      "archivedAt": null,
+      "createdById": "01a2177d-cb26-7bb0-9c32-a6476c46b047",
+      "coverAttachmentId": null,
+      "createdAt": "2026-11-18T10:06:03.000Z",
+      "updatedAt": "2026-11-18T11:05:34.000Z"
+    },
+    {
+      "id": "01a2177d-cefe-750c-92a5-35de0309b18a",
+      "clientToken": null,
+      "detailRevision": 8,
+      "workspaceId": "01a2177d-cc99-7395-ac18-228364398c4e",
+      "organisationKey": "2155C646DA382641",
+      "number": 20,
+      "key": "DEVELOPMEN-20",
+      "listId": "01a2177d-cc9b-7a7b-885a-f496fb0a7bc3",
+      "boardId": "01a2177d-ce2d-7cb2-b318-509f60dd7f80",
+      "title": "Prototype swipe actions for list cards",
+      "description": "Try archive, complete, and reschedule gestures on a list card.",
+      "position": "2000.0000000000",
+      "dueDateLocalDate": null,
+      "dueDateSlot": null,
+      "dueDateTimezone": null,
+      "startDateLocalDate": null,
+      "completedAt": null,
+      "inProgressSince": null,
+      "inProgressSeconds": 0,
+      "listEnteredAt": "2026-10-29T16:17:15.000Z",
+      "archivedAt": null,
+      "createdById": "01a2177d-cb26-7bb0-9c32-a6476c46b047",
+      "coverAttachmentId": null,
+      "createdAt": "2026-10-29T16:17:15.000Z",
+      "updatedAt": "2026-10-29T16:17:15.000Z"
+    },
+    {
+      "id": "01a2177d-cebf-752e-ab24-525a491e99c1",
+      "clientToken": null,
+      "detailRevision": 16,
+      "workspaceId": "01a2177d-cc99-7395-ac18-228364398c4e",
+      "organisationKey": "2155C646DA382641",
+      "number": 17,
+      "key": "DEVELOPMEN-17",
+      "listId": "01a2177d-cc9b-7b34-9636-e28827e34241",
+      "boardId": "01a2177d-ce2d-7cb2-b318-509f60dd7f80",
+      "title": "Prepare tablet layout for board overview",
+      "description": "Make the board overview comfortable to demo on an iPad without hiding the member strip or filters.\n\nThe first pass only needs the overview shell; card detail and the rest of workspace settings can follow later.",
+      "position": "1000.0000000000",
+      "dueDateLocalDate": null,
+      "dueDateSlot": null,
+      "dueDateTimezone": null,
+      "startDateLocalDate": "2026-12-03",
+      "completedAt": null,
+      "inProgressSince": null,
+      "inProgressSeconds": 0,
+      "listEnteredAt": "2026-10-27T10:04:46.000Z",
+      "archivedAt": null,
+      "createdById": "01a2177d-cb22-7d1e-b73c-d1b74c53fa7e",
+      "coverAttachmentId": null,
+      "createdAt": "2026-10-26T16:53:46.000Z",
+      "updatedAt": "2026-10-27T09:46:10.000Z"
+    },
+    {
+      "id": "01a2177d-ced8-78eb-9745-e519c7a4cd94",
+      "clientToken": null,
+      "detailRevision": 13,
+      "workspaceId": "01a2177d-cc99-7395-ac18-228364398c4e",
+      "organisationKey": "2155C646DA382641",
+      "number": 18,
+      "key": "DEVELOPMEN-18",
+      "listId": "01a2177d-cc9b-7b4f-bcf9-aa1cd0d22d37",
+      "boardId": "01a2177d-ce2d-7cb2-b318-509f60dd7f80",
+      "title": "Backfill biometric auth telemetry",
+      "description": "Before adding biometric login, measure how often mobile users hit the re-auth wall and abandon it.",
+      "position": "1000.0000000000",
+      "dueDateLocalDate": "2026-12-08",
+      "dueDateSlot": null,
+      "dueDateTimezone": "Europe/London",
+      "startDateLocalDate": null,
+      "completedAt": null,
+      "inProgressSince": null,
+      "inProgressSeconds": 0,
+      "listEnteredAt": "2026-10-28T09:43:41.000Z",
+      "archivedAt": null,
+      "createdById": "01a2177d-cb18-7cee-b8a2-48a2d0d13679",
+      "coverAttachmentId": null,
+      "createdAt": "2026-10-27T15:38:41.000Z",
+      "updatedAt": "2026-10-27T15:38:41.000Z"
+    },
+    {
+      "id": "01a2177d-cea1-7e73-960e-66fbdd75006e",
+      "clientToken": null,
+      "detailRevision": 25,
+      "workspaceId": "01a2177d-cc99-7395-ac18-228364398c4e",
+      "organisationKey": "2155C646DA382641",
+      "number": 16,
+      "key": "DEVELOPMEN-16",
+      "listId": "01a2177d-cc9b-7b5f-b350-3ad0be36f4f0",
+      "boardId": "01a2177d-ce2d-7cb2-b318-509f60dd7f80",
+      "title": "Investigate flaky due-date reminders on iOS",
+      "description": "Some iOS reminders arrive after a cold start with the due time but no card title.\n\nCapture the device, timezone, and app state for a reproducible case before changing the notification payload.",
+      "position": "1000.0000000000",
+      "dueDateLocalDate": "2026-11-27",
+      "dueDateSlot": null,
+      "dueDateTimezone": "Europe/London",
+      "startDateLocalDate": "2026-11-23",
+      "completedAt": null,
+      "inProgressSince": null,
+      "inProgressSeconds": 0,
+      "listEnteredAt": "2026-10-26T11:54:35.000Z",
+      "archivedAt": null,
+      "createdById": "01a2177d-cb28-760d-a825-58889285c705",
+      "coverAttachmentId": null,
+      "createdAt": "2026-10-23T15:38:35.000Z",
+      "updatedAt": "2026-10-26T10:30:04.000Z"
+    },
+    {
+      "id": "01a2177d-ce33-7447-ae09-72a6a66c97ba",
+      "clientToken": null,
+      "detailRevision": 36,
+      "workspaceId": "01a2177d-cc99-7395-ac18-228364398c4e",
+      "organisationKey": "2155C646DA382641",
+      "number": 13,
+      "key": "DEVELOPMEN-13",
+      "listId": "01a2177d-cc9b-7b6c-8bfa-4e82d6b39062",
+      "boardId": "01a2177d-ce2d-7cb2-b318-509f60dd7f80",
+      "title": "Triage notification beta feedback",
+      "description": "The latest beta produced eleven notes across iOS and Android.\n\nGroup duplicates, confirm which reports are platform-specific, and turn confirmed defects into linked follow-up cards.",
+      "position": "1000.0000000000",
+      "dueDateLocalDate": "2026-11-24",
+      "dueDateSlot": null,
+      "dueDateTimezone": "Europe/London",
+      "startDateLocalDate": "2026-11-24",
+      "completedAt": null,
+      "inProgressSince": null,
+      "inProgressSeconds": 3720,
+      "listEnteredAt": "2026-11-23T14:15:19.000Z",
+      "archivedAt": null,
+      "createdById": "01a2177d-cb28-760d-a825-58889285c705",
+      "coverAttachmentId": null,
+      "createdAt": "2026-11-23T10:07:19.000Z",
+      "updatedAt": "2026-11-23T15:17:55.000Z"
+    }
+  ],
+  "cardAssignees": [
+    {
+      "cardId": "01a2177d-ce33-7447-ae09-72a6a66c97ba",
+      "userId": "01a2177d-cb28-760d-a825-58889285c705",
+      "assignedAt": "2026-11-23T10:40:31.000Z"
+    },
+    {
+      "cardId": "01a2177d-ce33-7447-ae09-72a6a66c97ba",
+      "userId": "01a2177d-cb26-7bb0-9c32-a6476c46b047",
+      "assignedAt": "2026-11-23T11:08:26.000Z"
+    },
+    {
+      "cardId": "01a2177d-ce68-7ef2-94f1-9a131ed85dce",
+      "userId": "01a2177d-cb26-7bb0-9c32-a6476c46b047",
+      "assignedAt": "2026-11-18T10:37:39.000Z"
+    },
+    {
+      "cardId": "01a2177d-cea1-7e73-960e-66fbdd75006e",
+      "userId": "01a2177d-cb28-760d-a825-58889285c705",
+      "assignedAt": "2026-10-26T09:24:24.000Z"
+    },
+    {
+      "cardId": "01a2177d-cea1-7e73-960e-66fbdd75006e",
+      "userId": "01a2177d-cb26-7bb0-9c32-a6476c46b047",
+      "assignedAt": "2026-10-26T09:29:19.000Z"
+    },
+    {
+      "cardId": "01a2177d-cebf-752e-ab24-525a491e99c1",
+      "userId": "01a2177d-cb26-7bb0-9c32-a6476c46b047",
+      "assignedAt": "2026-10-27T09:18:15.000Z"
+    },
+    {
+      "cardId": "01a2177d-cebf-752e-ab24-525a491e99c1",
+      "userId": "01a2177d-cb22-7d1e-b73c-d1b74c53fa7e",
+      "assignedAt": "2026-10-27T09:46:10.000Z"
+    },
+    {
+      "cardId": "01a2177d-ced8-78eb-9745-e519c7a4cd94",
+      "userId": "01a2177d-cb24-7e50-8a27-d0150d12e851",
+      "assignedAt": "2026-10-27T16:11:24.000Z"
+    },
+    {
+      "cardId": "01a2177d-cefe-750c-92a5-35de0309b18a",
+      "userId": "01a2177d-cb26-7bb0-9c32-a6476c46b047",
+      "assignedAt": "2026-10-29T16:47:46.000Z"
+    }
+  ],
+  "cardLabelAssignments": [
+    {
+      "cardId": "01a2177d-ce33-7447-ae09-72a6a66c97ba",
+      "labelId": "01a2177d-cc9e-7a52-8c8a-b55ca3470590",
+      "assignedAt": "2026-11-23T10:40:31.000Z"
+    },
+    {
+      "cardId": "01a2177d-ce33-7447-ae09-72a6a66c97ba",
+      "labelId": "01a2177d-cc9e-7af6-816e-45937c6c6100",
+      "assignedAt": "2026-11-23T11:08:26.000Z"
+    },
+    {
+      "cardId": "01a2177d-ce68-7ef2-94f1-9a131ed85dce",
+      "labelId": "01a2177d-cc9e-7b14-9d57-c0a9018a7c01",
+      "assignedAt": "2026-11-18T10:37:39.000Z"
+    },
+    {
+      "cardId": "01a2177d-cea1-7e73-960e-66fbdd75006e",
+      "labelId": "01a2177d-cc9e-7af6-816e-45937c6c6100",
+      "assignedAt": "2026-10-26T09:24:24.000Z"
+    },
+    {
+      "cardId": "01a2177d-cea1-7e73-960e-66fbdd75006e",
+      "labelId": "01a2177d-cc9e-7a52-8c8a-b55ca3470590",
+      "assignedAt": "2026-10-26T09:29:19.000Z"
+    },
+    {
+      "cardId": "01a2177d-cebf-752e-ab24-525a491e99c1",
+      "labelId": "01a2177d-cc9e-7b14-9d57-c0a9018a7c01",
+      "assignedAt": "2026-10-27T09:18:15.000Z"
+    },
+    {
+      "cardId": "01a2177d-ced8-78eb-9745-e519c7a4cd94",
+      "labelId": "01a2177d-cc9e-7ae0-a890-4d26d09c59c3",
+      "assignedAt": "2026-10-27T16:11:24.000Z"
+    },
+    {
+      "cardId": "01a2177d-ced8-78eb-9745-e519c7a4cd94",
+      "labelId": "01a2177d-cc9e-7b14-9d57-c0a9018a7c01",
+      "assignedAt": "2026-10-27T16:39:19.000Z"
+    },
+    {
+      "cardId": "01a2177d-cefe-750c-92a5-35de0309b18a",
+      "labelId": "01a2177d-cc9e-7b14-9d57-c0a9018a7c01",
+      "assignedAt": "2026-10-29T16:47:46.000Z"
+    }
+  ],
+  "cardCustomFieldValues": [
+    {
+      "cardId": "01a2177d-ce33-7447-ae09-72a6a66c97ba",
+      "fieldId": "01a2177d-cc9c-7a08-8e83-3a726a60caaf",
+      "valueText": "chore/beta-notification-triage",
+      "valueNumber": null,
+      "valueCheckbox": null,
+      "valueDate": null,
+      "valueUrl": null,
+      "valueOptionIds": null,
+      "valueUserIds": null,
+      "updatedAt": "2026-11-23T10:40:31.000Z"
+    },
+    {
+      "cardId": "01a2177d-ce33-7447-ae09-72a6a66c97ba",
+      "fieldId": "01a2177d-cc9c-7a8b-a547-15bd50e80b06",
+      "valueText": null,
+      "valueNumber": "6.25",
+      "valueCheckbox": null,
+      "valueDate": null,
+      "valueUrl": null,
+      "valueOptionIds": null,
+      "valueUserIds": null,
+      "updatedAt": "2026-11-23T10:40:31.000Z"
+    },
+    {
+      "cardId": "01a2177d-ce33-7447-ae09-72a6a66c97ba",
+      "fieldId": "01a2177d-cc9c-7aa2-83ff-31f4bcdb034a",
+      "valueText": "2026-11",
+      "valueNumber": null,
+      "valueCheckbox": null,
+      "valueDate": null,
+      "valueUrl": null,
+      "valueOptionIds": null,
+      "valueUserIds": null,
+      "updatedAt": "2026-11-23T10:40:31.000Z"
+    },
+    {
+      "cardId": "01a2177d-ce33-7447-ae09-72a6a66c97ba",
+      "fieldId": "01a2177d-cc9c-7ab2-ad6d-98fd8c8bc478",
+      "valueText": null,
+      "valueNumber": null,
+      "valueCheckbox": null,
+      "valueDate": null,
+      "valueUrl": null,
+      "valueOptionIds": [
+        "01a2177d-cc9d-7e5a-a949-98ffe79dc54a"
+      ],
+      "valueUserIds": null,
+      "updatedAt": "2026-11-23T10:40:31.000Z"
+    },
+    {
+      "cardId": "01a2177d-ce68-7ef2-94f1-9a131ed85dce",
+      "fieldId": "01a2177d-cc9c-7a08-8e83-3a726a60caaf",
+      "valueText": "spike/mobile-checklist-density",
+      "valueNumber": null,
+      "valueCheckbox": null,
+      "valueDate": null,
+      "valueUrl": null,
+      "valueOptionIds": null,
+      "valueUserIds": null,
+      "updatedAt": "2026-11-18T10:37:39.000Z"
+    },
+    {
+      "cardId": "01a2177d-ce68-7ef2-94f1-9a131ed85dce",
+      "fieldId": "01a2177d-cc9c-7a8b-a547-15bd50e80b06",
+      "valueText": null,
+      "valueNumber": "3.5",
+      "valueCheckbox": null,
+      "valueDate": null,
+      "valueUrl": null,
+      "valueOptionIds": null,
+      "valueUserIds": null,
+      "updatedAt": "2026-11-18T10:37:39.000Z"
+    },
+    {
+      "cardId": "01a2177d-ce68-7ef2-94f1-9a131ed85dce",
+      "fieldId": "01a2177d-cc9c-7aa2-83ff-31f4bcdb034a",
+      "valueText": "2026-12",
+      "valueNumber": null,
+      "valueCheckbox": null,
+      "valueDate": null,
+      "valueUrl": null,
+      "valueOptionIds": null,
+      "valueUserIds": null,
+      "updatedAt": "2026-11-18T10:37:39.000Z"
+    },
+    {
+      "cardId": "01a2177d-ce68-7ef2-94f1-9a131ed85dce",
+      "fieldId": "01a2177d-cc9c-7ab2-ad6d-98fd8c8bc478",
+      "valueText": null,
+      "valueNumber": null,
+      "valueCheckbox": null,
+      "valueDate": null,
+      "valueUrl": null,
+      "valueOptionIds": [
+        "01a2177d-cc9d-7840-8dbe-155ce3525cd3"
+      ],
+      "valueUserIds": null,
+      "updatedAt": "2026-11-18T10:37:39.000Z"
+    },
+    {
+      "cardId": "01a2177d-cea1-7e73-960e-66fbdd75006e",
+      "fieldId": "01a2177d-cc9c-7a08-8e83-3a726a60caaf",
+      "valueText": "fix/ios-reminder-title",
+      "valueNumber": null,
+      "valueCheckbox": null,
+      "valueDate": null,
+      "valueUrl": null,
+      "valueOptionIds": null,
+      "valueUserIds": null,
+      "updatedAt": "2026-10-26T09:24:24.000Z"
+    },
+    {
+      "cardId": "01a2177d-cea1-7e73-960e-66fbdd75006e",
+      "fieldId": "01a2177d-cc9c-7a8b-a547-15bd50e80b06",
+      "valueText": null,
+      "valueNumber": "7",
+      "valueCheckbox": null,
+      "valueDate": null,
+      "valueUrl": null,
+      "valueOptionIds": null,
+      "valueUserIds": null,
+      "updatedAt": "2026-10-26T09:24:24.000Z"
+    },
+    {
+      "cardId": "01a2177d-cea1-7e73-960e-66fbdd75006e",
+      "fieldId": "01a2177d-cc9c-7aa2-83ff-31f4bcdb034a",
+      "valueText": "2026-11",
+      "valueNumber": null,
+      "valueCheckbox": null,
+      "valueDate": null,
+      "valueUrl": null,
+      "valueOptionIds": null,
+      "valueUserIds": null,
+      "updatedAt": "2026-10-26T09:24:24.000Z"
+    },
+    {
+      "cardId": "01a2177d-cea1-7e73-960e-66fbdd75006e",
+      "fieldId": "01a2177d-cc9c-7ab2-ad6d-98fd8c8bc478",
+      "valueText": null,
+      "valueNumber": null,
+      "valueCheckbox": null,
+      "valueDate": null,
+      "valueUrl": null,
+      "valueOptionIds": [
+        "01a2177d-cc9d-7e5a-a949-98ffe79dc54a"
+      ],
+      "valueUserIds": null,
+      "updatedAt": "2026-10-26T09:24:24.000Z"
+    },
+    {
+      "cardId": "01a2177d-cebf-752e-ab24-525a491e99c1",
+      "fieldId": "01a2177d-cc9c-7a08-8e83-3a726a60caaf",
+      "valueText": "feature/tablet-board-overview",
+      "valueNumber": null,
+      "valueCheckbox": null,
+      "valueDate": null,
+      "valueUrl": null,
+      "valueOptionIds": null,
+      "valueUserIds": null,
+      "updatedAt": "2026-10-27T09:18:15.000Z"
+    },
+    {
+      "cardId": "01a2177d-cebf-752e-ab24-525a491e99c1",
+      "fieldId": "01a2177d-cc9c-7a8b-a547-15bd50e80b06",
+      "valueText": null,
+      "valueNumber": "9",
+      "valueCheckbox": null,
+      "valueDate": null,
+      "valueUrl": null,
+      "valueOptionIds": null,
+      "valueUserIds": null,
+      "updatedAt": "2026-10-27T09:18:15.000Z"
+    },
+    {
+      "cardId": "01a2177d-cebf-752e-ab24-525a491e99c1",
+      "fieldId": "01a2177d-cc9c-7aa2-83ff-31f4bcdb034a",
+      "valueText": "2026-11",
+      "valueNumber": null,
+      "valueCheckbox": null,
+      "valueDate": null,
+      "valueUrl": null,
+      "valueOptionIds": null,
+      "valueUserIds": null,
+      "updatedAt": "2026-10-27T09:18:15.000Z"
+    },
+    {
+      "cardId": "01a2177d-cebf-752e-ab24-525a491e99c1",
+      "fieldId": "01a2177d-cc9c-7ab2-ad6d-98fd8c8bc478",
+      "valueText": null,
+      "valueNumber": null,
+      "valueCheckbox": null,
+      "valueDate": null,
+      "valueUrl": null,
+      "valueOptionIds": [
+        "01a2177d-cc9d-7e36-aaa0-5a9711c6b6aa"
+      ],
+      "valueUserIds": null,
+      "updatedAt": "2026-10-27T09:18:15.000Z"
+    },
+    {
+      "cardId": "01a2177d-ced8-78eb-9745-e519c7a4cd94",
+      "fieldId": "01a2177d-cc9c-7a08-8e83-3a726a60caaf",
+      "valueText": "spike/mobile-auth-telemetry",
+      "valueNumber": null,
+      "valueCheckbox": null,
+      "valueDate": null,
+      "valueUrl": null,
+      "valueOptionIds": null,
+      "valueUserIds": null,
+      "updatedAt": "2026-10-27T16:11:24.000Z"
+    },
+    {
+      "cardId": "01a2177d-ced8-78eb-9745-e519c7a4cd94",
+      "fieldId": "01a2177d-cc9c-7a8b-a547-15bd50e80b06",
+      "valueText": null,
+      "valueNumber": "2.5",
+      "valueCheckbox": null,
+      "valueDate": null,
+      "valueUrl": null,
+      "valueOptionIds": null,
+      "valueUserIds": null,
+      "updatedAt": "2026-10-27T16:11:24.000Z"
+    },
+    {
+      "cardId": "01a2177d-ced8-78eb-9745-e519c7a4cd94",
+      "fieldId": "01a2177d-cc9c-7aa2-83ff-31f4bcdb034a",
+      "valueText": "2026-12",
+      "valueNumber": null,
+      "valueCheckbox": null,
+      "valueDate": null,
+      "valueUrl": null,
+      "valueOptionIds": null,
+      "valueUserIds": null,
+      "updatedAt": "2026-10-27T16:11:24.000Z"
+    },
+    {
+      "cardId": "01a2177d-ced8-78eb-9745-e519c7a4cd94",
+      "fieldId": "01a2177d-cc9c-7ab2-ad6d-98fd8c8bc478",
+      "valueText": null,
+      "valueNumber": null,
+      "valueCheckbox": null,
+      "valueDate": null,
+      "valueUrl": null,
+      "valueOptionIds": [
+        "01a2177d-cc9d-7840-8dbe-155ce3525cd3"
+      ],
+      "valueUserIds": null,
+      "updatedAt": "2026-10-27T16:11:24.000Z"
+    },
+    {
+      "cardId": "01a2177d-cefe-750c-92a5-35de0309b18a",
+      "fieldId": "01a2177d-cc9c-7a08-8e83-3a726a60caaf",
+      "valueText": "spike/mobile-card-swipes",
+      "valueNumber": null,
+      "valueCheckbox": null,
+      "valueDate": null,
+      "valueUrl": null,
+      "valueOptionIds": null,
+      "valueUserIds": null,
+      "updatedAt": "2026-10-29T16:47:46.000Z"
+    },
+    {
+      "cardId": "01a2177d-cefe-750c-92a5-35de0309b18a",
+      "fieldId": "01a2177d-cc9c-7a8b-a547-15bd50e80b06",
+      "valueText": null,
+      "valueNumber": "4",
+      "valueCheckbox": null,
+      "valueDate": null,
+      "valueUrl": null,
+      "valueOptionIds": null,
+      "valueUserIds": null,
+      "updatedAt": "2026-10-29T16:47:46.000Z"
+    },
+    {
+      "cardId": "01a2177d-cefe-750c-92a5-35de0309b18a",
+      "fieldId": "01a2177d-cc9c-7aa2-83ff-31f4bcdb034a",
+      "valueText": "2026-12",
+      "valueNumber": null,
+      "valueCheckbox": null,
+      "valueDate": null,
+      "valueUrl": null,
+      "valueOptionIds": null,
+      "valueUserIds": null,
+      "updatedAt": "2026-10-29T16:47:46.000Z"
+    },
+    {
+      "cardId": "01a2177d-cefe-750c-92a5-35de0309b18a",
+      "fieldId": "01a2177d-cc9c-7ab2-ad6d-98fd8c8bc478",
+      "valueText": null,
+      "valueNumber": null,
+      "valueCheckbox": null,
+      "valueDate": null,
+      "valueUrl": null,
+      "valueOptionIds": [
+        "01a2177d-cc9d-7840-8dbe-155ce3525cd3"
+      ],
+      "valueUserIds": null,
+      "updatedAt": "2026-10-29T16:47:46.000Z"
+    }
+  ],
+  "checklists": [
+    {
+      "id": "01a2177d-ce3d-7c63-a5cf-9bf16c36e5ca",
+      "cardId": "01a2177d-ce33-7447-ae09-72a6a66c97ba",
+      "parentItemId": null,
+      "title": "Beta inbox",
+      "position": "1000.0000000000",
+      "createdAt": "2026-11-23T10:40:31.000Z",
+      "updatedAt": "2026-11-23T10:40:31.000Z",
+      "items": [
+        {
+          "id": "01a2177d-ce3f-766d-b7d8-4f5789de04c3",
+          "checklistId": "01a2177d-ce3d-7c63-a5cf-9bf16c36e5ca",
+          "text": "Merge duplicate missing-title reports",
+          "description": null,
+          "position": "1000.0000000000",
+          "assigneeId": null,
+          "dueDateLocalDate": null,
+          "dueDateSlot": null,
+          "dueDateTimezone": null,
+          "completedAt": "2026-11-23T12:09:58.000Z",
+          "completedById": "01a2177d-cb28-760d-a825-58889285c705",
+          "createdAt": "2026-11-23T10:40:31.000Z",
+          "updatedAt": "2026-11-23T12:09:58.000Z"
+        },
+        {
+          "id": "01a2177d-ce3f-76e5-9a75-081267128172",
+          "checklistId": "01a2177d-ce3d-7c63-a5cf-9bf16c36e5ca",
+          "text": "Retest quiet-hours boundary in Sydney timezone",
+          "description": null,
+          "position": "2000.0000000000",
+          "assigneeId": null,
+          "dueDateLocalDate": "2026-11-25",
+          "dueDateSlot": null,
+          "dueDateTimezone": "Europe/London",
+          "completedAt": null,
+          "completedById": null,
+          "createdAt": "2026-11-23T10:40:31.000Z",
+          "updatedAt": "2026-11-23T10:40:31.000Z"
+        },
+        {
+          "id": "01a2177d-ce3f-76fd-a6c5-196c03d1cebb",
+          "checklistId": "01a2177d-ce3d-7c63-a5cf-9bf16c36e5ca",
+          "text": "Confirm badge count after sign-out and sign-in",
+          "description": null,
+          "position": "3000.0000000000",
+          "assigneeId": null,
+          "dueDateLocalDate": "2026-11-26",
+          "dueDateSlot": null,
+          "dueDateTimezone": "Europe/London",
+          "completedAt": null,
+          "completedById": null,
+          "createdAt": "2026-11-23T10:40:31.000Z",
+          "updatedAt": "2026-11-23T10:40:31.000Z"
+        },
+        {
+          "id": "01a2177d-ce3f-770e-bc22-0420877bc84a",
+          "checklistId": "01a2177d-ce3d-7c63-a5cf-9bf16c36e5ca",
+          "text": "Post beta summary for support",
+          "description": null,
+          "position": "4000.0000000000",
+          "assigneeId": null,
+          "dueDateLocalDate": "2026-11-27",
+          "dueDateSlot": null,
+          "dueDateTimezone": "Europe/London",
+          "completedAt": null,
+          "completedById": null,
+          "createdAt": "2026-11-23T10:40:31.000Z",
+          "updatedAt": "2026-11-23T10:40:31.000Z"
+        }
+      ]
+    }
+  ],
+  "comments": [
+    {
+      "id": "01a2177d-ce61-7856-8f15-cbac6a66f9c8",
+      "cardId": "01a2177d-ce33-7447-ae09-72a6a66c97ba",
+      "authorId": "01a2177d-cb22-7d1e-b73c-d1b74c53fa7e",
+      "authorKind": "user",
+      "apiKeyId": null,
+      "apiKeyName": null,
+      "agentGrantId": null,
+      "agentName": null,
+      "authorName": "Marcus Cole",
+      "authorAvatarUrl": null,
+      "body": "The missing title report is the one customers will notice first. Can we confirm whether it is still reproducible?\n\n@[Nina Park](kanera-user:01a2177d-cb28-760d-a825-58889285c705)",
+      "editedAt": null,
+      "createdAt": "2026-11-23T12:14:53.000Z"
+    },
+    {
+      "id": "01a2177d-ce64-7d5b-a56a-16f7423006f3",
+      "cardId": "01a2177d-ce33-7447-ae09-72a6a66c97ba",
+      "authorId": "01a2177d-cb26-7bb0-9c32-a6476c46b047",
+      "authorKind": "user",
+      "apiKeyId": null,
+      "apiKeyName": null,
+      "agentGrantId": null,
+      "agentName": null,
+      "authorName": "Ben Ortega",
+      "authorAvatarUrl": null,
+      "body": "I have the timezone fix locally; I still need a Sydney-device retest before opening the PR.\n\n@[Nina Park](kanera-user:01a2177d-cb28-760d-a825-58889285c705)",
+      "editedAt": null,
+      "createdAt": "2026-11-23T15:17:55.000Z"
+    },
+    {
+      "id": "01a2177d-ceba-7ddd-9049-2daa4cef442f",
+      "cardId": "01a2177d-cea1-7e73-960e-66fbdd75006e",
+      "authorId": "01a2177d-cb18-7cee-b8a2-48a2d0d13679",
+      "authorKind": "user",
+      "apiKeyId": null,
+      "apiKeyName": null,
+      "agentGrantId": null,
+      "agentName": null,
+      "authorName": "Amelia Hart",
+      "authorAvatarUrl": null,
+      "body": "If the repro depends on a cold start, write that into the test notes so support can help verify.",
+      "editedAt": null,
+      "createdAt": "2026-10-26T10:30:04.000Z"
+    }
+  ],
+  "commentReactions": [],
+  "cardWatchers": [
+    {
+      "cardId": "01a2177d-ce33-7447-ae09-72a6a66c97ba",
+      "userId": "01a2177d-cb22-7d1e-b73c-d1b74c53fa7e",
+      "createdAt": "2026-11-23T11:08:26.000Z"
+    }
+  ],
+  "attachments": []
+}

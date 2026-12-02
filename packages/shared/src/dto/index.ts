@@ -30,6 +30,7 @@ export * from "./external-links.js";
 export * from "./github-links.js";
 export * from "./home.js";
 export * from "./imports.js";
+export * from "./service-import.js";
 export * from "./invites.js";
 export * from "./internal-links.js";
 export * from "./lists.js";

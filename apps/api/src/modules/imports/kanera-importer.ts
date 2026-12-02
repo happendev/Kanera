@@ -21,10 +21,9 @@ import {
   customFields,
   lists,
   users,
-  workspaceMembers,
   workspaces,
 } from "@kanera/shared/schema";
-import type { ActivityEvent, Board, Card, CardLabel, CustomField, List } from "@kanera/shared/schema";
+import type { ActivityEvent, Board, Card, CardLabel, CustomField, ImportSourceName, List } from "@kanera/shared/schema";
 import { randomUUID } from "node:crypto";
 import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { db, type TxOnly as Tx } from "../../db.js";
@@ -43,7 +42,7 @@ import { seedBoardMembersFromWorkspace } from "../../lib/board-membership.js";
 import type { StorageProvider } from "../../lib/storage/index.js";
 import { cardAttachmentStorageKey } from "../../lib/storage/keys.js";
 import { assertBoardLimit } from "../../lib/tier-limits.js";
-import { insertMany, mapWithConcurrency, toWireImportedCard } from "./shared.js";
+import { importMemberTargets, insertMany, mapWithConcurrency, toWireImportedCard } from "./shared.js";
 import { requestScheduleRecheckForBoards } from "../../lib/schedule-events.js";
 
 
@@ -99,8 +98,34 @@ interface ImportContext {
   warnings: string[];
   actorName: string;
   actorAvatarUrl: string | null;
-  sourceLabel: "kanera" | "csv";
+  sourceLabel: ArchiveImportSource;
+  fetchAttachment?: ServiceAttachmentFetcher;
 }
+
+/** Sources whose data reaches the importer as a Kanera board archive. */
+export type ArchiveImportSource = Exclude<ImportSourceName, "trello">;
+
+/**
+ * Downloads an attachment that needs the source service's credentials. Returns null when the URL
+ * does not belong to that service, so the ordinary guarded HTTP fetch handles it instead. A
+ * service may report the file's type when its links do not reveal it (GitHub image links carry no
+ * file name).
+ */
+export type ServiceAttachmentFetcher = (url: URL, maxBytes: number) => Promise<Buffer | { buffer: Buffer; mimeType: string | null } | null>;
+
+/** An archive attachment whose type is only known once downloaded. */
+function typeUnknown(mimeType: string, fileName: string): boolean {
+  return mimeType === "application/octet-stream" && !/\.[a-z0-9]{1,8}$/i.test(fileName);
+}
+
+const SOURCE_DISPLAY_NAMES: Record<ArchiveImportSource, string> = {
+  kanera: "Kanera",
+  csv: "CSV",
+  excel: "Excel",
+  "azure-devops": "Azure DevOps",
+  clickup: "ClickUp",
+  github: "GitHub",
+};
 
 function uniqueRows<T>(rows: T[], keyOf: (row: T) => string): T[] {
   const seen = new Set<string>();
@@ -127,10 +152,10 @@ function normalize(value: string): string {
   return value.trim().toLocaleLowerCase();
 }
 
-function importedCommentBody(body: string, authorName: string | null, mappedAuthor: boolean, sourceLabel: "kanera" | "csv"): string {
+function importedCommentBody(body: string, authorName: string | null, mappedAuthor: boolean, sourceLabel: ArchiveImportSource): string {
   const trimmed = body.trim();
   if (mappedAuthor || !authorName) return trimmed.slice(0, 20_000);
-  const sourceName = sourceLabel === "csv" ? "CSV" : "Kanera";
+  const sourceName = SOURCE_DISPLAY_NAMES[sourceLabel];
   return `[Imported from ${sourceName} - ${authorName}]\n\n${trimmed}`.slice(0, 20_000);
 }
 
@@ -324,13 +349,13 @@ const REMOTE_ATTACHMENT_TIMEOUT_MS = 30_000;
 // archive from another Kanera deployment) goes over HTTP with the same guards as webhook delivery:
 // http(s) only, no loopback/private/metadata targets (checked after DNS resolution), no redirect
 // following, a timeout, and the organisation's per-file byte cap.
-async function readArchiveAttachment(ctx: ImportContext, rawUrl: string, maxBytes: number, authorisedLocalUrls: Set<string>): Promise<Buffer> {
+async function readArchiveAttachment(ctx: ImportContext, rawUrl: string, maxBytes: number, authorisedLocalUrls: Set<string>): Promise<{ buffer: Buffer; mimeType: string | null }> {
   const local = parseMediaReference(rawUrl, ctx.clientId);
   if (local) {
     if (!authorisedLocalUrls.has(rawUrl)) throw new Error("attachment not accessible");
     const copy = await ctx.storage.get(local.key);
     if (copy.byteLength > maxBytes) throw new Error("attachment too large");
-    return copy;
+    return { buffer: copy, mimeType: null };
   }
 
   const url = new URL(rawUrl);
@@ -338,21 +363,26 @@ async function readArchiveAttachment(ctx: ImportContext, rawUrl: string, maxByte
     throw new Error("attachment url must use https");
   }
   if (url.username || url.password) throw new Error("attachment url must not contain credentials");
+  const fromService = await ctx.fetchAttachment?.(url, maxBytes);
+  if (fromService) return Buffer.isBuffer(fromService) ? { buffer: fromService, mimeType: null } : fromService;
   const response = await outboundHttpClient.fetch(url, {}, { timeoutMs: REMOTE_ATTACHMENT_TIMEOUT_MS, maxResponseBytes: maxBytes });
   if (!response.ok) throw new Error(`HTTP ${response.status}`);
   const declared = Number(response.headers.get("content-length") ?? "0");
   if (declared > maxBytes) throw new Error("attachment too large");
   const buffer = Buffer.from(await response.arrayBuffer());
   if (buffer.byteLength > maxBytes) throw new Error("attachment too large");
-  return buffer;
+  return { buffer, mimeType: response.headers.get("content-type")?.split(";")[0]?.trim().toLowerCase() || null };
 }
 
-async function copyAttachments(ctx: ImportContext, cardIdBySourceId: Map<string, string>, commentIdBySourceId: Map<string, string>): Promise<{ rows: CardAttachmentRow[]; coverUpdates: Map<string, string> }> {
+type CopiedAttachments = { rows: CardAttachmentRow[]; coverUpdates: Map<string, string>; urlsByOwner: Map<string, Map<string, string>> };
+
+async function copyAttachments(ctx: ImportContext, cardIdBySourceId: Map<string, string>, commentIdBySourceId: Map<string, string>): Promise<CopiedAttachments> {
   const rows: CardAttachmentRow[] = [];
   const coverUpdates = new Map<string, string>();
+  const urlsByOwner = new Map<string, Map<string, string>>();
   if (ctx.body.options.attachmentCopyMode === "skip") {
     if (ctx.source.attachments.length) ctx.warnings.push(importText(ctx.locale, "attachmentsSkipped", { count: ctx.source.attachments.length }));
-    return { rows, coverUpdates };
+    return { rows, coverUpdates, urlsByOwner };
   }
 
   // Cover lookup once instead of scanning source cards per attachment.
@@ -360,7 +390,7 @@ async function copyAttachments(ctx: ImportContext, cardIdBySourceId: Map<string,
 
   // Phase 1: download + upload each file. This is the slow part, so run it with bounded
   // concurrency. No DB queries happen here, so it is safe alongside the open transaction.
-  type Prepared = { attachment: BoardExportArchive["attachments"][number]; cardId: string; fileKey: string; byteSize: number } | { warning: string };
+  type Prepared = { attachment: BoardExportArchive["attachments"][number]; cardId: string; fileKey: string; byteSize: number; mimeType: string; fileName: string } | { warning: string };
   const candidates = ctx.source.attachments
     .map((attachment) => ({ attachment, cardId: cardIdBySourceId.get(attachment.cardId) }))
     .filter((candidate): candidate is { attachment: BoardExportArchive["attachments"][number]; cardId: string } => !!candidate.cardId);
@@ -386,10 +416,22 @@ async function copyAttachments(ctx: ImportContext, cardIdBySourceId: Map<string,
   }
   let acceptedBytes = 0;
   const prepared = await mapWithConcurrency(candidates, ATTACHMENT_COPY_CONCURRENCY, async ({ attachment, cardId }): Promise<Prepared> => {
-    const ext = getAllowedAttachmentExtension(attachment.mimeType, attachment.fileName);
-    if (!ext) return { warning: importText(ctx.locale, "attachmentUnsupported", { name: attachment.fileName }) };
+    const deferType = typeUnknown(attachment.mimeType, attachment.fileName);
+    let ext = deferType ? null : getAllowedAttachmentExtension(attachment.mimeType, attachment.fileName);
+    if (!ext && !deferType) return { warning: importText(ctx.locale, "attachmentUnsupported", { name: attachment.fileName }) };
+    let mimeType = attachment.mimeType;
+    let fileName = attachment.fileName;
     try {
-      const buffer = await readArchiveAttachment(ctx, attachment.url, maxFileBytes, authorisedLocalUrls);
+      const { buffer, mimeType: servedType } = await readArchiveAttachment(ctx, attachment.url, maxFileBytes, authorisedLocalUrls);
+      if (deferType) {
+        // Only the download says what this is; it still has to be a type Kanera accepts, and the
+        // file gets an extension so it opens and downloads like any upload.
+        mimeType = servedType && /^[\w.+-]+\/[\w.+-]+$/.test(servedType) ? servedType : mimeType;
+        ext = getAllowedAttachmentExtension(mimeType, `${fileName}.${mimeType.split("/")[1] ?? ""}`);
+        if (!ext) return { warning: importText(ctx.locale, "attachmentUnsupported", { name: attachment.fileName }) };
+        fileName = `${fileName}.${ext}`;
+      }
+      if (!ext) throw new Error("unsupported attachment type");
       // Checked and reserved without an await in between, so concurrent copies cannot both claim
       // the last of the quota.
       if (entitlements?.limited && entitlements.quotaBytes !== null && entitlements.usedBytes + acceptedBytes + buffer.byteLength > entitlements.quotaBytes) {
@@ -397,8 +439,8 @@ async function copyAttachments(ctx: ImportContext, cardIdBySourceId: Map<string,
       }
       acceptedBytes += buffer.byteLength;
       const fileKey = cardAttachmentStorageKey(cardId, ext);
-      await ctx.storage.put(fileKey, buffer, attachment.mimeType);
-      return { attachment, cardId, fileKey, byteSize: buffer.byteLength };
+      await ctx.storage.put(fileKey, buffer, mimeType);
+      return { attachment, cardId, fileKey, byteSize: buffer.byteLength, mimeType, fileName };
     } catch {
       // Exported attachment URLs are signed and may expire before import. Keep the board import
       // moving and surface the missed file in the result instead of rolling back all entities.
@@ -410,12 +452,12 @@ async function copyAttachments(ctx: ImportContext, cardIdBySourceId: Map<string,
   // preserve VALUES order, so they zip back to `uploads` for cover and event mapping.
   const uploads = prepared.filter((entry): entry is Extract<Prepared, { fileKey: string }> => "fileKey" in entry);
   for (const entry of prepared) if ("warning" in entry) ctx.warnings.push(entry.warning);
-  const inserted = await insertMany<Record<string, unknown>, typeof cardAttachments.$inferSelect>(ctx.tx, cardAttachments, uploads.map(({ attachment, cardId, fileKey, byteSize }) => ({
+  const inserted = await insertMany<Record<string, unknown>, typeof cardAttachments.$inferSelect>(ctx.tx, cardAttachments, uploads.map(({ attachment, cardId, fileKey, byteSize, mimeType, fileName }) => ({
     cardId,
     clientId: ctx.clientId,
     uploadedById: ctx.body.members[attachment.uploadedById] ?? ctx.actorId,
-    fileName: attachment.fileName,
-    mimeType: attachment.mimeType,
+    fileName,
+    mimeType,
     byteSize,
     fileKey,
     url: unsignedMediaUrl(ctx.clientId, fileKey)!,
@@ -426,6 +468,15 @@ async function copyAttachments(ctx: ImportContext, cardIdBySourceId: Map<string,
   inserted.forEach((row, index) => {
     const { attachment, cardId } = uploads[index]!;
     if (coverAttachmentBySourceCard.get(attachment.cardId) === attachment.id) coverUpdates.set(cardId, row.id);
+    // A source URL can occur on several cards or comments. Each owner keeps its own stored copy.
+    const cardUrls = urlsByOwner.get(cardId) ?? new Map<string, string>();
+    const commentUrls = row.commentId ? urlsByOwner.get(row.commentId) ?? new Map<string, string>() : null;
+    for (const sourceUrl of attachmentUrlForms(attachment.url)) {
+      if (!row.commentId || !cardUrls.has(sourceUrl)) cardUrls.set(sourceUrl, row.url);
+      commentUrls?.set(sourceUrl, row.url);
+    }
+    urlsByOwner.set(cardId, cardUrls);
+    if (row.commentId && commentUrls) urlsByOwner.set(row.commentId, commentUrls);
     rows.push(withSignedMedia(ctx.clientId, {
       id: row.id,
       cardId: row.cardId,
@@ -442,20 +493,50 @@ async function copyAttachments(ctx: ImportContext, cardIdBySourceId: Map<string,
       commentId: row.commentId,
     }));
   });
-  return { rows, coverUpdates };
+  return { rows, coverUpdates, urlsByOwner };
 }
 
-export async function runKaneraBoardImport(tx: Tx, args: { auth: AuthClaims; locale?: Locale; source: BoardExportArchive; body: CommitImportBody; workspaceId: string; targetBoardId?: string | null; storage: StorageProvider; sourceLabel?: "kanera" | "csv" }): Promise<KaneraBoardImportResult> {
+/**
+ * The spellings under which a source attachment may appear inside markdown: the URL as archived,
+ * without its query (signatures expire and differ per export), and, for Kanera media, the bare
+ * `/api/media/...` path the editor writes. Longest first, so a full URL is replaced before the path
+ * inside it and no stale host is left in front of a rewritten path.
+ */
+function attachmentUrlForms(rawUrl: string): string[] {
+  const forms = new Set([rawUrl]);
+  try {
+    const url = new URL(rawUrl, "http://relative.invalid");
+    const withoutQuery = `${url.origin === "http://relative.invalid" ? "" : url.origin}${url.pathname}`;
+    forms.add(withoutQuery);
+    if (url.pathname.startsWith("/api/media/")) forms.add(url.pathname);
+  } catch {
+    // Unparseable URLs only match verbatim.
+  }
+  return Array.from(forms).filter((form) => form.length > 1).sort((a, b) => b.length - a.length);
+}
+
+/**
+ * Descriptions and comments embed their images and files by URL. Copied attachments get new storage
+ * keys, so without this rewrite an imported board keeps pointing at the source's files, which break
+ * once the source board, organisation or service account is gone.
+ */
+export function rewriteAttachmentUrls(text: string, urlMap: Map<string, string> | undefined): string {
+  if (!urlMap?.size || !text) return text;
+  const keys = Array.from(urlMap.keys()).sort((a, b) => b.length - a.length);
+  const pattern = new RegExp(keys.map((key) => key.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|"), "g");
+  return text.replace(pattern, (match) => urlMap.get(match) ?? match);
+}
+
+export async function runKaneraBoardImport(tx: Tx, args: { auth: AuthClaims; locale?: Locale; source: BoardExportArchive; body: CommitImportBody; workspaceId: string; targetBoardId?: string | null; storage: StorageProvider; sourceLabel?: ArchiveImportSource; fetchAttachment?: ServiceAttachmentFetcher }): Promise<KaneraBoardImportResult> {
   const ctx: ImportContext = { tx, locale: SOURCE_LOCALE, warnings: [], actorName: "Importer", actorAvatarUrl: null, targetBoardId: null, sourceLabel: "kanera", ...args, clientId: args.auth.cid, actorId: args.auth.sub };
-  const [workspaceUserRows, actorRow] = await Promise.all([
-    tx.select({ userId: workspaceMembers.userId }).from(workspaceMembers).where(eq(workspaceMembers.workspaceId, ctx.workspaceId)),
+  const [workspaceUserIds, actorRow] = await Promise.all([
+    importMemberTargets(tx, ctx.workspaceId),
     tx.select({ displayName: users.displayName, avatarUrl: users.avatarUrl, homeClientId: users.clientId }).from(users).where(eq(users.id, ctx.actorId)).limit(1),
   ]);
   ctx.actorName = actorRow[0]?.displayName ?? "Importer";
   ctx.actorAvatarUrl = actorRow[0]
     ? withSignedMedia(actorRow[0].homeClientId, { avatarUrl: actorRow[0].avatarUrl }).avatarUrl
     : null;
-  const workspaceUserIds = new Set(workspaceUserRows.map((row) => row.userId));
   for (const targetUserId of Object.values(ctx.body.members)) {
     if (targetUserId && !workspaceUserIds.has(targetUserId)) throw badRequest("member mapping target not found in workspace");
   }
@@ -624,6 +705,22 @@ export async function runKaneraBoardImport(tx: Tx, args: { auth: AuthClaims; loc
   const insertedReactions = await insertMany<typeof reactionRows[number], typeof commentReactions.$inferSelect>(tx, commentReactions, reactionRows);
 
   const attachments = await copyAttachments(ctx, cardIdBySourceId, commentIdBySourceId);
+  for (const card of insertedCards) {
+    const description = card.description ? rewriteAttachmentUrls(card.description, attachments.urlsByOwner.get(card.id)) : card.description;
+    if (description === card.description) continue;
+    card.description = description;
+    await tx.update(cards).set({ description }).where(eq(cards.id, card.id));
+  }
+  for (const comment of insertedComments) {
+    // A comment can also link to an attachment belonging to its card.
+    const cardUrls = attachments.urlsByOwner.get(comment.cardId);
+    const commentUrls = attachments.urlsByOwner.get(comment.id);
+    const urls = cardUrls && commentUrls ? new Map([...cardUrls, ...commentUrls]) : commentUrls ?? cardUrls;
+    const body = rewriteAttachmentUrls(comment.body, urls);
+    if (body === comment.body) continue;
+    comment.body = body;
+    await tx.update(comments).set({ body }).where(eq(comments.id, comment.id));
+  }
   for (const [cardId, coverAttachmentId] of attachments.coverUpdates) {
     await tx.update(cards).set({ coverAttachmentId, updatedAt: new Date() }).where(eq(cards.id, cardId));
   }

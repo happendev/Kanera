@@ -1,5 +1,6 @@
 import "../../test/setup.integration.js";
 import assert from "node:assert/strict";
+import ExcelJS from "exceljs";
 import { test } from "node:test";
 import type { AnalyzeCsvImportResponse, CsvColumnMapping, CsvColumnsResponse, ImportResultSummary } from "@kanera/shared/dto";
 import { activityEvents, boards, cardAssignees, cardChecklistItems, cardChecklists, cardCustomFieldValues, cardLabelAssignments, cards, comments, customFields, eventOutbox, lists } from "@kanera/shared/schema";
@@ -134,4 +135,55 @@ void test("CSV import appends to a standalone board without creating another boa
   assert.equal(committed.json<ImportResultSummary>().createdBoardId, workspace.initialBoard.id);
   assert.equal(await db.$count(boards, eq(boards.workspaceId, workspace.id)), 1);
   assert.equal(await db.$count(cards, eq(cards.boardId, workspace.initialBoard.id)), 1);
+});
+
+void test("Excel import reads the chosen sheet and records the import as Excel", async () => {
+  const app = await buildIntegrationServer();
+  const { auth } = await signupOwner(app, { orgName: "Excel Imports", email: "excel-import@example.com", displayName: "Ada" });
+  const created = await app.inject({ method: "POST", url: "/workspaces", headers: auth, payload: { name: "Spreadsheets" } });
+  const workspaceId = created.json<{ id: string }>().id;
+
+  const book = new ExcelJS.Workbook();
+  book.addWorksheet("Notes").addRows([["Read me"]]);
+  const tasks = book.addWorksheet("Tasks");
+  tasks.addRows([["Title", "Status", "Start date", "Due"], ["Plan launch", "Doing", new Date(Date.UTC(2025, 2, 3)), new Date(Date.UTC(2025, 2, 7))]]);
+  const form = new FormData();
+  form.append("file", new Blob([Buffer.from(await book.xlsx.writeBuffer())]), "plan.xlsx");
+
+  const analyzedResponse = await app.inject({ method: "POST", url: `/workspaces/${workspaceId}/imports/csv/analyze`, headers: auth, payload: form });
+  assert.equal(analyzedResponse.statusCode, 201, analyzedResponse.body);
+  const analyzed = analyzedResponse.json<AnalyzeCsvImportResponse>();
+  assert.deepEqual(analyzed.preview.sheets?.map((sheet) => sheet.name), ["Notes", "Tasks"]);
+  assert.equal(analyzed.preview.sheetName, "Notes");
+
+  const missing = await app.inject({ method: "POST", url: `/imports/csv/${analyzed.importId}/sheet`, headers: auth, payload: { sheet: "Nope" } });
+  assert.equal(missing.statusCode, 400);
+  const switchedResponse = await app.inject({ method: "POST", url: `/imports/csv/${analyzed.importId}/sheet`, headers: auth, payload: { sheet: "Tasks" } });
+  assert.equal(switchedResponse.statusCode, 200, switchedResponse.body);
+  const switched = switchedResponse.json<AnalyzeCsvImportResponse>();
+  assert.equal(switched.preview.sheetName, "Tasks");
+  assert.equal(switched.preview.suggestedMapping.columns["2"]?.target, "startDate");
+
+  const columnsResponse = await app.inject({ method: "POST", url: `/imports/csv/${analyzed.importId}/columns`, headers: auth, payload: { ...switched.preview.suggestedMapping, timezone: "UTC" } });
+  assert.equal(columnsResponse.statusCode, 200, columnsResponse.body);
+  const manifest = columnsResponse.json<CsvColumnsResponse>().manifest;
+  const committed = await app.inject({
+    method: "POST",
+    url: `/imports/csv/${analyzed.importId}/commit`,
+    headers: auth,
+    payload: {
+      board: { name: "Launch plan" },
+      lists: Object.fromEntries(manifest.lists.map((list) => [list.id, { action: "create", name: list.name }])),
+      labels: {}, customFields: {}, members: {},
+      options: { includeArchived: true, importComments: true, importCustomFields: true, attachmentCopyMode: "skip" },
+    },
+  });
+  assert.equal(committed.statusCode, 200, committed.body);
+  const result = committed.json<ImportResultSummary>();
+  const [card] = await db.select().from(cards).where(eq(cards.boardId, result.createdBoardId));
+  assert.equal(card?.title, "Plan launch");
+  assert.equal(card?.startDateLocalDate, "2025-03-03");
+  assert.equal(card?.dueDateLocalDate, "2025-03-07");
+  const importedActivities = await db.select().from(activityEvents).where(eq(activityEvents.boardId, result.createdBoardId));
+  assert.ok(importedActivities.some((activity) => (activity.payload as { importedFrom?: string }).importedFrom === "excel"));
 });

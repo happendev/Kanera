@@ -40,6 +40,16 @@ function timeParts(hourRaw?: string, minuteRaw?: string, secondRaw?: string, mer
 export function parseCsvDate(raw: string, order: "dmy" | "mdy"): CsvDateParts | null {
   const value = raw.trim();
   if (!value) return null;
+  // Unix time, as ClickUp and many APIs export it: 13 digits are milliseconds, 10 are seconds.
+  // Excel serials stay below 2,958,466, so the ranges cannot be confused.
+  if (/^\d{10}(?:\d{3})?$/.test(value)) {
+    const instant = new Date(value.length === 13 ? Number(value) : Number(value) * 1_000);
+    return {
+      year: instant.getUTCFullYear(), month: instant.getUTCMonth() + 1, day: instant.getUTCDate(),
+      hour: instant.getUTCHours(), minute: instant.getUTCMinutes(), second: instant.getUTCSeconds(),
+      hasTime: true, instant,
+    };
+  }
   if (/^\d+(?:\.\d+)?$/.test(value)) {
     const serial = Number(value);
     if (serial > 0 && serial < 2_958_466) {

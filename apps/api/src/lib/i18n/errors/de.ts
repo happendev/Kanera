@@ -919,4 +919,38 @@ export const de: ErrorCatalog = {
     "Anmeldeanbieter nicht verfügbar.",
   "sign-in method not found":
     "Anmeldemethode nicht gefunden.",
+  "only spreadsheet imports have sheets":
+    "Nur Tabellenimporte haben Blätter",
+  "could not read the spreadsheet":
+    "Die Tabelle konnte nicht gelesen werden",
+  "spreadsheet did not contain any rows":
+    "Die Tabelle enthielt keine Zeilen",
+  "spreadsheet exceeds the {max} row limit":
+    "Die Tabelle überschreitet die Grenze von {max} Zeilen",
+  "spreadsheet exceeds the {max} column limit":
+    "Die Tabelle überschreitet die Grenze von {max} Spalten",
+  "sheet {name} was not found in the spreadsheet":
+    "Das Blatt {name} wurde in der Tabelle nicht gefunden",
+  "enter an Azure DevOps organization name or URL":
+    "Gib den Namen oder die URL einer Azure DevOps-Organisation ein",
+  "this project has no work items to import":
+    "Dieses Projekt enthält keine Arbeitselemente zum Importieren",
+  "the selected lists have no tasks to import":
+    "Die ausgewählten Listen enthalten keine Aufgaben zum Importieren",
+  "the selected lists have more than {max} tasks":
+    "Die ausgewählten Listen enthalten mehr als {max} Aufgaben",
+  "the project has more than {max} items":
+    "Das Projekt enthält mehr als {max} Elemente",
+  "the project has no items this token can read":
+    "Das Projekt enthält keine Elemente, die dieses Token lesen kann",
+  "could not read from the connected service; try again in a few minutes":
+    "Der verbundene Dienst konnte nicht gelesen werden. Versuche es in ein paar Minuten erneut",
+  "there was nothing to import":
+    "Es gab nichts zu importieren",
+  "the requested item was not found in the connected service":
+    "Das angeforderte Element wurde im verbundenen Dienst nicht gefunden",
+  "the access token was rejected; check it is correct, unexpired and has read access":
+    "Das Zugriffstoken wurde abgelehnt. Prüfe, ob es korrekt und nicht abgelaufen ist und Lesezugriff hat",
+  "the analysis was interrupted; start the import again":
+    "Die Analyse wurde unterbrochen. Starte den Import erneut",
 };
