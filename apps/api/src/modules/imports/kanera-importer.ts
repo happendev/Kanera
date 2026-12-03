@@ -46,9 +46,9 @@ import { importMemberTargets, insertMany, mapWithConcurrency, toWireImportedCard
 import { requestScheduleRecheckForBoards } from "../../lib/schedule-events.js";
 
 
-// Attachment copy is network-bound (download from the source export, upload to storage). The
-// whole import runs in one transaction, so we parallelize only the I/O and keep DB writes serial:
-// a Drizzle transaction is a single connection and cannot run concurrent queries safely.
+// Attachment copy is network-bound (download from the source, upload to storage), so only that
+// I/O is parallel. The import's DB writes stay serial: a Drizzle transaction is a single
+// connection and cannot run concurrent queries safely.
 const ATTACHMENT_COPY_CONCURRENCY = 8;
 
 export interface KaneraBoardImportEvents {
@@ -135,6 +135,16 @@ function uniqueRows<T>(rows: T[], keyOf: (row: T) => string): T[] {
     seen.add(key);
     return true;
   });
+}
+
+function rowsByCard<T extends { cardId: string }>(rows: T[]): Map<string, T[]> {
+  const byCard = new Map<string, T[]>();
+  for (const row of rows) {
+    const group = byCard.get(row.cardId);
+    if (group) group.push(row);
+    else byCard.set(row.cardId, [row]);
+  }
+  return byCard;
 }
 
 function uniqueCardUserRows(rows: { cardId: string; userId: string }[]): { cardId: string; userId: string }[] {
@@ -375,23 +385,23 @@ async function readArchiveAttachment(ctx: ImportContext, rawUrl: string, maxByte
 }
 
 type CopiedAttachments = { rows: CardAttachmentRow[]; coverUpdates: Map<string, string>; urlsByOwner: Map<string, Map<string, string>> };
+type StoredAttachment = { attachment: BoardExportArchive["attachments"][number]; cardId: string; fileKey: string; byteSize: number; mimeType: string; fileName: string };
 
-async function copyAttachments(ctx: ImportContext, cardIdBySourceId: Map<string, string>, commentIdBySourceId: Map<string, string>): Promise<CopiedAttachments> {
-  const rows: CardAttachmentRow[] = [];
-  const coverUpdates = new Map<string, string>();
-  const urlsByOwner = new Map<string, Map<string, string>>();
+/**
+ * Downloads each file and puts it in storage. This is the slow, network-bound part of an import
+ * (a rate-limited service can hold one file for minutes), so it runs before the import writes
+ * anything: no row lock is held while it waits. It makes no queries on the import's transaction.
+ */
+async function storeAttachments(ctx: ImportContext, cardIdBySourceId: Map<string, string>): Promise<StoredAttachment[]> {
   if (ctx.body.options.attachmentCopyMode === "skip") {
     if (ctx.source.attachments.length) ctx.warnings.push(importText(ctx.locale, "attachmentsSkipped", { count: ctx.source.attachments.length }));
-    return { rows, coverUpdates, urlsByOwner };
+    return [];
   }
 
-  // Cover lookup once instead of scanning source cards per attachment.
-  const coverAttachmentBySourceCard = new Map(ctx.source.cards.map((card) => [card.id, card.coverAttachmentId]));
-
-  // Phase 1: download + upload each file. This is the slow part, so run it with bounded
-  // concurrency. No DB queries happen here, so it is safe alongside the open transaction.
-  type Prepared = { attachment: BoardExportArchive["attachments"][number]; cardId: string; fileKey: string; byteSize: number; mimeType: string; fileName: string } | { warning: string };
+  type Prepared = StoredAttachment | { warning: string };
   const candidates = ctx.source.attachments
+    // A file embedded in a comment has no home when comments are left behind.
+    .filter((attachment) => ctx.body.options.importComments || (!attachment.commentId && attachment.source !== "comment"))
     .map((attachment) => ({ attachment, cardId: cardIdBySourceId.get(attachment.cardId) }))
     .filter((candidate): candidate is { attachment: BoardExportArchive["attachments"][number]; cardId: string } => !!candidate.cardId);
   // Imported files count against the organisation like any upload: the plan's per-file size and
@@ -448,10 +458,20 @@ async function copyAttachments(ctx: ImportContext, cardIdBySourceId: Map<string,
     }
   });
 
-  // Phase 2: insert the successfully-uploaded files in one batch on the transaction. Returned rows
-  // preserve VALUES order, so they zip back to `uploads` for cover and event mapping.
-  const uploads = prepared.filter((entry): entry is Extract<Prepared, { fileKey: string }> => "fileKey" in entry);
   for (const entry of prepared) if ("warning" in entry) ctx.warnings.push(entry.warning);
+  return prepared.filter((entry): entry is StoredAttachment => "fileKey" in entry);
+}
+
+/**
+ * Records the stored files in one batch on the transaction. Returned rows preserve VALUES order,
+ * so they zip back to `uploads` for cover and event mapping.
+ */
+async function insertAttachments(ctx: ImportContext, uploads: StoredAttachment[], commentIdBySourceId: Map<string, string>): Promise<CopiedAttachments> {
+  const rows: CardAttachmentRow[] = [];
+  const coverUpdates = new Map<string, string>();
+  const urlsByOwner = new Map<string, Map<string, string>>();
+  // Cover lookup once instead of scanning source cards per attachment.
+  const coverAttachmentBySourceCard = new Map(ctx.source.cards.map((card) => [card.id, card.coverAttachmentId]));
   const inserted = await insertMany<Record<string, unknown>, typeof cardAttachments.$inferSelect>(ctx.tx, cardAttachments, uploads.map(({ attachment, cardId, fileKey, byteSize, mimeType, fileName }) => ({
     cardId,
     clientId: ctx.clientId,
@@ -542,12 +562,37 @@ export async function runKaneraBoardImport(tx: Tx, args: { auth: AuthClaims; loc
   }
   const memberMap = new Map(Object.entries(ctx.body.members).filter((entry): entry is [string, string] => !!entry[1]));
 
+  // Which cards come across follows from the request alone (a list is created, mapped or skipped),
+  // and their ids are chosen here, so every file can be stored before the first write. Allocating
+  // card keys below locks the workspace's card counter until commit; downloading under that lock
+  // made every other card creation in the workspace wait, and time out, for the whole copy.
+  const importedListIds = new Set(ctx.source.lists.filter((list) => (ctx.body.lists[list.id]?.action ?? "skip") !== "skip").map((list) => list.id));
+  const importCards = ctx.source.cards.filter((card) => importedListIds.has(card.listId) && (ctx.body.options.includeArchived || !card.archivedAt));
+  const cardIdBySourceId = new Map(importCards.map((card) => [card.id, randomUUID()]));
+  const storedAttachments = await storeAttachments(ctx, cardIdBySourceId);
+  try {
+    return await writeImport(ctx, { memberMap, importCards, cardIdBySourceId, storedAttachments });
+  } catch (error) {
+    // Nothing references the stored files once the import rolls back; remove them rather than
+    // leave them counting against nobody's quota. Best effort: the import error is what matters.
+    await mapWithConcurrency(storedAttachments, ATTACHMENT_COPY_CONCURRENCY, (stored) => ctx.storage.delete(stored.fileKey).catch(() => undefined));
+    throw error;
+  }
+}
+
+async function writeImport(ctx: ImportContext, prepared: {
+  memberMap: Map<string, string>;
+  importCards: BoardExportArchive["cards"];
+  cardIdBySourceId: Map<string, string>;
+  storedAttachments: StoredAttachment[];
+}): Promise<KaneraBoardImportResult> {
+  const { tx } = ctx;
+  const { memberMap, importCards, cardIdBySourceId } = prepared;
   const board = await createBoard(ctx);
   const listMapping = await mapLists(ctx);
   const labelMapping = await mapLabels(ctx);
   const fieldMapping = await mapCustomFields(ctx);
   const skippedListIds = new Set(ctx.source.lists.filter((list) => !listMapping.map.has(list.id)).map((list) => list.id));
-  const importCards = ctx.source.cards.filter((card) => listMapping.map.has(card.listId) && (ctx.body.options.includeArchived || !card.archivedAt));
   const targetListIds = Array.from(new Set(importCards.map((card) => listMapping.map.get(card.listId)!)));
   const tailRows = targetListIds.length === 0
     ? []
@@ -564,6 +609,7 @@ export async function runKaneraBoardImport(tx: Tx, args: { auth: AuthClaims; loc
     nextPositionByList.set(listId, position);
     return {
       ...cardIdentities[cardIndex]!,
+      id: cardIdBySourceId.get(card.id)!,
       listId,
       boardId: board.id,
       title: card.title,
@@ -592,8 +638,6 @@ export async function runKaneraBoardImport(tx: Tx, args: { auth: AuthClaims; loc
   const insertedCards = await insertMany<typeof cardRows[number], Card>(tx, cards, cardRows);
   // Imported bars join the board's schedule in one go; one recheck per board covers the batch.
   await requestScheduleRecheckForBoards(tx, insertedCards.filter((card) => card.dueDateLocalDate || card.startDateLocalDate).map((card) => card.boardId));
-  const cardIdBySourceId = new Map<string, string>();
-  insertedCards.forEach((card, index) => cardIdBySourceId.set(importCards[index]!.id, card.id));
 
   // Two source labels may be mapped onto one destination label; collapse the pairs per card or the
   // composite primary key rejects the second row and rolls the whole import back.
@@ -704,7 +748,7 @@ export async function runKaneraBoardImport(tx: Tx, args: { auth: AuthClaims; loc
     : [];
   const insertedReactions = await insertMany<typeof reactionRows[number], typeof commentReactions.$inferSelect>(tx, commentReactions, reactionRows);
 
-  const attachments = await copyAttachments(ctx, cardIdBySourceId, commentIdBySourceId);
+  const attachments = await insertAttachments(ctx, prepared.storedAttachments, commentIdBySourceId);
   for (const card of insertedCards) {
     const description = card.description ? rewriteAttachmentUrls(card.description, attachments.urlsByOwner.get(card.id)) : card.description;
     if (description === card.description) continue;
@@ -791,6 +835,9 @@ export async function runKaneraBoardImport(tx: Tx, args: { auth: AuthClaims; loc
     const activity = activityByEntityId.get(card.id);
     return activity ? [{ cardId: card.id, item: { type: "activity" as const, data: { ...activity, actorName: ctx.actorName, actorAvatarUrl: ctx.actorAvatarUrl } } }] : [];
   });
+  // Grouped once: scanning every assignment for every card is quadratic on a large board.
+  const labelsByCard = rowsByCard(labelAssignments);
+  const assigneesByCard = rowsByCard(assignees);
   const updatedCards = attachments.coverUpdates.size
     ? await tx.select().from(cards).where(inArray(cards.id, Array.from(attachments.coverUpdates.keys())))
     : [];
@@ -804,8 +851,14 @@ export async function runKaneraBoardImport(tx: Tx, args: { auth: AuthClaims; loc
     events: {
       cardsCreated: insertedCards.map((card) => toWireImportedCard({ ...card, coverAttachmentId: attachments.coverUpdates.get(card.id) ?? card.coverAttachmentId })),
       cardsUpdated: updatedCards.map(toWireImportedCard),
-      labelsSet: insertedCards.map((card) => ({ cardId: card.id, labelIds: labelAssignments.filter((row) => row.cardId === card.id).map((row) => row.labelId) })).filter((row) => row.labelIds.length > 0),
-      assigneesSet: insertedCards.map((card) => ({ cardId: card.id, assigneeIds: assignees.filter((row) => row.cardId === card.id).map((row) => row.userId) })).filter((row) => row.assigneeIds.length > 0),
+      labelsSet: insertedCards.flatMap((card) => {
+        const rows = labelsByCard.get(card.id);
+        return rows ? [{ cardId: card.id, labelIds: rows.map((row) => row.labelId) }] : [];
+      }),
+      assigneesSet: insertedCards.flatMap((card) => {
+        const rows = assigneesByCard.get(card.id);
+        return rows ? [{ cardId: card.id, assigneeIds: rows.map((row) => row.userId) }] : [];
+      }),
       customFieldValuesSet: fieldValues,
       checklistsCreated: checklistEvents,
       checklistItemsCreated: checklistEvents.flatMap(({ cardId, checklist }) => checklist.items.map((item) => ({ cardId, checklistId: checklist.id, checklistParentItemId: checklist.parentItemId, item }))),

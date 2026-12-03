@@ -9,6 +9,7 @@ import type {
 } from "@kanera/shared/dto";
 import { CARD_LABEL_NAME_MAX_LENGTH, WORKSPACE_ENTITY_NAME_MAX_LENGTH, customFieldValueColumns } from "@kanera/shared/dto";
 import { badRequest } from "../../../lib/errors.js";
+import { storableText } from "../../../lib/input-text.js";
 import { positionAtIndex } from "../../../lib/position.js";
 import { htmlToMarkdown } from "../services/html-to-markdown.js";
 import { inferDateOrder, isValidTimezone, parseCsvDate, toInstant, toLocalDate } from "./dates.js";
@@ -117,7 +118,7 @@ function boardName(fileName: string): string {
     const code = character.codePointAt(0) ?? 0;
     return code < 32 || code === 127 ? " " : character;
   }).join("").replace(/\s+/g, " ").trim();
-  return cleaned.slice(0, WORKSPACE_ENTITY_NAME_MAX_LENGTH) || "Imported board";
+  return storableText(cleaned, WORKSPACE_ENTITY_NAME_MAX_LENGTH) || "Imported board";
 }
 
 function indexesFor(mapping: CsvColumnMapping, target: CsvColumnTarget["target"]): number[] {
@@ -239,7 +240,7 @@ export function deriveCsvImport(source: CsvSource, mapping: CsvColumnMapping, ct
 
   let skippedRows = 0;
   for (const [groupKey, rows] of grouped) {
-    const title = firstCell(rows, titleIndexes).slice(0, 500);
+    const title = storableText(firstCell(rows, titleIndexes), 500);
     if (!title) {
       issues.rowsWithoutTitle += 1;
       skippedRows += rows.length;
@@ -250,7 +251,7 @@ export function deriveCsvImport(source: CsvSource, mapping: CsvColumnMapping, ct
     const listId = listName === "Imported" && !firstCell(rows, listIndexes) ? "list:__default" : `list:${key(listName)}`;
     const existingList = listByKey.get(listId);
     if (existingList) existingList.count += 1;
-    else listByKey.set(listId, { id: listId, name: listName.slice(0, WORKSPACE_ENTITY_NAME_MAX_LENGTH), count: 1 });
+    else listByKey.set(listId, { id: listId, name: storableText(listName, WORKSPACE_ENTITY_NAME_MAX_LENGTH), count: 1 });
 
     let createdAt = ctx.now;
     if (createdIndex !== undefined) {
@@ -287,7 +288,7 @@ export function deriveCsvImport(source: CsvSource, mapping: CsvColumnMapping, ct
 
     cards.push({
       id: cardId, clientToken: null, workspaceId: ctx.workspaceId, organisationKey: "", number: 0,
-      key: "", listId, boardId: "", title, description: descriptionText(firstCell(rows, descriptionIndexes)).slice(0, 20_000) || null,
+      key: "", listId, boardId: "", title, description: storableText(descriptionText(firstCell(rows, descriptionIndexes)), 20_000) || null,
       position: "0", dueDateLocalDate, dueDateSlot: dueDateLocalDate ? "anyTime" : null, startDateLocalDate,
       dueDateTimezone: dueDateLocalDate ? timezone : null, completedAt: timestampValue(completedIndex),
       archivedAt: timestampValue(archivedIndex), createdById: ctx.actorId, coverAttachmentId: null,
@@ -302,7 +303,7 @@ export function deriveCsvImport(source: CsvSource, mapping: CsvColumnMapping, ct
           const normalized = key(value);
           const labelId = `label:${normalized}`;
           if (!labelByKey.has(labelId)) {
-            labelByKey.set(labelId, { id: labelId, name: value.slice(0, CARD_LABEL_NAME_MAX_LENGTH), color: COLOR_TOKENS[labelByKey.size % COLOR_TOKENS.length]! });
+            labelByKey.set(labelId, { id: labelId, name: storableText(value, CARD_LABEL_NAME_MAX_LENGTH), color: COLOR_TOKENS[labelByKey.size % COLOR_TOKENS.length]! });
           }
           if (!seenLabels.has(labelId)) cardLabelAssignments.push({ cardId, labelId });
           seenLabels.add(labelId);
@@ -347,7 +348,7 @@ export function deriveCsvImport(source: CsvSource, mapping: CsvColumnMapping, ct
         if (!body) continue;
         comments.push({
           id: `comment:${groupKey}:${commentNumber++}`, cardId, authorId: "csv:importer", authorKind: "user",
-          apiKeyId: null, apiKeyName: null, authorName: null, authorAvatarUrl: null, body: body.slice(0, 20_000),
+          apiKeyId: null, apiKeyName: null, authorName: null, authorAvatarUrl: null, body: storableText(body, 20_000),
           editedAt: null, createdAt,
         });
       }
@@ -358,7 +359,7 @@ export function deriveCsvImport(source: CsvSource, mapping: CsvColumnMapping, ct
       if (!raw) continue;
       const type = effectiveFieldType.get(field.index)!;
       const value: Record<string, unknown> = { cardId, fieldId: `field:${field.index}` };
-      if (type === "text") value.valueText = raw.slice(0, 20_000);
+      if (type === "text") value.valueText = storableText(raw, 20_000);
       else if (type === "number") {
         const number = parsedNumber(raw);
         if (number === null) {

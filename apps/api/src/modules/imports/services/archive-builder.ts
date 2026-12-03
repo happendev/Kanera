@@ -3,6 +3,7 @@ import { COLOR_TOKENS } from "@kanera/shared/colors";
 import type { BoardExportArchive, CustomFieldTypeName, ServiceImportManifest } from "@kanera/shared/dto";
 import { CARD_LABEL_NAME_MAX_LENGTH, WORKSPACE_ENTITY_NAME_MAX_LENGTH } from "@kanera/shared/dto";
 import type { ServiceImportProvider } from "@kanera/shared/schema";
+import { storableText } from "../../../lib/input-text.js";
 import { positionAtIndex } from "../../../lib/position.js";
 
 /**
@@ -91,7 +92,7 @@ export class ServiceArchiveBuilder {
     if (!this.lists.has(listId)) {
       this.lists.set(listId, {
         id: listId,
-        name: name.trim().slice(0, WORKSPACE_ENTITY_NAME_MAX_LENGTH) || "Imported",
+        name: storableText(name.trim(), WORKSPACE_ENTITY_NAME_MAX_LENGTH) || "Imported",
         color: options.color ?? null,
         inProgress: options.inProgress ?? false,
         closed: options.closed ?? false,
@@ -107,7 +108,7 @@ export class ServiceArchiveBuilder {
 
   /** Labels are matched by name, case-insensitively, since services treat tags as free text. */
   label(name: string, color?: ColorToken | null): string | null {
-    const trimmed = name.trim().slice(0, CARD_LABEL_NAME_MAX_LENGTH);
+    const trimmed = storableText(name.trim(), CARD_LABEL_NAME_MAX_LENGTH);
     if (!trimmed) return null;
     const labelId = `label:${encodeURIComponent(trimmed.toLocaleLowerCase())}`;
     if (!this.labels.has(labelId)) {
@@ -121,7 +122,7 @@ export class ServiceArchiveBuilder {
     if (!this.fields.has(fieldId)) {
       this.fields.set(fieldId, {
         id: fieldId,
-        name: name.trim().slice(0, WORKSPACE_ENTITY_NAME_MAX_LENGTH) || "Field",
+        name: storableText(name.trim(), WORKSPACE_ENTITY_NAME_MAX_LENGTH) || "Field",
         type,
         allowMultiple: options.allowMultiple ?? false,
         sourceType: options.sourceType ?? type,
@@ -134,25 +135,26 @@ export class ServiceArchiveBuilder {
   /** Adds (or finds) a select option by label; options are created as values are seen. */
   option(fieldId: string, label: string, color?: ColorToken | null, sourceId?: string): string | null {
     const field = this.fields.get(fieldId);
-    const trimmed = label.trim().slice(0, WORKSPACE_ENTITY_NAME_MAX_LENGTH);
+    const trimmed = storableText(label.trim(), WORKSPACE_ENTITY_NAME_MAX_LENGTH);
     if (!field || !trimmed) return null;
-    const optionId = `option:${fieldId}:${encodeURIComponent(sourceId ?? trimmed.toLocaleLowerCase())}`;
+    const optionId = `option:${fieldId}:${encodeURIComponent(sourceId ? storableText(sourceId) : trimmed.toLocaleLowerCase())}`;
     if (!field.options.some((option) => option.id === optionId)) field.options.push({ id: optionId, label: trimmed, color: color ?? null });
     return optionId;
   }
 
   member(id: string, displayName: string, details: { email?: string | null; username?: string | null } = {}): string {
-    const memberId = `member:${id}`;
+    const memberId = `member:${storableText(id)}`;
     // Services return account names that are not always addresses (Azure DevOps on-premises
     // identities are DOMAIN\\user); only a real address may be offered for member matching.
-    const email = details.email && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(details.email.trim()) ? details.email.trim() : null;
+    const address = details.email ? storableText(details.email.trim()) : "";
+    const email = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address) ? address : null;
     details = { ...details, email };
     const existing = this.members.get(memberId);
     if (existing) {
       existing.email ??= details.email ?? null;
       return memberId;
     }
-    this.members.set(memberId, { id: memberId, displayName: displayName.trim() || details.email || id, email: details.email ?? null, username: details.username ?? null });
+    this.members.set(memberId, { id: memberId, displayName: storableText(displayName.trim()) || details.email || storableText(id), email: details.email ?? null, username: details.username ? storableText(details.username) : null });
     return memberId;
   }
 
@@ -169,6 +171,8 @@ export class ServiceArchiveBuilder {
 
   build(): { archive: BoardExportArchive; manifest: ServiceImportManifest } {
     const { ctx } = this;
+    const boardName = storableText(ctx.boardName);
+    const boardDescription = ctx.boardDescription === null ? null : storableText(ctx.boardDescription, 2_000);
     const lists = Array.from(this.lists.values()).map((list, index) => ({
       id: list.id, workspaceId: ctx.workspaceId, name: list.name, icon: "list", color: list.color,
       inProgress: list.inProgress, position: positionAtIndex(index), archivedAt: null, createdAt: ctx.now, updatedAt: ctx.now,
@@ -209,8 +213,8 @@ export class ServiceArchiveBuilder {
       const startDate = card.startDate && (!dueDate || card.startDate <= dueDate) ? card.startDate : null;
       cards.push({
         id: cardId, clientToken: null, workspaceId: ctx.workspaceId, organisationKey: "", number: 0, key: "",
-        listId: card.listId, boardId: "", title: card.title.trim().slice(0, 500) || "Untitled",
-        description: card.description?.trim().slice(0, 50_000) || null, position: positionAtIndex(cardIndex),
+        listId: card.listId, boardId: "", title: storableText(card.title.trim(), 500) || "Untitled",
+        description: (card.description ? storableText(card.description.trim(), 50_000) : "") || null, position: positionAtIndex(cardIndex),
         dueDateLocalDate: dueDate, dueDateSlot: dueDate ? "anyTime" : null, dueDateTimezone: dueDate ? ctx.timezone : null,
         startDateLocalDate: startDate, completedAt: card.completedAt ?? null, archivedAt: card.archivedAt ?? null,
         createdById: card.createdById ?? SERVICE_IMPORTER_ID, coverAttachmentId: null,
@@ -220,11 +224,11 @@ export class ServiceArchiveBuilder {
       for (const labelId of new Set(card.labelIds ?? [])) cardLabelAssignments.push({ cardId, labelId });
       for (const value of card.fieldValues ?? []) {
         const row: Record<string, unknown> = { cardId, fieldId: value.fieldId };
-        if (value.type === "text") row.valueText = value.value.slice(0, 20_000);
+        if (value.type === "text") row.valueText = storableText(value.value, 20_000);
         else if (value.type === "number") row.valueNumber = value.value;
         else if (value.type === "checkbox") row.valueCheckbox = value.value;
         else if (value.type === "date") row.valueDate = value.value;
-        else if (value.type === "url") row.valueUrl = value.value;
+        else if (value.type === "url") row.valueUrl = storableText(value.value);
         else if (value.type === "users") row.valueUserIds = value.memberIds;
         else row.valueOptionIds = value.optionIds;
         cardCustomFieldValues.push(row);
@@ -232,7 +236,7 @@ export class ServiceArchiveBuilder {
       (card.checklists ?? []).forEach((checklist, checklistIndex) => {
         const checklistId = `checklist:${card.id}:${checklistIndex}`;
         const items = checklist.items.filter((item) => item.text.trim()).map((item, itemIndex) => ({
-          id: `checkitem:${card.id}:${checklistIndex}:${itemIndex}`, checklistId, text: item.text.trim().slice(0, 2_000),
+          id: `checkitem:${card.id}:${checklistIndex}:${itemIndex}`, checklistId, text: storableText(item.text.trim(), 2_000),
           description: null, position: positionAtIndex(itemIndex), assigneeId: item.assigneeId ?? null,
           dueDateLocalDate: item.dueDate ?? null, dueDateSlot: item.dueDate ? "anyTime" : null, dueDateTimezone: item.dueDate ? ctx.timezone : null,
           completedAt: item.completedAt, completedById: item.completedAt ? item.assigneeId ?? SERVICE_IMPORTER_ID : null,
@@ -240,7 +244,7 @@ export class ServiceArchiveBuilder {
         }));
         if (!items.length) return;
         checklists.push({
-          id: checklistId, cardId, parentItemId: null, title: checklist.title.trim().slice(0, 500) || "Checklist",
+          id: checklistId, cardId, parentItemId: null, title: storableText(checklist.title.trim(), 500) || "Checklist",
           position: positionAtIndex(checklistIndex), createdAt: card.createdAt, updatedAt: card.updatedAt, items,
         });
       });
@@ -248,15 +252,15 @@ export class ServiceArchiveBuilder {
         if (!comment.body.trim()) continue;
         comments.push({
           id: `comment:${comment.id}`, cardId, authorId: comment.authorId ?? SERVICE_IMPORTER_ID, authorKind: "user",
-          apiKeyId: null, apiKeyName: null, authorName: comment.authorName ?? memberName(comment.authorId),
-          authorAvatarUrl: null, body: comment.body.slice(0, 20_000), editedAt: null,
+          apiKeyId: null, apiKeyName: null, authorName: comment.authorName ? storableText(comment.authorName) : memberName(comment.authorId),
+          authorAvatarUrl: null, body: storableText(comment.body, 20_000), editedAt: null,
           createdAt: comment.createdAt, updatedAt: comment.createdAt,
         });
       }
       for (const attachment of card.attachments ?? []) {
         attachments.push({
-          id: `attachment:${attachment.id}`, cardId, url: attachment.url, fileName: attachment.fileName.slice(0, 1_024) || "attachment",
-          mimeType: attachment.mimeType, byteSize: 0, thumbnailUrl: null, coverImageUrl: null,
+          id: `attachment:${storableText(attachment.id)}`, cardId, url: storableText(attachment.url), fileName: storableText(attachment.fileName, 1_024) || "attachment",
+          mimeType: storableText(attachment.mimeType), byteSize: 0, thumbnailUrl: null, coverImageUrl: null,
           source: attachment.commentId ? "comment" : attachment.inline ? "description" : "attachment",
           commentId: attachment.commentId ? `comment:${attachment.commentId}` : null, createdAt: attachment.createdAt,
           uploadedById: attachment.uploadedById ?? SERVICE_IMPORTER_ID, uploadedByName: memberName(attachment.uploadedById) ?? "", uploadedByAvatarUrl: null,
@@ -268,7 +272,7 @@ export class ServiceArchiveBuilder {
       format: "kanera.board.export", version: 1, exportedAt: ctx.now.toISOString(),
       board: {
         id: `board:${ctx.provider}`, workspaceId: ctx.workspaceId, groupId: null, standaloneGroupId: null,
-        name: ctx.boardName, description: ctx.boardDescription?.slice(0, 2_000) ?? null, icon: null, iconColor: null,
+        name: boardName, description: boardDescription, icon: null, iconColor: null,
         backgroundGradient: null, position: "0", archivedAt: null, createdAt: ctx.now, updatedAt: ctx.now,
       },
       lists, labels, customFields, members, cards, cardAssignees, cardLabelAssignments, cardCustomFieldValues,
@@ -277,7 +281,7 @@ export class ServiceArchiveBuilder {
 
     const manifest: ServiceImportManifest = {
       source: ctx.provider,
-      board: { name: ctx.boardName, desc: ctx.boardDescription },
+      board: { name: boardName, desc: boardDescription },
       lists: Array.from(this.lists.values()).map((list) => ({ id: list.id, name: list.name, closed: list.closed, cardCount: list.count, color: list.color })),
       labels: Array.from(this.labels.values()).map((label) => ({ id: label.id, name: label.name, trelloColor: null, suggestedToken: label.color })),
       customFields: Array.from(this.fields.values()).map((field) => ({

@@ -3,6 +3,8 @@ import { localDateParts } from "../../../lib/local-date.js";
 import { outboundHttpClient } from "../../../lib/outbound-http.js";
 
 const MAX_RETRIES = 6;
+const MAX_NETWORK_RETRIES = 3;
+const NETWORK_RETRY_BASE_MS = 1_000;
 const MAX_WAIT_MS = 65_000;
 const REQUEST_TIMEOUT_MS = 30_000;
 const MAX_JSON_BYTES = 32 * 1024 * 1024;
@@ -19,6 +21,17 @@ export class ServiceAuthError extends Error {}
 
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+const TRANSIENT_NETWORK_CODES = new Set(["ECONNRESET", "ECONNREFUSED", "ETIMEDOUT", "EPIPE", "EAI_AGAIN", "ENETUNREACH", "EHOSTUNREACH", "ERR_STREAM_PREMATURE_CLOSE"]);
+
+function isTransientNetworkError(error: unknown): boolean {
+  for (let current = error, depth = 0; current instanceof Error && depth < 4; current = current.cause, depth += 1) {
+    if (current.name === "AbortError" || current.name === "TimeoutError") return true;
+    const code = (current as NodeJS.ErrnoException).code;
+    if (code && TRANSIENT_NETWORK_CODES.has(code)) return true;
+  }
+  return false;
 }
 
 /**
@@ -45,14 +58,26 @@ export async function serviceFetch(url: string, request: ServiceRequest): Promis
     headers: { Accept: "application/json", ...request.headers, ...(request.body === undefined ? {} : { "Content-Type": "application/json" }) },
     ...(request.body === undefined ? {} : { body: JSON.stringify(request.body) }),
   };
-  for (let attempt = 0; ; attempt += 1) {
-    const response = await outboundHttpClient.fetch(url, init, { timeoutMs: REQUEST_TIMEOUT_MS, maxResponseBytes: request.maxBytes ?? MAX_JSON_BYTES });
+  for (let attempt = 0, networkFailures = 0; ;) {
+    let response: Response;
+    try {
+      response = await outboundHttpClient.fetch(url, init, { timeoutMs: REQUEST_TIMEOUT_MS, maxResponseBytes: request.maxBytes ?? MAX_JSON_BYTES });
+    } catch (error) {
+      // A long analysis makes thousands of requests, and one dropped connection or timeout would
+      // otherwise throw away hours of reading. Every request here is a read, so repeating it is
+      // safe. Refusals by the outbound guard are deliberate and are not retried.
+      if (!isTransientNetworkError(error) || networkFailures >= MAX_NETWORK_RETRIES) throw error;
+      networkFailures += 1;
+      await sleep(NETWORK_RETRY_BASE_MS * 2 ** (networkFailures - 1));
+      continue;
+    }
     // GitHub signals both its primary and secondary rate limits with a 403 that carries a wait hint;
     // only a 403 without one is a refused token.
     const rateLimited403 = response.status === 403 && (response.headers.has("retry-after") || response.headers.get("x-ratelimit-remaining") === "0");
     const retryable = rateLimited403 || response.status === 429 || response.status === 502 || response.status === 503 || response.status === 504;
     if (retryable && attempt < MAX_RETRIES) {
       await sleep(retryDelayMs(response, attempt));
+      attempt += 1;
       continue;
     }
     if (response.status === 401 || (response.status === 403 && !rateLimited403)) throw new ServiceAuthError(`HTTP ${response.status}`);

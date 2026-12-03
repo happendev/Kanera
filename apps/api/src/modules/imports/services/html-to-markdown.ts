@@ -34,27 +34,59 @@ function parseAttributes(raw: string): Record<string, string> {
   return attrs;
 }
 
+// Deeper markup than any editor produces is flattened: it keeps closing-tag lookups and the
+// recursive rendering below bounded however the input is nested.
+const MAX_DEPTH = 200;
+
+/**
+ * Tokenises by scanning forward, never by a pattern that can run to the end of the input and fail:
+ * imported text is not trusted, and a few hundred kilobytes of unclosed `<img ` or `<!--` would
+ * otherwise cost quadratic time on the API's event loop.
+ */
 function parse(html: string): Node {
   const root: Node = { tag: "#root", attrs: {}, children: [] };
   const stack: Node[] = [root];
-  const tokens = /<!--[\s\S]*?-->|<\/?([a-z][a-z0-9]*)([^>]*)>|[^<]+|</gi;
-  for (const match of html.matchAll(tokens)) {
-    const token = match[0];
-    const parent = stack[stack.length - 1]!;
-    if (token.startsWith("<!--")) continue;
-    if (!match[1]) {
-      parent.children.push(decodeHtmlEntities(token));
+  const text = (value: string) => stack[stack.length - 1]!.children.push(decodeHtmlEntities(value));
+  // Once a search for a terminator has failed there is none further on either.
+  let noMoreTagEnds = false;
+  let noMoreCommentEnds = false;
+  for (let index = 0; index < html.length;) {
+    const open = html.indexOf("<", index);
+    if (open === -1) {
+      text(html.slice(index));
+      break;
+    }
+    if (open > index) text(html.slice(index, open));
+    if (html.startsWith("<!--", open) && !noMoreCommentEnds) {
+      const close = html.indexOf("-->", open + 4);
+      if (close !== -1) {
+        index = close + 3;
+        continue;
+      }
+      noMoreCommentEnds = true;
+    }
+    const closing = html[open + 1] === "/";
+    const nameStart = open + (closing ? 2 : 1);
+    const name = /^[a-z][a-z0-9]*/i.exec(html.slice(nameStart, nameStart + 32))?.[0];
+    const end = name && !noMoreTagEnds ? html.indexOf(">", nameStart + name.length) : -1;
+    if (name && end === -1) noMoreTagEnds = true;
+    if (!name || end === -1) {
+      // A stray "<" is ordinary text.
+      text("<");
+      index = open + 1;
       continue;
     }
-    const tag = match[1].toLowerCase();
-    if (token.startsWith("</")) {
-      const index = stack.map((node) => node.tag).lastIndexOf(tag);
-      if (index > 0) stack.length = index;
+    index = end + 1;
+    const tag = name.toLowerCase();
+    if (closing) {
+      let match = stack.length - 1;
+      while (match > 0 && stack[match]!.tag !== tag) match -= 1;
+      if (match > 0) stack.length = match;
       continue;
     }
-    const node: Node = { tag, attrs: parseAttributes(match[2] ?? ""), children: [] };
-    parent.children.push(node);
-    if (!VOID_TAGS.has(tag) && !token.endsWith("/>")) stack.push(node);
+    const node: Node = { tag, attrs: parseAttributes(html.slice(nameStart + name.length, end)), children: [] };
+    stack[stack.length - 1]!.children.push(node);
+    if (!VOID_TAGS.has(tag) && html[end - 1] !== "/" && stack.length < MAX_DEPTH) stack.push(node);
   }
   return root;
 }
@@ -140,17 +172,34 @@ function tableBlock(node: Node): string {
   };
   collect(node);
   if (!rows.length) return "";
-  const width = Math.max(...rows.map((row) => row.length));
+  const width = rows.reduce((max, row) => Math.max(max, row.length), 0);
   const padded = rows.map((row) => [...row, ...Array.from({ length: width - row.length }, () => "")]);
   const line = (row: string[]) => `| ${row.join(" | ")} |`;
   return [line(padded[0]!), line(Array.from({ length: width }, () => "---")), ...padded.slice(1).map(line)].join("\n");
+}
+
+function trimEnd(text: string, characters: string): string {
+  let end = text.length;
+  while (end > 0 && characters.includes(text[end - 1]!)) end -= 1;
+  return text.slice(0, end);
+}
+
+/** Drops spaces before a line end, except the two that make a markdown line break. */
+function trimLineEnds(text: string): string {
+  const lines = text.split("\n");
+  for (let index = 0; index < lines.length - 1; index += 1) {
+    const line = lines[index]!;
+    const trimmed = trimEnd(line, " \t");
+    if (trimmed.length !== line.length) lines[index] = line.endsWith("  ") ? `${trimmed}  ` : trimmed;
+  }
+  return lines.join("\n");
 }
 
 function block(nodes: Array<Node | string>): string {
   const parts: string[] = [];
   let run: Array<Node | string> = [];
   const flush = () => {
-    const text = inline(run).replace(/[ \t]+\n/g, (match) => (match.endsWith("  \n") ? "  \n" : "\n")).trim();
+    const text = trimLineEnds(inline(run)).trim();
     if (text) parts.push(text);
     run = [];
   };
@@ -163,7 +212,7 @@ function block(nodes: Array<Node | string>): string {
     const heading = /^h([1-6])$/.exec(node.tag);
     if (heading) parts.push(`${"#".repeat(Number(heading[1]))} ${inline(node.children).trim()}`);
     else if (node.tag === "ul" || node.tag === "ol") parts.push(listBlock(node, 0));
-    else if (node.tag === "pre") parts.push(`\`\`\`\n${inline(node.children, true).replace(/\n+$/, "")}\n\`\`\``);
+    else if (node.tag === "pre") parts.push(`\`\`\`\n${trimEnd(inline(node.children, true), "\n")}\n\`\`\``);
     else if (node.tag === "blockquote") parts.push(block(node.children).split("\n").map((line) => `> ${line}`).join("\n"));
     else if (node.tag === "table") parts.push(tableBlock(node));
     else if (node.tag === "hr") parts.push("---");
@@ -181,15 +230,23 @@ export function htmlToMarkdown(html: string | null | undefined): string {
   return block(parse(html).children).replace(/\n{3,}/g, "\n\n").trim();
 }
 
+/**
+ * The text up to its last ">". Every "<img" inside it is followed by a ">", so the tag patterns
+ * below always find their end instead of scanning the rest of the input for each unclosed tag.
+ */
+function closedTags(text: string): string {
+  return text.slice(0, text.lastIndexOf(">") + 1);
+}
+
 /** Every http(s) image source in the HTML, in document order, for copying as attachments. */
 export function htmlImageSources(html: string | null | undefined): string[] {
   if (!html) return [];
-  const sources: string[] = [];
-  for (const match of html.matchAll(/<img\b([^>]*)>/gi)) {
+  const sources = new Set<string>();
+  for (const match of closedTags(html).matchAll(/<img\b([^>]*)>/gi)) {
     const src = parseAttributes(match[1] ?? "").src;
-    if (src && /^https?:/i.test(src) && !sources.includes(src)) sources.push(src);
+    if (src && /^https?:/i.test(src)) sources.add(src);
   }
-  return sources;
+  return Array.from(sources);
 }
 
 /**
@@ -197,9 +254,10 @@ export function htmlImageSources(html: string | null | undefined): string[] {
  * rendered as markdown, so the tags become markdown images and the file can be copied and shown.
  */
 export function htmlImagesToMarkdown(text: string): string {
-  return text.replace(/<img\b([^>]*)\/?>/gi, (tag, raw: string) => {
+  const closed = closedTags(text);
+  return closed.replace(/<img\b([^>]*)\/?>/gi, (tag, raw: string) => {
     const attrs = parseAttributes(raw);
     if (!attrs.src || !/^https?:/i.test(attrs.src)) return tag;
     return `![${(attrs.alt ?? "").replace(/[[\]]/g, "")}](${attrs.src})`;
-  });
+  }) + text.slice(closed.length);
 }

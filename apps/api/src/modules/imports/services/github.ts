@@ -39,11 +39,13 @@ async function graphql<T>(token: string, query: string, variables: Record<string
   return data.data;
 }
 
-interface Actor { login?: string | null; name?: string | null; email?: string | null }
+interface Actor { login?: string | null; name?: string | null }
 interface Owner { login?: string }
 interface ProjectSummary { id: string; title: string; number: number; closed: boolean; shortDescription?: string | null; owner?: Owner | null; items?: { totalCount: number } }
 
-const ACTOR = "login ... on User { name email }";
+// No `email`: GitHub refuses the whole query without the `user:email` scope, which the import does
+// not ask for, and the field only ever holds the address a person chose to make public.
+const ACTOR = "login ... on User { name }";
 const PROJECT_SUMMARY = "id title number closed shortDescription owner { ... on User { login } ... on Organization { login } } items { totalCount }";
 
 export async function listGitHubProjects(token: string): Promise<ServiceImportContainersResponse> {
@@ -196,6 +198,21 @@ function isGitHubFileLink(url: URL): boolean {
   return url.protocol === "https:" && url.hostname === "github.com" && /^\/(?:user-attachments\/(?:assets|files)\/|[\w.-]+\/[\w.-]+\/assets\/\d+\/)/.test(url.pathname);
 }
 
+/**
+ * The text of the first `[text](url)` link to `url`. Found by position, not by a pattern: issue
+ * bodies are other people's text, and a pattern that retries from every "[" in a body full of them
+ * takes seconds per link.
+ */
+function linkText(markdown: string, url: string): string | undefined {
+  const target = `](${url})`;
+  for (let at = markdown.indexOf(target); at !== -1; at = markdown.indexOf(target, at + 1)) {
+    // The text runs from the first "[" after the previous "]" up to this one.
+    const open = markdown.indexOf("[", at === 0 ? 0 : markdown.lastIndexOf("]", at - 1) + 1);
+    if (open !== -1 && open < at) return markdown.slice(open + 1, at);
+  }
+  return undefined;
+}
+
 /** Files linked from a markdown body, named from their link text where the link has no name. */
 function fileLinks(markdown: string): Array<{ url: string; fileName: string; mimeType: string }> {
   const links = new Map<string, { url: string; fileName: string; mimeType: string }>();
@@ -211,8 +228,7 @@ function fileLinks(markdown: string): Array<{ url: string; fileName: string; mim
     }
     // `assets` links name nothing; the alt text is the only label, and the type is learned on
     // download (it may be a screenshot or a screen recording).
-    const escaped = url.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-    const alt = new RegExp(`!?\\[([^\\]]*)\\]\\(${escaped}\\)`).exec(markdown)?.[1]?.trim();
+    const alt = linkText(markdown, url)?.trim();
     const known = alt && mimeTypeForFileName(alt) !== "application/octet-stream";
     links.set(url, { url, fileName: known ? alt : (alt || "image").replace(/\./g, "-"), mimeType: known ? mimeTypeForFileName(alt) : "application/octet-stream" });
   }
@@ -240,7 +256,7 @@ export function gitHubAttachmentFetcher(token: string): ServiceAttachmentFetcher
 
 function memberFor(builder: ServiceArchiveBuilder, actor: Actor | null | undefined): string | null {
   if (!actor?.login) return null;
-  return builder.member(actor.login, actor.name || actor.login, { email: actor.email || null, username: actor.login });
+  return builder.member(actor.login, actor.name || actor.login, { username: actor.login });
 }
 
 /** Reads one GitHub project into a board archive; the board view's column field becomes lists. */
@@ -257,13 +273,16 @@ export async function analyzeGitHubProject(args: {
   if (!project?.fields) throw badRequest("the requested item was not found in the connected service");
 
   const items: Item[] = [];
+  let unreadable = 0;
   for (let cursor: string | null = null; ;) {
     const page: { node: { items: { totalCount: number; pageInfo: { hasNextPage: boolean; endCursor: string | null }; nodes: Array<Item | null> } } } =
       await graphql(args.token, ITEMS_QUERY, { id: args.projectId, cursor, withComments: args.includeComments });
     const { totalCount, pageInfo, nodes } = page.node.items;
     if (totalCount > MAX_SERVICE_IMPORT_CARDS) throw badRequest(`the project has more than ${MAX_SERVICE_IMPORT_CARDS.toLocaleString()} items`);
-    items.push(...nodes.filter((item): item is Item => !!item && item.type !== "REDACTED" && !!item.content));
-    await args.onProgress({ phase: "items", total: totalCount, processed: Math.min(items.length, totalCount) });
+    const readable = nodes.filter((item): item is Item => !!item && item.type !== "REDACTED" && !!item.content);
+    unreadable += nodes.length - readable.length;
+    items.push(...readable);
+    await args.onProgress({ phase: "items", total: totalCount, processed: Math.min(items.length + unreadable, totalCount) });
     if (!pageInfo.hasNextPage || !pageInfo.endCursor) break;
     cursor = pageInfo.endCursor;
   }
@@ -430,5 +449,9 @@ export async function analyzeGitHubProject(args: {
 
   await args.onProgress({ phase: "building", total: items.length, processed: items.length });
   for (const item of items) builder.card(cards.get(item.id)!);
-  return { ...builder.build(), sourceName: owner ? `${owner} / ${project.title}` : project.title };
+  const { archive, manifest } = builder.build();
+  // Usually issues in a private repository the token has no `repo` access to. They are left out,
+  // so say how many: the person importing cannot otherwise tell the board is incomplete.
+  if (unreadable) manifest.unreadableItems = unreadable;
+  return { archive, manifest, sourceName: owner ? `${owner} / ${project.title}` : project.title };
 }

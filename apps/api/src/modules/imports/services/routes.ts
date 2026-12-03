@@ -7,11 +7,12 @@ import { db } from "../../../db.js";
 import { assertWorkspaceAccess } from "../../../lib/access.js";
 import { AppError, badRequest, conflict, notFound } from "../../../lib/errors.js";
 import { translateErrorMessage } from "../../../lib/i18n/errors/translate.js";
+import { importText } from "../../../lib/i18n/messages/imports.js";
 import { requestLocale } from "../../../lib/i18n/request-locale.js";
-import { assertStorageSafeInput } from "../../../lib/input-text.js";
+import { assertStorageSafeInput, storableText } from "../../../lib/input-text.js";
 import { getStorageForClient } from "../../../lib/storage/index.js";
 import { runKaneraBoardImport } from "../kanera-importer.js";
-import { emitImportResult, finishImportAnalytics, sendImportCompletedEmail } from "../route-helpers.js";
+import { publishCompletedImport } from "../route-helpers.js";
 import { resolveImportTargetBoard } from "../target-board.js";
 import { analyzeAzureDevOpsProject, azureDevOpsAttachmentFetcher, listAzureDevOpsProjects } from "./azure-devops.js";
 import { analyzeClickUpLists, clickUpAttachmentFetcher, listClickUpLists } from "./clickup.js";
@@ -60,7 +61,7 @@ function startAnalysis(importId: string, log: FastifyBaseLogger, analyze: (onPro
       if (analysis.manifest.lists.length === 0) throw badRequest("there was nothing to import");
       await db.update(serviceImports).set({
         status: "ready",
-        sourceName: analysis.sourceName.slice(0, 500),
+        sourceName: storableText(analysis.sourceName, 500),
         manifest: analysis.manifest,
         source: analysis.archive,
         result: null,
@@ -205,6 +206,8 @@ export async function serviceImportRoutes(app: FastifyInstance): Promise<void> {
           sourceLabel: row.provider,
           ...(token ? { fetchAttachment: attachmentFetcher(row.provider, token, row.source as Parameters<typeof clickUpAttachmentFetcher>[1]) } : {}),
         });
+        const unreadable = dto.serviceImportManifest.safeParse(row.manifest).data?.unreadableItems;
+        if (unreadable) imported.summary.warnings.push(importText(requestLocale(req), "unreadableItems", { count: unreadable }));
         // A retry must see the completed session whenever the board or appended cards exist.
         await tx.update(serviceImports)
           .set({ status: "completed", result: imported.summary, error: null, updatedAt: new Date() })
@@ -218,11 +221,7 @@ export async function serviceImportRoutes(app: FastifyInstance): Promise<void> {
       throw error;
     }
 
-    await emitImportResult(result, row.workspaceId, targetBoardId)
-      .catch((err: unknown) => req.log.error({ err, importId }, "failed to publish completed import"));
-    await finishImportAnalytics(req, row.workspaceId, row.provider)
-      .catch((err: unknown) => req.log.error({ err, importId }, "failed to record completed import analytics"));
-    await sendImportCompletedEmail(req, result, row.provider);
+    await publishCompletedImport(req, importId, result, row.workspaceId, targetBoardId, row.provider);
     return result.summary;
   });
 }

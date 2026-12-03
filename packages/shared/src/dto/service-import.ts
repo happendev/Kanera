@@ -70,6 +70,8 @@ export type ServiceImportContainersResponse = z.infer<typeof serviceImportContai
 
 export const serviceImportManifest = trelloImportManifest.extend({
   source: z.enum(SERVICE_IMPORT_PROVIDERS),
+  /** Items the token was not allowed to read (GitHub hides them); they are not in the import. */
+  unreadableItems: z.number().int().positive().optional(),
 });
 export type ServiceImportManifest = z.infer<typeof serviceImportManifest>;
 

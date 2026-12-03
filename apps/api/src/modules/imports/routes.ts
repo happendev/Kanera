@@ -17,7 +17,7 @@ import { runTrelloImport } from "./importer.js";
 import { runKaneraBoardImport } from "./kanera-importer.js";
 import { parseKaneraBoardExport } from "./kanera-parser.js";
 import { parseTrelloExport } from "./parser.js";
-import { emitImportResult, finishImportAnalytics, sendImportCompletedEmail } from "./route-helpers.js";
+import { publishCompletedImport } from "./route-helpers.js";
 import { resolveImportTargetBoard } from "./target-board.js";
 import type { NormalizedTrelloBoard } from "./types.js";
 
@@ -143,14 +143,15 @@ export async function importRoutes(app: FastifyInstance) {
       .returning();
     if (!row) throw conflict("import is not ready to commit");
 
+    let result: Awaited<ReturnType<typeof runTrelloImport>>;
     try {
       // Trello tokens are transient import credentials: accept them only on the commit request and
       // never persist them in the import mappings/source/result rows.
       const trelloToken = typeof req.headers["x-trello-token"] === "string" ? req.headers["x-trello-token"] : null;
       const storage = await getStorageForClient(req.auth.cid);
       const uploadEntitlements = await getUploadEntitlements(db, req.auth.cid);
-      const result = await db.transaction((tx) =>
-        runTrelloImport(tx, {
+      result = await db.transaction(async (tx) => {
+        const imported = await runTrelloImport(tx, {
           locale: requestLocale(req),
           source: row.source as NormalizedTrelloBoard,
           body,
@@ -168,23 +169,24 @@ export async function importRoutes(app: FastifyInstance) {
               .set({ result: progress, updatedAt: new Date() })
               .where(eq(trelloImports.id, importId));
           },
-        })
-      );
-      await db.update(trelloImports)
-        .set({ status: "completed", result: result.summary, mappings: body, error: null, updatedAt: new Date() })
-        .where(eq(trelloImports.id, importId));
-
-      await emitImportResult(result, row.workspaceId, targetBoardId);
-      await finishImportAnalytics(req, row.workspaceId, "trello");
-      await sendImportCompletedEmail(req, result, "trello");
-      return result.summary;
+        });
+        // Completed in the same transaction as the board: an import whose cards exist can never
+        // read as failed, which would invite a retry that imports everything twice.
+        await tx.update(trelloImports)
+          .set({ status: "completed", result: imported.summary, mappings: body, error: null, updatedAt: new Date() })
+          .where(eq(trelloImports.id, importId));
+        return imported;
+      });
     } catch (error) {
       const message = error instanceof Error ? error.message : "import failed";
       await db.update(trelloImports)
         .set({ status: "failed", error: message, updatedAt: new Date() })
-        .where(eq(trelloImports.id, importId));
+        .where(and(eq(trelloImports.id, importId), eq(trelloImports.status, "importing")));
       throw error;
     }
+
+    await publishCompletedImport(req, importId, result, row.workspaceId, targetBoardId, "trello");
+    return result.summary;
   });
 
   app.post("/imports/kanera-board/:importId/commit", async (req) => {
@@ -205,10 +207,11 @@ export async function importRoutes(app: FastifyInstance) {
       .returning();
     if (!row) throw conflict("import is not ready to commit");
 
+    let result: Awaited<ReturnType<typeof runKaneraBoardImport>>;
     try {
       const storage = await getStorageForClient(req.auth.cid);
-      const result = await db.transaction((tx) =>
-        runKaneraBoardImport(tx, {
+      result = await db.transaction(async (tx) => {
+        const imported = await runKaneraBoardImport(tx, {
           locale: requestLocale(req),
           source,
           body,
@@ -216,22 +219,22 @@ export async function importRoutes(app: FastifyInstance) {
           auth: req.auth,
           targetBoardId,
           storage,
-        })
-      );
-      await db.update(kaneraBoardImports)
-        .set({ status: "completed", result: result.summary, mappings: body, error: null, updatedAt: new Date() })
-        .where(eq(kaneraBoardImports.id, importId));
-
-      await emitImportResult(result, row.workspaceId, targetBoardId);
-      await finishImportAnalytics(req, row.workspaceId, "kanera");
-      await sendImportCompletedEmail(req, result, "kanera");
-      return result.summary;
+        });
+        // See the Trello commit above: completion is recorded with the board, never after it.
+        await tx.update(kaneraBoardImports)
+          .set({ status: "completed", result: imported.summary, mappings: body, error: null, updatedAt: new Date() })
+          .where(eq(kaneraBoardImports.id, importId));
+        return imported;
+      });
     } catch (error) {
       const message = error instanceof Error ? error.message : "import failed";
       await db.update(kaneraBoardImports)
         .set({ status: "failed", error: message, updatedAt: new Date() })
-        .where(eq(kaneraBoardImports.id, importId));
+        .where(and(eq(kaneraBoardImports.id, importId), eq(kaneraBoardImports.status, "importing")));
       throw error;
     }
+
+    await publishCompletedImport(req, importId, result, row.workspaceId, targetBoardId, "kanera");
+    return result.summary;
   });
 }

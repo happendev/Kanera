@@ -3226,8 +3226,8 @@
     "apps/api/src/modules/global-work-separators/routes.ts": "8d55786cec504cd2329a4db66c2db9fc6d90f1740c2e01b8ffdcbf7f6ae7d78d",
     "apps/api/src/modules/home/today.ts": "3dc214125d65b8ba720db17c09bfcc6eebd49a1f1165a11e3f1186eb6706468e",
     "apps/api/src/modules/home/routes.ts": "61c1102bd4f5792c909a215a8ffa134c5cb9e33033fcaa3068db02e5d085accb",
-    "apps/api/src/modules/imports/csv/routes.ts": "6cc9f721ab764a56915f2f8ae6d484dff1032a36b11bb4eb13a816c78f4af0f4",
-    "apps/api/src/modules/imports/routes.ts": "b9622174071bda9b338173741147a5d958fc6fe2724625739cdc6eaddc619625",
+    "apps/api/src/modules/imports/csv/routes.ts": "cbf367c8fa858b11d1371ceb485abe376984735442ecadc453a996369834ea20",
+    "apps/api/src/modules/imports/routes.ts": "f5e10939cce9275d855ade975363d1036c952366bb992d20eb350384bd597f18",
     "apps/api/src/modules/imports/parser.ts": "6242b6abf2bb8144b65c2c25b172fe3f8c5a98de426988081a656ab1406e5db6",
     "apps/api/src/modules/integrations/mcp-events.routes.ts": "6a1475331bdcbb7485f93cba69cbd727e49a427d51a30eaea78743ae58be2c2a",
     "apps/api/src/modules/integrations/routes.ts": "1da7fd65e5976af831fc4bf766918201fb1d93068bd4d5cebcad19a83ca61df7",
@@ -3324,7 +3324,7 @@
     "apps/api/src/lib/github-webhooks.ts": "e46ca9850376fc7c099744f8fd28e45f8ec83c39a2e47ff60cb739f33874a2a7",
     "packages/shared/src/dto/_dates.ts": "14b802f8b748ffc6a6cb128258ae63cf798a859b2eb6594ad1dc9dd674eaf79c",
     "apps/api/src/admin-server.ts": "d672fd698ef0781c19b95a3784a7b30d0dc572b918244f02034f9efaa69f0526",
-    "apps/api/src/lib/input-text.ts": "8ac2a651027c1f68a0c94240833fbc16acd3b66da1831d100f8c787b6df4c16f",
+    "apps/api/src/lib/input-text.ts": "c6f2ea6a391462fb231b8a0591984c95e38a1fcebfa879f7d71c8f00eebab1c0",
     "apps/api/src/lib/internal-links.ts": "953c38500a9d15015119622d4bd9147bbf17be51011bafc91de310250b6d33f9",
     "apps/api/src/lib/outbound-http.ts": "7a387ce82572358de94fed484beb22a7fb6a27228f86a37a76cdb0944642c2b5",
     "apps/api/src/lib/ssrf.ts": "2a457bc1fd0e854bc560ccd88a067def656719550395dfdc23ab4f35b4d85dcd",
@@ -3332,9 +3332,9 @@
     "apps/api/src/lib/push-queue.ts": "f2a85b1551dbb73d06fdabe5fff3c6ad384dcb0d0e7753e864b448d3073f84ba",
     "apps/api/src/lib/webhooks.ts": "2e7edab3496c8957a3ce90327574032f4b4382f306ada59b39aa892d15d3a08e",
     "apps/api/src/lib/smtp.ts": "9a77858522de3b423f86123089fc205236230ad68322155be4ecc59da1d26e9b",
-    "apps/api/src/modules/imports/importer.ts": "2c5826f1818d939fb0574320761ce0f77a1f012930896a766d2623ccc63eee59",
-    "apps/api/src/modules/imports/kanera-importer.ts": "0634db50bfb34d43db98770dc20311e19fd37707e127195b88eacc311a74b14a",
-    "apps/api/src/modules/imports/csv/derive.ts": "7a2f10f246fa089e9f6fc997cb0d3ca1c7c8597e761a36cf327941dd0b1dcd43",
+    "apps/api/src/modules/imports/importer.ts": "2b6329ea527bd8bfe43fe8b8b9c8eccbfc2a0a8c9f4b0d053b933fb3ed45d363",
+    "apps/api/src/modules/imports/kanera-importer.ts": "dbbbb2c94f4b9c56fcc60a40bbd410ecd319ff429ce052cf577c07b2cfe1399c",
+    "apps/api/src/modules/imports/csv/derive.ts": "da2ab298f482ae0e0b3f79c185ed2e952681a1b937b9b97bffb50fd5336e5ffa",
     "apps/api/src/modules/imports/trello-attachment-download.ts": "4640eb115653842ee6f0537a0813fc16c61b3dea6880b1f1850aaabe689de040",
     "apps/web/src/app/features/board/description-viewer.component.ts": "42bf92e006c17c4bef166aa1b3bf3b2bc13f24c458cdfd046ee9034df4706fad",
     "apps/api/src/modules/boards/board-queries.ts": "586142204ae67dd36d837fed49a319bdbb6f7ffa259ac69513102f9b1868d72b",
@@ -5661,7 +5661,7 @@
       "cookies": "v66f21e980a63"
     },
     "apps/api/src/modules/imports/csv/routes.ts#http:POST /imports/csv/:importId/commit": {
-      "handlerSha256": "08eaaab22ad3c7be1813eabe7f5c57b2f25b7b5378c9c9cccec719f8517ad17e",
+      "handlerSha256": "0ba099fec4ff2872f67e3d87017e1a734605333594d68e6498312af5ea95d911",
       "params": "v5c91f0c32cd7",
       "query": "v322750628d67",
       "body": "v66afd8a7ae74",
@@ -5701,7 +5701,7 @@
       "cookies": "v66f21e980a63"
     },
     "apps/api/src/modules/imports/routes.ts#http:POST /imports/:importId/commit": {
-      "handlerSha256": "8b3c13f8dca354b666b38735a6fb77fd8ac2a02af23ed7d9f5cf57d5f08b09af",
+      "handlerSha256": "7d56cb8980557e3f13fa43de2c6ed52b73e4dcceb458e070840f081b13776015",
       "params": "v4d12ecd7a591",
       "query": "v322750628d67",
       "body": "v8a847834f4a3",
@@ -5709,7 +5709,7 @@
       "cookies": "v66f21e980a63"
     },
     "apps/api/src/modules/imports/routes.ts#http:POST /imports/kanera-board/:importId/commit": {
-      "handlerSha256": "21ecb701c894e15a83c6fd04c31ee45181cf8f54956b5fec151b9313b85508fb",
+      "handlerSha256": "dc957555536aa2f3d391eed4bab50017fb9c0acc8f299449fd6309ffaf4cf2c6",
       "params": "v4d12ecd7a591",
       "query": "v322750628d67",
       "body": "v8a847834f4a3",
@@ -5746,7 +5746,7 @@
       "body": "v472a876450f6",
       "headers": "v85cb8136d132",
       "cookies": "v66f21e980a63",
-      "handlerSha256": "be4a59151834d3deeeb1ca35a904d1637a70cdfa9690ad8df6a64c39b1e3bd4a"
+      "handlerSha256": "577b1a0b795b27928d19443eab287df54145ffd8a71afcda5bffa96cdab7c9d1"
     },
     "apps/api/src/modules/imports/services/routes.ts#http:POST /workspaces/:id/imports/azure-devops/analyze": {
       "params": "v5ac1d7aa9d27",

@@ -101,7 +101,7 @@ void test("reads a project into lists by its board column with fields, comments 
   assert.deepEqual(manifest.customFields.map((entry) => [entry.name, entry.suggestedType]), [["Stage", "select"], ["Iteration", "select"], ["Estimate", "number"], ["Repository", "select"], ["Milestone", "select"], ["GitHub link", "url"]]);
   assert.deepEqual(archive.customFields.find((entry) => entry.name === "Iteration")!.options.map((option) => option.label), ["Sprint 1", "Sprint 2"]);
   assert.deepEqual(manifest.labels.map((label) => [label.name, label.suggestedToken]), [["bug", "red"]]);
-  assert.deepEqual(manifest.members.map((member) => [member.fullName, member.username, member.email]).sort(), [["Ada Lovelace", "ada", "ada@example.com"], ["bo", "bo", null]]);
+  assert.deepEqual(manifest.members.map((member) => [member.fullName, member.username, member.email]).sort(), [["Ada Lovelace", "ada", null], ["bo", "bo", null]]);
 
   const fix = archive.cards.find((card) => card.title === "Fix login")!;
   // The <img> tag becomes a markdown image, and the file is queued for copying with the token.
@@ -122,6 +122,35 @@ void test("reads a project into lists by its board column with fields, comments 
   const idea = archive.cards.find((card) => card.title === "Idea")!;
   assert.equal(idea.completedAt, null);
   assert.equal(archive.cards.length, 3);
+  // The item the token may not read is left out, and the import says so.
+  assert.equal(manifest.unreadableItems, 1);
+});
+
+void test("asks only for what the read:project and repo scopes allow", async () => {
+  // GitHub answers a query that selects a user's email with INSUFFICIENT_SCOPES and no data unless
+  // the token also has user:email, which the wizard never asks people to grant.
+  const queries: string[] = [];
+  outboundHttpClient.fetch = async (_input, init = {}) => {
+    const { query } = graphqlBody(init);
+    queries.push(query);
+    if (query.includes("fields(first: 50)")) return json({ data: { node: { title: "Web", fields: { nodes: FIELDS }, views: { nodes: [] } } } });
+    return json({ data: { node: { items: { totalCount: ITEMS.length, pageInfo: { hasNextPage: false, endCursor: null }, nodes: ITEMS } } } });
+  };
+  await analyzeGitHubProject({ token: "ghp_token", projectId: "PVT_1", includeComments: true, timezone: "UTC", workspaceId: "00000000-0000-4000-8000-000000000001", now: new Date("2026-02-01T00:00:00Z"), onProgress: async () => undefined });
+  assert.ok(queries.length >= 2);
+  for (const query of queries) assert.doesNotMatch(query, /\bemail\b/);
+});
+
+void test("a dropped connection is retried instead of failing the analysis", async () => {
+  let calls = 0;
+  outboundHttpClient.fetch = async () => {
+    calls += 1;
+    if (calls === 1) throw Object.assign(new Error("socket hang up"), { code: "ECONNRESET" });
+    return json({ data: { viewer: { login: "ada", projectsV2: { nodes: [] }, organizations: { nodes: [] } } } });
+  };
+  const result = await listGitHubProjects("ghp_token");
+  assert.equal(result.accountName, "ada");
+  assert.equal(calls, 2);
 });
 
 void test("a 403 carrying a rate-limit hint is retried, not treated as a bad token", async () => {

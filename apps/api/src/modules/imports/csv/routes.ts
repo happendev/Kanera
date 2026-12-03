@@ -11,7 +11,7 @@ import { assertWorkspaceAccess } from "../../../lib/access.js";
 import { badRequest, conflict, notFound } from "../../../lib/errors.js";
 import { getStorageForClient } from "../../../lib/storage/index.js";
 import { runKaneraBoardImport } from "../kanera-importer.js";
-import { emitImportResult, finishImportAnalytics, sendImportCompletedEmail } from "../route-helpers.js";
+import { publishCompletedImport } from "../route-helpers.js";
 import { resolveImportTargetBoard } from "../target-board.js";
 import { deriveCsvImport } from "./derive.js";
 import { detectHeaderRow, parseCsv, type CsvSource } from "./parse.js";
@@ -153,9 +153,10 @@ export async function csvImportRoutes(app: FastifyInstance): Promise<void> {
       .returning();
     if (!row || !row.columnMapping) throw conflict("import is not ready to commit");
 
+    const importSource = (row.source as CsvSource).sheets ? "excel" : "csv";
+    let result: Awaited<ReturnType<typeof runKaneraBoardImport>>;
     try {
       const mapping = dto.csvColumnMapping.parse(row.columnMapping) as CsvColumnMapping;
-      const importSource = (row.source as CsvSource).sheets ? "excel" : "csv";
       const derived = deriveCsvImport(row.source as CsvSource, mapping, {
         actorId: req.auth.sub,
         workspaceId: row.workspaceId,
@@ -164,31 +165,32 @@ export async function csvImportRoutes(app: FastifyInstance): Promise<void> {
         now: row.createdAt,
       });
       const storage = await getStorageForClient(req.auth.cid);
-      const result = await db.transaction((tx) => runKaneraBoardImport(tx, {
+      result = await db.transaction(async (tx) => {
+        const imported = await runKaneraBoardImport(tx, {
           locale: requestLocale(req),
-        source: derived.archive,
-        body,
-        workspaceId: row.workspaceId,
-        auth: req.auth,
-        targetBoardId,
-        storage,
-        sourceLabel: importSource,
-      }));
-      await db.update(csvImports).set({
-        status: "completed",
-        result: result.summary,
-        mappings: body,
-        error: null,
-        updatedAt: new Date(),
-      }).where(eq(csvImports.id, importId));
-      await emitImportResult(result, row.workspaceId, targetBoardId);
-      await finishImportAnalytics(req, row.workspaceId, importSource);
-      await sendImportCompletedEmail(req, result, importSource);
-      return result.summary;
+          source: derived.archive,
+          body,
+          workspaceId: row.workspaceId,
+          auth: req.auth,
+          targetBoardId,
+          storage,
+          sourceLabel: importSource,
+        });
+        // Completed in the same transaction as the board: an import whose cards exist can never
+        // read as failed, which would invite a retry that imports everything twice.
+        await tx.update(csvImports)
+          .set({ status: "completed", result: imported.summary, mappings: body, error: null, updatedAt: new Date() })
+          .where(eq(csvImports.id, importId));
+        return imported;
+      });
     } catch (error) {
       const message = error instanceof Error ? error.message : "import failed";
-      await db.update(csvImports).set({ status: "failed", error: message, updatedAt: new Date() }).where(eq(csvImports.id, importId));
+      await db.update(csvImports).set({ status: "failed", error: message, updatedAt: new Date() })
+        .where(and(eq(csvImports.id, importId), eq(csvImports.status, "importing")));
       throw error;
     }
+
+    await publishCompletedImport(req, importId, result, row.workspaceId, targetBoardId, importSource);
+    return result.summary;
   });
 }
