@@ -280,6 +280,10 @@ const SIZE_FORMAT_OPTIONS: Intl.NumberFormatOptions = { minimumFractionDigits: 1
                         <button type="button" class="ne-attach-thumb is-doc" (click)="openAttachmentText(a.id, $event)" [kTooltip]="previewLabel(a.fileName)" [attr.aria-label]="previewTextLabel(a.fileName)">
                           <i aria-hidden="true" class="ti ti-file-text"></i>
                         </button>
+                      } @else if (isHtmlAttachment(a.mimeType, a.fileName)) {
+                        <button type="button" class="ne-attach-thumb is-doc" (click)="openAttachmentHtml(a.id, $event)" [kTooltip]="previewLabel(a.fileName)" [attr.aria-label]="previewHtmlLabel(a.fileName)">
+                          <i aria-hidden="true" class="ti ti-file-code"></i>
+                        </button>
                       } @else {
                         <a class="ne-attach-thumb is-doc" [href]="a.url" (click)="downloadAttachment(a.url, a.fileName); $event.preventDefault()" [kTooltip]="a.fileName">
                           <i aria-hidden="true" class="ti {{ attachmentIconClass(a.mimeType, a.fileName) }}"></i>
@@ -299,6 +303,8 @@ const SIZE_FORMAT_OPTIONS: Intl.NumberFormatOptions = { minimumFractionDigits: 1
                             <a class="ne-attach-name" [href]="a.url" (click)="openAttachmentMarkdown(a.id, $event)">{{ a.fileName }}</a>
                           } @else if (isTextAttachment(a.mimeType, a.fileName)) {
                             <a class="ne-attach-name" [href]="a.url" (click)="openAttachmentText(a.id, $event)">{{ a.fileName }}</a>
+                          } @else if (isHtmlAttachment(a.mimeType, a.fileName)) {
+                            <a class="ne-attach-name" [href]="a.url" (click)="openAttachmentHtml(a.id, $event)">{{ a.fileName }}</a>
                           } @else {
                             <a class="ne-attach-name" [href]="a.url" (click)="downloadAttachment(a.url, a.fileName); $event.preventDefault()">{{ a.fileName }}</a>
                           }
@@ -878,6 +884,10 @@ export class NoteEditorComponent implements OnDestroy {
     return $localize`:Button label:Preview text file ${fileName}:fileName:`;
   }
 
+  previewHtmlLabel(fileName: string): string {
+    return $localize`:Button label:Preview HTML ${fileName}:fileName:`;
+  }
+
   discardPreservedDraft() {
     this.preservedDraft.set(null);
     this.saveError.set(null);
@@ -1205,6 +1215,10 @@ export class NoteEditorComponent implements OnDestroy {
     return this.openAttachmentPreview(attachmentId, "text", event);
   }
 
+  openAttachmentHtml(attachmentId: string, event?: Event): boolean {
+    return this.openAttachmentPreview(attachmentId, "html", event);
+  }
+
   private openAttachmentPreview(attachmentId: string, mediaType: AttachmentPreviewType, event?: Event): boolean {
     return openAttachmentPreview(this.imageLightbox, this.lightboxAttachments(), attachmentId, mediaType, event);
   }
@@ -1247,6 +1261,10 @@ export class NoteEditorComponent implements OnDestroy {
 
   isTextAttachment(mime: string, fileName: string): boolean {
     return attachmentPreviewType(mime, fileName) === "text";
+  }
+
+  isHtmlAttachment(mime: string, fileName: string): boolean {
+    return attachmentPreviewType(mime, fileName) === "html";
   }
 
   // Suppress an attachment image / lock avatar whose signed token has expired

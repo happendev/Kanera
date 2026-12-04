@@ -323,7 +323,8 @@ export class GlobalWorkState {
   readonly canLoadMore = computed(() => Boolean(this.response().nextCursor));
 
   private initializedLens: WorkViewLens | null = null;
-  private readonly preferencesReady = signal(false);
+  /** The remembered definition is applied; until then `definition` is the default, not the reader's. */
+  readonly preferencesReady = signal(false);
   private requestVersion = 0;
   private realtimeAttached = false;
   private realtimeRefreshTimer: ReturnType<typeof setTimeout> | null = null;

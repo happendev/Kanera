@@ -105,16 +105,16 @@ test("a card-tile avatar opens the person's profile instead of the card, and Vie
   await expect(avatar).toHaveAttribute("aria-expanded", "true");
 
   await expect(profile.getByRole("link", { name: users.marcus.email })).toBeVisible();
-  await expect(profile.locator(".up-stat").filter({ hasText: "Open cards" }).locator("strong")).toHaveText(String(before.stats.openCards + 1));
+  await expect(profile.locator(".stat").filter({ hasText: "Open cards" }).locator(".stat-value")).toHaveText(String(before.stats.openCards + 1));
   await expect(profile.locator(".up-card").filter({ hasText: title })).toBeVisible();
-  await expect(profile.locator(".up-stat").filter({ hasText: "Done" }).locator("strong")).toHaveText(String(before.stats.completedCards + 1));
+  await expect(profile.locator(".stat").filter({ hasText: "Done" }).locator(".stat-value")).toHaveText(String(before.stats.completedCards + 1));
 
   // 18 Monday-first week columns of 7 days, ending on the running week; today is the last day that
   // is not in the future and must carry Marcus's completion.
-  const weeks = profile.locator(".up-week");
+  const weeks = profile.locator(".ag-week");
   await expect(weeks).toHaveCount(18);
-  for (const week of await weeks.all()) await expect(week.locator(".up-cell")).toHaveCount(7);
-  const today = weeks.last().locator(".up-cell:not(.is-future)").last();
+  for (const week of await weeks.all()) await expect(week.locator(".ag-cell")).toHaveCount(7);
+  const today = weeks.last().locator(".ag-cell:not(.is-future)").last();
   await expect(today).not.toHaveAttribute("data-level", "0");
   await profile.screenshot({ path: testInfo.outputPath("profile-from-tile.png") });
 
@@ -126,7 +126,7 @@ test("a card-tile avatar opens the person's profile instead of the card, and Vie
   await avatar.click();
   await expect(profile).toHaveAttribute("aria-busy", "false");
   await profile.getByRole("link", { name: "View cards" }).click();
-  await expect(page).toHaveURL(/\/team-cards$/, { timeout: 15_000 });
+  await expect(page).toHaveURL(/\/team-cards(\?view=overview)?$/, { timeout: 15_000 });
   // Team Cards opens on the overview, which focuses the person once the deep link has been applied.
   const overview = page.locator("k-team-overview");
   await expect(overview.locator(".person-name", { hasText: users.marcus.name })).toBeVisible({ timeout: 15_000 });

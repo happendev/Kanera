@@ -16,10 +16,10 @@ import { formatRelativeTime, formatTime, timeZoneOffsetMinutes } from "../date-f
 import { viewerTimeZone } from "../day-key.util";
 import { ToastService } from "../toast.service";
 import { TooltipDirective } from "../tooltip.directive";
-import { WEEKDAY_LABELS } from "../week-start";
+import { StatBarComponent, StatComponent } from "../stat-bar.component";
 import { appLocale } from "../../core/i18n/locale";
 import { icu } from "../../core/i18n/icu";
-import { buildProfileActivityGrid } from "./profile-activity-grid";
+import { ActivityWeekGridComponent } from "./activity-week-grid.component";
 import { UserProfileCardService, type UserProfileAction, type UserProfileRequest } from "./user-profile-card.service";
 
 /**
@@ -73,7 +73,7 @@ function zoneDifferenceLabel(theirZone: string, viewerZone: string, at: Date): s
 @Component({
   selector: "k-user-profile-popover",
   standalone: true,
-  imports: [AvatarComponent, RouterLink, TooltipDirective],
+  imports: [ActivityWeekGridComponent, AvatarComponent, RouterLink, StatBarComponent, StatComponent, TooltipDirective],
   hostDirectives: [AnchoredPanelDirective],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: "./user-profile-popover.component.html",
@@ -108,10 +108,6 @@ export class UserProfilePopoverComponent implements OnInit, AfterViewInit {
    */
   private lastAnchorRect: AnchorRect | null = null;
 
-  readonly skeletonWeeks = Array.from({ length: SKELETON_WEEKS }, (_, index) => index);
-  // Alternate rows only, as GitHub's grid does: seven labels in 12px rows overprint.
-  readonly weekdayLabels = WEEKDAY_LABELS.map((label, index) => index % 2 === 0 && index < 6 ? label : "");
-  readonly legendLevels = [0, 1, 2, 3, 4] as const;
   readonly showCardKeys = this.cardKeys.showCardKeys;
 
   constructor() {
@@ -212,11 +208,9 @@ export class UserProfilePopoverComponent implements OnInit, AfterViewInit {
 
   readonly weeks = computed(() => Math.max(1, Math.floor((this.profile()?.activity.days ?? SKELETON_WEEKS * 7) / 7)));
 
-  readonly grid = computed(() => {
+  readonly activityCounts = computed(() => {
     const profile = this.profile();
-    if (!profile) return null;
-    const counts = new Map(profile.activity.byDay.map((day) => [day.date, day.count]));
-    return buildProfileActivityGrid(counts, profile.today, this.weeks());
+    return profile ? new Map(profile.activity.byDay.map((day) => [day.date, day.count])) : null;
   });
 
   readonly recentCards = computed(() => this.profile()?.recentCards ?? []);
@@ -235,13 +229,6 @@ export class UserProfilePopoverComponent implements OnInit, AfterViewInit {
     return icu(
       $localize`:Profile card completed-cards count:{total, plural, =0 {No cards} one {# card} other {# cards}} in {weeks, plural, one {# week} other {# weeks}}`,
       { total, weeks: this.weeks() },
-    );
-  }
-
-  gridLabel(activeDays: number): string {
-    return icu(
-      $localize`:Accessible description of the completed-cards grid:{total, plural, one {# card completed} other {# cards completed}} over {activeDays, plural, one {# day} other {# days}} in the last {weeks, plural, one {# week} other {# weeks}}`,
-      { total: this.profile()?.activity?.total ?? 0, activeDays, weeks: this.weeks() },
     );
   }
 

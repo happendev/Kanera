@@ -161,6 +161,7 @@ export function parseTrelloExport(raw: unknown): ParsedTrelloImport {
       pos: asNumber(card.pos),
       closed: asBoolean(card.closed),
       due: asNullableString(card.due),
+      start: asNullableString(card.start),
       dueComplete: asBoolean(card.dueComplete),
       labelIds: asArray(card.idLabels).map((id) => asString(id)).filter(Boolean),
       memberIds: asArray(card.idMembers).map((id) => asString(id)).filter(Boolean),

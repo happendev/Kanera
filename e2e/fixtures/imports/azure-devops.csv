@@ -1,0 +1,4 @@
+ID,Work Item Type,Title 1,Title 2,Assigned To,State,Tags,Iteration Path,Target Date,Start Date,Description
+101,Feature,Checkout redesign,,Amelia Hart <e2e-amelia@kanera.test>,Active,web; payments,Shop\Sprint 1,2025-05-30,2025-05-01,<div>Rework the <b>checkout</b> flow.</div>
+102,User Story,,Saved cards,,New,payments,Shop\Sprint 2,,,
+103,Bug,Fix tax rounding,,,Closed,payments,Shop\Sprint 1,2025-05-09,,<p>Totals are off by a cent.</p>

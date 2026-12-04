@@ -126,6 +126,26 @@ export async function publishRealtimeEvent<E extends keyof ServerToClientEvents>
   return event ?? null;
 }
 
+/**
+ * One durable row per event for a run of events in one scope, without an INSERT and NOTIFY round
+ * trip each. The dispatcher claims by (created_at, id): rows of one statement share created_at, and
+ * their ids come from uuidv7(), which only increases within a backend, so the run keeps its order.
+ */
+export async function publishRealtimeEvents(
+  scope: EventOutboxScope,
+  scopeId: string,
+  events: { eventType: keyof ServerToClientEvents; payload: EventPayload<keyof ServerToClientEvents>; realtimeDispatched: boolean }[],
+): Promise<void> {
+  if (!events.length) return;
+  const workspaceId = scope === "workspace" ? scopeId : await workspaceForBoard(scopeId);
+  if (!workspaceId) return;
+  const actor = currentOutboxActor();
+  const inserted = await db.insert(eventOutbox).values(events.map(({ eventType, payload, realtimeDispatched }) => ({
+    scope, scopeId, workspaceId, boardId: scope === "board" ? scopeId : null, eventType, payload, actor, realtimeDispatched,
+  }))).returning({ id: eventOutbox.id });
+  if (inserted[0]) void notifyOutbox(inserted[0].id).catch(() => undefined);
+}
+
 export async function publishDirectRealtimeEvent<E extends keyof ServerToClientEvents>(
   scope: DirectRealtimeOutboxScope,
   scopeId: string,

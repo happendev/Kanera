@@ -11,6 +11,9 @@ export interface CsvSource {
   encoding: string;
   raggedRows: number;
   columnCount: number;
+  /** Set for spreadsheet workbooks: every sheet with data, and the one these rows came from. */
+  sheets?: Array<{ name: string; rowCount: number }>;
+  sheetName?: string;
 }
 
 export function parseCsv(buffer: Buffer): CsvSource {
@@ -25,16 +28,20 @@ export function parseCsv(buffer: Buffer): CsvSource {
   if (result.errors.some((error) => error.type === "Quotes")) {
     throw badRequest(`could not parse CSV: ${result.errors[0]?.message ?? "invalid quoting"}`);
   }
-  const originalRows = result.data
-    .map((row) => row.map((cell) => String(cell ?? "")))
-    .filter((row) => row.some((cell) => cell.trim() !== ""));
+  const grid = finalizeRows(result.data.map((row) => row.map((cell) => String(cell ?? ""))));
+  return { ...grid, delimiter: result.meta.delimiter, encoding: decoded.encoding };
+}
+
+/** Drops blank rows, enforces the row/column limits and pads ragged rows to a rectangle. */
+export function finalizeRows(cells: string[][]): Pick<CsvSource, "rows" | "raggedRows" | "columnCount"> {
+  const originalRows = cells.filter((row) => row.some((cell) => cell.trim() !== ""));
   if (originalRows.length === 0) throw badRequest("CSV did not contain any rows");
   if (originalRows.length > MAX_CSV_IMPORT_ROWS) throw badRequest(`CSV exceeds the ${MAX_CSV_IMPORT_ROWS.toLocaleString()} row limit`);
   const columnCount = Math.max(...originalRows.map((row) => row.length));
   if (columnCount > MAX_CSV_IMPORT_COLUMNS) throw badRequest(`CSV exceeds the ${MAX_CSV_IMPORT_COLUMNS} column limit`);
   const raggedRows = originalRows.filter((row) => row.length !== columnCount).length;
   const rows = originalRows.map((row) => [...row, ...Array.from({ length: columnCount - row.length }, () => "")]);
-  return { rows, delimiter: result.meta.delimiter, encoding: decoded.encoding, raggedRows, columnCount };
+  return { rows, raggedRows, columnCount };
 }
 
 // Header cells may legitimately repeat (Jira emits several `Labels`/`Comment` columns) and may be

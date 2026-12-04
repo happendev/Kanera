@@ -26,9 +26,13 @@ An organisation invite can now grant specific boards as **Editor** or **Observer
 - [Security] Emails when your password, two-factor settings or email address change
 - [MCP] On Kanera Cloud, AI agents can report errors and suggestions to the Kanera team
 - [Cards] JSON attachments open in the preview, pretty-printed
+- [Cards] HTML files can be attached and open in the preview as a rendered page
 - [Up next] Up next lights up when someone else changes it, until you open it
 - [Cards] Copy prompt in the card menu hands a card to a coding agent, ready to paste
 - [Scratchpad] Add to scratchpad from ⌘K, and turn a scratchpad line into a card
+- [Team Cards] My overview, and any teammate you pick on Team Cards, shows a completed-cards grid of up to a year; click any day to open its Work done
+- [Import] Import from Azure DevOps, ClickUp and GitHub Projects with an access token, or from their CSV or TSV exports, including attachments and images in descriptions and comments
+- [Import] Import Excel workbooks, choosing which sheet to read
 
 ## Improvements
 
@@ -38,7 +42,11 @@ An organisation invite can now grant specific boards as **Editor** or **Observer
 - [Notifications] Emails name the card or person, and card emails have an Open card button
 - [Mobile] Setup keeps its Create board and Continue buttons in view on phones
 - [Scratchpad] Pages are named after their first line, and page search looks inside pages
+- [Boards] The board overview, profile cards and Team Cards panels show their counts in one consistent style
+- [Team Cards] Back and Forward move between My Cards and Team Cards displays, and a copied link opens on the same one
+- [Boards] Work done can show any past day, not just the last 60 days
 - [Cards] View changes on a description shows the edit as the description reads, with new, removed and edited words highlighted in place
+- [Import] Trello imports keep start dates, due times and creation dates, and images in imported descriptions and comments show the copied files
 
 ## Bug fixes
 

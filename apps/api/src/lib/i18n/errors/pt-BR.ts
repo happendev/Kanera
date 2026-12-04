@@ -900,8 +900,6 @@ export const ptBR: ErrorCatalog = {
     "remindAt deve estar dentro dos próximos {days} dias.",
   "this attachment has no {variant} image":
     "Este anexo não tem uma imagem {variant}.",
-  "work-done history is limited to the last {days} days":
-    "O histórico de trabalho concluído é limitado aos últimos {days} dias.",
   "a card cannot be related to itself": "Um cartão não pode ser relacionado a si mesmo.",
   "a completed card cannot block another card": "Um cartão concluído não pode bloquear outro cartão.",
   "cards must be in the same workspace to be related": "Os cartões precisam estar no mesmo espaço de trabalho para serem relacionados.",
@@ -921,4 +919,38 @@ export const ptBR: ErrorCatalog = {
     "O provedor de entrada não está disponível.",
   "sign-in method not found":
     "Método de entrada não encontrado.",
+  "only spreadsheet imports have sheets":
+    "Somente importações de planilhas têm abas",
+  "could not read the spreadsheet":
+    "Não foi possível ler a planilha",
+  "spreadsheet did not contain any rows":
+    "A planilha não continha linhas",
+  "spreadsheet exceeds the {max} row limit":
+    "A planilha excede o limite de {max} linhas",
+  "spreadsheet exceeds the {max} column limit":
+    "A planilha excede o limite de {max} colunas",
+  "sheet {name} was not found in the spreadsheet":
+    "A aba {name} não foi encontrada na planilha",
+  "enter an Azure DevOps organization name or URL":
+    "Informe o nome ou a URL de uma organização do Azure DevOps",
+  "this project has no work items to import":
+    "Este projeto não tem itens de trabalho para importar",
+  "the selected lists have no tasks to import":
+    "As listas selecionadas não têm tarefas para importar",
+  "the selected lists have more than {max} tasks":
+    "As listas selecionadas têm mais de {max} tarefas",
+  "the project has more than {max} items":
+    "O projeto tem mais de {max} itens",
+  "the project has no items this token can read":
+    "O projeto não tem itens que este token possa ler",
+  "could not read from the connected service; try again in a few minutes":
+    "Não foi possível ler o serviço conectado; tente novamente em alguns minutos",
+  "there was nothing to import":
+    "Não havia nada para importar",
+  "the requested item was not found in the connected service":
+    "O item solicitado não foi encontrado no serviço conectado",
+  "the access token was rejected; check it is correct, unexpired and has read access":
+    "O token de acesso foi recusado; verifique se está correto, não expirou e tem acesso de leitura",
+  "the analysis was interrupted; start the import again":
+    "A análise foi interrompida; inicie a importação novamente",
 };

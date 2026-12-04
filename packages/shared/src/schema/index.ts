@@ -56,6 +56,7 @@ export * from "./invite-board-grant.js";
 export * from "./invite-workspace-grant.js";
 export * from "./internal-link.js";
 export * from "./kanera-board-import.js";
+export * from "./service-import.js";
 export * from "./list.js";
 export * from "./member-roles.js";
 export * from "./mfa.js";

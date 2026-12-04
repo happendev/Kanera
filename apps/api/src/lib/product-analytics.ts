@@ -1,5 +1,5 @@
 import { requestContext } from "@fastify/request-context";
-import { clients, userAcquisitions, type SignInProvider, type SignupAcquisition } from "@kanera/shared/schema";
+import { clients, userAcquisitions, type ImportSourceName, type SignInProvider, type SignupAcquisition } from "@kanera/shared/schema";
 import { eq } from "drizzle-orm";
 import { PostHog } from "posthog-node";
 import { db } from "../db.js";
@@ -59,7 +59,7 @@ export interface ServerAnalyticsEventMap {
   board_imported: {
     user_id: string;
     workspace_id: string;
-    import_source_category: "trello" | "kanera" | "csv" | "other";
+    import_source_category: ImportSourceName | "other";
     event_version: number;
   };
   meaningful_work_created: {

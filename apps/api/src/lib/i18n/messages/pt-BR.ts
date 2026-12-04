@@ -527,7 +527,7 @@ const ptBR: ServerMessages = {
       preheader: ({ cards, source }) => `${plural(cards, "cartão transferido", "cartões transferidos")} de ${source}.`,
       heading: "Sua importação foi concluída",
       intro: ({ firstName, source, board }) => `Olá, ${firstName}. Sua importação de ${source} para ${board} foi concluída. Veja o que foi importado:`,
-      sources: { trello: "Trello", kanera: "uma exportação de quadro do Kanera", csv: "um arquivo CSV" },
+      sources: { trello: "Trello", kanera: "uma exportação de quadro do Kanera", csv: "um arquivo CSV", excel: "uma planilha do Excel", "azure-devops": "Azure DevOps", clickup: "ClickUp", github: "GitHub" },
       rows: { lists: "Listas", cards: "Cartões", checklistItems: "Itens de checklist", comments: "Comentários", attachments: "Anexos" },
       attachmentsSkipped: ({ count }) =>
         `${plural(count, "anexo foi ignorado", "anexos foram ignorados")}, geralmente porque o arquivo era grande demais ou não estava mais disponível na origem.`,

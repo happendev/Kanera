@@ -221,6 +221,7 @@ void test("POST /imports/:importId/commit imports a ready Trello session", async
         pos: 1,
         closed: false,
         due: "2026-01-01T09:00:00.000Z",
+        start: "2025-12-30T09:00:00.000Z",
         dueComplete: false,
         labelIds: ["trello-label"],
         memberIds: ["trello-member"],
@@ -358,7 +359,9 @@ void test("POST /imports/:importId/commit imports a ready Trello session", async
   assert.equal(card?.description?.includes("Imported Trello attachments"), true);
   assert.equal(card?.description?.includes("https://example.com/spec.txt"), true);
   assert.equal(card?.dueDateLocalDate, "2026-01-01");
-  assert.equal(card?.dueDateSlot, "anyTime");
+  // 09:00 keeps its time as the earliest slot that is not overdue sooner than Trello was.
+  assert.equal(card?.dueDateSlot, "morning");
+  assert.equal(card?.startDateLocalDate, "2025-12-30");
   const failedAttachmentCard = importedCards.find((candidate) => candidate.title === "Keep Trello link");
   assert.equal(failedAttachmentCard?.description?.includes("https://example.com/private.pdf"), true);
   const importedAttachments = await db.select().from(cardAttachments).where(eq(cardAttachments.cardId, card!.id));

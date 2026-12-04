@@ -129,7 +129,7 @@ test("Team overview shows each teammate's in-progress work, own activity, queue 
   await expect(row(inProgressSection, workedOn).locator(".row-time.is-running")).toHaveText(/^\s*(<1|\d+)m\s*$/);
   await expect(row(inProgressSection, workedOn).locator(".row-context")).toContainText("In Progress");
   await expect(row(inProgressSection, triaged).locator(".row-time.is-running")).toBeVisible();
-  await expect(stat(panel, "In progress")).toHaveClass(/\bis-active\b/);
+  await expect(stat(panel, "In progress")).toHaveClass(/\btone-accent\b/);
   await expect(stat(panel, "In progress").locator(".stat-value")).toHaveText("2");
 
   const recent = section(panel, "Recently active");
@@ -146,7 +146,7 @@ test("Team overview shows each teammate's in-progress work, own activity, queue 
   const assigned = section(panel, "Assigned");
   await expect(row(assigned, overdue).locator(".row-due")).toHaveClass(/\boverdue\b/);
   // The overdue count names both cards: one under "Assigned", the other flagged where it is shown.
-  await expect(stat(panel, "Overdue")).toHaveClass(/\bis-alert\b/);
+  await expect(stat(panel, "Overdue")).toHaveClass(/\btone-danger\b/);
   await expect(stat(panel, "Overdue").locator(".stat-value")).toHaveText("2");
   await expect(row(inProgressSection, workedOn).locator(".row-due.overdue")).toBeVisible();
   await expect(row(assigned, workedOn)).toHaveCount(0);
@@ -340,10 +340,30 @@ test("Team overview focuses one teammate with their Up next docked, curated from
   await expect(teammates).toHaveCount(1);
   await expect(page.locator("k-team-overview section.unowned")).toHaveCount(0);
   await expect(page.locator("k-team-overview .person-name")).toHaveText(otherName);
+  // A picked teammate's panel carries their completed-cards grid, the same one as their profile card.
+  const completed = teammates.locator(".section-completed");
+  // It fills the section with as many weeks as fit at the profile's cell size, and says how many.
+  await expect(completed.locator(".ag-weeks[aria-label]")).toBeVisible();
+  const shownWeeks = await completed.locator(".ag-week").count();
+  expect(shownWeeks).toBeGreaterThanOrEqual(18);
+  await expect(completed.locator(".section-summary")).toContainText(`in ${shownWeeks} weeks`);
+  await completed.screenshot({ path: test.info().outputPath("team-overview-completed.png") });
   // Their avatar opens their profile card, as avatars do everywhere else.
   await teammates.locator("k-avatar").first().click();
   await expect(page.getByRole("dialog", { name: `${otherName} profile` })).toBeVisible();
   await page.keyboard.press("Escape");
+  // Any day in it opens Work done on that day, however far back, still about them alone; the URL
+  // records the display, so Back returns to their overview.
+  const oldest = completed.locator(".ag-cell.is-selectable").first();
+  await oldest.click();
+  await expect(page).toHaveURL(/[?&]view=history\b/);
+  await expect(page.locator("k-work-done-view .wd-range-label")).not.toHaveText("Today");
+  // Loaded, not refused: an old day used to be rejected by the server.
+  await expect(page.locator("k-work-done-view .wd-empty")).not.toContainText("could not be loaded");
+  await expect(page.locator("k-activity-strip header")).not.toContainText("Past");
+  await page.goBack();
+  await expect(page).toHaveURL(/[?&]view=overview\b/);
+  await expect(page.locator("k-team-overview .person-name")).toHaveText(otherName);
   await page.locator("k-team-overview .person-focus").click();
   await expect(page.locator("k-team-overview section.person").nth(1)).toBeVisible();
 
@@ -484,6 +504,8 @@ test("My overview shows only the viewer's panel, live, and docks their own Up ne
   await expect(page.locator("k-team-overview section.unowned")).toHaveCount(0);
   await expect(page.getByText(theirs)).toHaveCount(0);
   await expect(page.getByText(unowned)).toHaveCount(0);
+  // The viewer's own completed-cards grid, as on their profile card.
+  await expect(panel.locator(".section-completed .ag-weeks[aria-label]")).toBeVisible();
 
   const inProgressSection = section(panel, "In progress");
   await expect(row(inProgressSection, started).locator(".row-time.is-running")).toBeVisible();
@@ -521,6 +543,10 @@ test("My overview shows only the viewer's panel, live, and docks their own Up ne
   await expect(panel).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   await page.screenshot({ path: test.info().outputPath("my-overview-phone.png") });
+
+  // A recent day in the viewer's grid opens their Work done on that day.
+  await panel.locator(".section-completed .ag-cell.is-selectable").last().click();
+  await expect(page.locator("k-work-done-view .wd-range-label")).toHaveText("Today");
 });
 
 test("Overview credits an automation's completion to the card's assignees, live", async ({ page, signIn, apiAs, pageAs, testWorkspace, uniqueName }) => {

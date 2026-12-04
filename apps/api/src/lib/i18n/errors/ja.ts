@@ -900,8 +900,6 @@ export const ja: ErrorCatalog = {
     "remindAtは{days}日以内で指定してください。",
   "this attachment has no {variant} image":
     "この添付ファイルには{variant}画像がありません。",
-  "work-done history is limited to the last {days} days":
-    "完了した作業の履歴は過去{days}日分に限られます。",
   "a card cannot be related to itself": "カードを自分自身に関連付けることはできません。",
   "a completed card cannot block another card": "完了したカードは他のカードをブロックできません。",
   "cards must be in the same workspace to be related": "関連付けるカードは同じワークスペースにある必要があります。",
@@ -921,4 +919,38 @@ export const ja: ErrorCatalog = {
     "ログインプロバイダーを利用できません。",
   "sign-in method not found":
     "ログイン方法が見つかりません。",
+  "only spreadsheet imports have sheets":
+    "シートがあるのはスプレッドシートのインポートだけです",
+  "could not read the spreadsheet":
+    "スプレッドシートを読み込めませんでした",
+  "spreadsheet did not contain any rows":
+    "スプレッドシートに行がありませんでした",
+  "spreadsheet exceeds the {max} row limit":
+    "スプレッドシートが {max} 行の上限を超えています",
+  "spreadsheet exceeds the {max} column limit":
+    "スプレッドシートが {max} 列の上限を超えています",
+  "sheet {name} was not found in the spreadsheet":
+    "スプレッドシートにシート {name} が見つかりませんでした",
+  "enter an Azure DevOps organization name or URL":
+    "Azure DevOps の組織名または URL を入力してください",
+  "this project has no work items to import":
+    "このプロジェクトにはインポートする作業項目がありません",
+  "the selected lists have no tasks to import":
+    "選択したリストにはインポートするタスクがありません",
+  "the selected lists have more than {max} tasks":
+    "選択したリストのタスクが {max} 件を超えています",
+  "the project has more than {max} items":
+    "プロジェクトのアイテムが {max} 件を超えています",
+  "the project has no items this token can read":
+    "このトークンで読み取れるアイテムがプロジェクトにありません",
+  "could not read from the connected service; try again in a few minutes":
+    "接続先のサービスを読み込めませんでした。数分後にもう一度お試しください",
+  "there was nothing to import":
+    "インポートするものがありませんでした",
+  "the requested item was not found in the connected service":
+    "要求された項目が接続先のサービスで見つかりませんでした",
+  "the access token was rejected; check it is correct, unexpired and has read access":
+    "アクセストークンが拒否されました。正しく、有効期限内で、読み取り権限があることを確認してください",
+  "the analysis was interrupted; start the import again":
+    "分析が中断されました。インポートをもう一度開始してください",
 };

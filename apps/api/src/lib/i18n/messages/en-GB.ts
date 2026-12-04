@@ -453,7 +453,7 @@ const enGB: ServerMessages = {
       preheader: ({ cards, source }) => `${cards} cards transferred from ${source}.`,
       heading: "Your import is complete",
       intro: ({ firstName, source, board }) => `Hi ${firstName}, your ${source} import into ${board} has finished. Here's what came across:`,
-      sources: { trello: "Trello", kanera: "Kanera board export", csv: "CSV file" },
+      sources: { trello: "Trello", kanera: "Kanera board export", csv: "CSV file", excel: "Excel spreadsheet", "azure-devops": "Azure DevOps", clickup: "ClickUp", github: "GitHub" },
       rows: { lists: "Lists", cards: "Cards", checklistItems: "Checklist items", comments: "Comments", attachments: "Attachments" },
       attachmentsSkipped: ({ count }) =>
         `${plural(count, "attachment was", "attachments were")} skipped, usually because the file was too large or no longer available at the source.`,

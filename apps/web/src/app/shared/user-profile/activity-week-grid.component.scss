@@ -1,0 +1,164 @@
+:host {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+// Two grids that share row geometry: weekday labels on the left, week columns filling every pixel to
+// the right. Cells are square via aspect-ratio, so their size comes from the host's width; the label
+// column's 1fr rows then resolve to exactly the same height as the cells beside them.
+.ag-grid {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  column-gap: 6px;
+}
+
+// 10px labels and 13px month row: off the type scale on purpose, sized to the cells they label.
+.ag-days {
+  display: grid;
+  grid-template-rows: 13px repeat(7, minmax(0, 1fr));
+  row-gap: 3px;
+  color: var(--text-muted);
+  font-size: 10px;
+  line-height: 1;
+
+  span {
+    display: flex;
+    align-items: center;
+  }
+}
+
+.ag-body {
+  display: grid;
+  grid-template-rows: 13px auto;
+  row-gap: 3px;
+  min-width: 0;
+}
+
+.ag-months {
+  display: grid;
+  grid-template-columns: repeat(var(--ag-weeks, 18), minmax(0, 1fr));
+  gap: 3px;
+  color: var(--text-muted);
+  font-size: 10px;
+  line-height: 13px;
+
+  // A label belongs to its column but reads across the next few; it must not widen its own column.
+  span {
+    min-width: 0;
+    overflow: visible;
+    white-space: nowrap;
+  }
+}
+
+.ag-weeks {
+  display: grid;
+  grid-template-columns: repeat(var(--ag-weeks, 18), minmax(0, 1fr));
+  gap: 3px;
+}
+
+.ag-week {
+  display: grid;
+  grid-template-rows: repeat(7, auto);
+  gap: 3px;
+}
+
+// Level ramp matches k-activity-strip's "success" tone, which Work done uses for its Completed strip:
+// the theme's --success mixed into the neutral fill at fixed steps.
+.ag-cell {
+  --cell-color: var(--success);
+  display: block;
+  aspect-ratio: 1;
+  border-radius: 2px;
+  background: var(--surface-2);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 5%, transparent);
+
+  &[data-level="1"] {
+    background: color-mix(in srgb, var(--cell-color) 28%, var(--surface-2));
+  }
+
+  &[data-level="2"] {
+    background: color-mix(in srgb, var(--cell-color) 50%, var(--surface-2));
+  }
+
+  &[data-level="3"] {
+    background: color-mix(in srgb, var(--cell-color) 72%, var(--surface-2));
+  }
+
+  &[data-level="4"] {
+    background: var(--cell-color);
+  }
+
+  // The rest of the running week: present to keep the grid square, but visibly not "no activity".
+  &.is-future {
+    background: transparent;
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 4%, transparent);
+  }
+
+  &.is-skeleton {
+    animation: ag-pulse 1.4s ease-in-out infinite;
+  }
+}
+
+// A day that opens Work done. Undoes the global button reset (36px tall, padded, accent hover) so it
+// is the same square as its neighbours, and rings on hover and focus rather than changing colour,
+// which would read as a different level.
+button.ag-cell.is-selectable {
+  width: auto;
+  min-width: 0;
+  height: auto;
+  padding: 0;
+  border: 0;
+  cursor: pointer;
+
+  // Each level restated, since the global button hover would otherwise paint them all accent.
+  &[data-level="0"]:hover:not(:disabled) { background: var(--surface-2); }
+  &[data-level="1"]:hover:not(:disabled) { background: color-mix(in srgb, var(--cell-color) 28%, var(--surface-2)); }
+  &[data-level="2"]:hover:not(:disabled) { background: color-mix(in srgb, var(--cell-color) 50%, var(--surface-2)); }
+  &[data-level="3"]:hover:not(:disabled) { background: color-mix(in srgb, var(--cell-color) 72%, var(--surface-2)); }
+  &[data-level="4"]:hover:not(:disabled) { background: var(--cell-color); }
+
+  &:hover:not(:disabled),
+  &:focus-visible {
+    box-shadow: inset 0 0 0 1px var(--text);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 1px;
+  }
+}
+
+.ag-legend {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 3px;
+  color: var(--text-muted);
+  font-size: 10px;
+
+  .ag-cell {
+    width: 10px;
+  }
+
+  span:first-child {
+    margin-right: 2px;
+  }
+
+  span:last-child {
+    margin-left: 2px;
+  }
+}
+
+@keyframes ag-pulse {
+  50% {
+    opacity: 0.55;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ag-cell.is-skeleton {
+    animation: none;
+  }
+}

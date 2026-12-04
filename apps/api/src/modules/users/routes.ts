@@ -110,6 +110,7 @@ export async function userRoutes(app: FastifyInstance) {
     if (!params.success) throw notFound("user not found");
     const targetId = params.data.userId;
     const query = dto.userProfileQuery.parse(req.query ?? {});
+    const activityDays = query.activityWeeks ? query.activityWeeks * 7 : USER_PROFILE_ACTIVITY_DAYS;
     const viewerId = req.auth.sub;
     const isSelf = targetId === viewerId;
 
@@ -238,7 +239,7 @@ export async function userRoutes(app: FastifyInstance) {
       return {
         ...base,
         stats: { openCards: 0, overdueCards: 0, completedCards: 0, completedDays: USER_PROFILE_COMPLETED_DAYS },
-        activity: { days: USER_PROFILE_ACTIVITY_DAYS, total: 0, byDay: [] },
+        activity: { days: activityDays, total: 0, byDay: [] },
         recentCards: [],
       };
     }
@@ -246,12 +247,14 @@ export async function userRoutes(app: FastifyInstance) {
     const cardAccess = cardAccessCondition(viewerId, accessibleBoards, cardSummaryDueColumns);
     const overdue = overdueSql(cardSummaryDueColumns);
     const activityScope = and(ownActivity(targetId), visibleActivity(viewerId, accessibleBoards));
+    // Recently worked on keeps the default window whatever grid was asked for: a longer one would
+    // only widen its scan for cards that are no longer recent.
     const gridStart = windowStartSql(timeZone, USER_PROFILE_ACTIVITY_DAYS);
 
-    // The grid window as instants: local midnight USER_PROFILE_ACTIVITY_DAYS - 1 days ago up to the
-    // start of tomorrow, both in the bucketing zone, so the oldest and newest columns are whole days.
+    // The grid window as instants: local midnight activityDays - 1 days ago up to the start of
+    // tomorrow, both in the bucketing zone, so the oldest and newest columns are whole days.
     const [window] = await db.execute<{ from: Date; to: Date }>(sql`
-      select ${gridStart} as "from",
+      select ${windowStartSql(timeZone, activityDays)} as "from",
         (date_trunc('day', now() at time zone ${timeZone}::text) + interval '1 day') at time zone ${timeZone}::text as "to"
     `).then((result) => result.rows);
 
@@ -352,7 +355,7 @@ export async function userRoutes(app: FastifyInstance) {
         completedDays: USER_PROFILE_COMPLETED_DAYS,
       },
       activity: {
-        days: USER_PROFILE_ACTIVITY_DAYS,
+        days: activityDays,
         total: completedDays.reduce((sum, day) => sum + day.completed, 0),
         byDay: completedDays.map((day) => ({ date: day.date, count: day.completed })),
       },

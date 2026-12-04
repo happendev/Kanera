@@ -159,6 +159,16 @@ function normalizeTimezone(value: string | undefined): string {
   }
 }
 
+/**
+ * Uploaded HTML attachments run their scripts in a sandboxed, opaque-origin frame on the web app's
+ * own site, and such frames send `Origin: null`. SameSite=Lax is this cookie's CSRF boundary, and
+ * whether browsers treat that frame as cross-site varies, so the routes that spend or revoke the
+ * refresh cookie refuse opaque origins outright: an attachment must never rotate or end a session.
+ */
+function rejectOpaqueOrigin(origin: string | undefined) {
+  if (origin === "null") throw forbidden();
+}
+
 export async function authRoutes(app: FastifyInstance) {
   // Per-IP brute-force / abuse throttle for unauthenticated auth endpoints. Valkey makes the
   // buckets global across API processes; keys stay action-scoped so login attempts do not drain
@@ -651,6 +661,7 @@ export async function authRoutes(app: FastifyInstance) {
   });
 
   app.post("/auth/refresh", async (req, reply) => {
+    rejectOpaqueOrigin(req.headers.origin);
     const body = dto.refreshBody.parse(req.body ?? {});
     const raw = req.cookies[REFRESH_COOKIE];
     if (!raw) {
@@ -713,6 +724,7 @@ export async function authRoutes(app: FastifyInstance) {
   });
 
   app.post("/auth/logout", async (req, reply) => {
+    rejectOpaqueOrigin(req.headers.origin);
     const raw = req.cookies[REFRESH_COOKIE];
     if (raw) {
       await db

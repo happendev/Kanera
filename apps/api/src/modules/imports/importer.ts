@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { colorTokenSchema, customFieldValueColumns } from "@kanera/shared/dto";
 import { SOURCE_LOCALE, type Locale } from "@kanera/shared/locales";
 import { importText } from "../../lib/i18n/messages/imports.js";
@@ -22,7 +23,6 @@ import {
   customFields,
   lists,
   users,
-  workspaceMembers,
   workspaces,
 } from "@kanera/shared/schema";
 import type { ActivityEvent, Board, Card, CardLabel, CustomField, List } from "@kanera/shared/schema";
@@ -32,7 +32,9 @@ import { recordActivity } from "../../lib/activity.js";
 import { allocateCardKeys } from "../../lib/card-keys.js";
 import { downloadTrelloAttachment } from "./trello-attachment-download.js";
 import { badRequest } from "../../lib/errors.js";
-import { localDateParts } from "../../lib/local-date.js";
+import { clampStartToDue } from "../../lib/due-date.js";
+import { wallClockPartsOrUtc } from "../../lib/date-time-formatter.js";
+import { DUE_DATE_SLOT_TIMES, type CardDueDateSlot } from "@kanera/shared/due-date-slots";
 import type { UploadEntitlements } from "../../lib/entitlements.js";
 import { generateCoverImage, generateThumbnail, isProcessableImage } from "../../lib/image.js";
 import { unsignedMediaUrl, withSignedMedia } from "../../lib/media-keys.js";
@@ -42,7 +44,7 @@ import type { StorageProvider } from "../../lib/storage/index.js";
 import { attachmentCoverStorageKey, attachmentThumbnailStorageKey, cardAttachmentStorageKey } from "../../lib/storage/keys.js";
 import { assertBoardLimit } from "../../lib/tier-limits.js";
 import type { NormalizedTrelloBoard, TrelloAttachmentSource, TrelloCardSource, TrelloChecklistSource, TrelloCustomFieldSource } from "./types.js";
-import { insertMany, mapWithConcurrency, toWireImportedCard } from "./shared.js";
+import { importMemberTargets, insertMany, mapWithConcurrency, toWireImportedCard } from "./shared.js";
 import { trelloCustomFieldTypeToKanera } from "./colors.js";
 import { requestScheduleRecheckForBoards } from "../../lib/schedule-events.js";
 
@@ -114,16 +116,43 @@ function ownMapping<T>(mappings: Record<string, T>, id: string): T | undefined {
   return Object.hasOwn(mappings, id) ? mappings[id] : undefined;
 }
 
-function dueParts(iso: string | null, timezone: string) {
-  if (!iso) return { dueDateLocalDate: null, dueDateSlot: null, dueDateTimezone: null };
+function usableInstant(iso: string | null): Date | null {
+  if (!iso) return null;
   const date = new Date(iso);
-  if (Number.isNaN(date.getTime()) || date.getUTCFullYear() < 1) return { dueDateLocalDate: null, dueDateSlot: null, dueDateTimezone: null };
-  const local = localDateParts(date, timezone);
+  return Number.isNaN(date.getTime()) || date.getUTCFullYear() < 1 ? null : date;
+}
+
+// Kanera due dates carry a slot, not a clock time. Take the earliest slot whose cut-off is at or
+// after Trello's time, so an imported card never turns overdue before it would have in Trello.
+const SLOTS_BY_CUTOFF = (Object.entries(DUE_DATE_SLOT_TIMES) as [CardDueDateSlot, { hour: number; minute: number }][])
+  .sort(([, a], [, b]) => a.hour * 60 + a.minute - (b.hour * 60 + b.minute));
+
+function slotForTime(hour: number, minute: number): CardDueDateSlot {
+  const minutes = hour * 60 + minute;
+  return SLOTS_BY_CUTOFF.find(([, cutoff]) => cutoff.hour * 60 + cutoff.minute >= minutes)?.[0] ?? "anyTime";
+}
+
+function dueParts(iso: string | null, timezone: string) {
+  const date = usableInstant(iso);
+  if (!date) return { dueDateLocalDate: null, dueDateSlot: null, dueDateTimezone: null };
+  const local = wallClockPartsOrUtc(date, timezone);
   return {
     dueDateLocalDate: local.date,
-    dueDateSlot: "anyTime",
+    dueDateSlot: slotForTime(local.hour, local.minute),
     dueDateTimezone: timezone,
   } as const;
+}
+
+function localDateOf(iso: string | null, timezone: string): string | null {
+  const date = usableInstant(iso);
+  return date ? wallClockPartsOrUtc(date, timezone).date : null;
+}
+
+/** Trello ids are Mongo ObjectIds: the first 8 hex digits are the creation time in Unix seconds. */
+function trelloIdCreatedAt(id: string): Date | null {
+  if (!/^[0-9a-f]{24}$/iu.test(id)) return null;
+  const date = new Date(Number.parseInt(id.slice(0, 8), 16) * 1_000);
+  return date.getUTCFullYear() >= 2011 && date.getTime() <= Date.now() ? date : null;
 }
 
 function attachmentLinksSection(attachments: TrelloAttachmentSource[]): string | null {
@@ -220,30 +249,51 @@ function trelloImportedFileName(attachment: TrelloAttachmentSource, response: Re
   return disambiguateGenericFileName(preferred, attachment.id);
 }
 
-async function copyTrelloAttachments(ctx: ImportContext, cardIdByTrelloId: Map<string, string>): Promise<{ rows: CardAttachmentRow[]; coverUpdates: Map<string, string> }> {
-  const rows: CardAttachmentRow[] = [];
-  const coverUpdates = new Map<string, string>();
+type StoredTrelloAttachment = {
+  attachment: TrelloAttachmentSource;
+  card: TrelloCardSource;
+  cardId: string;
+  fileName: string;
+  fileKey: string;
+  byteSize: number;
+  mimeType: string;
+  thumbnailUrl: string | null;
+  thumbnailFileKey: string | null;
+  coverImageUrl: string | null;
+  coverImageFileKey: string | null;
+  coverImageWidth: number | null;
+  coverImageHeight: number | null;
+  coverImageColor: string | null;
+};
+
+/**
+ * Downloads every uploaded Trello file into storage. It runs no query on the import transaction, so
+ * the caller can finish it before taking the workspace's card-counter lock. Warnings are returned
+ * rather than pushed so the caller can report them where the copy used to run.
+ */
+async function storeTrelloAttachments(ctx: ImportContext, cardIdByTrelloId: Map<string, string>): Promise<{ uploads: StoredTrelloAttachment[]; warnings: string[] }> {
+  const warnings: string[] = [];
   const uploadedAttachments = ctx.source.cards.flatMap((card) =>
     card.attachments
       .filter((attachment) => attachment.isUpload)
       .map((attachment) => ({ card, attachment, cardId: cardIdByTrelloId.get(card.id) }))
       .filter((entry): entry is { card: TrelloCardSource; attachment: TrelloAttachmentSource; cardId: string } => !!entry.cardId)
   );
-  if (uploadedAttachments.length === 0) return { rows, coverUpdates };
+  if (uploadedAttachments.length === 0) return { uploads: [], warnings };
 
   if (ctx.body.options.attachmentCopyMode === "skip") {
-    ctx.warnings.push(importText(ctx.locale, "trelloSkipped", { count: uploadedAttachments.length }));
-    return { rows, coverUpdates };
+    warnings.push(importText(ctx.locale, "trelloSkipped", { count: uploadedAttachments.length }));
+    return { uploads: [], warnings };
   }
   if (!ctx.storage || !ctx.trelloApiKey || !ctx.trelloToken) {
-    ctx.warnings.push(importText(ctx.locale, "trelloDisconnected", { count: uploadedAttachments.length }));
-    return { rows, coverUpdates };
+    warnings.push(importText(ctx.locale, "trelloDisconnected", { count: uploadedAttachments.length }));
+    return { uploads: [], warnings };
   }
 
   const entitlements = ctx.uploadEntitlements;
   if (!entitlements) {
-    ctx.warnings.push(importText(ctx.locale, "trelloLimits", { count: uploadedAttachments.length }));
-    return { rows, coverUpdates };
+    warnings.push(importText(ctx.locale, "trelloLimits", { count: uploadedAttachments.length }));
+    return { uploads: [], warnings };
   }
   const progress: TrelloAttachmentImportProgress = {
     phase: "attachments",
@@ -262,22 +312,7 @@ async function copyTrelloAttachments(ctx: ImportContext, cardIdByTrelloId: Map<s
   };
   await reportProgress(true);
   let acceptedBytes = 0;
-  type Prepared = {
-    attachment: TrelloAttachmentSource;
-    card: TrelloCardSource;
-    cardId: string;
-    fileName: string;
-    fileKey: string;
-    byteSize: number;
-    mimeType: string;
-    thumbnailUrl: string | null;
-    thumbnailFileKey: string | null;
-    coverImageUrl: string | null;
-    coverImageFileKey: string | null;
-    coverImageWidth: number | null;
-    coverImageHeight: number | null;
-    coverImageColor: string | null;
-  } | { warning: string; reason: string };
+  type Prepared = StoredTrelloAttachment | { warning: string; reason: string };
   const failureReasons = new Map<string, number>();
 
   const prepared = await mapWithConcurrency(uploadedAttachments, ATTACHMENT_COPY_CONCURRENCY, async ({ attachment, card, cardId }): Promise<Prepared> => {
@@ -341,13 +376,19 @@ async function copyTrelloAttachments(ctx: ImportContext, cardIdByTrelloId: Map<s
     return outcome;
   });
 
-  const uploads = prepared.filter((entry): entry is Extract<Prepared, { fileKey: string }> => "fileKey" in entry);
+  const uploads = prepared.filter((entry): entry is StoredTrelloAttachment => "fileKey" in entry);
   for (const entry of prepared) {
     if (!("warning" in entry)) continue;
     failureReasons.set(entry.reason, (failureReasons.get(entry.reason) ?? 0) + 1);
   }
-  for (const [reason, count] of failureReasons) ctx.warnings.push(importText(ctx.locale, "trelloFailures", { count, reason }));
-  for (const entry of prepared.filter((item): item is Extract<Prepared, { warning: string; reason: string }> => "warning" in item).slice(0, 10)) ctx.warnings.push(entry.warning);
+  for (const [reason, count] of failureReasons) warnings.push(importText(ctx.locale, "trelloFailures", { count, reason }));
+  for (const entry of prepared.filter((item): item is Extract<Prepared, { warning: string; reason: string }> => "warning" in item).slice(0, 10)) warnings.push(entry.warning);
+  return { uploads, warnings };
+}
+
+async function insertTrelloAttachments(ctx: ImportContext, uploads: StoredTrelloAttachment[]): Promise<{ rows: CardAttachmentRow[]; coverUpdates: Map<string, string> }> {
+  const rows: CardAttachmentRow[] = [];
+  const coverUpdates = new Map<string, string>();
   const inserted = await insertMany<Record<string, unknown>, typeof cardAttachments.$inferSelect>(ctx.tx, cardAttachments, uploads.map((upload) => ({
     cardId: upload.cardId,
     clientId: ctx.clientId,
@@ -405,6 +446,7 @@ function customFieldValueFor(
   sourceField: TrelloCustomFieldSource | undefined,
   item: TrelloCardSource["customFieldItems"][number],
   optionMap: Map<string, string>,
+  timezone: string,
 ): Record<string, unknown> | null {
   const value = item.value && typeof item.value === "object" && !Array.isArray(item.value)
     ? item.value as Record<string, unknown>
@@ -420,7 +462,9 @@ function customFieldValueFor(
     return null;
   }
   if (field.type === "date") {
-    const date = typeof value.date === "string" ? value.date.slice(0, 10) : null;
+    // Trello stores the picked day as an instant; reading its UTC date shifts it a day for anyone
+    // east or west of UTC, so take the day in the importer's own timezone.
+    const date = typeof value.date === "string" ? (localDateOf(value.date, timezone) ?? value.date.slice(0, 10)) : null;
     // Plans stored before analyze validated these values can still hold one; skip it, not the import.
     const parsed = date ? customFieldValueColumns.valueDate.safeParse(date) : null;
     return parsed?.success && parsed.data ? { valueDate: parsed.data } : null;
@@ -684,8 +728,8 @@ export async function runTrelloImport(
     targetBoardId: null,
     ...args,
   };
-  const [workspaceUserRows, actorRow] = await Promise.all([
-    tx.select({ userId: workspaceMembers.userId }).from(workspaceMembers).where(eq(workspaceMembers.workspaceId, ctx.workspaceId)),
+  const [workspaceUserIds, actorRow] = await Promise.all([
+    importMemberTargets(tx, ctx.workspaceId),
     tx.select({ timezone: users.timezone, displayName: users.displayName, avatarUrl: users.avatarUrl, homeClientId: users.clientId }).from(users).where(eq(users.id, ctx.actorId)).limit(1),
   ]);
   ctx.actorTimezone = actorRow[0]?.timezone ?? ctx.actorTimezone;
@@ -693,21 +737,56 @@ export async function runTrelloImport(
   ctx.actorAvatarUrl = actorRow[0]
     ? withSignedMedia(actorRow[0].homeClientId, { avatarUrl: actorRow[0].avatarUrl }).avatarUrl
     : null;
-  const workspaceUserIds = new Set(workspaceUserRows.map((row) => row.userId));
   for (const targetUserId of Object.values(ctx.body.members)) {
     if (targetUserId && !workspaceUserIds.has(targetUserId)) throw badRequest("member mapping target not found in workspace");
   }
 
+  // Which cards come across follows from the request alone (a list is created, mapped or skipped),
+  // and their ids are chosen here, so every file can be stored before the first write. Allocating
+  // card keys below locks the workspace's card counter until commit; downloading under that lock
+  // made every other card creation in the workspace wait, and time out, for the whole copy.
+  const importedListIds = new Set(ctx.source.lists.filter((list) => (ownMapping(ctx.body.lists, list.id)?.action ?? "skip") !== "skip").map((list) => list.id));
+  const closedListIds = new Set(ctx.source.lists.filter((list) => list.closed).map((list) => list.id));
+  const importCards = ctx.source.cards.filter((card) =>
+    importedListIds.has(card.listId) &&
+    (ctx.body.options.includeArchived || (!card.closed && !closedListIds.has(card.listId)))
+  );
+  const cardIdByTrelloId = new Map(importCards.map((card) => [card.id, randomUUID()]));
+  const stored = await storeTrelloAttachments(ctx, cardIdByTrelloId);
+  if (ctx.onAttachmentProgress) {
+    const uploadedAttachmentCount = importCards.reduce((sum, card) => sum + card.attachments.filter((attachment) => attachment.isUpload).length, 0);
+    await ctx.onAttachmentProgress({
+      phase: "finalizing",
+      total: uploadedAttachmentCount,
+      processed: uploadedAttachmentCount,
+      imported: stored.uploads.length,
+      skipped: Math.max(0, uploadedAttachmentCount - stored.uploads.length),
+    });
+  }
+  try {
+    return await writeTrelloImport(ctx, { closedListIds, importCards, cardIdByTrelloId, stored });
+  } catch (error) {
+    // Nothing references the stored files once the import rolls back; remove them rather than
+    // leave them counting against nobody's quota. Best effort: the import error is what matters.
+    const fileKeys = stored.uploads.flatMap((upload) => [upload.fileKey, upload.thumbnailFileKey, upload.coverImageFileKey]).filter((key): key is string => !!key);
+    await mapWithConcurrency(fileKeys, ATTACHMENT_COPY_CONCURRENCY, (key) => ctx.storage!.delete(key).catch(() => undefined));
+    throw error;
+  }
+}
+
+async function writeTrelloImport(ctx: ImportContext, prepared: {
+  closedListIds: Set<string>;
+  importCards: TrelloCardSource[];
+  cardIdByTrelloId: Map<string, string>;
+  stored: { uploads: StoredTrelloAttachment[]; warnings: string[] };
+}): Promise<TrelloImportResult> {
+  const { tx } = ctx;
+  const { closedListIds, importCards, cardIdByTrelloId, stored } = prepared;
   const board = await createBoard(ctx);
   const listMapping = await mapLists(ctx);
   const labelMapping = await mapLabels(ctx);
   const fieldMapping = await mapCustomFields(ctx);
   const skippedListIds = new Set(ctx.source.lists.filter((list) => !listMapping.map.has(list.id)).map((list) => list.id));
-  const closedListIds = new Set(ctx.source.lists.filter((list) => list.closed).map((list) => list.id));
-  const importCards = ctx.source.cards.filter((card) =>
-    listMapping.map.has(card.listId) &&
-    (ctx.body.options.includeArchived || (!card.closed && !closedListIds.has(card.listId)))
-  );
   const targetListIds = Array.from(new Set(importCards.map((card) => listMapping.map.get(card.listId)!)));
   const tailRows = targetListIds.length === 0
     ? []
@@ -725,8 +804,10 @@ export async function runTrelloImport(
     nextPositionByList.set(listId, position);
     const due = dueParts(card.due, ctx.actorTimezone);
     const completedAt = card.dueComplete ? new Date() : null;
+    const createdAt = trelloIdCreatedAt(card.id);
     return {
       ...cardIdentities[cardIndex]!,
+      id: cardIdByTrelloId.get(card.id)!,
       listId,
       boardId: board.id,
       title: card.name,
@@ -735,17 +816,17 @@ export async function runTrelloImport(
       dueDateLocalDate: due.dueDateLocalDate,
       dueDateSlot: due.dueDateSlot,
       dueDateTimezone: due.dueDateTimezone,
+      startDateLocalDate: clampStartToDue(localDateOf(card.start ?? null, ctx.actorTimezone), due.dueDateLocalDate),
       completedAt,
-      archivedAt: card.closed ? new Date() : null,
+      // A card in an archived list was out of sight in Trello too, even if the card itself was open.
+      archivedAt: card.closed || closedListIds.has(card.listId) ? new Date() : null,
+      ...(createdAt ? { createdAt } : {}),
       createdById: ctx.actorId,
     };
   });
   const insertedCards = await insertMany<typeof cardRows[number], Card>(tx, cards, cardRows);
   // Imported bars join the board's schedule in one go; one recheck per board covers the batch.
   await requestScheduleRecheckForBoards(tx, insertedCards.filter((card) => card.dueDateLocalDate || card.startDateLocalDate).map((card) => card.boardId));
-  const cardIdByTrelloId = new Map<string, string>();
-  insertedCards.forEach((card, index) => cardIdByTrelloId.set(importCards[index]!.id, card.id));
-
   const preservedAttachmentLinks = importCards.reduce((sum, card) => sum + card.attachments.length, 0);
 
   const labelAssignments: { cardId: string; labelId: string }[] = [];
@@ -776,7 +857,7 @@ export async function runTrelloImport(
       const field = fieldMapping.map.get(item.fieldId);
       const sourceField = ctx.source.customFields.find((candidate) => candidate.id === item.fieldId);
       if (!field || !sourceField || field.type !== trelloCustomFieldTypeToKanera(sourceField.type)) continue;
-      const value = customFieldValueFor(field, sourceField, item, fieldMapping.optionMap);
+      const value = customFieldValueFor(field, sourceField, item, fieldMapping.optionMap, ctx.actorTimezone);
       if (!value) continue;
       fieldValues.push({ cardId, fieldId: field.id, ...value });
     }
@@ -842,17 +923,8 @@ export async function runTrelloImport(
   }
   const insertedComments = await insertMany<typeof commentRows[number], typeof comments.$inferSelect>(tx, comments, commentRows);
 
-  const copiedAttachments = await copyTrelloAttachments(ctx, cardIdByTrelloId);
-  if (ctx.onAttachmentProgress) {
-    const uploadedAttachmentCount = importCards.reduce((sum, card) => sum + card.attachments.filter((attachment) => attachment.isUpload).length, 0);
-    await ctx.onAttachmentProgress({
-      phase: "finalizing",
-      total: uploadedAttachmentCount,
-      processed: uploadedAttachmentCount,
-      imported: copiedAttachments.rows.length,
-      skipped: Math.max(0, uploadedAttachmentCount - copiedAttachments.rows.length),
-    });
-  }
+  ctx.warnings.push(...stored.warnings);
+  const copiedAttachments = await insertTrelloAttachments(ctx, stored.uploads);
   for (const [cardId, coverAttachmentId] of copiedAttachments.coverUpdates) {
     await tx.update(cards).set({ coverAttachmentId, updatedAt: new Date() }).where(eq(cards.id, cardId));
   }
