@@ -230,7 +230,7 @@ describe("DescriptionEditorComponent", () => {
       });
 
       it("does not upload unsupported pasted files", () => {
-        const file = new File(["html"], "page.html", { type: "text/html" });
+        const file = new File(["archive"], "archive.rar", { type: "application/vnd.rar" });
         const event = pasteEvent({ items: [clipboardFileItem(file)], files: [file] });
 
         editorDom().dispatchEvent(event);
@@ -341,7 +341,7 @@ describe("DescriptionEditorComponent", () => {
       });
 
       it("does not upload unsupported dropped files", () => {
-        const file = new File(["html"], "page.html", { type: "text/html" });
+        const file = new File(["archive"], "archive.rar", { type: "application/vnd.rar" });
         const event = dragEvent("drop", { types: ["Files"], files: [file] });
 
         editorDom().dispatchEvent(event);
