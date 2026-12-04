@@ -26,6 +26,7 @@ An organisation invite can now grant specific boards as **Editor** or **Observer
 - [Security] Emails when your password, two-factor settings or email address change
 - [MCP] On Kanera Cloud, AI agents can report errors and suggestions to the Kanera team
 - [Cards] JSON attachments open in the preview, pretty-printed
+- [Cards] HTML files can be attached and open in the preview as a rendered page
 - [Up next] Up next lights up when someone else changes it, until you open it
 - [Cards] Copy prompt in the card menu hands a card to a coding agent, ready to paste
 - [Scratchpad] Add to scratchpad from ⌘K, and turn a scratchpad line into a card

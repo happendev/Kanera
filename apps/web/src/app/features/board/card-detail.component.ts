@@ -207,6 +207,7 @@ export class CardDetailComponent {
     previewPdf: (fileName: string) => $localize`:Button label:Preview PDF ${fileName}:fileName:`,
     previewMarkdown: (fileName: string) => $localize`:Button label:Preview Markdown ${fileName}:fileName:`,
     previewText: (fileName: string) => $localize`:Button label:Preview text file ${fileName}:fileName:`,
+    previewHtml: (fileName: string) => $localize`:Button label:Preview HTML ${fileName}:fileName:`,
     removeCover: $localize`:Button - remove the card's cover image:Remove cover`,
     setAsCover: $localize`:Button - use this image as the card's cover:Set as cover`,
     checklistItemDetail: (text: string) => $localize`:Dialog label; text is the checklist item:Checklist item detail: ${text}:item:`,
@@ -484,6 +485,7 @@ export class CardDetailComponent {
       isPdf: attachmentPreviewType(attachment.mimeType, attachment.fileName) === "pdf",
       isMarkdown: attachmentPreviewType(attachment.mimeType, attachment.fileName) === "markdown",
       isText: attachmentPreviewType(attachment.mimeType, attachment.fileName) === "text",
+      isHtml: attachmentPreviewType(attachment.mimeType, attachment.fileName) === "html",
       thumbnailUrl: this.attachmentThumbUrl(attachment),
       iconClass: attachmentIconClass(attachment.mimeType, attachment.fileName),
       // Split back into its parts (every locale keeps the " • " separator) so each renders unbroken
@@ -595,6 +597,10 @@ export class CardDetailComponent {
     return this.openAttachmentPreview(attachmentId, "text", event);
   }
 
+  openAttachmentHtml(attachmentId: string, event?: Event): boolean {
+    return this.openAttachmentPreview(attachmentId, "html", event);
+  }
+
   private openAttachmentPreview(attachmentId: string, mediaType: AttachmentPreviewType, event?: Event): boolean {
     return openAttachmentPreview(this.imageLightbox, this.lightboxAttachments(), attachmentId, mediaType, event);
   }
@@ -615,7 +621,8 @@ export class CardDetailComponent {
       || this.openAttachmentAudio(attachmentId, event)
       || this.openAttachmentPdf(attachmentId, event)
       || this.openAttachmentMarkdown(attachmentId, event)
-      || this.openAttachmentText(attachmentId, event);
+      || this.openAttachmentText(attachmentId, event)
+      || this.openAttachmentHtml(attachmentId, event);
   }
 
   readonly currentUserId = computed(() => this.auth.user()?.id);

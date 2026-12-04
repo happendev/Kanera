@@ -12775,6 +12775,14 @@
       "src/app/features/notes/note-editor.component.ts"
     ]
   },
+  "9109448543268503202": "Preview HTML {$fileName}",
+  "@9109448543268503202": {
+    "description": "Button label",
+    "x-files": [
+      "src/app/features/board/card-detail.component.ts",
+      "src/app/features/notes/note-editor.component.ts"
+    ]
+  },
   "7516702577636472089": "Set as cover",
   "@7516702577636472089": {
     "description": "Button - use this image as the card's cover",
@@ -13804,6 +13812,12 @@
       "src/app/features/board/image-lightbox.component.ts"
     ]
   },
+  "5013844220645681037": "Preview unavailable. Download the HTML file to view it.",
+  "@5013844220645681037": {
+    "x-files": [
+      "src/app/features/board/image-lightbox.component.ts"
+    ]
+  },
   "5990441989728893214": "This Markdown file is empty.",
   "@5990441989728893214": {
     "x-files": [
@@ -13864,6 +13878,13 @@
       "src/app/features/board/image-lightbox.component.ts"
     ]
   },
+  "1430830733351601378": "HTML attachment",
+  "@1430830733351601378": {
+    "description": "Stand-in name for an unnamed file",
+    "x-files": [
+      "src/app/features/board/image-lightbox.component.ts"
+    ]
+  },
   "3633698581834565671": "Text attachment",
   "@3633698581834565671": {
     "description": "Stand-in name for an unnamed file",
@@ -13880,6 +13901,13 @@
   "5660799560898659773": "PDF preview: {$fileName}",
   "@5660799560898659773": {
     "description": "Accessible title of the embedded PDF viewer",
+    "x-files": [
+      "src/app/features/board/image-lightbox.component.ts"
+    ]
+  },
+  "1930530118984421382": "HTML preview: {$fileName}",
+  "@1930530118984421382": {
+    "description": "Accessible title of the embedded HTML preview",
     "x-files": [
       "src/app/features/board/image-lightbox.component.ts"
     ]
@@ -13908,15 +13936,15 @@
       "src/app/features/board/image-lightbox.component.ts"
     ]
   },
-  "7838210692435855505": "{kind, select, video {Video preview: {fileName}} audio {Audio preview: {fileName}} pdf {PDF preview: {fileName}} markdown {Markdown preview: {fileName}} other {Image preview: {fileName}}}",
-  "@7838210692435855505": {
+  "8131971281631725027": "{kind, select, video {Video preview: {fileName}} audio {Audio preview: {fileName}} pdf {PDF preview: {fileName}} markdown {Markdown preview: {fileName}} html {HTML preview: {fileName}} other {Image preview: {fileName}}}",
+  "@8131971281631725027": {
     "description": "Dialog label for a file preview; fileName is the attachment name",
     "x-files": [
       "src/app/features/board/image-lightbox.service.ts"
     ]
   },
-  "3745937789032603914": "{kind, select, video {Video preview} audio {Audio preview} pdf {PDF preview} markdown {Markdown preview} other {Image preview}}",
-  "@3745937789032603914": {
+  "6668598989559446416": "{kind, select, video {Video preview} audio {Audio preview} pdf {PDF preview} markdown {Markdown preview} html {HTML preview} other {Image preview}}",
+  "@6668598989559446416": {
     "description": "Dialog label for a file preview",
     "x-files": [
       "src/app/features/board/image-lightbox.service.ts"

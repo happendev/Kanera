@@ -123,6 +123,31 @@ class PreviewTooLargeError extends Error {}
             }
           </div>
           }
+        } @else if (isHtml()) {
+          @if (pdfSrc(); as src) {
+          <!-- Uploaded HTML is attacker-controlled. sandbox without allow-same-origin gives the page an
+               opaque origin: its scripts run but cannot read Kanera's cookies, storage or DOM, and
+               without allow-forms/popups/top-navigation it cannot submit, open windows or redirect the
+               app. A blob: document also inherits this page's CSP, which blocks remote scripts. -->
+          <iframe
+            class="lb-pdf lb-html"
+            sandbox="allow-scripts"
+            referrerpolicy="no-referrer"
+            [src]="src"
+            [title]="htmlTitle()"
+            (click)="$event.stopPropagation()"
+          ></iframe>
+          } @else {
+          <div class="lb-file-card" (click)="$event.stopPropagation()">
+            <i aria-hidden="true" class="ti ti-file-code lb-file-icon"></i>
+            <span class="lb-file-card-name">{{ activeImage().fileName || htmlFallbackName }}</span>
+            @if (pdfLoading()) {
+            <span class="lb-file-hint" i18n>Loading preview…</span>
+            } @else {
+            <span class="lb-file-hint" i18n>Preview unavailable. Download the HTML file to view it.</span>
+            }
+          </div>
+          }
         } @else if (isMarkdown()) {
           <article class="lb-markdown" (click)="$event.stopPropagation()">
             @if (markdown(); as value) {
@@ -598,6 +623,8 @@ export class ImageLightboxComponent implements OnDestroy {
   readonly isPdf = computed(() => this.activeImage().mediaType === "pdf");
   readonly isMarkdown = computed(() => this.activeImage().mediaType === "markdown");
   readonly isText = computed(() => this.activeImage().mediaType === "text");
+  readonly isHtml = computed(() => this.activeImage().mediaType === "html");
+  // PDF and HTML both preview as a framed object URL, so they share the frame state below.
   readonly pdfSrc = signal<SafeResourceUrl | null>(null);
   readonly pdfLoading = signal(false);
   readonly markdown = signal<string | null>(null);
@@ -623,6 +650,7 @@ export class ImageLightboxComponent implements OnDestroy {
   readonly audioFallbackName = $localize`:Stand-in name for an unnamed file:Audio attachment`;
   readonly pdfFallbackName = $localize`:Stand-in name for an unnamed file:PDF attachment`;
   readonly markdownFallbackName = $localize`:Stand-in name for an unnamed file:Markdown attachment`;
+  readonly htmlFallbackName = $localize`:Stand-in name for an unnamed file:HTML attachment`;
   readonly textFallbackName = $localize`:Stand-in name for an unnamed file:Text attachment`;
   readonly markdownEmptyLabel = $localize`This Markdown file is empty.`;
   readonly textEmptyLabel = $localize`This text file is empty.`;
@@ -630,6 +658,7 @@ export class ImageLightboxComponent implements OnDestroy {
   readonly copiedTextLabel = $localize`:Button state after copying the file contents:Copied text`;
   readonly copiedLabel = $localize`:Tooltip after copying:Copied`;
   readonly pdfTitle = computed(() => $localize`:Accessible title of the embedded PDF viewer:PDF preview: ${this.activeImage().fileName || "attachment.pdf"}:fileName:`);
+  readonly htmlTitle = computed(() => $localize`:Accessible title of the embedded HTML preview:HTML preview: ${this.activeImage().fileName || "attachment.html"}:fileName:`);
   readonly imageTransform = computed(() =>
     `translate(${this.panX()}px, ${this.panY()}px) scale(${this.scale()})`,
   );
@@ -639,10 +668,10 @@ export class ImageLightboxComponent implements OnDestroy {
       const image = this.activeImage();
       this.resetPdfPreview();
       this.resetMarkdownPreview();
-      if (this.isPdf()) {
+      if (this.isPdf() || this.isHtml()) {
         const controller = new AbortController();
         this.pdfAbortController = controller;
-        void this.loadPdfPreview(image.src, controller);
+        void this.loadPdfPreview(image.src, controller, this.isHtml() ? "text/html" : "application/pdf");
       } else if (this.isMarkdown() || this.isText()) {
         const controller = new AbortController();
         this.markdownAbortController = controller;
@@ -787,16 +816,18 @@ export class ImageLightboxComponent implements OnDestroy {
     await this.mediaDownloads.download(image.src, image.fileName ?? "");
   }
 
-  private async loadPdfPreview(src: string, controller: AbortController) {
+  private async loadPdfPreview(src: string, controller: AbortController, type: "application/pdf" | "text/html") {
     this.pdfLoading.set(true);
     try {
       const response = await fetch(src, { signal: controller.signal });
       if (!response.ok) throw new Error(`PDF preview failed with status ${response.status}`);
       const source = await response.blob();
       if (controller.signal.aborted || this.pdfAbortController !== controller) return;
-      const pdf = source.type === "application/pdf"
+      // The media route serves HTML as octet-stream so it never renders on Kanera's origin; the
+      // type is restored only here, for the sandboxed frame.
+      const pdf = source.type === type
         ? source
-        : new Blob([source], { type: "application/pdf" });
+        : new Blob([source], { type });
       this.pdfObjectUrl = URL.createObjectURL(pdf);
       this.pdfSrc.set(this.sanitizer.bypassSecurityTrustResourceUrl(this.pdfObjectUrl));
     } catch {

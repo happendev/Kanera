@@ -3170,6 +3170,14 @@
         "apps/api/src/modules/imports/services/routes.ts"
       ],
       "directValidator": "dto.gitHubAnalyzeBody.parse(req.body"
+    },
+    "v30547589d82f": {
+      "status": "reviewed",
+      "reason": "Only the Origin header is read, compared to the literal \"null\" to refuse opaque-origin (sandboxed HTML attachment) requests; it is never stored or forwarded. Authentication, request locale, content type and rate limiting are handled by server/auth hooks.",
+      "references": [
+        "apps/api/src/auth/routes.ts#rejectOpaqueOrigin",
+        "apps/api/src/server.ts"
+      ]
     }
   },
   "evidenceFiles": {
@@ -3177,7 +3185,7 @@
     "apps/api/src/public-api-server.ts": "f43719873d6b03137063d0bd895e8cab4568ac8f86ccd055f41b9e62786b7d86",
     "apps/api/src/server.ts": "9771654cfba24235c0f45b106836ff143c5082ffa3aadd55cacbafde39187f0c",
     "apps/api/src/admin/plugin.ts": "285e7dd8ce6eefcd51458f4ab7c68423c884d81645526e6d806616a33a2139da",
-    "apps/api/src/auth/routes.ts": "2a6bb5de90b5b24f1c62ebfe075c02a40ddc653151ef2adec9b3037e882a107d",
+    "apps/api/src/auth/routes.ts": "4e3e8317fefe56735846d1eeff21aa4fdce4c9549ff129cb1c2d869299c9eb01",
     "apps/api/src/admin/auth.routes.ts": "b42ac02979a883eeca671cb2b989567c2978db84310b7063730b8de54d44bee2",
     "apps/api/src/admin/admins.routes.ts": "8c696e83e8a8973d169c86578d2958c9a64033a590ace0bbcddf4628080b6210",
     "apps/api/src/admin/demo.routes.ts": "4ffe3dee2bbeac719ca65c80f98089faae68408cf48c07edb787d19c9ae5f294",
@@ -3336,7 +3344,7 @@
     "apps/api/src/modules/imports/kanera-importer.ts": "dbbbb2c94f4b9c56fcc60a40bbd410ecd319ff429ce052cf577c07b2cfe1399c",
     "apps/api/src/modules/imports/csv/derive.ts": "da2ab298f482ae0e0b3f79c185ed2e952681a1b937b9b97bffb50fd5336e5ffa",
     "apps/api/src/modules/imports/trello-attachment-download.ts": "4640eb115653842ee6f0537a0813fc16c61b3dea6880b1f1850aaabe689de040",
-    "apps/web/src/app/features/board/description-viewer.component.ts": "42bf92e006c17c4bef166aa1b3bf3b2bc13f24c458cdfd046ee9034df4706fad",
+    "apps/web/src/app/features/board/description-viewer.component.ts": "4b0002e32a208cde62eaf1270d6957e09fc98b34bb5892938593d4c6229f45a8",
     "apps/api/src/modules/boards/board-queries.ts": "586142204ae67dd36d837fed49a319bdbb6f7ffa259ac69513102f9b1868d72b",
     "apps/api/src/lib/work-done.ts": "22a8c9bb70f5e8ac11d872e72f00c562fe36c6070241210f71c8f3a5c84ae925",
     "packages/shared/src/schema/_icon-text.ts": "67ee8d2ba5512740e9fff3fb38d33c71a6e340b5af09663f527176aa895c3afc",
@@ -3899,11 +3907,11 @@
       "cookies": "v66f21e980a63"
     },
     "apps/api/src/auth/routes.ts#http:POST /auth/logout": {
-      "handlerSha256": "59b3122e8a68f93e734e9e062abaeb09e8b8a1ce7a3dca79dc22fa7c6819cf46",
+      "handlerSha256": "7a76a68d10284ea72d833da72199f5531cfaf9ef30a769a99fb480c71c21ece6",
       "params": "v322750628d67",
       "query": "v322750628d67",
       "body": "v322750628d67",
-      "headers": "v990063495562",
+      "headers": "v30547589d82f",
       "cookies": "vf82d22e3c229"
     },
     "apps/api/src/auth/routes.ts#http:POST /auth/me/avatar": {
@@ -3995,11 +4003,11 @@
       "cookies": "v66f21e980a63"
     },
     "apps/api/src/auth/routes.ts#http:POST /auth/refresh": {
-      "handlerSha256": "daebc43e279888a7561bad1d66fb8debf53409d4e93d142823453a01c03c3ae4",
+      "handlerSha256": "bd49db7d439969c8dbd5cbaf80874dc515b40a1498a9b12e02bbe2cd153b0eea",
       "params": "v322750628d67",
       "query": "v322750628d67",
       "body": "v9cda37b27a61",
-      "headers": "v990063495562",
+      "headers": "v30547589d82f",
       "cookies": "vf82d22e3c229"
     },
     "apps/api/src/auth/routes.ts#http:POST /auth/request-email-verification": {

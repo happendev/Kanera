@@ -396,6 +396,25 @@ void test("POST /auth/refresh rotates a valid refresh token and sets a replaceme
   assert.equal(activeRows.filter((row) => row.revokedAt === null).length, 1);
 });
 
+// HTML attachments run scripts in a sandboxed frame on the app's own site, which sends `Origin: null`.
+// If a browser attached the Lax refresh cookie to such a request, it must not rotate or end the session.
+void test("POST /auth/refresh and /auth/logout refuse opaque origins without touching the session", async () => {
+  const { app, refreshCookie, userId } = await signupAndCookie();
+  const headers = { origin: "null" };
+
+  const refreshed = await app.inject({ method: "POST", url: "/auth/refresh", headers, cookies: { kanera_rt: refreshCookie } });
+  assert.equal(refreshed.statusCode, 403);
+  const loggedOut = await app.inject({ method: "POST", url: "/auth/logout", headers, cookies: { kanera_rt: refreshCookie } });
+  assert.equal(loggedOut.statusCode, 403);
+  assert.equal(refreshed.cookies.length + loggedOut.cookies.length, 0);
+
+  const rows = await db.select().from(refreshTokens).where(eq(refreshTokens.userId, userId));
+  assert.deepEqual(rows.map((row) => row.revokedAt), [null]);
+  // The same cookie still works from the app itself.
+  const fromApp = await app.inject({ method: "POST", url: "/auth/refresh", cookies: { kanera_rt: refreshCookie } });
+  assert.equal(fromApp.statusCode, 200);
+});
+
 void test("POST /auth/refresh throttles rejected cookies per IP without counting successful refreshes", async () => {
   const { app, refreshCookie } = await signupAndCookie();
   const remoteAddress = "198.51.100.40";

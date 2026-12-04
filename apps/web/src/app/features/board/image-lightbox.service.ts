@@ -38,14 +38,14 @@ export class ImageLightboxService {
 
   private ariaLabel(mediaType: ImageLightboxData["mediaType"], fileName: string | null | undefined): string {
     // One select per media type so each language can inflect "preview" with its own word order.
-    const kind = mediaType === "video" || mediaType === "audio" || mediaType === "pdf" || mediaType === "markdown" ? mediaType : "image";
+    const kind = mediaType === "video" || mediaType === "audio" || mediaType === "pdf" || mediaType === "markdown" || mediaType === "html" ? mediaType : "image";
     return fileName
       ? icu(
-          $localize`:Dialog label for a file preview; fileName is the attachment name:{kind, select, video {Video preview: {fileName}} audio {Audio preview: {fileName}} pdf {PDF preview: {fileName}} markdown {Markdown preview: {fileName}} other {Image preview: {fileName}}}`,
+          $localize`:Dialog label for a file preview; fileName is the attachment name:{kind, select, video {Video preview: {fileName}} audio {Audio preview: {fileName}} pdf {PDF preview: {fileName}} markdown {Markdown preview: {fileName}} html {HTML preview: {fileName}} other {Image preview: {fileName}}}`,
           { kind, fileName },
         )
       : icu(
-          $localize`:Dialog label for a file preview:{kind, select, video {Video preview} audio {Audio preview} pdf {PDF preview} markdown {Markdown preview} other {Image preview}}`,
+          $localize`:Dialog label for a file preview:{kind, select, video {Video preview} audio {Audio preview} pdf {PDF preview} markdown {Markdown preview} html {HTML preview} other {Image preview}}`,
           { kind },
         );
   }
