@@ -3,7 +3,7 @@ import { SegmentedComponent, type SegmentedOption } from "../../shared/segmented
 import type { OnDestroy } from "@angular/core";
 import { RouterLink } from "@angular/router";
 import type { ColorToken } from "@kanera/shared/colors";
-import type { AnalyzeCsvImportResponse, AnalyzeImportResponse, AnalyzeKaneraBoardImportResponse, CommitImportBody, CsvColumnMapping, CsvColumnTarget, CsvColumnsResponse, CsvImportIssues, CsvImportManifest, CsvImportPreview, CustomFieldTypeName, ImportAttachmentProgress, ImportResultSummary, KaneraBoardImportManifest, TrelloImportManifest, TrelloImportStatusResponse } from "@kanera/shared/dto";
+import type { AnalyzeCsvImportResponse, AnalyzeImportResponse, AnalyzeKaneraBoardImportResponse, CommitImportBody, CsvColumnMapping, CsvColumnTarget, CsvColumnsResponse, CsvImportIssues, CsvImportManifest, CsvImportPreview, CustomFieldTypeName, ImportAttachmentProgress, ImportResultSummary, KaneraBoardImportManifest, ServiceImportAnalysisProgress, ServiceImportContainersResponse, ServiceImportManifest, ServiceImportStatusResponse, StartServiceImportResponse, TrelloImportManifest, TrelloImportStatusResponse } from "@kanera/shared/dto";
 import { CSV_SINGLE_TARGETS } from "@kanera/shared/dto/csv-import-targets";
 import { CARD_LABEL_NAME_MAX_LENGTH, WORKSPACE_ENTITY_NAME_MAX_LENGTH } from "@kanera/shared/dto/name-limits";
 import type { WireCardLabel, WireCustomField } from "@kanera/shared/events";
@@ -23,8 +23,9 @@ import { icu } from "../../core/i18n/icu";
 type MemberRow = WorkspaceMember & { email: string; displayName: string; avatarUrl: string | null };
 type Step = "upload" | "columns" | "lists" | "labels" | "fields" | "members" | "options" | "result";
 type Action = "create" | "map" | "skip";
-type ImportSource = "trello" | "kanera" | "csv";
-type ImportManifest = TrelloImportManifest | KaneraBoardImportManifest | CsvImportManifest;
+export type ImportSource = "trello" | "kanera" | "csv" | "excel" | "azure-devops" | "clickup" | "github";
+type ServiceSource = Extract<ImportSource, "azure-devops" | "clickup" | "github">;
+type ImportManifest = TrelloImportManifest | KaneraBoardImportManifest | CsvImportManifest | ServiceImportManifest;
 type ListMapping = { action: Action; targetListId?: string; name: string; icon: string | null; color: ColorToken | null };
 type LabelMapping = { action: Action; targetLabelId?: string; name: string; color: ColorToken | null };
 type FieldMapping = { action: Action; targetFieldId?: string; name: string; type: CustomFieldTypeName; icon: string };
@@ -46,10 +47,10 @@ const DELIMITER_NAMES: Record<string, string> = {
 };
 // Same wording as the column-target <option>s in the template.
 const CSV_TARGET_LABELS: Record<(typeof CSV_SINGLE_TARGETS)[number], string> = {
-  title: $localize`:CSV column target option:Title`,
   description: $localize`:CSV column target option:Description`,
   list: $localize`:CSV column target option:List / status`,
   dueDate: $localize`:CSV column target option:Due date`,
+  startDate: $localize`:CSV column target option:Start date`,
   completed: $localize`:CSV column target option:Completed`,
   archived: $localize`:CSV column target option:Archived`,
   createdAt: $localize`:CSV column target option:Created at`,
@@ -112,7 +113,40 @@ const SOURCE_COPY: Record<ImportSource, { title: string; hint: string; upload: s
     fileError: $localize`Choose a CSV file first.`,
     importComplete: $localize`The CSV rows have been imported into a new Kanera board.`,
   },
+  excel: {
+    title: $localize`:Import panel heading:Excel import`,
+    hint: $localize`Import cards from an Excel workbook (.xlsx) into a new Kanera board.`,
+    upload: $localize`Choose an Excel workbook`,
+    fileError: $localize`Choose an Excel workbook first.`,
+    importComplete: $localize`The spreadsheet rows have been imported into a new Kanera board.`,
+  },
+  "azure-devops": {
+    title: $localize`:Import panel heading:Azure DevOps import`,
+    hint: $localize`Import an Azure DevOps project's work items into a new Kanera board.`,
+    upload: $localize`Choose a CSV file exported from an Azure DevOps query`,
+    fileError: $localize`Choose a CSV file first.`,
+    importComplete: $localize`The Azure DevOps work items have been imported into a new Kanera board.`,
+  },
+  clickup: {
+    title: $localize`:Import panel heading:ClickUp import`,
+    hint: $localize`Import ClickUp lists into a new Kanera board.`,
+    upload: $localize`Choose a CSV or Excel file exported from ClickUp`,
+    fileError: $localize`Choose a CSV file first.`,
+    importComplete: $localize`The ClickUp tasks have been imported into a new Kanera board.`,
+  },
+  github: {
+    title: $localize`:Import panel heading:GitHub import`,
+    hint: $localize`Import a GitHub project's issues, pull requests and drafts into a new Kanera board.`,
+    upload: $localize`Choose a TSV file exported from a GitHub project view`,
+    fileError: $localize`Choose a TSV or CSV file first.`,
+    importComplete: $localize`The GitHub project items have been imported into a new Kanera board.`,
+  },
 };
+
+const SOURCE_NAMES: Record<ImportSource, string> = {
+  trello: "Trello", kanera: "Kanera", csv: "CSV", excel: "Excel", "azure-devops": "Azure DevOps", clickup: "ClickUp", github: "GitHub",
+};
+const SERVICE_POLL_MS = 1_500;
 
 @Component({
   selector: "k-trello-import",
@@ -174,29 +208,97 @@ export class TrelloImportPage implements OnDestroy {
   });
   readonly csvMapping = signal<CsvColumnMapping | null>(null);
   readonly csvIssues = signal<CsvImportIssues | null>(null);
+  /** Azure DevOps, ClickUp and GitHub read live with a token, or from their export like any table. */
+  readonly serviceMode = signal<"connect" | "file">("connect");
+  readonly serviceOrganization = signal("");
+  /** Held in memory only: sent to list and analyse, and again on commit to copy attachments. */
+  readonly serviceToken = signal("");
+  readonly serviceAccount = signal<ServiceImportContainersResponse | null>(null);
+  readonly serviceSelection = signal<string[]>([]);
+  readonly serviceFilter = signal("");
+  readonly serviceIncludeComments = signal(true);
+  readonly serviceAnalysis = signal<ServiceImportAnalysisProgress | null>(null);
+  private destroyed = false;
+  readonly isService = computed(() => this.source() === "azure-devops" || this.source() === "clickup" || this.source() === "github");
+  readonly isConnect = computed(() => this.isService() && this.serviceMode() === "connect");
+  /** Rows from a file (CSV, Excel, or a service's export) go through column mapping first. */
+  readonly isTable = computed(() => this.source() === "csv" || this.source() === "excel" || (this.isService() && this.serviceMode() === "file"));
+  readonly serviceModeOptions = computed<SegmentedOption<"connect" | "file">[]>(() => [
+    { id: "connect", icon: "plug-connected", label: $localize`:Import mode - read directly from the service with a token:Connect account` },
+    {
+      id: "file",
+      icon: "file-upload",
+      // GitHub project views export as tab-separated values rather than CSV.
+      label: this.source() === "github" ? $localize`:Import mode - upload the GitHub project view export:Upload TSV export` : $localize`:Import mode - upload the service's CSV export:Upload CSV export`,
+    },
+  ]);
+  readonly filterProjectsPlaceholder = $localize`:Search placeholder for Azure DevOps projects:Filter projects`;
+  readonly filterListsPlaceholder = $localize`:Search placeholder for ClickUp lists:Filter lists`;
+  /** A service's file mode takes either format, since both offer CSV and Excel exports. */
+  readonly fileAccept = computed(() => {
+    const xlsx = ".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+    if (this.source() === "excel") return xlsx;
+    // Tab-separated files share the CSV pipeline; the parser detects the delimiter.
+    const table = ".csv,.tsv,text/csv,text/tab-separated-values,text/plain";
+    if (this.source() === "csv" || this.source() === "github") return table;
+    if (this.isService()) return `${table},${xlsx}`;
+    return ".json,application/json";
+  });
+  readonly fileIcon = computed(() => {
+    if (this.source() === "excel" || /\.xlsx$/i.test(this.fileName() ?? "")) return "file-type-xls";
+    return this.isTable() ? "file-type-csv" : "file-type-json";
+  });
+  readonly serviceContainers = computed(() => {
+    const filter = this.serviceFilter().trim().toLocaleLowerCase();
+    const containers = this.serviceAccount()?.containers ?? [];
+    return filter ? containers.filter((container) => `${container.path ?? ""} ${container.name}`.toLocaleLowerCase().includes(filter)) : containers;
+  });
+  readonly serviceSelectionLimit = computed(() => this.source() === "clickup" ? 25 : 1);
+  readonly serviceAnalysisPct = computed(() => {
+    const progress = this.serviceAnalysis();
+    return progress && progress.total > 0 ? Math.min(100, Math.round((progress.processed / progress.total) * 100)) : 0;
+  });
+  readonly serviceAnalysisTitle = computed(() => {
+    const progress = this.serviceAnalysis();
+    if (!progress) return $localize`:Import progress heading:Connecting`;
+    if (progress.phase === "attachments") return icu($localize`:Import progress heading:{count, plural, other {Reading attachments - # of {total}}}`, { count: progress.processed, total: progress.total });
+    if (progress.phase === "comments") return icu($localize`:Import progress heading:{count, plural, other {Reading comments - # of {total}}}`, { count: progress.processed, total: progress.total });
+    if (progress.phase === "building") return $localize`:Import progress heading:Preparing the import`;
+    if (this.source() === "github") return icu($localize`:Import progress heading:{count, plural, other {Reading project items - # of {total}}}`, { count: progress.processed, total: progress.total });
+    return this.source() === "azure-devops"
+      ? icu($localize`:Import progress heading:{count, plural, other {Reading work items - # of {total}}}`, { count: progress.processed, total: progress.total })
+      : icu($localize`:Import progress heading:{count, plural, other {Reading tasks - # so far}}`, { count: progress.processed });
+  });
   private readonly analyzedMembers = signal<MemberRow[]>([]);
   /** Serialized column mapping last accepted by the server; unchanged mappings skip re-initialising workspace mappings. */
   private appliedCsvMappingJson: string | null = null;
 
-  readonly steps = computed(() => this.source() === "csv" ? CSV_STEPS : DEFAULT_STEPS);
+  readonly steps = computed(() => this.isTable() ? CSV_STEPS : DEFAULT_STEPS);
   readonly workspaceEntityNameMaxLength = WORKSPACE_ENTITY_NAME_MAX_LENGTH;
   readonly labelNameMaxLength = CARD_LABEL_NAME_MAX_LENGTH;
   readonly sourceCopy = computed(() => {
     const copy = SOURCE_COPY[this.source()];
     if (!this.standalone()) return copy;
-    const sourceName = this.source() === "trello" ? "Trello" : this.source() === "kanera" ? "Kanera" : "CSV";
+    const sourceName = SOURCE_NAMES[this.source()];
+    const fromFile = this.source() === "csv" || this.source() === "excel";
     return {
       ...copy,
       hint: this.source() === "csv"
         ? $localize`Import cards from a CSV file into this board. Existing cards and board settings remain.`
-        : $localize`Import a ${sourceName}:source: board JSON export into this board. Existing cards and board settings remain.`,
-      importComplete: this.source() === "csv" ? $localize`The CSV rows have been imported into this board.` : $localize`The ${sourceName}:source: board has been imported into this board.`,
+        : this.source() === "excel"
+          ? $localize`Import cards from an Excel workbook into this board. Existing cards and board settings remain.`
+          : this.isService()
+            ? $localize`Import ${sourceName}:source: work into this board. Existing cards and board settings remain.`
+            : $localize`Import a ${sourceName}:source: board JSON export into this board. Existing cards and board settings remain.`,
+      importComplete: fromFile ? $localize`The CSV rows have been imported into this board.` : $localize`The ${sourceName}:source: board has been imported into this board.`,
     };
   });
   /** The attachment line of the review summary; Trello and Kanera exports lead with the count. */
   readonly attachmentSummary = computed(() => {
     const manifest = this.manifest();
     const count = manifest ? manifest.counts.linkAttachments + manifest.counts.uploadedAttachments : 0;
+    if (this.source() === "excel" || (this.isService() && this.serviceMode() === "file")) return $localize`attachments are not imported from spreadsheets`;
+    if (this.isService()) return icu($localize`:Import summary line:{count, plural, other {# attachments will be copied when possible}}`, { count });
     switch (this.source()) {
       case "csv": return $localize`attachments are not imported from CSV`;
       case "kanera": return icu($localize`:Import summary line:{count, plural, other {# attachments will be copied when possible}}`, { count });
@@ -219,15 +321,24 @@ export class TrelloImportPage implements OnDestroy {
     return this.megabytes.format(bytes / 1024 / 1024);
   }
   readonly stepIndex = computed(() => this.steps().indexOf(this.step()));
-  readonly stepTitle = computed(() => $localize`:Import wizard heading, e.g. "Step 2 - Mapping Lists":Step ${this.stepIndex() + 1}:number: - ${STEP_COPY[this.step()].title}:title:`);
+  readonly stepTitle = computed(() => {
+    const title = this.step() === "upload" && this.isConnect() ? $localize`:Import wizard step title:Connect Account` : STEP_COPY[this.step()].title;
+    return $localize`:Import wizard heading, e.g. "Step 2 - Mapping Lists":Step ${this.stepIndex() + 1}:number: - ${title}:title:`;
+  });
   readonly stepDescription = computed(() => {
     if (this.step() === "result") return this.sourceCopy().importComplete;
+    if (this.step() === "upload" && this.isConnect()) {
+      return this.source() !== "clickup"
+        ? $localize`Connect with a personal access token, then choose the project to import. Kanera reads it once and does not keep the token.`
+        : $localize`Connect with a personal API token, then choose the lists to import. Kanera reads them once and does not keep the token.`;
+    }
+    if (this.step() === "upload" && this.source() === "excel") return $localize`Choose an Excel workbook so Kanera can inspect its columns before anything is created.`;
     if (!this.standalone()) {
-      if (this.step() === "upload" && this.source() === "csv") return $localize`Choose a CSV file so Kanera can inspect its columns before anything is created.`;
+      if (this.step() === "upload" && this.isTable()) return $localize`Choose a CSV file so Kanera can inspect its columns before anything is created.`;
       return STEP_COPY[this.step()].description;
     }
     switch (this.step()) {
-      case "upload": return this.source() === "csv" ? $localize`Choose a CSV file so Kanera can inspect it before adding anything to this board.` : $localize`Choose a JSON export so Kanera can inspect it before adding anything to this board.`;
+      case "upload": return this.isTable() ? $localize`Choose a CSV file so Kanera can inspect it before adding anything to this board.` : $localize`Choose a JSON export so Kanera can inspect it before adding anything to this board.`;
       case "columns": return $localize`Tell Kanera what each CSV column means before mapping workspace data.`;
       case "lists": return $localize`Create new board lists, reuse matching lists, or skip lists and their cards.`;
       case "labels": return $localize`Choose whether source labels become new board labels, reuse existing labels, or are left off imported cards.`;
@@ -272,9 +383,9 @@ export class TrelloImportPage implements OnDestroy {
     if (!mapping) return [$localize`Choose how the CSV columns should be imported.`];
     const entries = Object.values(mapping.columns);
     const errors: string[] = [];
-    if (entries.filter((entry) => entry.target === "title").length !== 1) errors.push($localize`Choose exactly one Title column.`);
+    if (!entries.some((entry) => entry.target === "title")) errors.push($localize`Choose at least one Title column.`);
     for (const target of CSV_SINGLE_TARGETS) {
-      if (target !== "title" && entries.filter((entry) => entry.target === target).length > 1) errors.push($localize`:CSV mapping error; target is a column target name such as "Due date":Only one ${CSV_TARGET_LABELS[target]}:target: column can be mapped.`);
+      if (entries.filter((entry) => entry.target === target).length > 1) errors.push($localize`:CSV mapping error; target is a column target name such as "Due date":Only one ${CSV_TARGET_LABELS[target]}:target: column can be mapped.`);
     }
     const names = new Set<string>();
     for (const entry of entries) {
@@ -288,6 +399,7 @@ export class TrelloImportPage implements OnDestroy {
   });
 
   ngOnDestroy(): void {
+    this.destroyed = true;
     this.stopImportStatusPolling();
     this.importNavigationGuard.setImportRunning(false);
   }
@@ -313,7 +425,8 @@ export class TrelloImportPage implements OnDestroy {
     this.slowImport.set(false);
     this.error.set(null);
     try {
-      const endpoint = this.source() === "kanera" ? "kanera-board" : this.source();
+      // Excel workbooks and service CSV exports share the CSV pipeline; the server tells them apart.
+      const endpoint = this.source() === "kanera" ? "kanera-board" : this.isTable() ? "csv" : this.source();
       const response = await this.api.request<AnalyzeImportResponse | AnalyzeKaneraBoardImportResponse | AnalyzeCsvImportResponse>(`/workspaces/${this.workspaceId()}/imports/${endpoint}/analyze`, {
         method: "POST",
         body: form,
@@ -325,6 +438,7 @@ export class TrelloImportPage implements OnDestroy {
       this.boardIcon.set("icon" in response.manifest.board ? response.manifest.board.icon ?? "layout-kanban" : "layout-kanban");
       this.boardIconColor.set("iconColor" in response.manifest.board ? response.manifest.board.iconColor ?? null : null);
       this.includeArchived.set(this.source() !== "trello");
+      this.serviceToken.set("");
       this.trelloToken.set(null);
       this.attachmentProgress.set(null);
       if (this.source() === "trello" && response.manifest.counts.uploadedAttachments > 0) {
@@ -332,24 +446,9 @@ export class TrelloImportPage implements OnDestroy {
       } else {
         this.trelloAuthConfig.set({ enabled: false });
       }
-      const members = this.members().length
-        ? this.members()
-        : await this.api.get<MemberRow[]>(`/workspaces/${this.workspaceId()}/members`);
-      this.analyzedMembers.set(members);
-      if (this.source() === "csv" && "preview" in response) {
-        this.csvPreview.set(response.preview);
-        this.csvIssues.set(response.issues);
-        this.appliedCsvMappingJson = null;
-        this.csvMapping.set({
-          ...response.preview.suggestedMapping,
-          timezone: viewerTimeZone(),
-          dateOrder: response.issues.ambiguousDateColumns.length
-            // Only a starting guess for ambiguous dates (the user confirms it on this step). The
-            // interface language is the viewer's explicit choice between US and UK English and
-            // falls back to the browser language, so it is the better signal for how they write dates.
-            ? appLocale() === "en-US" ? "mdy" : "dmy"
-            : "auto",
-        });
+      const members = await this.loadMembers();
+      if (this.isTable() && "preview" in response) {
+        this.applyCsvAnalysis(response);
         this.step.set("columns");
       } else {
         this.csvPreview.set(null);
@@ -363,6 +462,145 @@ export class TrelloImportPage implements OnDestroy {
     } finally {
       this.busy.set(false);
       this.slowImport.set(false);
+    }
+  }
+
+  private async loadMembers(): Promise<MemberRow[]> {
+    const members = this.members().length
+      ? this.members()
+      : await this.api.get<MemberRow[]>(`/workspaces/${this.workspaceId()}/members`);
+    this.analyzedMembers.set(members);
+    return members;
+  }
+
+  private applyCsvAnalysis(response: AnalyzeCsvImportResponse) {
+    this.importId.set(response.importId);
+    this.manifest.set(response.manifest);
+    this.csvPreview.set(response.preview);
+    this.csvIssues.set(response.issues);
+    this.appliedCsvMappingJson = null;
+    this.csvMapping.set({
+      ...response.preview.suggestedMapping,
+      timezone: viewerTimeZone(),
+      dateOrder: response.issues.ambiguousDateColumns.length
+        // Only a starting guess for ambiguous dates (the user confirms it on this step). The
+        // interface language is the viewer's explicit choice between US and UK English and
+        // falls back to the browser language, so it is the better signal for how they write dates.
+        ? appLocale() === "en-US" ? "mdy" : "dmy"
+        : "auto",
+    });
+  }
+
+  /** Re-reads the uploaded workbook from another worksheet; that sheet's columns are mapped afresh. */
+  async switchSheet(sheet: string) {
+    const importId = this.importId();
+    if (!importId || sheet === this.csvPreview()?.sheetName) return;
+    this.busy.set(true);
+    this.error.set(null);
+    try {
+      this.applyCsvAnalysis(await this.api.request<AnalyzeCsvImportResponse>(`/imports/csv/${importId}/sheet`, { method: "POST", body: JSON.stringify({ sheet }) }));
+    } catch (error) {
+      this.error.set(this.describeError(error));
+    } finally {
+      this.busy.set(false);
+    }
+  }
+
+  setServiceMode(mode: "connect" | "file") {
+    this.serviceMode.set(mode);
+    this.error.set(null);
+  }
+
+  async connectService(event: Event) {
+    event.preventDefault();
+    const source = this.source() as ServiceSource;
+    const token = this.serviceToken().trim();
+    if (!token || (source === "azure-devops" && !this.serviceOrganization().trim())) {
+      this.error.set(source === "azure-devops" ? $localize`Enter your organization and a personal access token.` : source === "github" ? $localize`Enter a GitHub personal access token.` : $localize`Enter a ClickUp API token.`);
+      return;
+    }
+    this.busy.set(true);
+    this.error.set(null);
+    try {
+      const path = source === "azure-devops" ? "azure-devops/projects" : source === "github" ? "github/projects" : "clickup/lists";
+      const body = source === "azure-devops" ? { organization: this.serviceOrganization().trim(), token } : { token };
+      const account = await this.api.request<ServiceImportContainersResponse>(`/workspaces/${this.workspaceId()}/imports/${path}`, { method: "POST", body: JSON.stringify(body) });
+      this.serviceAccount.set(account);
+      this.serviceSelection.set(account.containers.length === 1 ? [account.containers[0]!.id] : []);
+      this.serviceFilter.set("");
+    } catch (error) {
+      this.error.set(this.describeError(error));
+    } finally {
+      this.busy.set(false);
+    }
+  }
+
+  disconnectService() {
+    this.serviceAccount.set(null);
+    this.serviceSelection.set([]);
+    this.serviceToken.set("");
+    this.error.set(null);
+  }
+
+  toggleServiceContainer(id: string, checked: boolean) {
+    if (this.serviceSelectionLimit() === 1) {
+      this.serviceSelection.set(checked ? [id] : []);
+      return;
+    }
+    this.serviceSelection.update((selected) => checked
+      ? selected.includes(id) || selected.length >= this.serviceSelectionLimit() ? selected : [...selected, id]
+      : selected.filter((entry) => entry !== id));
+  }
+
+  async analyzeService() {
+    const source = this.source() as ServiceSource;
+    const selection = this.serviceSelection();
+    if (!selection.length) {
+      this.error.set(source === "clickup" ? $localize`Choose at least one list to import.` : $localize`Choose a project to import.`);
+      return;
+    }
+    this.analytics.track("import_started", { import_source: source });
+    this.busy.set(true);
+    this.importNavigationGuard.setImportRunning(true);
+    this.error.set(null);
+    this.serviceAnalysis.set(null);
+    try {
+      const options = { token: this.serviceToken().trim(), includeComments: this.serviceIncludeComments(), timezone: viewerTimeZone() };
+      const body = source === "azure-devops"
+        ? { ...options, organization: this.serviceOrganization().trim(), projectId: selection[0] }
+        : source === "github" ? { ...options, projectId: selection[0] } : { ...options, listIds: selection };
+      const { importId } = await this.api.request<StartServiceImportResponse>(`/workspaces/${this.workspaceId()}/imports/${source}/analyze`, { method: "POST", body: JSON.stringify(body) });
+      // Reading a large project is rate-limited by the service and can take minutes, so the server
+      // works in the background and this polls its progress.
+      let status: ServiceImportStatusResponse;
+      for (;;) {
+        status = await this.api.get<ServiceImportStatusResponse>(`/imports/service/${importId}`);
+        this.serviceAnalysis.set(status.analysis);
+        if (status.status !== "analyzing" || this.destroyed) break;
+        await new Promise((resolve) => window.setTimeout(resolve, SERVICE_POLL_MS));
+      }
+      if (this.destroyed) return;
+      if (status.status !== "ready" || !status.manifest) throw new Error(status.error ?? $localize`Import failed. Try again.`);
+      const manifest = status.manifest;
+      this.importId.set(importId);
+      this.manifest.set(manifest);
+      this.fileName.set(status.sourceName);
+      this.boardName.set(cappedName(manifest.board.name, WORKSPACE_ENTITY_NAME_MAX_LENGTH));
+      this.boardIcon.set("layout-kanban");
+      this.boardIconColor.set(null);
+      this.includeArchived.set(false);
+      this.attachmentProgress.set(null);
+      this.csvPreview.set(null);
+      this.csvMapping.set(null);
+      this.csvIssues.set(null);
+      this.initializeMappings(manifest, await this.loadMembers());
+      this.step.set("lists");
+    } catch (error) {
+      this.error.set(this.describeError(error));
+    } finally {
+      this.busy.set(false);
+      this.serviceAnalysis.set(null);
+      this.importNavigationGuard.setImportRunning(false);
     }
   }
 
@@ -532,15 +770,19 @@ export class TrelloImportPage implements OnDestroy {
           const body = this.buildCommitBody();
           const endpoint = this.source() === "kanera"
             ? `/imports/kanera-board/${importId}/commit`
-            : this.source() === "csv" ? `/imports/csv/${importId}/commit` : `/imports/${importId}/commit`;
+            : this.isTable() ? `/imports/csv/${importId}/commit`
+              : this.isService() ? `/imports/service/${importId}/commit` : `/imports/${importId}/commit`;
           const headers = new Headers();
           if (this.source() === "trello" && this.trelloToken()) headers.set("X-Trello-Token", this.trelloToken()!);
+          // Service files download only with the token (each service keeps them private to its
+          // members); the server never stored it, so it comes again with the commit.
+          if (this.isConnect() && this.serviceToken().trim()) headers.set("X-Service-Token", this.serviceToken().trim());
           const result = await this.api.request<ImportResultSummary>(endpoint, { method: "POST", body: JSON.stringify(body), headers });
           this.result.set(result);
           this.step.set("result");
         } catch (error) {
           // A lost response can follow a durable import. Reconcile before settling the toast.
-          if (this.source() === "trello" && await this.applyTerminalImportStatus(importId)) {
+          if ((this.source() === "trello" || this.isConnect()) && await this.applyTerminalImportStatus(importId)) {
             if (this.result()) return;
             throw new Error(this.error() ?? this.describeError(error), { cause: error });
           }
@@ -585,11 +827,13 @@ export class TrelloImportPage implements OnDestroy {
     this.listMappings.set(Object.fromEntries(manifest.lists.map((list) => {
       const target = existingLists.find((candidate) => candidate.name.toLowerCase() === list.name.toLowerCase());
       return [list.id, {
-        action: this.source() === "trello" && list.closed ? "skip" : target ? "map" : "create",
+        // Closed (archived or removed) source lists are offered but skipped by default, whatever the
+        // source: recreating them as live lists is rarely what a migration wants.
+        action: list.closed ? "skip" : target ? "map" : "create",
         targetListId: target?.id,
         name: cappedName(list.name, WORKSPACE_ENTITY_NAME_MAX_LENGTH),
         icon: "list",
-        color: null,
+        color: list.color ?? null,
       } satisfies ListMapping];
     })));
     this.labelMappings.set(Object.fromEntries(manifest.labels.map((label) => {
@@ -669,7 +913,7 @@ export class TrelloImportPage implements OnDestroy {
         includeArchived: this.includeArchived(),
         importComments: this.importComments(),
         importCustomFields: this.importCustomFields(),
-        attachmentCopyMode: this.source() === "kanera" || (this.source() === "trello" && this.trelloAttachmentCopyEnabled()) ? "copy" : "skip",
+        attachmentCopyMode: this.source() === "kanera" || this.isConnect() || (this.source() === "trello" && this.trelloAttachmentCopyEnabled()) ? "copy" : "skip",
       },
     };
   }
@@ -752,13 +996,32 @@ export class TrelloImportPage implements OnDestroy {
 
   private async applyTerminalImportStatus(importId: string): Promise<boolean> {
     try {
+      if (this.isConnect()) {
+        // The proxy can time out while private files are still copying. Keep watching the same
+        // session until its board transaction finishes, without submitting another commit.
+        let consecutiveErrors = 0;
+        while (!this.destroyed) {
+          try {
+            const status = await this.api.get<ServiceImportStatusResponse>(`/imports/service/${importId}`);
+            if (this.destroyed) return false;
+            if (status.status !== "importing") return this.applyStatus(status);
+            consecutiveErrors = 0;
+          } catch (error) {
+            // A dropped connection can affect the first status read as well as the original POST.
+            if (error instanceof ApiError && error.status > 0 && error.status < 500) return false;
+            if (++consecutiveErrors >= 3) return false;
+          }
+          await new Promise((resolve) => window.setTimeout(resolve, SERVICE_POLL_MS));
+        }
+        return false;
+      }
       return this.applyStatus(await this.api.get<TrelloImportStatusResponse>(`/imports/${importId}/status`));
     } catch {
       return false;
     }
   }
 
-  private applyStatus(status: TrelloImportStatusResponse): boolean {
+  private applyStatus(status: TrelloImportStatusResponse | ServiceImportStatusResponse): boolean {
     if (status.progress) this.attachmentProgress.set(status.progress);
     if (status.status === "completed" && status.result) {
       this.result.set(status.result);
@@ -781,7 +1044,8 @@ export class TrelloImportPage implements OnDestroy {
   private describeError(error: unknown): string {
     if (error instanceof ApiError) {
       if (error.status === 413) {
-        if (this.source() === "csv") return $localize`That CSV file is over the 20MB import limit.`;
+        if (this.source() === "excel") return $localize`That spreadsheet is over the 20MB import limit.`;
+        if (this.isTable()) return $localize`That CSV file is over the 20MB import limit.`;
         return this.source() === "kanera" ? $localize`That Kanera board export is over the 50MB import limit.` : $localize`That Trello export is over the 50MB import limit.`;
       }
       const body = error.body as { message?: string } | undefined;

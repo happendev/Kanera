@@ -1,4 +1,5 @@
 import type { ActivitySummaryMessages } from "@kanera/shared/activity-summary";
+import type { ImportSourceName } from "@kanera/shared/schema";
 
 /**
  * Every word the API writes to a person outside a request/response: email and push. One object per
@@ -302,7 +303,7 @@ export interface EmailMessages {
     preheader: (p: { cards: number; source: string }) => string;
     heading: string;
     intro: (p: { firstName: string; source: string; board: string }) => string;
-    sources: { trello: string; kanera: string; csv: string };
+    sources: Record<ImportSourceName, string>;
     rows: { lists: string; cards: string; checklistItems: string; comments: string; attachments: string };
     attachmentsSkipped: (p: { count: number }) => string;
     warnings: (p: { count: number }) => string;

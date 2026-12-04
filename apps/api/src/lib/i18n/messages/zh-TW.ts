@@ -451,7 +451,7 @@ const zhTW: ServerMessages = {
       preheader: ({ cards, source }) => `從${source}轉來的${cards}張卡片。`,
       heading: "你的匯入已完成",
       intro: ({ firstName, source, board }) => `你好 ${firstName}，你從 ${source} 匯入到 ${board} 的作業已完成。以下是匯入的內容：`,
-      sources: { trello: "Trello", kanera: "Kanera 看板匯出檔", csv: "CSV 檔案" },
+      sources: { trello: "Trello", kanera: "Kanera 看板匯出檔", csv: "CSV 檔案", excel: "Excel 試算表", "azure-devops": "Azure DevOps", clickup: "ClickUp", github: "GitHub" },
       rows: { lists: "列表", cards: "卡片", checklistItems: "清單項", comments: "評論", attachments: "附件" },
       attachmentsSkipped: ({ count }) =>
         `${plural(count, "個附件", "個附件")}已略過，通常是因為檔案太大，或來源中已無法取得。`,

@@ -210,6 +210,13 @@ export class GlobalWorkPage implements OnInit, OnDestroy {
   /** `?filter=blocked` on My Cards opens on the Blocked filter; Home's Blocked tile sends it. */
   readonly filter = input<string | undefined>();
   private handledFilterParam: string | null = null;
+  /**
+   * `?view=` mirrors the display, as on boards, so Back and Forward step between displays and a
+   * link opens on one. The display itself still lives in the definition (remembered, saved views).
+   */
+  readonly view = input<string | undefined>();
+  /** The `view` param last reconciled; undefined is a real value (no param), so start on a sentinel. */
+  private syncedViewParam: string | undefined | null = null;
 
   readonly openMenu = signal<WorkMenu | null>(null);
   readonly displayMenuPlacement: AnchoredPanelPlacement = { align: "end", width: 240, gap: 4, minHeight: 90, maxHeight: 420 };
@@ -323,6 +330,27 @@ export class GlobalWorkPage implements OnInit, OnDestroy {
       option("history", "history", $localize`:Display option:Work done`),
     ];
   });
+
+  /** The day a completed-cards grid asked Work done to open on; see openCompletedDay. */
+  readonly workDoneFocusDay = signal<{ date: string } | null>(null);
+  // Spent once Work done is left, so opening it later from the display menu restores the remembered
+  // period instead of jumping back to a day clicked earlier.
+  private readonly workDoneFocusDayReset = effect(() => {
+    if (this.workDoneFocusDay() && this.effectiveDisplay() !== "history") untracked(() => this.workDoneFocusDay.set(null));
+  });
+
+  /**
+   * A day clicked in an overview's completed-cards grid opens Work done on that day: on Team Cards
+   * for that teammate (the same teammate filter "View cards" uses), on My Cards for the viewer, whose
+   * Work done is already their own. Work done keeps the page's scope and filters, so it can list less
+   * than the grid counted, which spans every board the viewer can open.
+   */
+  openCompletedDay(day: { userId: string; date: string }): void {
+    if (!this.state.interactionReady()) return;
+    this.workDoneFocusDay.set({ date: day.date });
+    if (this.lens() === "team") this.state.focusTeammate(day.userId, "history");
+    else this.selectDisplay("history");
+  }
 
   selectDisplay(display: WorkDisplayMode): void {
     this.state.setDisplay(display);
@@ -1051,6 +1079,28 @@ export class GlobalWorkPage implements OnInit, OnDestroy {
       if (this.lens() !== "team" || !this.state.interactionReady() || this.handledPersonParam === person) return;
       this.handledPersonParam = person;
       untracked(() => this.focusTeamPersonFromRoute(person));
+    });
+    effect(() => {
+      // Only once the remembered display is applied: before that `definition` is the default and
+      // would overwrite the reader's URL or their remembered display.
+      if (!this.state.preferencesReady()) return;
+      const view = this.view();
+      const display = this.effectiveDisplay();
+      untracked(() => {
+        const urlMoved = view !== this.syncedViewParam;
+        const firstSync = this.syncedViewParam === null;
+        this.syncedViewParam = view;
+        // A new URL (a link, Back or Forward) leads: show the display it names, if this page offers it.
+        if (urlMoved && view !== display && this.displayOptions().some((option) => option.id === view)) {
+          this.selectDisplay(view as WorkDisplayMode);
+          return;
+        }
+        // Otherwise the display moved (the switch, a saved view, a grid day): record it as a step to
+        // go Back from. The first stamp, or a bad param, replaces rather than adding a dead entry.
+        if (view === display) return;
+        const replaceUrl = firstSync || urlMoved;
+        void this.router.navigate([], { queryParams: { view: display }, queryParamsHandling: "merge", replaceUrl });
+      });
     });
     effect(() => {
       const filter = this.filter();

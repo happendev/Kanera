@@ -1,6 +1,6 @@
-import type { SignInProvider } from "@kanera/shared/schema";
+import type { ImportSourceName, SignInProvider } from "@kanera/shared/schema";
 
-export type ImportSource = "trello" | "kanera" | "csv" | "other";
+export type ImportSource = ImportSourceName | "other";
 
 export type PremiumFeature = "members" | "boards" | "automation_rules" | "automation_executions" | "guests" | "api" | "integrations";
 export type UpgradeSource =

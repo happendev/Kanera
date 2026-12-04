@@ -1,4 +1,5 @@
 import { sql } from "drizzle-orm";
+import type { ImportSourceName } from "./service-import.js";
 import { check, index, integer, jsonb, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import type { Locale } from "../locales.js";
 import { valueIn } from "./_value-check.js";
@@ -354,7 +355,7 @@ export type BillingEmailQueueData = {
 
 export type ImportCompletedEmailQueueData = {
   displayName: string;
-  source: "trello" | "kanera" | "csv";
+  source: ImportSourceName;
   boardName: string;
   boardUrl: string;
   lists: number;

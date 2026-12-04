@@ -61,6 +61,10 @@
             <button type="button" class="attach-thumb is-doc is-text" (click)="vm.openAttachmentText(a.id, $event)" [kTooltip]="vm.labels.preview(a.fileName)" [attr.aria-label]="vm.labels.previewText(a.fileName)">
               <i aria-hidden="true" class="ti ti-file-text"></i>
             </button>
+            } @else if (attachmentDisplay?.isHtml) {
+            <button type="button" class="attach-thumb is-doc is-html" (click)="vm.openAttachmentHtml(a.id, $event)" [kTooltip]="vm.labels.preview(a.fileName)" [attr.aria-label]="vm.labels.previewHtml(a.fileName)">
+              <i aria-hidden="true" class="ti ti-file-code"></i>
+            </button>
             } @else {
             <a class="attach-thumb is-doc" [href]="a.url" (click)="vm.downloadAttachment(a.url, a.fileName); $event.preventDefault()" [kTooltip]="a.fileName">
               <i aria-hidden="true" class="ti {{ attachmentDisplay?.iconClass }}"></i>
@@ -80,6 +84,8 @@
                 <a class="attach-name" [href]="a.url" (click)="vm.openAttachmentMarkdown(a.id, $event)">{{ a.fileName }}</a>
                 } @else if (attachmentDisplay?.isText) {
                 <a class="attach-name" [href]="a.url" (click)="vm.openAttachmentText(a.id, $event)">{{ a.fileName }}</a>
+                } @else if (attachmentDisplay?.isHtml) {
+                <a class="attach-name" [href]="a.url" (click)="vm.openAttachmentHtml(a.id, $event)">{{ a.fileName }}</a>
                 } @else {
                 <a class="attach-name" [href]="a.url" (click)="vm.downloadAttachment(a.url, a.fileName); $event.preventDefault()">{{ a.fileName }}</a>
                 }

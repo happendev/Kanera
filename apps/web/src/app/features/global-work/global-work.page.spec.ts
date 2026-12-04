@@ -52,6 +52,7 @@ describe("GlobalWorkPage card routing", () => {
   it("moves cards from multiple source lists and rejects a cross-workspace selection", async () => {
     const moving = [card, { ...card, id: "second", listId: "another-list" }];
     const state = {
+      preferencesReady: signal(false),
       cards: signal(moving), moveCards: vi.fn().mockResolvedValue(undefined),
       initialize: vi.fn(), auth: { user: () => null }, focusedTargetUserId: () => null,
     };
@@ -86,6 +87,7 @@ describe("GlobalWorkPage card routing", () => {
   it("opens the selected-card menu and limits workspace actions to one workspace", async () => {
     const cards = signal([card, { ...card, id: "second" }]);
     const state = {
+      preferencesReady: signal(false),
       cards, interactionReady: () => true, initialize: vi.fn(),
       auth: { user: () => null }, focusedTargetUserId: () => null,
     };
@@ -150,6 +152,7 @@ describe("GlobalWorkPage card routing", () => {
     });
     const setCardCompleted = vi.fn();
     const state = {
+      preferencesReady: signal(false),
       auth: { user: () => null },
       focusedTargetUserId: () => null,
       definition: signal({ display: "board" }),
@@ -208,6 +211,7 @@ describe("GlobalWorkPage card routing", () => {
     const targetUserId = "60000000-0000-4000-8000-000000000009";
     const otherBoardId = "30000000-0000-4000-8000-000000000002";
     const state = {
+      preferencesReady: signal(false),
       auth: { user: () => ({ id: targetUserId, displayName: "Me" }) },
       focusedTargetUserId: () => null,
       cards: signal([card]),
@@ -309,6 +313,7 @@ describe("GlobalWorkPage card routing", () => {
       reorderableWorkspaceIds: [card.workspaceId],
     });
     const state = {
+      preferencesReady: signal(false),
       auth: { user: () => ({ id: "viewer-1" }) },
       focusedTargetUserId,
       cards: signal([card]),
@@ -393,6 +398,7 @@ describe("GlobalWorkPage card routing", () => {
       reorderableWorkspaceIds: [card.workspaceId],
     });
     const state = {
+      preferencesReady: signal(false),
       auth: { user: () => ({ id: viewerId }) },
       focusedTargetUserId: signal<string | null>(viewerId),
       cards: signal([card]),
@@ -455,6 +461,7 @@ describe("GlobalWorkPage card routing", () => {
       nextCursor: null,
     });
     const state = {
+      preferencesReady: signal(false),
       auth: { user: () => null },
       focusedTargetUserId: () => null,
       cards: signal([card]),
@@ -530,6 +537,7 @@ describe("GlobalWorkPage card routing", () => {
 
   it("closes the detail when browser navigation removes the card id", async () => {
     const state = {
+      preferencesReady: signal(false),
       auth: { user: () => null },
       focusedTargetUserId: () => null,
       definition: signal({ display: "board" }),
@@ -583,6 +591,7 @@ describe("GlobalWorkPage card routing", () => {
       boardId: secondBoardId,
     };
     const state = {
+      preferencesReady: signal(false),
       auth: { user: () => null },
       focusedTargetUserId: () => null,
       cards: signal([card, secondCard]),
@@ -706,6 +715,7 @@ describe("GlobalWorkPage card routing", () => {
       item("soon-first", localDate(3)),
     ];
     const state = {
+      preferencesReady: signal(false),
       auth: { user: () => null },
       focusedTargetUserId: () => null,
       cards: signal([]),
@@ -759,6 +769,7 @@ describe("GlobalWorkPage card routing", () => {
     const undated = { ...card, id: "40000000-0000-4000-8000-00000000000c", dueDateLocalDate: null };
     const cards = [dated, undated];
     const state = {
+      preferencesReady: signal(false),
       auth: { user: () => null },
       focusedTargetUserId: () => null,
       cards: signal(cards),
@@ -805,6 +816,7 @@ describe("GlobalWorkPage card routing", () => {
 describe("GlobalWorkPage display preferences", () => {
   async function createLensPage(lens: "my" | "team") {
     const state = {
+      preferencesReady: signal(false),
       auth: { user: () => null },
       focusedTargetUserId: () => null,
       definition: signal({ display: "board" }),
@@ -865,6 +877,7 @@ describe("GlobalWorkPage offline display", () => {
   it("keeps History and Dependencies selected over saved cards", async () => {
     const cachedAt = signal<string | null>("2026-07-24T12:00:00.000Z");
     const state = {
+      preferencesReady: signal(false),
       auth: { user: () => null },
       focusedTargetUserId: () => null,
       cards: signal([]),
@@ -973,6 +986,7 @@ describe("GlobalWorkPage toolbar state", () => {
     const overviewFocusUserId = signal<string | null>(null);
     const setOverviewFocus = vi.fn((userId: string | null) => overviewFocusUserId.set(userId));
     const state = {
+      preferencesReady: signal(false),
       auth: { user: () => null },
       focusedTargetUserId: () => null,
       canLoadMore: signal(false),
@@ -1430,6 +1444,7 @@ describe("GlobalWorkPage toolbar state", () => {
 describe("GlobalWorkPage search shortcut", () => {
   async function mount() {
     const state = {
+      preferencesReady: signal(false),
       auth: { user: () => null },
       focusedTargetUserId: () => null,
       cards: signal([]),

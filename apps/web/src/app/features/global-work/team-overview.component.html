@@ -92,6 +92,8 @@
   }
   @for (item of activePeople(); track item.person.userId) {
     <section class="person" [class.is-docked]="!solo() && isDocked(item.person.userId)" [attr.aria-label]="item.person.displayName">
+      <!-- Who they are and their counts: one card of its own on a wide panel (see @container person). -->
+      <div class="person-card">
       <header class="person-head">
         <!-- The avatar opens their profile card, as avatars do across the app; the name is the
              shortcut into "just this person", and again back to everyone. -->
@@ -143,39 +145,32 @@
       </header>
 
       <!-- The stats are toggles: each swaps the summary below for that whole set of cards. -->
-      <div
+      <k-stat-bar
         class="person-stats"
         role="group"
+        [columns]="item.stats.length"
         [attr.aria-label]="cardsGroupLabel(item.person.displayName)"
       >
         @for (stat of item.stats; track stat.key) {
-          <button
-            type="button"
-            class="stat"
-            [class.is-selected]="item.drillDown?.stat === stat.key"
-            [class.is-active]="stat.tone === 'active'"
-            [class.is-aging]="stat.tone === 'aging'"
-            [class.is-alert]="stat.tone === 'alert'"
-            [attr.aria-pressed]="item.drillDown?.stat === stat.key"
-            [kTooltip]="stat.tooltip"
-            (click)="toggleStat(item.person.userId, stat.key)"
-          >
-            <span class="stat-label">{{ stat.label }}</span>
-            <!-- Past the alert, the amber lives in an hourglass rather than in the count itself: a
-                 second coloured number next to red Overdue read as another, unexplained warning. A
-                 tinted badge set apart from the number, since a bare glyph tight against it read as a
-                 unit suffix ("4 ⏳"); not in the label, which in a team panel's quarter-width cell
-                 then ellipsised to "In prog…". Named for screen readers by the stat's own tooltip,
-                 which while aging is the "N in progress longer than the workspace alert" count. That
-                 tooltip is the button's, so it already shows when the pointer is on the hourglass; a
-                 kTooltip of its own here would stack a second bubble over the first. -->
-            @if (stat.key === "done" && activityPending()) {
-              <span class="stat-value"><span class="k-skeleton stat-skeleton" aria-hidden="true"></span></span>
-            } @else {
-            <span class="stat-value">{{ stat.value }}@if (stat.tone === "aging") {<span class="stat-aging" role="img" [attr.aria-label]="stat.tooltip"><i aria-hidden="true" class="ti ti-hourglass"></i></span>}</span>
-            }
-          </button>
+          <!-- Past the alert, the amber lives in an hourglass rather than in the count itself: a
+               second coloured number next to red Overdue read as another, unexplained warning. A
+               tinted badge set apart from the number, since a bare glyph tight against it read as a
+               unit suffix ("4 ⏳"); not in the label, which in a team panel's quarter-width cell
+               then ellipsised to "In prog…". Named for screen readers by the stat's own tooltip,
+               which while aging is the "N in progress longer than the workspace alert" count. That
+               tooltip is the button's, so it already shows when the pointer is on the hourglass; a
+               kTooltip of its own here would stack a second bubble over the first. -->
+          <k-stat
+            [label]="stat.label"
+            [value]="stat.key === 'done' && activityPending() ? null : stat.value"
+            [tone]="stat.tone"
+            [interactive]="true"
+            [selected]="item.drillDown?.stat === stat.key"
+            [tooltip]="stat.tooltip"
+            (activated)="toggleStat(item.person.userId, stat.key)"
+          >@if (stat.aging) {<span class="stat-aging" role="img" [attr.aria-label]="stat.tooltip"><i aria-hidden="true" class="ti ti-hourglass"></i></span>}</k-stat>
         }
+      </k-stat-bar>
       </div>
 
       <!-- The sections' own box, so a lone panel on a wide row can lay them out side by side
@@ -357,8 +352,40 @@
               }
             </div>
           </div>
-          @if (item.recent.length || item.doneRows.length) {
+          @if (item.recent.length || item.doneRows.length || completedUserId() === item.person.userId) {
             <div class="sections-group sections-history">
+              <!-- The picked teammate's track record, the same grid as their profile card, heading
+                   "what they did". Not for every panel: see completedUserId. -->
+              @if (completedUserId() === item.person.userId) {
+                <div class="section tone-done section-completed">
+                  <h4 class="section-title">
+                    <button
+                      type="button"
+                      class="section-toggle"
+                      [attr.aria-expanded]="!isCollapsed('completed')"
+                      [kTooltip]="completedTooltip()"
+                      (click)="toggleSection('completed')"
+                    >
+                      <i aria-hidden="true" class="ti ti-chevron-down section-chevron" [class.is-collapsed]="isCollapsed('completed')"></i>
+                      <span class="section-icon"><i aria-hidden="true" class="ti ti-calendar-stats"></i></span><ng-container i18n="Profile card section heading: completed cards">Completed</ng-container>
+                    </button>
+                    @if (completedShown(); as summary) {
+                      <span class="section-summary">{{ summary }}</span>
+                    }
+                  </h4>
+                  @if (!isCollapsed("completed")) {
+                    @if (completedFailed()) {
+                      <p class="section-empty" i18n="Team overview error: the completed-cards grid failed to load">Couldn't load activity.</p>
+                    } @else {
+                      <div class="completed-body">
+                        <k-activity-week-grid [counts]="completed()?.counts ?? null" [today]="completed()?.today ?? null" [weeks]="completed()?.weeks ?? completedHistoryWeeks" [fill]="true"
+                          [selectable]="canNavigate()"
+                          (daySelected)="completedDaySelected.emit({ userId: item.person.userId, date: $event })" />
+                      </div>
+                    }
+                  }
+                </div>
+              }
               @if (item.recent.length) {
                 <div class="section tone-recent">
                   <h4 class="section-title">

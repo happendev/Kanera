@@ -1,6 +1,8 @@
 import { cardPath } from "@kanera/shared/card-links";
 import type { WireCard } from "@kanera/shared/events";
 import type { Card } from "@kanera/shared/schema";
+import { clientMembers, workspaceMembers, workspaces } from "@kanera/shared/schema";
+import { and, eq, inArray, isNull } from "drizzle-orm";
 import type { TxOnly as Tx } from "../../db.js";
 
 const CHUNK_SIZE = 500;
@@ -44,4 +46,24 @@ export function toWireImportedCard(card: Card): WireCard {
   // `listEnteredAt` is the in-progress trigger's bookkeeping, not a client field.
   const { listEnteredAt: _listEnteredAt, ...publicCard } = card;
   return { ...publicCard, url: cardPath(card.organisationKey, card.key) };
+}
+
+/**
+ * People an import may assign source members to: the workspace roster, plus the organisation's
+ * owners and admins, who are workspace admins by inheritance and can open every board. The import
+ * wizard offers both (it lists the workspace's effective members), so both must be accepted.
+ */
+export async function importMemberTargets(tx: Tx, workspaceId: string): Promise<Set<string>> {
+  const [explicit, inherited] = await Promise.all([
+    tx.select({ userId: workspaceMembers.userId }).from(workspaceMembers).where(eq(workspaceMembers.workspaceId, workspaceId)),
+    tx.select({ userId: clientMembers.userId }).from(clientMembers)
+      .innerJoin(workspaces, eq(workspaces.clientId, clientMembers.clientId))
+      .where(and(
+        eq(workspaces.id, workspaceId),
+        inArray(clientMembers.clientRole, ["owner", "admin"]),
+        isNull(clientMembers.suspendedAt),
+        isNull(clientMembers.removedAt),
+      )),
+  ]);
+  return new Set([...explicit, ...inherited].map((row) => row.userId));
 }

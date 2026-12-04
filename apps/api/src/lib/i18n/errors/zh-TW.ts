@@ -455,7 +455,6 @@ export const zhTW: ErrorCatalog = {
   "invalid {provider} credentials": "{provider} 憑據無效",
   "remindAt must be within {days} days": "remindAt 必須在 {days} 天內",
   "this attachment has no {variant} image": "該附件沒有{variant}圖像",
-  "work-done history is limited to the last {days} days": "完成的工作歷史記錄僅限於最近 {days} 天",
   "a card cannot be related to itself": "卡片不能與自身關聯",
   "a completed card cannot block another card": "已完成的卡片不能阻塞其他卡片",
   "cards must be in the same workspace to be related": "卡片必須位於同一工作區才能關聯",
@@ -475,4 +474,38 @@ export const zhTW: ErrorCatalog = {
     "登錄服務提供者無法使用。",
   "sign-in method not found":
     "找不到登錄方式。",
+  "only spreadsheet imports have sheets":
+    "只有試算表匯入才有工作表",
+  "could not read the spreadsheet":
+    "無法讀取試算表",
+  "spreadsheet did not contain any rows":
+    "試算表中沒有任何列",
+  "spreadsheet exceeds the {max} row limit":
+    "試算表超出 {max} 列限制",
+  "spreadsheet exceeds the {max} column limit":
+    "試算表超出 {max} 欄限制",
+  "sheet {name} was not found in the spreadsheet":
+    "在試算表中找不到工作表 {name}",
+  "enter an Azure DevOps organization name or URL":
+    "請輸入 Azure DevOps 組織名稱或 URL",
+  "this project has no work items to import":
+    "此專案沒有可匯入的工作項目",
+  "the selected lists have no tasks to import":
+    "所選清單沒有可匯入的任務",
+  "the selected lists have more than {max} tasks":
+    "所選清單的任務超過 {max} 個",
+  "the project has more than {max} items":
+    "此專案的項目超過 {max} 個",
+  "the project has no items this token can read":
+    "此專案中沒有此權杖可讀取的項目",
+  "could not read from the connected service; try again in a few minutes":
+    "無法讀取已連線的服務；請幾分鐘後再試",
+  "there was nothing to import":
+    "沒有可匯入的內容",
+  "the requested item was not found in the connected service":
+    "在已連線的服務中找不到要求的項目",
+  "the access token was rejected; check it is correct, unexpired and has read access":
+    "存取權杖遭拒；請確認它正確、未過期且具有讀取權限",
+  "the analysis was interrupted; start the import again":
+    "分析已中斷；請重新開始匯入",
 };

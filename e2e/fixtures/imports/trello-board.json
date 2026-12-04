@@ -1,0 +1,210 @@
+{
+  "id": "677000000000000000000001",
+  "name": "Website relaunch",
+  "desc": "Sample Trello export for the import E2E test.",
+  "labels": [
+    {
+      "id": "67700000000000000000000a",
+      "name": "Design",
+      "color": "green"
+    },
+    {
+      "id": "67700000000000000000000b",
+      "name": "Bug",
+      "color": "red"
+    }
+  ],
+  "members": [
+    {
+      "id": "677000000000000000000014",
+      "fullName": "Amelia Hart",
+      "username": "ameliahart"
+    }
+  ],
+  "customFields": [
+    {
+      "id": "67700000000000000000001e",
+      "name": "Priority",
+      "type": "list",
+      "options": [
+        {
+          "id": "67700000000000000000001f",
+          "value": {
+            "text": "High"
+          },
+          "color": "red"
+        },
+        {
+          "id": "677000000000000000000020",
+          "value": {
+            "text": "Low"
+          },
+          "color": "blue"
+        }
+      ]
+    },
+    {
+      "id": "677000000000000000000021",
+      "name": "Points",
+      "type": "number"
+    }
+  ],
+  "lists": [
+    {
+      "id": "677000000000000000000028",
+      "name": "To Do",
+      "closed": false,
+      "pos": 1
+    },
+    {
+      "id": "677000000000000000000029",
+      "name": "Doing",
+      "closed": false,
+      "pos": 2
+    },
+    {
+      "id": "67700000000000000000002a",
+      "name": "Done",
+      "closed": false,
+      "pos": 3
+    },
+    {
+      "id": "67700000000000000000002b",
+      "name": "Parked",
+      "closed": true,
+      "pos": 4
+    }
+  ],
+  "checklists": [
+    {
+      "id": "677000000000000000000032",
+      "name": "Launch steps",
+      "pos": 1,
+      "checkItems": [
+        {
+          "id": "677000000000000000000033",
+          "name": "Write copy",
+          "pos": 1,
+          "state": "complete"
+        },
+        {
+          "id": "677000000000000000000034",
+          "name": "Review copy",
+          "pos": 2,
+          "state": "incomplete"
+        }
+      ]
+    }
+  ],
+  "cards": [
+    {
+      "id": "67700000000000000000003c",
+      "name": "Design the homepage",
+      "desc": "Hero, pricing and **footer**.",
+      "idList": "677000000000000000000029",
+      "pos": 1,
+      "closed": false,
+      "due": "2025-01-15T09:00:00.000Z",
+      "start": "2025-01-06T00:00:00.000Z",
+      "dueComplete": false,
+      "idLabels": [
+        "67700000000000000000000a"
+      ],
+      "idMembers": [
+        "677000000000000000000014"
+      ],
+      "idChecklists": [
+        "677000000000000000000032"
+      ],
+      "customFieldItems": [
+        {
+          "idCustomField": "67700000000000000000001e",
+          "idValue": "67700000000000000000001f"
+        },
+        {
+          "idCustomField": "677000000000000000000021",
+          "value": {
+            "number": "5"
+          }
+        }
+      ],
+      "attachments": [
+        {
+          "id": "677000000000000000000046",
+          "name": "Brief",
+          "url": "https://example.com/brief",
+          "isUpload": false
+        }
+      ]
+    },
+    {
+      "id": "67700000000000000000003d",
+      "name": "Fix broken contact form",
+      "desc": "",
+      "idList": "677000000000000000000028",
+      "pos": 1,
+      "closed": false,
+      "due": null,
+      "dueComplete": false,
+      "idLabels": [
+        "67700000000000000000000b"
+      ],
+      "idMembers": [],
+      "idChecklists": [],
+      "customFieldItems": [
+        {
+          "idCustomField": "67700000000000000000001e",
+          "idValue": "677000000000000000000020"
+        }
+      ],
+      "attachments": []
+    },
+    {
+      "id": "67700000000000000000003e",
+      "name": "Pick a domain",
+      "desc": "",
+      "idList": "67700000000000000000002a",
+      "pos": 1,
+      "closed": false,
+      "due": "2025-01-02T17:00:00.000Z",
+      "dueComplete": true,
+      "idLabels": [],
+      "idMembers": [
+        "677000000000000000000014"
+      ],
+      "idChecklists": [],
+      "customFieldItems": [],
+      "attachments": []
+    },
+    {
+      "id": "67700000000000000000003f",
+      "name": "Old idea",
+      "desc": "",
+      "idList": "67700000000000000000002b",
+      "pos": 1,
+      "closed": false,
+      "idLabels": [],
+      "idMembers": [],
+      "idChecklists": [],
+      "customFieldItems": [],
+      "attachments": []
+    }
+  ],
+  "actions": [
+    {
+      "id": "677000000000000000000050",
+      "type": "commentCard",
+      "idMemberCreator": "677000000000000000000014",
+      "memberCreator": {
+        "fullName": "Amelia Hart"
+      },
+      "date": "2025-01-03T10:00:00.000Z",
+      "data": {
+        "text": "Let's keep the hero short.",
+        "card": {
+          "id": "67700000000000000000003c"
+        }
+      }
+    }
+  ]
+}

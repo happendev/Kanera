@@ -540,6 +540,7 @@
         [eventTypeFilter]="workDoneEventType()"
         [layout]="workDoneLayout()"
         [reportSource]="workDoneReportSource()"
+        [focusDay]="workDoneFocusDay()"
         [refreshVersion]="workDoneRefreshVersion() + state.reconciliationVersion()"
         [hostCollapsedDayKeys]="state.collapsedHistoryDayKeys()"
         (hostCollapsedDayKeysChange)="state.setCollapsedHistoryDayKeys($event)"
@@ -590,6 +591,7 @@
           (personFocused)="focusTeammate($event)"
           (focusChanged)="setOverviewFocus($event)"
           (upNextToggled)="toggleOverviewDock($event)"
+          (completedDaySelected)="openCompletedDay($event)"
         />
         } @placeholder {
           <k-overview-skeleton />
@@ -618,6 +620,7 @@
           (cardOpened)="openHistoryCard($event)"
           (personFocused)="selectDisplay('board')"
           (upNextToggled)="toggleUpNextPanel()"
+          (completedDaySelected)="openCompletedDay($event)"
         />
         } @placeholder {
           <k-overview-skeleton [solo]="true" />

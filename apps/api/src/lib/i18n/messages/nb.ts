@@ -458,7 +458,7 @@ const nb: ServerMessages = {
       preheader: ({ cards, source }) => `${cards} kort overført fra ${source}.`,
       heading: "Importen din er fullført",
       intro: ({ firstName, source, board }) => `Hei ${firstName}, importen din fra ${source} til ${board} er fullført. Her er det som ble overført:`,
-      sources: { trello: "Trello", kanera: "Kanera-tavleeksport", csv: "CSV-fil" },
+      sources: { trello: "Trello", kanera: "Kanera-tavleeksport", csv: "CSV-fil", excel: "Excel-regneark", "azure-devops": "Azure DevOps", clickup: "ClickUp", github: "GitHub" },
       rows: { lists: "Lister", cards: "Kort", checklistItems: "Sjekklistepunkter", comments: "Kommentarer", attachments: "Vedlegg" },
       attachmentsSkipped: ({ count }) =>
         `${plural(count, "vedlegg ble", "vedlegg ble")} hoppet over, vanligvis fordi filen var for stor eller ikke lenger tilgjengelig i kilden.`,

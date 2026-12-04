@@ -1,6 +1,6 @@
 import { CdkDrag, CdkDropList } from "@angular/cdk/drag-drop";
 import { NgTemplateOutlet } from "@angular/common";
-import { ChangeDetectionStrategy, Component, computed, effect, inject, input, linkedSignal, output, signal } from "@angular/core";
+import { ChangeDetectionStrategy, Component, computed, effect, inject, input, linkedSignal, output, signal, untracked, viewChild } from "@angular/core";
 import type {
   WorkCatalogBoard,
   WorkCatalogList,
@@ -15,6 +15,7 @@ import type {
 } from "@kanera/shared/dto";
 import { expandCardSummary, type WireCardSummary } from "@kanera/shared/events";
 import { ApiClient } from "../../core/api/api.client";
+import { AuthService } from "../../core/auth/auth.service";
 import { CachedViewService } from "../../core/offline/cached-view.service";
 import { viewPreferenceKey } from "../../core/browser/browser-contracts";
 import { AvatarComponent } from "../../shared/avatar.component";
@@ -25,7 +26,10 @@ import { formatRelativeTime } from "../../shared/date-format";
 import { addDays, startOfLocalDay, viewerTimeZone } from "../../shared/day-key.util";
 import { MinuteClockService } from "../../shared/minute-clock.service";
 import { priorityRankHeat } from "../../shared/priority-rank";
+import { StatBarComponent, StatComponent, type StatTone } from "../../shared/stat-bar.component";
 import { TooltipDirective } from "../../shared/tooltip.directive";
+import { ActivityWeekGridComponent } from "../../shared/user-profile/activity-week-grid.component";
+import { UserProfileCardService } from "../../shared/user-profile/user-profile-card.service";
 import { dueDateTimestamp, formatDueDate, isDueSoon, isOverdue } from "../board/due-date.util";
 import { isInProgressTooLong, timeInProgressChip, type TimeInProgressChip } from "../board/time-in-progress.util";
 import { CardDragCoordinator } from "../board/card-drag-coordinator.service";
@@ -33,8 +37,8 @@ import { CARD_DRAG_START_DELAY } from "../board/card-drag-scroll";
 import { blockedChipLabel } from "../board/card-relations.util";
 
 /** The per-person sections a viewer can fold. Folding one folds it in every panel at once. */
-type OverviewSection = "inProgress" | "recent" | "upNext" | "assigned" | "done";
-const OVERVIEW_SECTIONS: readonly OverviewSection[] = ["inProgress", "recent", "upNext", "assigned", "done"];
+type OverviewSection = "inProgress" | "recent" | "upNext" | "assigned" | "done" | "completed";
+const OVERVIEW_SECTIONS: readonly OverviewSection[] = ["inProgress", "recent", "upNext", "assigned", "done", "completed"];
 const COLLAPSED_SECTIONS_KEY = viewPreferenceKey("collapsedSections", "teamOverview");
 const HIDE_GUESTS_KEY = viewPreferenceKey("hideGuests", "teamOverview");
 
@@ -55,6 +59,12 @@ function storedCollapsedSections(): ReadonlySet<OverviewSection> {
     return new Set();
   }
 }
+
+/**
+ * History fetched for the picked teammate's grid: the server's cap (USER_PROFILE_ACTIVITY_MAX_WEEKS,
+ * not importable here without zod). The grid shows the latest weeks that fit the panel.
+ */
+const COMPLETED_HISTORY_WEEKS = 53;
 
 /** How far back "recently active" and "done" look. Matches Work done's default 7-day preset. */
 const OVERVIEW_ACTIVITY_DAYS = 7;
@@ -101,7 +111,8 @@ type OverviewRow = {
 /** The person stats double as toggles: each opens that set of cards in place of the summary. */
 export type OverviewStat = "open" | "inProgress" | "overdue" | "done";
 
-type StatItem = { key: OverviewStat; label: string; value: number; tone: "active" | "aging" | "alert" | null; tooltip: string };
+/** `aging`: some of the count is past its workspace's alert, shown as an hourglass beside the number. */
+type StatItem = { key: OverviewStat; label: string; value: number; tone: StatTone; aging: boolean; tooltip: string };
 
 type PersonOverview = {
   person: WorkCatalogPerson;
@@ -164,7 +175,7 @@ type Touch = { at: string; verb: TouchVerb };
 @Component({
   selector: "k-team-overview",
   standalone: true,
-  imports: [CdkDrag, CdkDropList, AvatarComponent, BoardIconComponent, NgTemplateOutlet, TooltipDirective],
+  imports: [ActivityWeekGridComponent, CdkDrag, CdkDropList, AvatarComponent, BoardIconComponent, NgTemplateOutlet, StatBarComponent, StatComponent, TooltipDirective],
   templateUrl: "./team-overview.component.html",
   styleUrl: "./team-overview.component.scss",
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -172,6 +183,7 @@ type Touch = { at: string; verb: TouchVerb };
 export class TeamOverviewComponent {
   protected readonly cardDrag = inject(CardDragCoordinator);
   protected readonly dragStartDelay = CARD_DRAG_START_DELAY;
+  protected readonly completedHistoryWeeks = COMPLETED_HISTORY_WEEKS;
   readonly queueDropTargets = input<string[]>([]);
   readonly queueDraggableCardIds = input<ReadonlySet<string>>(new Set());
 
@@ -358,7 +370,73 @@ export class TeamOverviewComponent {
       void this.loadActivity();
       void this.loadUnowned();
     });
+    effect(() => {
+      const userId = this.completedUserId();
+      this.refreshVersion();
+      // Untracked: the load reads and writes `completed`, which must not re-run this effect.
+      untracked(() => void this.loadCompleted(userId));
+    });
   }
+
+  private readonly profiles = inject(UserProfileCardService);
+  private readonly auth = inject(AuthService);
+
+  /**
+   * The completed-cards grid from the profile card, on a lone panel: your own on My Cards, or the
+   * picked teammate's on Team Cards. Never on every panel of the team grid: that would be a fetch
+   * per teammate, and side by side the grids invite a ranking of people by output rather than the
+   * "what are they on" the panels are for.
+   */
+  readonly completedUserId = computed(() => this.solo() ? this.auth.user()?.id ?? null : this.focusedOverview()?.person.userId ?? null);
+  readonly completed = signal<{ userId: string; counts: ReadonlyMap<string, number>; today: string; weeks: number } | null>(null);
+  /** The grid itself decides how many of those weeks fit; the heading summarises what it shows. */
+  private readonly completedGrid = viewChild(ActivityWeekGridComponent);
+  readonly completedShown = computed(() => {
+    const grid = this.completedGrid();
+    const total = grid?.shownTotal();
+    return grid && total !== null && total !== undefined ? this.completedSummary(total, grid.shownWeeks()) : null;
+  });
+  readonly completedFailed = signal(false);
+  private completedSeq = 0;
+  /** A day in the grid opens Work done on it, for this person; the page owns that switch. */
+  readonly completedDaySelected = output<{ userId: string; date: string }>();
+
+  /**
+   * The profile endpoint, so the grid matches the profile card exactly: every board the viewer can
+   * open, not this page's scope and filters. Its one-minute cache bounds realtime refreshes to one
+   * fetch a minute while still picking up a completion made here.
+   */
+  private async loadCompleted(userId: string | null): Promise<void> {
+    const seq = ++this.completedSeq;
+    if (this.completed()?.userId !== userId) this.completed.set(null);
+    this.completedFailed.set(false);
+    if (!userId) return;
+    try {
+      const profile = await this.profiles.load(userId, null, { activityWeeks: COMPLETED_HISTORY_WEEKS });
+      if (seq !== this.completedSeq) return;
+      this.completed.set({
+        userId,
+        counts: new Map(profile.activity.byDay.map((day) => [day.date, day.count])),
+        today: profile.today,
+        weeks: Math.max(1, Math.floor(profile.activity.days / 7)),
+      });
+    } catch {
+      if (seq === this.completedSeq) this.completedFailed.set(true);
+    }
+  }
+
+  private completedSummary(total: number, weeks: number): string {
+    return icu(
+      $localize`:Profile card completed-cards count:{total, plural, =0 {No cards} one {# card} other {# cards}} in {weeks, plural, one {# week} other {# weeks}}`,
+      { total, weeks },
+    );
+  }
+
+  readonly completedTooltip = computed(() => {
+    if (this.solo()) return $localize`:Tooltip on your own profile's completed-cards grid; Work done is a board view:Cards you completed on boards you can open, counted as on Work done`;
+    const name = this.focusedOverview()?.person.displayName ?? "";
+    return $localize`:Tooltip on a profile's completed-cards grid; Work done is a board view:Cards ${name}:name: completed on boards you can open, counted as on Work done`;
+  });
 
   private readonly alertDaysByWorkspace = computed(() => new Map(this.workspaces().map((workspace) => [workspace.id, workspace.inProgressAlertDays])));
   private readonly timeZoneByWorkspace = computed(() => new Map(this.workspaces().map((workspace) => [workspace.id, workspace.timeZone])));
@@ -578,7 +656,8 @@ export class TeamOverviewComponent {
           key: "open",
           label: $localize`:card state|Team overview stat, count of their open cards:Open`,
           value: counts.open,
-          tone: null,
+          tone: "neutral",
+          aging: false,
           tooltip: this.solo()
             ? $localize`:My overview stat tooltip:All your open cards`
             : $localize`:Team overview stat tooltip:All their open cards`,
@@ -587,7 +666,9 @@ export class TeamOverviewComponent {
           key: "inProgress",
           label: $localize`:Team overview stat:In progress`,
           value: counts.inProgress,
-          tone: inProgressTooLong ? "aging" : counts.inProgress ? "active" : null,
+          // Past the alert the amber lives in the hourglass, not the count (see the template).
+          tone: !inProgressTooLong && counts.inProgress ? "accent" : "neutral",
+          aging: inProgressTooLong > 0,
           tooltip: inProgressTooLong
             ? icu($localize`:Team overview stat tooltip:{count, plural, one {# in progress longer than the workspace alert} other {# in progress longer than the workspace alert}}`, { count: inProgressTooLong })
             : this.solo()
@@ -598,7 +679,8 @@ export class TeamOverviewComponent {
           key: "overdue",
           label: $localize`:Team overview stat:Overdue`,
           value: counts.overdue,
-          tone: counts.overdue ? "alert" : null,
+          tone: counts.overdue ? "danger" : "neutral",
+          aging: false,
           tooltip: this.solo()
             ? $localize`:My overview stat tooltip:Your open cards past due`
             : $localize`:Team overview stat tooltip:Their open cards past due`,
@@ -607,7 +689,8 @@ export class TeamOverviewComponent {
           key: "done",
           label: $localize`:Team overview stat, cards completed in the last N days:Done ${OVERVIEW_ACTIVITY_DAYS}:days:d`,
           value: counts.done,
-          tone: null,
+          tone: "neutral",
+          aging: false,
           tooltip: this.solo()
             ? $localize`:My overview stat tooltip:Cards you completed in the last ${OVERVIEW_ACTIVITY_DAYS}:days: days`
             : $localize`:Team overview stat tooltip:Cards they completed in the last ${OVERVIEW_ACTIVITY_DAYS}:days: days`,

@@ -2576,7 +2576,7 @@ function registerTools(server: McpServer, ctx: KaneraMcpContext) {
     cursor: z.string().min(1).max(1000).optional(),
     limit: pageLimit,
   }, (a, api) => api.get(`/api/v1/boards/${a.boardId}/activity`, { cursor: a.cursor, limit: a.limit }), ctx);
-  registerKaneraTool(server, "work.query_history", "Use this when reviewing work performed by one person across projects. Returns only that actor's created, moved, completed, and checklist-item-completed events over an exact or calendar range, with full-range counts, source names, canonical card links, and cursor pagination, newest first. Defaults to preset today; only the last 60 days are queryable. Omit userId for the connected user.", {
+  registerKaneraTool(server, "work.query_history", "Use this when reviewing work performed by one person across projects. Returns only that actor's created, moved, completed, and checklist-item-completed events over an exact or calendar range, with full-range counts, source names, canonical card links, and cursor pagination, newest first. Defaults to preset today. Omit userId for the connected user.", {
     userId: uuid.optional().describe("Person whose actions to return; resolve workspace users with workspaces.list_members. Omit for the connected user."),
     preset: z.enum(AGENT_WORK_HISTORY_PRESETS).optional(),
     from: instantInput.optional().describe("Inclusive start; a date phrase means 00:00 local."),

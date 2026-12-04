@@ -1,0 +1,16 @@
+<!doctype html>
+<html>
+<head><meta charset="utf-8"><title>Sample report</title></head>
+<body>
+<h1>Sample HTML report</h1>
+<p id="script">Script did not run</p>
+<p id="isolation">Not checked</p>
+<script>
+  document.getElementById("script").textContent = "Script ran";
+  var isolated;
+  try { isolated = !window.parent.document; } catch (error) { isolated = true; }
+  try { localStorage.length; isolated = false; } catch (error) {}
+  document.getElementById("isolation").textContent = isolated ? "Isolated from Kanera" : "NOT isolated";
+</script>
+</body>
+</html>

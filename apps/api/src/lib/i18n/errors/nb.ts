@@ -455,7 +455,6 @@ export const nb: ErrorCatalog = {
   "invalid {provider} credentials": "Ugyldig legitimasjon for {provider}",
   "remindAt must be within {days} days": "remindAt må være innen {days} dager",
   "this attachment has no {variant} image": "Dette vedlegget har ikke noe {variant}-bilde",
-  "work-done history is limited to the last {days} days": "Historikken for utført arbeid er begrenset til de siste {days} dagene",
   "a card cannot be related to itself": "Et kort kan ikke relateres til seg selv",
   "a completed card cannot block another card": "Et fullført kort kan ikke blokkere et annet kort",
   "cards must be in the same workspace to be related": "Kortene må være i samme arbeidsområde for å kunne relateres",
@@ -475,4 +474,38 @@ export const nb: ErrorCatalog = {
     "Innloggingsleverandøren er ikke tilgjengelig.",
   "sign-in method not found":
     "Fant ikke innloggingsmetoden.",
+  "only spreadsheet imports have sheets":
+    "Bare regnearkimporter har ark",
+  "could not read the spreadsheet":
+    "Kunne ikke lese regnearket",
+  "spreadsheet did not contain any rows":
+    "Regnearket inneholdt ingen rader",
+  "spreadsheet exceeds the {max} row limit":
+    "Regnearket overskrider grensen på {max} rader",
+  "spreadsheet exceeds the {max} column limit":
+    "Regnearket overskrider grensen på {max} kolonner",
+  "sheet {name} was not found in the spreadsheet":
+    "Fant ikke arket {name} i regnearket",
+  "enter an Azure DevOps organization name or URL":
+    "Skriv inn navnet eller URL-en til en Azure DevOps-organisasjon",
+  "this project has no work items to import":
+    "Dette prosjektet har ingen arbeidselementer å importere",
+  "the selected lists have no tasks to import":
+    "De valgte listene har ingen oppgaver å importere",
+  "the selected lists have more than {max} tasks":
+    "De valgte listene har mer enn {max} oppgaver",
+  "the project has more than {max} items":
+    "Prosjektet har mer enn {max} elementer",
+  "the project has no items this token can read":
+    "Prosjektet har ingen elementer dette tokenet kan lese",
+  "could not read from the connected service; try again in a few minutes":
+    "Kunne ikke lese fra den tilkoblede tjenesten; prøv igjen om noen minutter",
+  "there was nothing to import":
+    "Det var ingenting å importere",
+  "the requested item was not found in the connected service":
+    "Fant ikke det forespurte elementet i den tilkoblede tjenesten",
+  "the access token was rejected; check it is correct, unexpired and has read access":
+    "Tilgangstokenet ble avvist; kontroller at det er riktig, ikke utløpt og har lesetilgang",
+  "the analysis was interrupted; start the import again":
+    "Analysen ble avbrutt; start importen på nytt",
 };

@@ -458,7 +458,7 @@ const de: ServerMessages = {
       preheader: ({ cards, source }) => `${cards} Karten aus ${source} übertragen.`,
       heading: "Dein Import ist abgeschlossen",
       intro: ({ firstName, source, board }) => `Hallo ${firstName}, dein Import aus ${source} in ${board} ist abgeschlossen. Das wurde übernommen:`,
-      sources: { trello: "Trello", kanera: "Kanera-Board-Export", csv: "CSV-Datei" },
+      sources: { trello: "Trello", kanera: "Kanera-Board-Export", csv: "CSV-Datei", excel: "Excel-Tabelle", "azure-devops": "Azure DevOps", clickup: "ClickUp", github: "GitHub" },
       rows: { lists: "Listen", cards: "Karten", checklistItems: "Checklistenpunkte", comments: "Kommentare", attachments: "Anhänge" },
       attachmentsSkipped: ({ count }) =>
         `${plural(count, "Anhang wurde", "Anhänge wurden")} übersprungen, meist weil die Datei zu groß oder in der Quelle nicht mehr verfügbar war.`,

@@ -23,6 +23,7 @@ export const csvColumnTarget = z.discriminatedUnion("target", [
   z.object({ target: z.literal("labels") }),
   z.object({ target: z.literal("assignees") }),
   z.object({ target: z.literal("dueDate") }),
+  z.object({ target: z.literal("startDate") }),
   z.object({ target: z.literal("completed") }),
   z.object({ target: z.literal("archived") }),
   z.object({ target: z.literal("createdAt") }),
@@ -46,8 +47,8 @@ export const csvColumnMapping = z.object({
   columns: z.record(z.string().regex(/^\d+$/), csvColumnTarget),
 }).superRefine((value, ctx) => {
   const targets = Object.values(value.columns);
-  if (targets.filter((entry) => entry.target === "title").length !== 1) {
-    ctx.addIssue({ code: "custom", message: "exactly one title column is required", path: ["columns"] });
+  if (!targets.some((entry) => entry.target === "title")) {
+    ctx.addIssue({ code: "custom", message: "a title column is required", path: ["columns"] });
   }
   for (const target of CSV_SINGLE_TARGETS) {
     if (targets.filter((entry) => entry.target === target).length > 1) {
@@ -91,6 +92,9 @@ export const csvImportPreview = z.object({
   rowCount: z.number().int().nonnegative(),
   delimiter: z.string(),
   encoding: z.string(),
+  /** Spreadsheet workbooks only: sheets with data, and the one the rows were read from. */
+  sheets: z.array(z.object({ name: z.string(), rowCount: z.number().int().nonnegative() })).optional(),
+  sheetName: z.string().optional(),
   suggestedMapping: csvColumnMapping,
 });
 export type CsvImportPreview = z.infer<typeof csvImportPreview>;
@@ -102,6 +106,8 @@ export const analyzeCsvImportResponse = z.object({
   issues: csvImportIssues,
 });
 export type AnalyzeCsvImportResponse = z.infer<typeof analyzeCsvImportResponse>;
+
+export const csvSheetBody = z.object({ sheet: z.string().min(1).max(255) });
 
 export const csvColumnsResponse = z.object({ manifest: csvImportManifest, issues: csvImportIssues });
 export type CsvColumnsResponse = z.infer<typeof csvColumnsResponse>;

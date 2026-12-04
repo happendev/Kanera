@@ -94,9 +94,13 @@
   height: 9px;
 }
 
+// Inset and framed like the real k-stat-bar (.person-stats), so the loaded row lands in place.
 .ovs-stats {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
+  margin: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
 }
 
 // Label and value at the real cell's padding and line heights (--text-sm label, 20px value), so the
@@ -177,7 +181,7 @@
 }
 
 // My Cards' wide layout, as the real panel's @container person rule: the header and stats as one
-// card, the sections as cards of their own in two stacks, Assigned down the right.
+// card (.ovs-card), the sections as cards of their own in two stacks, Assigned down the right.
 @container ovs-person (min-width: 680px) {
   .ovs-panel {
     gap: var(--space-3);
@@ -187,19 +191,11 @@
     box-shadow: none;
   }
 
-  .ovs-head {
-    border: 1px solid var(--border);
-    border-bottom-color: var(--divider);
-    border-radius: var(--radius-lg) var(--radius-lg) 0 0;
-  }
-
-  .ovs-stats {
-    margin-top: calc(var(--space-3) * -1);
+  .ovs-card {
     overflow: hidden;
     background: var(--surface);
     border: 1px solid var(--border);
-    border-top: 0;
-    border-radius: 0 0 var(--radius-lg) var(--radius-lg);
+    border-radius: var(--radius-lg);
     box-shadow: var(--shadow-card);
   }
 

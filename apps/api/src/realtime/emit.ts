@@ -1,4 +1,4 @@
-import { cardDetailRevisionForEvent } from "../lib/card-detail-revision.js";
+import { cardDetailRevisionForEvent, cardDetailRevisionsForEvents } from "../lib/card-detail-revision.js";
 import { compactWireCard, SERVER_EVENTS, type ServerToClientEvents } from "@kanera/shared/events";
 import { boardMembers, boards, clientMembers, users, workspaceMembers, workspaces } from "@kanera/shared/schema";
 import { and, eq, inArray, isNull, sql } from "drizzle-orm";
@@ -7,7 +7,7 @@ import { loadOwnPriorityQueueSnapshot } from "../lib/card-priority-queue.js";
 import { enqueuePriorityQueueMcpEvents } from "../lib/mcp-events.js";
 import { broadcastToBoard, broadcastToClient, broadcastToUser, broadcastToWorkspace } from "./broadcast.js";
 import { logRealtimePublishFailure } from "./metrics.js";
-import { currentOutboxActor, publishDirectRealtimeEvent, publishUserRealtimeEvents, publishRealtimeEvent } from "./outbox.js";
+import { currentOutboxActor, publishDirectRealtimeEvent, publishUserRealtimeEvents, publishRealtimeEvent, publishRealtimeEvents } from "./outbox.js";
 
 type EventPayload<E extends keyof ServerToClientEvents> = Parameters<ServerToClientEvents[E]>[0];
 type BoardLifecycleEvent =
@@ -50,6 +50,33 @@ export async function emitToBoard<E extends keyof ServerToClientEvents>(
       logRealtimePublishFailure(err, { scope: "board", scopeId: boardId, event });
       return null;
     });
+}
+
+export type BoardEvent = { [E in keyof ServerToClientEvents]: { event: E; payload: EventPayload<E> } }[keyof ServerToClientEvents];
+
+// Bounds the SQL parameters and JSON held per statement.
+const BOARD_EVENT_BATCH = 100;
+
+/**
+ * `emitToBoard` for a long run of one board's events, such as an import replaying a whole board.
+ * Each event keeps the same contract (revision stamp, inline broadcast, its own durable outbox row,
+ * fail-open) and the run keeps its order, but a hundred events cost three statements, not three
+ * each: an import of thousands of cards otherwise spends minutes publishing before it can answer.
+ */
+export async function emitManyToBoard(boardId: string, events: BoardEvent[]): Promise<void> {
+  for (let offset = 0; offset < events.length; offset += BOARD_EVENT_BATCH) {
+    const batch = events.slice(offset, offset + BOARD_EVENT_BATCH);
+    const revisions = await cardDetailRevisionsForEvents(boardId, batch).catch((err: unknown) => {
+      logRealtimePublishFailure(err, { scope: "board", scopeId: boardId, event: batch[0]!.event });
+      return [];
+    });
+    const rows = batch.map(({ event, payload }, index) => {
+      const stamped = { ...compactBoardRealtimePayload(event, payload), ...revisions[index] };
+      return { eventType: event, payload: stamped, realtimeDispatched: broadcastToBoard(boardId, event, stamped) };
+    });
+    await publishRealtimeEvents("board", boardId, rows)
+      .catch((err: unknown) => { logRealtimePublishFailure(err, { scope: "board", scopeId: boardId, event: batch[0]!.event }); });
+  }
 }
 
 export function emitToClient<E extends keyof ServerToClientEvents>(

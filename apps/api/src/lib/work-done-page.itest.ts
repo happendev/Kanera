@@ -61,7 +61,7 @@ void test("bounded history matches full history across day, run, cursor and visi
   await db.update(activityEvents).set({ createdAt: sql`${`${day}T18:30:00.000500Z`}::timestamptz` }).where(eq(activityEvents.id, rows[9]!.id));
   // Two 01:30 instants during New York's autumn clock change are still one local day/run.
   // Fixed historical/future fixture dates are intentional: this helper tests bucketing, while the
-  // HTTP layer separately validates the moving 60-day query window.
+  // HTTP layer separately validates the query window.
   await db.insert(activityEvents).values([
     "2026-11-01T03:55:00Z", "2026-11-01T05:30:00Z", "2026-11-01T06:30:00Z",
     "2026-11-02T04:55:00Z", "2026-11-02T05:05:00Z",

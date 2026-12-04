@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, input, output } from "@angular/core";
 import { TooltipDirective } from "./tooltip.directive";
 import { addDays, localDateKey } from "./day-key.util";
-import { formatDate } from "./date-format";
+import { formatDate, formatDateRange } from "./date-format";
 import { icu } from "../core/i18n/icu";
 
 /** One metric to plot. Counts are keyed by local YYYY-MM-DD day; missing days render as zero. */
@@ -200,6 +200,9 @@ export class ActivityStripComponent {
 
   readonly windowLabel = computed(() => {
     const days = this.windowDays();
+    // "Past 8 weeks" would be wrong once the window has paged back from today; name its dates.
+    const end = this.end();
+    if (localDateKey(end) !== localDateKey(new Date())) return formatDateRange(addDays(end, -(days - 1)), end);
     // Whole-week reporting windows read as the intentional period they are, rather than exposing
     // an implementation-sized day count such as "56 days" to the user.
     return activityWindowLabel(days);

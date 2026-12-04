@@ -29,6 +29,8 @@ export const trelloImportManifest = z.object({
     name: z.string(),
     closed: z.boolean(),
     cardCount: z.number().int().nonnegative(),
+    /** A colour the source gave the list (a workflow state or status colour), suggested on create. */
+    color: colorTokenSchema.nullable().optional(),
   })),
   labels: z.array(z.object({
     id: z.string(),

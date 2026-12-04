@@ -455,7 +455,6 @@ export const nl: ErrorCatalog = {
   "invalid {provider} credentials": "ongeldige {provider} inloggegevens",
   "remindAt must be within {days} days": "remindAt moet binnen {days} dagen liggen",
   "this attachment has no {variant} image": "deze bijlage heeft geen {variant} afbeelding",
-  "work-done history is limited to the last {days} days": "De geschiedenis van het uitgevoerde werk is beperkt tot de afgelopen {days} dagen",
   "a card cannot be related to itself": "een kaart kan niet aan zichzelf worden gerelateerd",
   "a completed card cannot block another card": "een voltooide kaart kan geen andere kaart blokkeren",
   "cards must be in the same workspace to be related": "kaarten moeten in dezelfde werkruimte staan om te worden gerelateerd",
@@ -475,4 +474,38 @@ export const nl: ErrorCatalog = {
     "Inlogprovider niet beschikbaar.",
   "sign-in method not found":
     "Inlogmethode niet gevonden.",
+  "only spreadsheet imports have sheets":
+    "Alleen spreadsheetimports hebben werkbladen",
+  "could not read the spreadsheet":
+    "Het spreadsheet kon niet worden gelezen",
+  "spreadsheet did not contain any rows":
+    "Het spreadsheet bevatte geen rijen",
+  "spreadsheet exceeds the {max} row limit":
+    "Het spreadsheet overschrijdt de limiet van {max} rijen",
+  "spreadsheet exceeds the {max} column limit":
+    "Het spreadsheet overschrijdt de limiet van {max} kolommen",
+  "sheet {name} was not found in the spreadsheet":
+    "Werkblad {name} is niet gevonden in het spreadsheet",
+  "enter an Azure DevOps organization name or URL":
+    "Voer de naam of URL van een Azure DevOps-organisatie in",
+  "this project has no work items to import":
+    "Dit project heeft geen werkitems om te importeren",
+  "the selected lists have no tasks to import":
+    "De geselecteerde lijsten hebben geen taken om te importeren",
+  "the selected lists have more than {max} tasks":
+    "De geselecteerde lijsten hebben meer dan {max} taken",
+  "the project has more than {max} items":
+    "Het project heeft meer dan {max} items",
+  "the project has no items this token can read":
+    "Het project heeft geen items die dit token kan lezen",
+  "could not read from the connected service; try again in a few minutes":
+    "De verbonden dienst kon niet worden gelezen; probeer het over een paar minuten opnieuw",
+  "there was nothing to import":
+    "Er was niets om te importeren",
+  "the requested item was not found in the connected service":
+    "Het opgevraagde item is niet gevonden in de verbonden dienst",
+  "the access token was rejected; check it is correct, unexpired and has read access":
+    "Het toegangstoken is geweigerd; controleer of het juist en niet verlopen is en leestoegang heeft",
+  "the analysis was interrupted; start the import again":
+    "De analyse is onderbroken; start de import opnieuw",
 };

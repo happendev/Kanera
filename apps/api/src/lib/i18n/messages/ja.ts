@@ -451,7 +451,7 @@ const ja: ServerMessages = {
       preheader: ({ cards, source }) => `${source}から${cards}件のカードを移行しました。`,
       heading: "インポートが完了しました",
       intro: ({ firstName, source, board }) => `${firstName}さん、${source}から${board}へのインポートが完了しました。取り込まれた内容は次のとおりです。`,
-      sources: { trello: "Trello", kanera: "Kaneraのボードエクスポート", csv: "CSVファイル" },
+      sources: { trello: "Trello", kanera: "Kaneraのボードエクスポート", csv: "CSVファイル", excel: "Excelスプレッドシート", "azure-devops": "Azure DevOps", clickup: "ClickUp", github: "GitHub" },
       rows: { lists: "リスト", cards: "カード", checklistItems: "チェックリスト項目", comments: "コメント", attachments: "添付ファイル" },
       attachmentsSkipped: ({ count }) =>
         `${count}件の添付ファイルがスキップされました。通常、ファイルが大きすぎるか、移行元で利用できなくなっていることが原因です。`,

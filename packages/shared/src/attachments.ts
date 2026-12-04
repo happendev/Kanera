@@ -23,6 +23,8 @@ export const ALLOWED_ATTACHMENT_MIME = {
   "application/vnd.ms-excel": "xls",
   "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": "xlsx",
   "text/csv": "csv",
+  // Previewed only inside an opaque-origin sandboxed frame and served as octet-stream, never as a page.
+  "text/html": "html",
   "text/markdown": "md",
   "text/x-markdown": "md",
   "application/json": "json",

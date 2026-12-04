@@ -536,7 +536,7 @@ const fr: ServerMessages = {
       preheader: ({ cards, source }) => `${plural(cards, "carte transférée", "cartes transférées")} depuis ${source}.`,
       heading: "Votre import est terminé",
       intro: ({ firstName, source, board }) => `Bonjour ${firstName}, votre import depuis ${source} dans ${board} est terminé. Voici ce qui a été importé\u00a0:`,
-      sources: { trello: "Trello", kanera: "un export de tableau Kanera", csv: "un fichier CSV" },
+      sources: { trello: "Trello", kanera: "un export de tableau Kanera", csv: "un fichier CSV", excel: "une feuille de calcul Excel", "azure-devops": "Azure DevOps", clickup: "ClickUp", github: "GitHub" },
       rows: { lists: "Listes", cards: "Cartes", checklistItems: "Éléments de checklist", comments: "Commentaires", attachments: "Pièces jointes" },
       attachmentsSkipped: ({ count }) => isOne(count)
         ? `${count} pièce jointe a été ignorée, généralement parce que le fichier était trop volumineux ou n’était plus disponible à la source.`

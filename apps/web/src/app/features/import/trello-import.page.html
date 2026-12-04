@@ -6,7 +6,7 @@
     </div>
     <p class="settings-section-hint">{{ sourceCopy().hint }}</p>
     @if (fileName()) {
-    <span class="file-chip" [title]="fileName()"><i aria-hidden="true" class="ti" [class.ti-file-type-csv]="source() === 'csv'" [class.ti-file-type-json]="source() !== 'csv'"></i><span>{{ fileName() }}</span></span>
+    <span class="file-chip" [title]="fileName()"><i aria-hidden="true" [class]="'ti ti-' + fileIcon()"></i><span>{{ fileName() }}</span></span>
     }
   </div>
 
@@ -28,16 +28,92 @@
   }
 
   @if (step() === 'upload') {
+  @if (isService()) {
+  <k-segmented class="service-mode" [options]="serviceModeOptions()" [value]="serviceMode()" [showLabels]="true" [equalWidths]="true" ariaLabel="How to import" i18n-ariaLabel (valueChange)="setServiceMode($any($event))" />
+  }
+  @if (isConnect()) {
+  @if (serviceAccount(); as account) {
+  <div class="service-panel">
+    <div class="service-account">
+      <i aria-hidden="true" class="ti ti-plug-connected"></i>
+      <span class="service-account-name" i18n="Import: the account a token belongs to">Connected as <strong>{{ account.accountName // i18n(ph="account") }}</strong></span>
+      <button type="button" class="ghost sm" (click)="disconnectService()" [disabled]="busy()" i18n="Button: disconnect from the import source">Disconnect</button>
+    </div>
+    @if (account.containers.length > 8) {
+    <input type="search" class="service-filter" [value]="serviceFilter()" (input)="serviceFilter.set($any($event.target).value)" [attr.placeholder]="source() === 'clickup' ? filterListsPlaceholder : filterProjectsPlaceholder" [attr.aria-label]="source() === 'clickup' ? filterListsPlaceholder : filterProjectsPlaceholder" />
+    }
+    <fieldset class="service-containers" [disabled]="busy()">
+      <legend class="service-legend">
+        @if (source() !== 'clickup') { <ng-container i18n="Import: choose the Azure DevOps project">Project to import</ng-container> }
+        @else { <ng-container i18n="Import: choose ClickUp lists; they are combined into one board">Lists to combine into one board</ng-container> }
+      </legend>
+      @for (container of serviceContainers(); track container.id) {
+      <label class="service-container" [class.is-selected]="serviceSelection().includes(container.id)">
+        <input [type]="serviceSelectionLimit() === 1 ? 'radio' : 'checkbox'" name="service-container" [checked]="serviceSelection().includes(container.id)" (change)="toggleServiceContainer(container.id, $any($event.target).checked)" />
+        <span class="service-container-text">
+          <span class="service-container-name">{{ container.name }}</span>
+          @if (container.path) { <span class="service-container-path">{{ container.path }}</span> }
+        </span>
+      </label>
+      } @empty {
+      <p class="service-empty" i18n>Nothing matches.</p>
+      }
+    </fieldset>
+    <label class="check-row"><input type="checkbox" [checked]="serviceIncludeComments()" (change)="serviceIncludeComments.set($any($event.target).checked)" [disabled]="busy()" /> <ng-container i18n="Import option checkbox">Read comments (slower on large projects)</ng-container></label>
+    @if (busy()) {
+    <div class="import-progress" role="progressbar" [attr.aria-valuenow]="serviceAnalysisPct()" aria-valuemin="0" aria-valuemax="100">
+      <div class="import-progress-head"><strong>{{ serviceAnalysisTitle() }}</strong></div>
+      <div class="import-progress-track"><span [style.width.%]="serviceAnalysisPct()"></span></div>
+    </div>
+    }
+    <div class="wizard-actions">
+      <button type="button" class="sm" (click)="analyzeService()" [disabled]="busy() || serviceSelection().length === 0">
+        @if (busy()) { <i aria-hidden="true" class="ti ti-loader-2 spin"></i> } @else { <i aria-hidden="true" class="ti ti-scan"></i> }
+        <ng-container i18n="Button: analyse the uploaded import file">Analyze</ng-container>
+      </button>
+    </div>
+  </div>
+  } @else {
+  <form class="service-panel" (submit)="connectService($event)">
+    @if (source() === 'azure-devops') {
+    <label class="service-field"><span i18n="Import field label">Organization</span>
+      <input [value]="serviceOrganization()" (input)="serviceOrganization.set($any($event.target).value)" autocomplete="off" spellcheck="false" placeholder="https://dev.azure.com/contoso" [disabled]="busy()" />
+    </label>
+    }
+    <label class="service-field"><span>@if (source() !== 'clickup') { <ng-container i18n="Import field label">Personal access token</ng-container> } @else { <ng-container i18n="Import field label">Personal API token</ng-container> }</span>
+      <input type="password" [value]="serviceToken()" (input)="serviceToken.set($any($event.target).value)" autocomplete="off" spellcheck="false" [disabled]="busy()" />
+    </label>
+    <p class="service-help">
+      @if (source() === 'azure-devops') {
+      <ng-container i18n>In Azure DevOps, open User settings, then Personal access tokens, and create a token with Work Items (Read) and Project and Team (Read) access.</ng-container>
+      <a href="https://learn.microsoft.com/azure/devops/organizations/accounts/use-personal-access-tokens-to-authenticate" target="_blank" rel="noopener noreferrer" i18n>How to create a token</a>
+      } @else if (source() === 'github') {
+      <ng-container i18n>On GitHub, open Settings, then Developer settings, then Personal access tokens (classic), and create a token with the read:project and repo scopes.</ng-container>
+      <a href="https://docs.github.com/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens" target="_blank" rel="noopener noreferrer" i18n>How to create a token</a>
+      } @else {
+      <ng-container i18n>In ClickUp, open Settings, then Apps, and generate a personal API token. It starts with pk_.</ng-container>
+      <a href="https://developer.clickup.com/docs/authentication" target="_blank" rel="noopener noreferrer" i18n>How to create a token</a>
+      }
+    </p>
+    <div class="wizard-actions">
+      <button type="submit" class="sm" [disabled]="busy()">
+        @if (busy()) { <i aria-hidden="true" class="ti ti-loader-2 spin"></i> } @else { <i aria-hidden="true" class="ti ti-plug-connected"></i> }
+        <ng-container i18n="Button: connect to the import source">Connect</ng-container>
+      </button>
+    </div>
+  </form>
+  }
+  } @else {
   <form class="upload-panel attach-dropzone" [class.is-drag-active]="uploadDragActive()" [class.is-uploading]="busy()" (submit)="analyze($event)" (dragenter)="onUploadDragEnter($event)" (dragover)="onUploadDragOver($event)"
     (dragleave)="onUploadDragLeave($event)" (drop)="onUploadDrop($event)">
     <label class="attach-upload sm" [class.disabled]="busy()">
       <i aria-hidden="true" class="ti ti-upload"></i>
       @if (selectedFile()) { <ng-container i18n="Button: choose a different import file">Change export</ng-container> } @else { <ng-container i18n="Button: choose an import file">Add export</ng-container> }
-      <input type="file" hidden [attr.accept]="source() === 'csv' ? '.csv,text/csv,text/plain' : '.json,application/json'" [disabled]="busy()" (change)="onFileSelected($event)" />
+      <input type="file" hidden [attr.accept]="fileAccept()" [disabled]="busy()" (change)="onFileSelected($event)" />
     </label>
     <div class="upload-file-meta">
       @if (selectedFile()) {
-      <span class="upload-file-name" [title]="selectedFile()!.name"><i aria-hidden="true" class="ti" [class.ti-file-type-csv]="source() === 'csv'" [class.ti-file-type-json]="source() !== 'csv'"></i><span>{{ selectedFile()!.name }}</span></span>
+      <span class="upload-file-name" [title]="selectedFile()!.name"><i aria-hidden="true" [class]="'ti ti-' + fileIcon()"></i><span>{{ selectedFile()!.name }}</span></span>
       <span i18n="File size in megabytes">{{ fileSizeMb(selectedFile()!.size) // i18n(ph="size") }} MB</span>
       } @else {
       <span>{{ sourceCopy().upload }}</span>
@@ -49,9 +125,10 @@
     </button>
     <div class="attach-drop-hint" aria-hidden="true">
       <i aria-hidden="true" class="ti ti-drag-drop"></i>
-      @if (source() === 'csv') { <ng-container i18n>Drop CSV file here</ng-container> } @else { <ng-container i18n>Drop JSON export here</ng-container> }
+      @if (source() === 'excel') { <ng-container i18n>Drop spreadsheet here</ng-container> } @else if (source() === 'github' && isTable()) { <ng-container i18n>Drop TSV file here</ng-container> } @else if (isTable()) { <ng-container i18n>Drop CSV file here</ng-container> } @else { <ng-container i18n>Drop JSON export here</ng-container> }
     </div>
   </form>
+  }
   } @else if (step() === 'columns' && csvPreview(); as preview) {
   @if (csvMapping(); as mapping) {
   <div class="csv-options">
@@ -71,7 +148,19 @@
         <option value="mdy" [selected]="mapping.dateOrder === 'mdy'" i18n="CSV date order option">Month / day / year</option>
       </select>
     </label>
+    @if (preview.sheets?.length) {
+    @if (preview.sheets!.length > 1) {
+    <label><span i18n="Spreadsheet option label: which worksheet to import">Sheet</span>
+      <select [value]="preview.sheetName" (input)="switchSheet($any($event.target).value)" [disabled]="busy()">
+        @for (sheet of preview.sheets; track sheet.name) {
+        <option [value]="sheet.name" [selected]="sheet.name === preview.sheetName">{{ sheet.name }}</option>
+        }
+      </select>
+    </label>
+    }
+    } @else {
     <span class="csv-timezone" i18n="CSV analysis, e.g. Detected UTF-8 · comma delimiter.">Detected {{ preview.encoding // i18n(ph="encoding") }} · {{ csvDelimiterName() // i18n(ph="delimiter") }} delimiter.</span>
+    }
     <span class="csv-timezone" i18n>Due dates use your timezone ({{ mapping.timezone // i18n(ph="timezone") }}).</span>
   </div>
   @if (csvAmbiguousDates()) {
@@ -92,6 +181,7 @@
           <option value="description" [selected]="mapping.columns[column.index].target === 'description'" i18n="CSV column target option">Description</option>
           <option value="list" [selected]="mapping.columns[column.index].target === 'list'" i18n="CSV column target option">List / status</option>
           <option value="dueDate" [selected]="mapping.columns[column.index].target === 'dueDate'" i18n="CSV column target option">Due date</option>
+          <option value="startDate" [selected]="mapping.columns[column.index].target === 'startDate'" i18n="CSV column target option">Start date</option>
           <option value="completed" [selected]="mapping.columns[column.index].target === 'completed'" i18n="CSV column target option">Completed</option>
           <option value="archived" [selected]="mapping.columns[column.index].target === 'archived'" i18n="CSV column target option">Archived</option>
           <option value="createdAt" [selected]="mapping.columns[column.index].target === 'createdAt'" i18n="CSV column target option">Created at</option>

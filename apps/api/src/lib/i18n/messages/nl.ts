@@ -450,7 +450,7 @@ const nl: ServerMessages = {
       preheader: ({cards,source})=>`${cards} kaarten overgezet vanuit ${source}.`,
       heading: "Je import is voltooid",
       intro: ({firstName,source,board})=>`Hallo ${firstName}, je import van ${source} naar ${board} is voltooid. Dit is er overgekomen:`,
-      sources: { trello: "Trello", kanera: "Kanera-bordexport", csv: "CSV-bestand" },
+      sources: { trello: "Trello", kanera: "Kanera-bordexport", csv: "CSV-bestand", excel: "Excel-spreadsheet", "azure-devops": "Azure DevOps", clickup: "ClickUp", github: "GitHub" },
       rows: { lists: "Lijsten", cards: "Kaarten", checklistItems: "Checklistitems", comments: "Reacties", attachments: "Bijlagen" },
       attachmentsSkipped: ({count})=>`${plural(count,"bijlage is","bijlagen zijn")} overgeslagen, meestal omdat het bestand te groot was of niet langer beschikbaar was in de bron.`,
       warnings: ({ count }) =>

@@ -81,7 +81,7 @@ const attachmentsKeys = [
   "acceptAttr", "confirmDeleteAttachment", "downloadAttachment", "onAttachmentSelected", "setCover",
   "attachmentDisplayById", "attachmentDragActive", "canEdit", "canEditRole", "coverAttachmentId",
   "labels", "openAttachmentAudio", "openAttachmentImage", "openAttachmentMarkdown", "openAttachmentPdf",
-  "openAttachmentText", "openAttachmentVideo", "uploads", "visibleAttachments",
+  "openAttachmentText", "openAttachmentHtml", "openAttachmentVideo", "uploads", "visibleAttachments",
 ] as const;
 export type CardDetailAttachmentsModel = Pick<CardDetailComponent, typeof attachmentsKeys[number]>;
 
