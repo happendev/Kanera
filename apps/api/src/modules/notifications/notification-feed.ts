@@ -225,55 +225,66 @@ export async function feedCounts(userId: string, condition: SQL): Promise<dto.No
   return { total: row?.total ?? 0, unread: row?.unread ?? 0 };
 }
 
+// Unread badges are polled by every open tab and refetched on each notification event, so these
+// fixed-shape queries are prepared once instead of being rebuilt by drizzle per request.
+const orgUnreadCountsQuery = db
+  .select({
+    clientId: notifications.clientId,
+    count: sql<number>`count(*)::int`,
+  })
+  .from(notifications)
+  .leftJoin(cards, eq(cards.id, notifications.cardId))
+  .where(and(
+    eq(notifications.userId, sql.placeholder("userId")),
+    isNull(notifications.readAt),
+    inboxVisibleNotificationCondition(),
+  ))
+  .groupBy(notifications.clientId)
+  .prepare("orgUnreadNotificationCounts");
+
+const boardUnreadCountsQuery = db
+  .select({
+    boardId: notifications.boardId,
+    count: sql<number>`count(distinct ${notifications.cardId})::int`,
+  })
+  .from(notifications)
+  .leftJoin(cards, eq(cards.id, notifications.cardId))
+  .where(and(
+    eq(notifications.userId, sql.placeholder("userId")),
+    isNull(notifications.readAt),
+    isNotNull(notifications.boardId),
+    isNotNull(notifications.cardId),
+    inboxVisibleNotificationCondition(),
+  ))
+  .groupBy(notifications.boardId)
+  .prepare("boardUnreadNotificationCounts");
+
+const cardUnreadCountsQuery = db
+  .select({
+    cardId: notifications.cardId,
+    count: sql<number>`count(*)::int`,
+  })
+  .from(notifications)
+  .leftJoin(cards, eq(cards.id, notifications.cardId))
+  .where(and(
+    eq(notifications.userId, sql.placeholder("userId")),
+    isNull(notifications.readAt),
+    isNotNull(notifications.cardId),
+    inboxVisibleNotificationCondition(),
+  ))
+  .groupBy(notifications.cardId)
+  .prepare("cardUnreadNotificationCounts");
+
 export async function orgUnreadCounts(userId: string) {
-  return db
-    .select({
-      clientId: notifications.clientId,
-      count: sql<number>`count(*)::int`,
-    })
-    .from(notifications)
-    .leftJoin(cards, eq(cards.id, notifications.cardId))
-    .where(and(
-      eq(notifications.userId, userId),
-      isNull(notifications.readAt),
-      inboxVisibleNotificationCondition(),
-    ))
-    .groupBy(notifications.clientId);
+  return orgUnreadCountsQuery.execute({ userId });
 }
 
 export async function boardUnreadCounts(userId: string) {
-  const rows = await db
-    .select({
-      boardId: notifications.boardId,
-      count: sql<number>`count(distinct ${notifications.cardId})::int`,
-    })
-    .from(notifications)
-    .leftJoin(cards, eq(cards.id, notifications.cardId))
-    .where(and(
-      eq(notifications.userId, userId),
-      isNull(notifications.readAt),
-      isNotNull(notifications.boardId),
-      isNotNull(notifications.cardId),
-      inboxVisibleNotificationCondition(),
-    ))
-    .groupBy(notifications.boardId);
+  const rows = await boardUnreadCountsQuery.execute({ userId });
   return rows.filter((row): row is { boardId: string; count: number } => row.boardId !== null);
 }
 
 export async function cardUnreadCounts(userId: string) {
-  const rows = await db
-    .select({
-      cardId: notifications.cardId,
-      count: sql<number>`count(*)::int`,
-    })
-    .from(notifications)
-    .leftJoin(cards, eq(cards.id, notifications.cardId))
-    .where(and(
-      eq(notifications.userId, userId),
-      isNull(notifications.readAt),
-      isNotNull(notifications.cardId),
-      inboxVisibleNotificationCondition(),
-    ))
-    .groupBy(notifications.cardId);
+  const rows = await cardUnreadCountsQuery.execute({ userId });
   return rows.filter((row): row is { cardId: string; count: number } => row.cardId !== null);
 }

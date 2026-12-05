@@ -7,6 +7,7 @@ import { loadAccessibleBoards } from "../../lib/accessible-boards.js";
 import { loadLateStarts, localToday } from "../../lib/late-starts.js";
 import { loadViewerBoardSchedules } from "../../lib/schedule-graph.js";
 import { absoluteCardUrl } from "../../lib/wire-card.js";
+import { eqAnyUuid } from "../../lib/sql-arrays.js";
 
 /**
  * The connected user's own open cards the schedule engine flags, board by board. Only direct
@@ -24,7 +25,7 @@ export async function scheduleAttention(auth: AuthClaims, limit: number, timeZon
     .innerJoin(boards, eq(boards.id, cards.boardId))
     .where(and(
       eq(cardAssignees.userId, auth.sub),
-      inArray(cards.boardId, accessible.map((board) => board.id)),
+      eqAnyUuid(cards.boardId, accessible.map((board) => board.id)),
       isNull(cards.completedAt),
       isNull(cards.archivedAt),
       isNull(boards.archivedAt),

@@ -6,7 +6,7 @@ import type {
   WorkDoneSummaryResponse,
 } from "@kanera/shared/dto";
 import { ACTIVITY_ACTION, activityEvents, cardChecklistItems, cardChecklists, cardKeyPrefixReservations, cardSummaryView, cards, users } from "@kanera/shared/schema";
-import { and, eq, gte, inArray, isNull, lt, notInArray, or, sql, type SQL, type SQLWrapper } from "drizzle-orm";
+import { and, eq, gte, inArray, isNull, lt, or, sql, type SQL, type SQLWrapper } from "drizzle-orm";
 import { db, type Tx } from "../db.js";
 import { toWireCardSummary } from "./card-summary.js";
 import { badRequest } from "./errors.js";
@@ -14,6 +14,7 @@ import { assignedCardVisibility } from "./access.js";
 import { signedAvatarUrl } from "./media-keys.js";
 import { wallClockParts } from "./date-time-formatter.js";
 import { escapedSearchPattern } from "./search-pattern.js";
+import { eqAnyUuid, neAllUuid } from "./sql-arrays.js";
 
 /**
  * Rejects a window that starts in the future or ends before it starts. There is no floor: any day a
@@ -137,7 +138,7 @@ function workDoneVisibilityPredicate(opts: LoadWorkDoneOptions): SQL | undefined
   if (!opts.visibilityRestrictedBoardIds) return assignedCardVisibility(opts.visibilityUserId, cards.id);
   if (opts.visibilityRestrictedBoardIds.length === 0) return undefined;
   return or(
-    notInArray(cards.boardId, opts.visibilityRestrictedBoardIds),
+    neAllUuid(cards.boardId, opts.visibilityRestrictedBoardIds),
     assignedCardVisibility(opts.visibilityUserId, cards.id),
   );
 }
@@ -165,7 +166,7 @@ function workDoneCardNarrowing(opts: LoadWorkDoneOptions): (SQL | undefined)[] {
 function workDoneActivityPredicates(opts: LoadWorkDoneOptions): (SQL | undefined)[] {
   return [
     eq(activityEvents.entityType, "card"),
-    inArray(activityEvents.boardId, opts.boardIds),
+    eqAnyUuid(activityEvents.boardId, opts.boardIds),
     gte(activityEvents.createdAt, opts.from),
     lt(activityEvents.createdAt, opts.to),
     isNull(cards.archivedAt),
@@ -199,7 +200,7 @@ function workDoneActorPredicate(opts: LoadWorkDoneOptions): SQL | undefined {
 /** The same scope/window/visibility boundary for the checklist-completion half. */
 function workDoneChecklistPredicates(opts: LoadWorkDoneOptions): (SQL | undefined)[] {
   return [
-    inArray(cards.boardId, opts.boardIds),
+    eqAnyUuid(cards.boardId, opts.boardIds),
     gte(cardChecklistItems.completedAt, opts.from),
     lt(cardChecklistItems.completedAt, opts.to),
     isNull(cards.archivedAt),

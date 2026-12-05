@@ -109,6 +109,9 @@ for (const scope of ["board", "my-cards", "team-cards"] as const) {
       await expect(connector).toHaveCount(0);
       await expect(map.locator(".dm-wire")).toHaveCount(1);
       await select("Timeline view");
+      // The display can update before the router writes the new view to the URL.
+      await expect(page).toHaveURL((url) => url.searchParams.get("view") === "timeline");
+      await expect(bar).toBeVisible();
       await expect(timeline.locator(".tl-handle, .tl-link-handle")).toHaveCount(0);
       await page.addInitScript(() => Object.defineProperty(navigator, "onLine", { configurable: true, get: () => false }));
       await page.reload();

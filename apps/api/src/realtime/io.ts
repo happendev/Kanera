@@ -2,7 +2,7 @@ import { dto } from "@kanera/shared";
 import type { FastifyInstance } from "fastify";
 import { createAdapter } from "@socket.io/redis-adapter";
 import { Server } from "socket.io";
-import { and, eq, gt, inArray, isNull, notExists } from "drizzle-orm";
+import { and, eq, gt, isNull, notExists } from "drizzle-orm";
 import { CLIENT_EVENTS, SERVER_EVENTS, type ClientToServerEvents, type ServerToClientEvents } from "@kanera/shared/events";
 import { boardMembers, boards, clientMembers, clients, supportSessions, users, workspaceMembers, workspaces, type ClientRole } from "@kanera/shared/schema";
 import { db } from "../db.js";
@@ -14,6 +14,7 @@ import { PresenceTracker } from "./presence.js";
 import { createAdapterPair } from "../redis.js";
 import { broadcastPresenceToWorkspace } from "./broadcast.js";
 import { boardVisibleWorkspaceRoom } from "./rooms.js";
+import { eqAnyUuid } from "../lib/sql-arrays.js";
 
 export type IoServer = Server<ClientToServerEvents, ServerToClientEvents, never, SocketData>;
 interface SocketData {
@@ -412,7 +413,7 @@ export async function setupIo(app: FastifyInstance): Promise<IoServer> {
       // membership is the access model, so visible users are exactly the union of those boards'
       // members — never the full workspace roster (which a guest cannot see).
       const explicitBoardUsers = boardIds.length > 0
-        ? await db.select({ userId: boardMembers.userId }).from(boardMembers).where(inArray(boardMembers.boardId, boardIds))
+        ? await db.select({ userId: boardMembers.userId }).from(boardMembers).where(eqAnyUuid(boardMembers.boardId, boardIds))
         : [];
       for (const row of explicitBoardUsers) visibleUserIds.add(row.userId);
 

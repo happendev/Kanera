@@ -28,6 +28,7 @@ import {
   toPriorityQueueItem,
 } from "../../lib/card-priority-queue.js";
 import { forbidden } from "../../lib/errors.js";
+import { eqAnyUuid } from "../../lib/sql-arrays.js";
 import { effectiveMcpPolicy } from "../../lib/mcp-policy.js";
 import {
   canWritePriorityQueues,
@@ -312,7 +313,7 @@ export async function loadPriorityQueues(auth: AuthClaims): Promise<WorkPriority
         eq(cardAssignees.userId, cardPriorities.targetUserId),
       ))
       .where(and(liveBatchCondition, cardAccessCondition(auth.sub, accessibleBoards, cardDueColumns))),
-    priorityQueueRows(and(inArray(cardPriorities.targetUserId, targetIds), liveQueueCardCondition)),
+    priorityQueueRows(and(eqAnyUuid(cardPriorities.targetUserId, targetIds), liveQueueCardCondition)),
   ]);
   const visibleIds = new Set(visibleRows.map((row) => row.id));
   const rowsByTarget = new Map<string, typeof rows>();

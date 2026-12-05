@@ -2,7 +2,7 @@ import { dto } from "@kanera/shared";
 import type { NotificationInboxItem, NotificationInboxPage, NotificationRow } from "@kanera/shared/dto";
 import { summariseActivityChange } from "@kanera/shared/activity-summary";
 import { activityEvents, cards, notifications } from "@kanera/shared/schema";
-import { and, asc, desc, eq, gt, gte, inArray, isNotNull, lte, or, sql, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, gt, gte, isNotNull, lte, or, sql, type SQL } from "drizzle-orm";
 import type { FastifyInstance } from "fastify";
 import type { AuthClaims } from "../../auth/plugin.js";
 import { db } from "../../db.js";
@@ -12,6 +12,7 @@ import { forbidden } from "../../lib/errors.js";
 import { assertAgentAccessAllowed } from "../../lib/mcp-policy.js";
 import { enrichNotifications, inboxVisibleNotificationCondition } from "../../lib/notifications.js";
 import { absoluteCardUrl } from "../../lib/wire-card.js";
+import { eqAnyUuid } from "../../lib/sql-arrays.js";
 
 // Notification rows are written by asynchronous fanout in several processes, so a row can commit a
 // moment after a later-stamped one. Reading only rows older than this keeps a forward cursor from
@@ -93,7 +94,7 @@ export async function notificationInboxRoutes(app: FastifyInstance) {
     const conditions: SQL[] = [
       eq(notifications.userId, req.auth.sub),
       isNotNull(notifications.boardId),
-      inArray(notifications.boardId, boardIds),
+      eqAnyUuid(notifications.boardId, boardIds),
       lte(createdAtMs, settledBefore),
       inboxVisibleNotificationCondition(),
     ];

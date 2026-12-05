@@ -12,7 +12,7 @@ import {
   workspaceMembers,
   workspaces,
 } from "@kanera/shared/schema";
-import { and, asc, eq, inArray, isNull } from "drizzle-orm";
+import { and, asc, eq, isNull } from "drizzle-orm";
 import type { FastifyInstance } from "fastify";
 import type { AuthClaims } from "../../auth/plugin.js";
 import { db, type Tx } from "../../db.js";
@@ -24,6 +24,7 @@ import { between } from "../../lib/position.js";
 import { emitWorkspaceLaneRebalanced, rebalanceWorkspaceLane, type WorkspaceLaneRebalanceResult } from "../../lib/board-lane.js";
 import { emitToGlobalWorkSeparatorAudience } from "../../realtime/emit.js";
 import { resolveNeighbourPositions } from "../../lib/lane-neighbours.js";
+import { eqAnyUuid } from "../../lib/sql-arrays.js";
 
 type GlobalWorkLaneItemType = "card" | "separator";
 type GlobalWorkLaneAnchor = { type: GlobalWorkLaneItemType; id: string };
@@ -97,7 +98,7 @@ async function loadGlobalWorkLaneItems(options: {
             and(
               eq(cardAssignees.userId, options.targetUserId),
               eq(cardSummaryView.listId, options.listId),
-              inArray(cardSummaryView.boardId, boardIds),
+              eqAnyUuid(cardSummaryView.boardId, boardIds),
               isNull(cardSummaryView.archivedAt),
               activeCompletedCardPredicate(workspace.completedCardsActiveDays),
             ),

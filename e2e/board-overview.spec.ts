@@ -42,10 +42,13 @@ test("overview filters retain overdue, unassigned and inactive drill-downs", asy
   await expect(page.getByRole("heading", { level: 1, name: boardName })).toBeVisible();
   await page.getByRole("button", { name: "Board overview", exact: true }).click();
   const overview = page.getByRole("region", { name: "Board overview", exact: true });
-  await expect(overview.getByRole("button", { name: "2 Active", exact: true })).toBeVisible();
-  await expect(overview.getByRole("button", { name: "1 Overdue", exact: true })).toBeVisible();
-  await expect(overview.getByRole("button", { name: "1 Unassigned", exact: true })).toBeVisible();
-  await expect(overview.getByRole("button", { name: "2 Inactive", exact: true })).toBeVisible();
+  const overdue = overview.getByRole("button", { name: "Overdue 1", exact: true });
+  const unassigned = overview.getByRole("button", { name: "Unassigned 1", exact: true });
+  const inactive = overview.getByRole("button", { name: "Inactive 2", exact: true });
+  await expect(overview.getByRole("button", { name: "Active 2", exact: true })).toBeVisible();
+  await expect(overdue).toBeVisible();
+  await expect(unassigned).toBeVisible();
+  await expect(inactive).toBeVisible();
   await page.setViewportSize({ width: 390, height: 844 });
   // Resizing schedules responsive layout and panel placement asynchronously. Read the settled
   // bounds rather than asserting against the desktop geometry in the first frame after resize.
@@ -54,16 +57,16 @@ test("overview filters retain overdue, unassigned and inactive drill-downs", asy
     return bounds !== null && bounds.x >= 0 && bounds.x + bounds.width <= 390;
   }).toBe(true);
   const tiles = page.locator("k-card");
-  await overview.getByRole("button", { name: "1 Overdue", exact: true }).click();
+  await overdue.click();
   await expect(tiles).toHaveCount(1);
   await expect(tiles).toContainText(titles[0]!);
-  await overview.getByRole("button", { name: "1 Unassigned", exact: true }).click();
+  await unassigned.click();
   await expect(tiles).toHaveCount(1);
   await expect(tiles).toContainText(titles[1]!);
-  await overview.getByRole("button", { name: "2 Inactive", exact: true }).click();
+  await inactive.click();
   await expect(tiles).toHaveCount(2);
   await expect(tiles.filter({ hasText: titles[2]! })).toHaveCount(0);
-  await overview.getByRole("button", { name: "2 Inactive", exact: true }).click();
+  await inactive.click();
   await expect(tiles).toHaveCount(3);
   await page.screenshot({ path: testInfo.outputPath("overview-card-filters.png") });
 });

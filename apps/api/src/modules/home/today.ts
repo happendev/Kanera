@@ -17,11 +17,12 @@ import {
 import { and, asc, eq, gte, inArray, isNull, lte, or, sql, type SQL } from "drizzle-orm";
 import type { FastifyBaseLogger } from "fastify";
 import type { AuthClaims } from "../../auth/plugin.js";
-import { db } from "../../db.js";
+import { db, planCachedDb } from "../../db.js";
 import { env } from "../../env.js";
 import { workspaceFeatureEnabledSql } from "../../lib/workspace-features.js";
 import { loadAccessibleBoards, type AccessibleBoard } from "../../lib/accessible-boards.js";
 import { loadAssignedChecklistItems } from "../../lib/assigned-checklist-items.js";
+import { eqAnyUuid } from "../../lib/sql-arrays.js";
 import { DUE_DATE_SLOT_RANK, type CardDueDateSlot } from "@kanera/shared/due-date-slots";
 import { cardAccessCondition, cardSummaryDueColumns, overdueChecklistItemSql, overdueSql, slotRankCaseSql } from "../../lib/card-due-sql.js";
 import { addDays, isDueDateOverdue, localDateInTimezone } from "../../lib/due-date.js";
@@ -270,8 +271,8 @@ export async function loadHomeToday({ auth, query: rawQuery, log }: { auth: Auth
 
       // Q4: exact checklist counts, driven by the partial assignee index and grouped in one pass.
       // This stays separate from the bounded display loader so response size and count correctness
-      // are independent.
-      db
+      // are independent. Planning it costs more than running it, so it is a cached prepared statement.
+      planCachedDb
         .select({
           assigned: sql<number>`count(*)::integer`,
           overdue: sql<number>`count(*) filter (where ${overdueChecklistItemSql()})::integer`,
@@ -286,7 +287,7 @@ export async function loadHomeToday({ auth, query: rawQuery, log }: { auth: Auth
         .innerJoin(boards, eq(boards.id, cards.boardId))
         .where(and(
           eq(cardChecklistItems.assigneeId, userId),
-          inArray(cards.boardId, boardIds),
+          eqAnyUuid(cards.boardId, boardIds),
           isNull(cardChecklistItems.completedAt),
           isNull(cards.archivedAt),
           isNull(cards.completedAt),
@@ -319,7 +320,7 @@ export async function loadHomeToday({ auth, query: rawQuery, log }: { auth: Auth
           // interpretation, so Home must use the same source boundary to keep the strips aligned.
           eq(activityEvents.actorId, userId),
           activityCompletedPredicate(),
-          inArray(activityEvents.boardId, boardIds),
+          eqAnyUuid(activityEvents.boardId, boardIds),
           gte(activityEvents.createdAt, windowStart),
           // Historical completion credit ends when the card is archived, matching My Cards.
           isNull(cardSummaryDueColumns.archivedAt),

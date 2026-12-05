@@ -10,6 +10,7 @@ import { loadWorkCardSummaries, toWireCardSummary } from "./card-summary.js";
 import { loadAccessibleBoards } from "./accessible-boards.js";
 import { signedAvatarUrl } from "./media-keys.js";
 import { absoluteCardUrl } from "./wire-card.js";
+import { eqAnyUuid } from "./sql-arrays.js";
 
 export type ScheduleCardRow = {
   id: string;
@@ -48,9 +49,9 @@ async function collectScheduleScope(
 ): Promise<ScheduleScope> {
   if (!seedBoardIds.length || !workspaceIds.length) return { cards: [], edges: [], inScope: new Set(), truncated: false };
   const chained = dependencyWorkspaceIds.length
-    ? or(inArray(cards.boardId, [...seedBoardIds]), and(inArray(cards.workspaceId, [...dependencyWorkspaceIds]), exists(database.select({ id: cardRelations.id }).from(cardRelations)
+    ? or(eqAnyUuid(cards.boardId, [...seedBoardIds]), and(eqAnyUuid(cards.workspaceId, [...dependencyWorkspaceIds]), exists(database.select({ id: cardRelations.id }).from(cardRelations)
       .where(and(eq(cardRelations.kind, "blocks"), or(eq(cardRelations.sourceCardId, cards.id), eq(cardRelations.targetCardId, cards.id)))))))
-    : inArray(cards.boardId, [...seedBoardIds]);
+    : eqAnyUuid(cards.boardId, [...seedBoardIds]);
   const allCards = await database.select(scheduleCardRef).from(cards)
     .where(and(inArray(cards.workspaceId, [...workspaceIds]), openCard, visibility, chained))
     .orderBy(cards.createdAt, cards.id);
@@ -191,7 +192,7 @@ export async function loadViewerBoardSchedules(claims: AuthClaims, boardIds: rea
   const neighbours = accessible.filter((board) => workspaces.has(board.workspaceId));
   const full = neighbours.filter((board) => !board.assignedItemsOnly).map((board) => board.id);
   const restricted = neighbours.filter((board) => board.assignedItemsOnly).map((board) => board.id);
-  const visibility = or(inArray(cards.boardId, full), and(inArray(cards.boardId, restricted), assignedCardVisibility(claims.sub)));
+  const visibility = or(eqAnyUuid(cards.boardId, full), and(eqAnyUuid(cards.boardId, restricted), assignedCardVisibility(claims.sub)));
   const scope = await collectScheduleScope(db, seeds.map((board) => board.id), workspaceIds, visibility, dependencyWorkspaceIds);
   return { scope, schedule: scheduleOf(scope) };
 }

@@ -6,7 +6,7 @@ import { boardMembers, boards, boardSeparators, cardKeyPrefixReservations, cardL
 import { DEFAULT_COMPLETED_CARDS_ACTIVE_DAYS } from "@kanera/shared/workspace-defaults";
 import { and, asc, desc, eq, exists, gt, gte, inArray, isNotNull, isNull, lt, lte, notExists, or, sql, type SQL } from "drizzle-orm";
 import type { AuthClaims } from "../../auth/plugin.js";
-import { db } from "../../db.js";
+import { db, planCachedDb } from "../../db.js";
 import { assignedCardVisibility } from "../../lib/access.js";
 import { loadAccessibleBoards } from "../../lib/accessible-boards.js";
 import { visibleBoardMirrorIds } from "../../lib/board-mirror/access.js";
@@ -256,7 +256,9 @@ export async function loadCompletedCards({
 }): Promise<CompletedCardsResponse> {
   const cursor = decodeCompletedCardsCursor(query.cursor);
 
-  const rows = await db
+  // Planning this costs PostgreSQL more than running it, so it is a cached prepared statement; the
+  // optional filters below give it a few shapes.
+  const rows = await planCachedDb
     .select()
     .from(cardSummaryView)
     .where(and(

@@ -108,10 +108,9 @@ test("a board flags work in progress too long and filters to work in progress", 
   // drills the board down to exactly the amber card.
   await page.getByRole("button", { name: "Board overview", exact: true }).click();
   const overview = page.getByRole("region", { name: "Board overview", exact: true });
-  const inProgressTile = overview.getByRole("button", { name: /In progress/ });
-  const tooLongTile = overview.getByRole("button", { name: /Too long/ });
-  await expect(inProgressTile.locator("strong")).toHaveText("2");
-  await expect(tooLongTile.locator("strong")).toHaveText("1");
+  const tooLongTile = overview.getByRole("button", { name: "Too long 1", exact: true });
+  await expect(overview.getByRole("button", { name: "In progress 2", exact: true })).toBeVisible();
+  await expect(tooLongTile).toBeVisible();
   await tooLongTile.click();
   await expect(tile(page, aged)).toHaveCount(1);
   await expect(tile(page, fresh)).toHaveCount(0);
