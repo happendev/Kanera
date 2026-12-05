@@ -1,5 +1,5 @@
 import { boardMirrorDirtyCards, boardMirrors, eventOutbox, type BoardMirror, type BoardMirrorFacet } from "@kanera/shared/schema";
-import { and, asc, eq, gt, inArray, isNull, lte, or, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, lte, or, sql } from "drizzle-orm";
 import type { FastifyBaseLogger } from "fastify";
 import { db } from "../../db.js";
 import { env } from "../../env.js";
@@ -39,10 +39,10 @@ async function enqueueDirtySignals(mirror: BoardMirror) {
       .from(eventOutbox)
       .where(and(
         eq(eventOutbox.boardId, mirror.sourceBoardId),
-        or(
-          gt(eventOutbox.createdAt, mirror.cursorEventCreatedAt),
-          and(eq(eventOutbox.createdAt, mirror.cursorEventCreatedAt), gt(eventOutbox.id, mirror.cursorEventId)),
-        ),
+        // The cursor is compared and stored in SQL, never through a JS Date: Postgres timestamps keep
+        // microseconds and Date keeps milliseconds, so a truncated cursor sorts before the event it
+        // names and the tail re-reads (and re-syncs) that event on every poll, forever.
+        sql`(${eventOutbox.createdAt}, ${eventOutbox.id}) > (select ${boardMirrors.cursorEventCreatedAt}, ${boardMirrors.cursorEventId} from ${boardMirrors} where ${boardMirrors.id} = ${mirror.id})`,
       ))
       .orderBy(asc(eventOutbox.createdAt), asc(eventOutbox.id))
       .limit(TAIL_BATCH_SIZE);
@@ -71,7 +71,10 @@ async function enqueueDirtySignals(mirror: BoardMirror) {
     }
     const last = events.at(-1);
     await tx.update(boardMirrors).set({
-      ...(last && { cursorEventCreatedAt: last.createdAt, cursorEventId: last.id }),
+      ...(last && {
+        cursorEventCreatedAt: sql`(select ${eventOutbox.createdAt} from ${eventOutbox} where ${eventOutbox.id} = ${last.id})`,
+        cursorEventId: last.id,
+      }),
       lastSyncAt: new Date(),
       consecutiveFailures: 0,
       nextRetryAt: null,

@@ -45,7 +45,11 @@ scrape_configs:
         refresh_interval: 30s
 
   # Infrastructure exporters. Single-instance services, so static targets are sufficient.
+  # Every postgres-exporter scrape runs its collectors' catalog queries (per-table sizes, a sort of
+  # pg_stat_statements) on the database itself; at 15s they were about half of production's query
+  # time. These are slow-moving counters, so a minute loses nothing; panels read them over [5m].
   - job_name: postgres
+    scrape_interval: 60s
     static_configs:
       - targets: ["postgres-exporter:9187"]
 
