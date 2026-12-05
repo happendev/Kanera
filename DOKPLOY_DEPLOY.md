@@ -293,6 +293,11 @@ Set `POSTGRES_WORK_MEM=4MB` and redeploy Postgres to roll back. The limit is per
 sort/hash operation, so concurrent operations can multiply memory use. Managed
 Postgres requires changing the default through the provider instead.
 
+The bundled Postgres service also runs with `jit=off`: Kanera's queries are short, and JIT
+compilation cost more than the queries it compiled. Like `work_mem`, it applies once Dokploy
+recreates **postgres**; check with `SHOW jit;`. On managed Postgres, run
+`ALTER DATABASE <name> SET jit = off;` or use the provider's parameter settings.
+
 The worker shares one PostgreSQL LISTEN session. Its effective pool ceiling is
 `max(2, WORKER_PG_POOL_MAX - 2)`: the default `5` uses three connections while keeping
 the previous two ordinary-query slots. See [connection-pool tuning](DEPLOY.md#performance-tuning).

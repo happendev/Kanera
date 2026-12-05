@@ -125,6 +125,11 @@ services:
       # Large board-summary sorts otherwise spill to disk at Postgres's stock 4 MB limit.
       - "-c"
       - "work_mem=${POSTGRES_WORK_MEM:-16MB}"
+      # JIT pays off on long analytical scans, not on Kanera's millisecond queries over small
+      # tables: the join/OR-heavy notification and activity queries cross the cost threshold and
+      # spent 8-26 ms compiling for work that ran in about 1 ms.
+      - "-c"
+      - "jit=off"
     environment:
       POSTGRES_USER: kanera
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}

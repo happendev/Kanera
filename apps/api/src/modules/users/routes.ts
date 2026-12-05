@@ -29,6 +29,7 @@ import { addDays, localDateInTimezone } from "../../lib/due-date.js";
 import { notFound } from "../../lib/errors.js";
 import { signedAvatarUrl } from "../../lib/media-keys.js";
 import { loadWorkDoneSummary } from "../../lib/work-done.js";
+import { eqAnyUuid, neAllUuid } from "../../lib/sql-arrays.js";
 
 const userIdParam = z.object({ userId: z.uuid() });
 
@@ -67,12 +68,12 @@ function visibleActivity(viewerId: string, scopeBoards: AccessibleBoard[]): SQL 
   const restrictedBoardIds = scopeBoards.filter((board) => board.assignedItemsOnly).map((board) => board.id);
   return and(
     inArray(activityEvents.workspaceId, workspaceIds),
-    inArray(activityEvents.boardId, boardIds),
+    eqAnyUuid(activityEvents.boardId, boardIds),
     // A personal priority-queue entry is one person's private sequencing; see ACTIVITY_ENTITY_TYPES.
     sql`${activityEvents.entityType} <> 'cardPriority'`,
     restrictedBoardIds.length
       ? or(
-          notInArray(activityEvents.boardId, restrictedBoardIds),
+          neAllUuid(activityEvents.boardId, restrictedBoardIds),
           assignedCardVisibility(viewerId, sql`${activityCardIdSql}::uuid`),
         )
       : undefined,
@@ -149,7 +150,7 @@ export async function userRoutes(app: FastifyInstance) {
         ? db
             .select({ boardId: boardMembers.boardId })
             .from(boardMembers)
-            .where(and(eq(boardMembers.userId, targetId), inArray(boardMembers.boardId, accessibleIds)))
+            .where(and(eq(boardMembers.userId, targetId), eqAnyUuid(boardMembers.boardId, accessibleIds)))
         : Promise.resolve([]),
       db
         .select({ userId: clientMembers.userId, clientId: clientMembers.clientId, clientRole: clientMembers.clientRole })

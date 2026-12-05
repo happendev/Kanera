@@ -13,7 +13,7 @@ import {
   workspaces,
 } from "@kanera/shared/schema";
 import { and, asc, eq, inArray, isNull, sql, type SQL } from "drizzle-orm";
-import { db, type Tx } from "../db.js";
+import { db, planCachedDb, type Tx } from "../db.js";
 import { toWireCardSummary } from "./card-summary.js";
 
 /**
@@ -50,7 +50,10 @@ export const liveQueueCardCondition = and(
  * lying to the assignee, and re-assigning restores the original rank.
  */
 export function priorityQueueRows(where: SQL | undefined) {
-  return db
+  // Planning this lateral-join read costs PostgreSQL more than running it, so it runs as a cached
+  // prepared statement. Callers scope it by one target or by a target array (`eqAnyUuid`), keeping
+  // its text to a few shapes.
+  return planCachedDb
     .select()
     .from(cardPriorities)
     // Keep hydration correlated to one queued card. A flattened join let PostgreSQL rescan the

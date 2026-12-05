@@ -1,9 +1,10 @@
 import { DUE_DATE_SLOT_RANK, DUE_DATE_SLOT_TIMES } from "@kanera/shared/due-date-slots";
 import { cards, cardChecklistItems, cardSummaryView } from "@kanera/shared/schema";
-import { and, inArray, notInArray, or, sql, type SQL } from "drizzle-orm";
+import { and, or, sql, type SQL } from "drizzle-orm";
 import { alias, type AnyPgColumn } from "drizzle-orm/pg-core";
 import { workspaceFeatureEnabledSql } from "./workspace-features.js";
 import { assignedCardVisibility } from "./access.js";
+import { eqAnyUuid, neAllUuid } from "./sql-arrays.js";
 import type { AccessibleBoard } from "./accessible-boards.js";
 
 /**
@@ -186,10 +187,12 @@ export function cardAccessCondition(
   if (boardIds.length === 0) return sql`false`;
   const restrictedBoardIds = scopeBoards.filter((board) => board.assignedItemsOnly).map((board) => board.id);
   return and(
-    inArray(columns.boardId, boardIds),
+    // Arrays, not `inArray`: this predicate is in most cross-board reads, and a stable statement
+    // text lets those run as cached prepared statements (`planCachedDb`).
+    eqAnyUuid(columns.boardId, boardIds),
     restrictedBoardIds.length
       ? or(
-          notInArray(columns.boardId, restrictedBoardIds),
+          neAllUuid(columns.boardId, restrictedBoardIds),
           assignedCardVisibility(authUserId, columns.id),
         )
       : undefined,

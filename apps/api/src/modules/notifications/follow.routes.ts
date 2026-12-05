@@ -1,7 +1,7 @@
 import { dto } from "@kanera/shared";
 import { MAX_REMINDER_LEAD_DAYS, type CardFollowState, type WireCardReminderListItem } from "@kanera/shared/dto";
 import { boardWatchers, cardReminders, cards, cardWatchers, lists } from "@kanera/shared/schema";
-import { and, asc, eq, inArray, isNull, or, sql } from "drizzle-orm";
+import { and, asc, eq, isNull, or, sql } from "drizzle-orm";
 import type { FastifyInstance } from "fastify";
 import type { AuthClaims } from "../../auth/plugin.js";
 import { db } from "../../db.js";
@@ -12,6 +12,7 @@ import { serializeCardReminder } from "../../lib/card-follow.js";
 import { badRequest, forbidden, notFound } from "../../lib/errors.js";
 import { absoluteCardUrl } from "../../lib/wire-card.js";
 import { emitToUser } from "../../realtime/emit.js";
+import { eqAnyUuid } from "../../lib/sql-arrays.js";
 
 /**
  * Following (watching) and reminders: per-user subscription state on a card or board.
@@ -108,8 +109,8 @@ export async function followRoutes(app: FastifyInstance) {
     const restrictedBoardIds = accessible.filter((board) => board.assignedItemsOnly).map((board) => board.id);
     if (openBoardIds.length === 0 && restrictedBoardIds.length === 0) return [];
     const visible = or(
-      ...(openBoardIds.length ? [inArray(cards.boardId, openBoardIds)] : []),
-      ...(restrictedBoardIds.length ? [and(inArray(cards.boardId, restrictedBoardIds), assignedCardVisibility(req.auth.sub))] : []),
+      ...(openBoardIds.length ? [eqAnyUuid(cards.boardId, openBoardIds)] : []),
+      ...(restrictedBoardIds.length ? [and(eqAnyUuid(cards.boardId, restrictedBoardIds), assignedCardVisibility(req.auth.sub))] : []),
     );
     const rows = await db
       .select({ reminder: cardReminders, card: { id: cards.id, key: cards.key, organisationKey: cards.organisationKey, title: cards.title, boardId: cards.boardId }, workspaceId: lists.workspaceId })

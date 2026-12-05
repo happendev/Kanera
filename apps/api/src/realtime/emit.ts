@@ -8,6 +8,7 @@ import { enqueuePriorityQueueMcpEvents } from "../lib/mcp-events.js";
 import { broadcastToBoard, broadcastToClient, broadcastToUser, broadcastToWorkspace } from "./broadcast.js";
 import { logRealtimePublishFailure } from "./metrics.js";
 import { currentOutboxActor, publishDirectRealtimeEvent, publishUserRealtimeEvents, publishRealtimeEvent, publishRealtimeEvents } from "./outbox.js";
+import { eqAnyUuid } from "../lib/sql-arrays.js";
 
 type EventPayload<E extends keyof ServerToClientEvents> = Parameters<ServerToClientEvents[E]>[0];
 type BoardLifecycleEvent =
@@ -278,7 +279,7 @@ export async function emitBoardRebalancedToVisibleUsers(
       : db
         .select({ boardId: boardMembers.boardId, userId: boardMembers.userId })
         .from(boardMembers)
-        .where(inArray(boardMembers.boardId, boardIds)),
+        .where(eqAnyUuid(boardMembers.boardId, boardIds)),
   ]);
   const adminSet = new Set(adminUserIds);
   const positionsByBoard = new Map(payload.positions.map((position) => [position.id, position]));

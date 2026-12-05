@@ -1,11 +1,12 @@
 import type { HomeActivityItem, HomeActivityKind, HomeActivityResponse } from "@kanera/shared/dto";
 import { HOME_ACTIVITY_DAYS, HOME_ACTIVITY_LIMIT } from "@kanera/shared/dto";
 import { activityEvents, cards, comments, lists } from "@kanera/shared/schema";
-import { and, desc, eq, gte, inArray, isNull, notInArray, or, sql } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, isNull, or, sql } from "drizzle-orm";
 import type { AuthClaims } from "../../auth/plugin.js";
-import { db } from "../../db.js";
+import { planCachedDb } from "../../db.js";
 import { assignedCardVisibility } from "../../lib/access.js";
 import { loadAccessibleBoards } from "../../lib/accessible-boards.js";
+import { eqAnyUuid, neAllUuid } from "../../lib/sql-arrays.js";
 
 /** The raw card actions the panel shows; everything else on a board is left to the board's feed. */
 const CARD_ACTIONS = ["created", "moved", "completed", "uncompleted", "completion:set", "assignees:set", "attachment_added"];
@@ -49,7 +50,9 @@ export async function loadHomeActivity(auth: AuthClaims): Promise<HomeActivityRe
   const restrictedBoardIds = accessibleBoards.filter((board) => board.assignedItemsOnly).map((board) => board.id);
   const since = new Date(Date.now() - HOME_ACTIVITY_DAYS * 86_400_000);
 
-  const rows = await db
+  // Planning this feed costs PostgreSQL more than running it, so it is a cached prepared statement;
+  // board lists are bound as arrays, leaving two shapes (with and without restricted boards).
+  const rows = await planCachedDb
     .select({
       id: activityEvents.id,
       entityType: activityEvents.entityType,
@@ -74,7 +77,7 @@ export async function loadHomeActivity(auth: AuthClaims): Promise<HomeActivityRe
     .where(and(
       eq(activityEvents.actorId, auth.sub),
       inArray(activityEvents.actorKind, ["user", "agent"]),
-      inArray(activityEvents.boardId, boardIds),
+      eqAnyUuid(activityEvents.boardId, boardIds),
       gte(activityEvents.createdAt, since),
       eq(activityEvents.feedVisible, true),
       or(
@@ -84,10 +87,10 @@ export async function loadHomeActivity(auth: AuthClaims): Promise<HomeActivityRe
       ),
       // Mirror copies of a source board's events are not something the viewer did here.
       sql`${activityEvents.coalesceKey} is distinct from 'card:mirrorSync'`,
-      inArray(cards.boardId, boardIds),
+      eqAnyUuid(cards.boardId, boardIds),
       isNull(cards.archivedAt),
       restrictedBoardIds.length
-        ? or(notInArray(cards.boardId, restrictedBoardIds), assignedCardVisibility(auth.sub, cards.id))
+        ? or(neAllUuid(cards.boardId, restrictedBoardIds), assignedCardVisibility(auth.sub, cards.id))
         : undefined,
     ))
     .orderBy(desc(activityEvents.createdAt), desc(activityEvents.id))

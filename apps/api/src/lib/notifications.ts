@@ -30,7 +30,7 @@ import {
 import { and, desc, eq, inArray, isNotNull, isNull, notInArray, or, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import type { Tx } from "../db.js";
-import { db as dbSingleton } from "../db.js";
+import { db as dbSingleton, planCachedDb } from "../db.js";
 import { signedAvatarUrl, signEmbeddedMediaUrls, withSignedMedia } from "./media-keys.js";
 import { emitToUser, emitToUsersDurable } from "../realtime/emit.js";
 import { inboxVisibleNotificationCondition } from "./notification-visibility.js";
@@ -38,6 +38,7 @@ export { inboxVisibleNotificationCondition } from "./notification-visibility.js"
 import { assignedCardVisibility } from "./access.js";
 import { createKeyedTaskQueue } from "./keyed-task-queue.js";
 import { enqueueWatchedActivityOutbound } from "./watched-activity-push.js";
+import { eqAnyUuid } from "./sql-arrays.js";
 
 // Per-source cap on notification recipients. See resolveRecipients for rationale.
 const RECIPIENT_FANOUT_LIMIT = 1000;
@@ -437,7 +438,11 @@ export async function enrichNotifications(
   ids: string[],
 ): Promise<NotificationRow[]> {
   if (ids.length === 0) return [];
-  const baseRows = await tx
+  // Hydration runs for every notification page and realtime notification, and planning this
+  // many-join read costs PostgreSQL more than running it. Outside a transaction it runs as a cached
+  // prepared statement; the ids are bound as one array so the statement text never varies.
+  const database = tx === dbSingleton ? planCachedDb : tx;
+  const baseRows = await database
     .select({
       // notification columns
       id: notifications.id,
@@ -540,7 +545,7 @@ export async function enrichNotifications(
       boardMembers,
       and(eq(boardMembers.boardId, boards.id), eq(boardMembers.userId, notifications.userId)),
     )
-    .where(inArray(notifications.id, ids))
+    .where(eqAnyUuid(notifications.id, ids))
     // Tie-break on id so the display order matches the keyset page query in the
     // notifications routes (createdAt alone is not unique).
     .orderBy(desc(notifications.createdAt), desc(notifications.id));
@@ -903,15 +908,20 @@ export async function enqueueDeletedNotifications(tx: Tx, deleted: DeletedNotifi
   })));
 }
 
+// The unread badge is polled by every open tab, so its query is prepared once rather than rebuilt
+// by drizzle on each request (see the matching badge queries in notification-feed.ts).
+const unreadNotificationCountQuery = dbSingleton
+  .select({ c: sql<number>`count(*)::int` })
+  .from(notifications)
+  .leftJoin(cards, eq(cards.id, notifications.cardId))
+  .where(and(
+    eq(notifications.userId, sql.placeholder("userId")),
+    sql`${notifications.readAt} is null`,
+    inboxVisibleNotificationCondition(),
+  ))
+  .prepare("unreadNotificationCount");
+
 export async function countUnreadNotifications(userId: string): Promise<number> {
-  const [row] = await dbSingleton
-    .select({ c: sql<number>`count(*)::int` })
-    .from(notifications)
-    .leftJoin(cards, eq(cards.id, notifications.cardId))
-    .where(and(
-      eq(notifications.userId, userId),
-      sql`${notifications.readAt} is null`,
-      inboxVisibleNotificationCondition(),
-    ));
+  const [row] = await unreadNotificationCountQuery.execute({ userId });
   return row?.c ?? 0;
 }

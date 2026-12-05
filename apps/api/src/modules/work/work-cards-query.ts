@@ -29,7 +29,6 @@ import {
   isNotNull,
   isNull,
   lte,
-  notInArray,
   or,
   sql,
   type SQL,
@@ -37,7 +36,7 @@ import {
 } from "drizzle-orm";
 import { gunzipSync, gzipSync } from "node:zlib";
 import type { AuthClaims } from "../../auth/plugin.js";
-import { db } from "../../db.js";
+import { db, planCachedDb } from "../../db.js";
 import { applyWorkScope, type AccessibleBoard } from "../../lib/accessible-boards.js";
 import {
   cardAccessCondition as accessCondition,
@@ -58,12 +57,14 @@ import { isOrgAdmin } from "../../lib/access.js";
 import { signedAvatarUrl } from "../../lib/media-keys.js";
 import { loadWorkCardSummaries, toWireCardSummary } from "../../lib/card-summary.js";
 import { escapedSearchPattern } from "../../lib/search-pattern.js";
+import { eqAnyUuid, neAllUuid } from "../../lib/sql-arrays.js";
 import { workspaceFeatureEnabledSql } from "../../lib/workspace-features.js";
 
 type WorkCursor = { asOf: string; seenIds: string[] };
 
+// One array parameter, so a filter's SQL text does not change with how many ids it names.
 function uuidArray(ids: readonly string[]): SQL {
-  return sql`array[${sql.join(ids.map((id) => sql`${id}::uuid`), sql`, `)}]`;
+  return sql`${sql.param(ids)}::uuid[]`;
 }
 
 function encodeCursor(cursor: WorkCursor): string {
@@ -255,21 +256,21 @@ export function baseCardConditions(
     const restrictedBoardIds = scopeBoards.filter((board) => board.assignedItemsOnly).map((board) => board.id);
     conditions.push(restrictedBoardIds.length
       ? or(
-          notInArray(columns.boardId, restrictedBoardIds),
+          neAllUuid(columns.boardId, restrictedBoardIds),
           and(
-            inArray(columns.boardId, restrictedBoardIds),
+            eqAnyUuid(columns.boardId, restrictedBoardIds),
             overdueChecklistSql(columns.id, authUserId),
           ),
         )!
       : overdueChecklistSql(columns.id));
   }
   if (filters.q) conditions.push(sql`lower(${columns.title}) like ${escapedSearchPattern(filters.q)} escape '\\'`);
-  if (filters.listIds.length) conditions.push(inArray(columns.listId, filters.listIds));
+  if (filters.listIds.length) conditions.push(eqAnyUuid(columns.listId, filters.listIds));
   if (filters.labelIds.length) {
     conditions.push(sql`exists (
       select 1 from card_label_assignment work_cla
       where work_cla.card_id = ${columns.id}
-        and work_cla.label_id in (${sql.join(filters.labelIds.map((id) => sql`${id}`), sql`, `)})
+        and work_cla.label_id = any(${uuidArray(filters.labelIds)})
     )`);
   }
   if (filters.unreadOnly) {
@@ -303,7 +304,7 @@ export function baseCardConditions(
     conditions.push(sql`exists (
       select 1 from card_assignee work_assignee
       where work_assignee.card_id = ${columns.id}
-        and work_assignee.user_id in (${sql.join(requestedAssignees.map((id) => sql`${id}`), sql`, `)})
+        and work_assignee.user_id = any(${uuidArray(requestedAssignees)})
     )`);
   } else if (!options.portfolio) {
     // Team with no visible teammate has no rows; this must not degrade to every card.
@@ -351,7 +352,7 @@ export async function visibleTeamUsers(boardIds: string[], currentUserId: string
   const rows = await db
     .selectDistinct({ userId: boardMembers.userId })
     .from(boardMembers)
-    .where(and(inArray(boardMembers.boardId, boardIds), sql`${boardMembers.userId} <> ${currentUserId}`));
+    .where(and(eqAnyUuid(boardMembers.boardId, boardIds), sql`${boardMembers.userId} <> ${currentUserId}`));
   return rows.map((row) => row.userId);
 }
 
@@ -378,7 +379,7 @@ export async function loadCatalog(scopeBoards: AccessibleBoard[], viewerClientId
           })
           .from(boardMembers)
           .innerJoin(users, eq(users.id, boardMembers.userId))
-          .where(inArray(boardMembers.boardId, boardIds))
+          .where(eqAnyUuid(boardMembers.boardId, boardIds))
       : [],
   ]);
   const [fieldRows, alertRows] = await Promise.all([
@@ -708,11 +709,14 @@ export async function workCards(auth: AuthClaims, allBoards: AccessibleBoard[], 
   const pageConditions = [
     ...conditions,
     lte(cards.createdAt, asOf),
-    ...(cursor?.seenIds.length ? [notInArray(cards.id, cursor.seenIds)] : []),
+    ...(cursor?.seenIds.length ? [neAllUuid(cards.id, cursor.seenIds)] : []),
   ];
 
+  // Planning the page and totals queries costs PostgreSQL more than running them, so they run as
+  // cached prepared statements. Every id list in the conditions is bound as one array, so the text
+  // varies only with the filters, sort and lens in use.
   const [pageRows, totalsRow] = await Promise.all([
-    db
+    planCachedDb
       .select({ id: cards.id, workspaceId: workspaces.id })
       .from(cards)
       .innerJoin(boards, eq(boards.id, cards.boardId))
@@ -720,7 +724,7 @@ export async function workCards(auth: AuthClaims, allBoards: AccessibleBoard[], 
       .where(and(...pageConditions))
       .orderBy(...orderExpressions(query.sort, cardDueColumns))
       .limit(query.limit + 1),
-    query.includeMetadata ? db
+    query.includeMetadata ? planCachedDb
       .select({
         cards: totalsFilters.length
           ? sql<number>`count(*) filter (where ${and(...totalsFilters)})::integer`
@@ -771,7 +775,7 @@ export async function workCards(auth: AuthClaims, allBoards: AccessibleBoard[], 
       ? loadVisibleGlobalWorkSeparators(auth, separatorTargetUserId, scopeBoards)
       : Promise.resolve({ separators: [], workspaceIds: [] }),
     pageCardIds.length
-      ? db
+      ? planCachedDb
           .select({
             cardId: activityCardId,
             lastActivityAt: sql<Date | null>`max(${activityEvents.createdAt})`,
@@ -780,7 +784,7 @@ export async function workCards(auth: AuthClaims, allBoards: AccessibleBoard[], 
           .from(activityEvents)
           .where(and(
             eq(activityEvents.feedVisible, true),
-            sql`${activityCardId} in (${sql.join(pageCardIds.map((id) => sql`${id}`), sql`, `)})`,
+            sql`${activityCardId} = any(${sql.param(pageCardIds)}::text[])`,
           ))
           .groupBy(activityCardId)
       : Promise.resolve([]),

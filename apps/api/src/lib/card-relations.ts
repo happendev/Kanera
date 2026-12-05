@@ -99,33 +99,38 @@ export async function blockedByCounts(database: Tx, cardIds: readonly string[]):
  * dropped; the open blockers among them are only counted, so a card on a private board can still
  * say "blocked by 1 card you can't access" without leaking its title, board or list.
  */
+// Every card detail open reads its relations; the query is fixed-shape, so it is prepared once
+// instead of being rebuilt by drizzle per request.
+const relationOtherCard = alias(cards, "other_card");
+const cardRelationRowsQuery = db
+  .select({
+    id: cardRelations.id,
+    workspaceId: cardRelations.workspaceId,
+    sourceCardId: cardRelations.sourceCardId,
+    kind: cardRelations.kind,
+    createdAt: cardRelations.createdAt,
+    otherId: relationOtherCard.id,
+    otherBoardId: relationOtherCard.boardId,
+    organisationKey: relationOtherCard.organisationKey,
+    key: relationOtherCard.key,
+    title: relationOtherCard.title,
+    completedAt: relationOtherCard.completedAt,
+    archivedAt: relationOtherCard.archivedAt,
+    boardName: boards.name,
+    listName: lists.name,
+  })
+  .from(cardRelations)
+  .innerJoin(relationOtherCard, or(
+    and(eq(cardRelations.sourceCardId, sql.placeholder("cardId")), eq(relationOtherCard.id, cardRelations.targetCardId)),
+    and(eq(cardRelations.targetCardId, sql.placeholder("cardId")), eq(relationOtherCard.id, cardRelations.sourceCardId)),
+  ))
+  .innerJoin(boards, eq(boards.id, relationOtherCard.boardId))
+  .innerJoin(lists, eq(lists.id, relationOtherCard.listId))
+  .where(or(eq(cardRelations.sourceCardId, sql.placeholder("cardId")), eq(cardRelations.targetCardId, sql.placeholder("cardId"))))
+  .prepare("cardDetailRelations");
+
 export async function loadCardRelations(claims: AuthClaims, cardId: string): Promise<CardRelationsResponse> {
-  const other = alias(cards, "other_card");
-  const allRows = await db
-    .select({
-      id: cardRelations.id,
-      workspaceId: cardRelations.workspaceId,
-      sourceCardId: cardRelations.sourceCardId,
-      kind: cardRelations.kind,
-      createdAt: cardRelations.createdAt,
-      otherId: other.id,
-      otherBoardId: other.boardId,
-      organisationKey: other.organisationKey,
-      key: other.key,
-      title: other.title,
-      completedAt: other.completedAt,
-      archivedAt: other.archivedAt,
-      boardName: boards.name,
-      listName: lists.name,
-    })
-    .from(cardRelations)
-    .innerJoin(other, or(
-      and(eq(cardRelations.sourceCardId, cardId), eq(other.id, cardRelations.targetCardId)),
-      and(eq(cardRelations.targetCardId, cardId), eq(other.id, cardRelations.sourceCardId)),
-    ))
-    .innerJoin(boards, eq(boards.id, other.boardId))
-    .innerJoin(lists, eq(lists.id, other.listId))
-    .where(or(eq(cardRelations.sourceCardId, cardId), eq(cardRelations.targetCardId, cardId)));
+  const allRows = await cardRelationRowsQuery.execute({ cardId });
   // Dependencies switched off hide `blocks` rows (kept for re-enabling); `relates_to` stays.
   const blocksRow = allRows.find((row) => row.kind === "blocks");
   const rows = blocksRow && !(await loadWorkspaceFeatures(blocksRow.workspaceId)).dependencies

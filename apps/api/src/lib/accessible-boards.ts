@@ -86,26 +86,33 @@ function compareWorkspaceBoards(
     || a.id.localeCompare(b.id);
 }
 
+// Every query in this file is a prelude to most Home, Global Work and search requests, so each is
+// prepared once at module load. Rebuilding drizzle's SQL text per call was the single largest CPU
+// cost on those routes; a prepared statement skips that and lets Postgres reuse its parse. Id lists
+// bind as one `uuid[]` parameter so the statement text stays the same for any number of boards.
+const navigationMetadataQuery = db
+  .select({
+    boardId: boards.id,
+    workspaceCreatedAt: workspaces.createdAt,
+    boardPosition: boards.position,
+    boardGroupId: boards.groupId,
+    boardGroupPosition: boardGroups.position,
+    standaloneGroupId: boards.standaloneGroupId,
+    standaloneGroupTitle: standaloneBoardGroups.title,
+  })
+  .from(boards)
+  .innerJoin(workspaces, eq(workspaces.id, boards.workspaceId))
+  .leftJoin(boardGroups, eq(boardGroups.id, boards.groupId))
+  .leftJoin(standaloneBoardGroups, eq(standaloneBoardGroups.id, boards.standaloneGroupId))
+  .where(sql`${boards.id} = any(${sql.placeholder("boardIds")}::uuid[])`)
+  .prepare("accessibleBoardsNavigation");
+
 async function applyNavigationOrder(
   viewerClientId: string,
   accessibleBoards: UnorderedAccessibleBoard[],
 ): Promise<AccessibleBoard[]> {
   if (accessibleBoards.length === 0) return [];
-  const rows = await db
-    .select({
-      boardId: boards.id,
-      workspaceCreatedAt: workspaces.createdAt,
-      boardPosition: boards.position,
-      boardGroupId: boards.groupId,
-      boardGroupPosition: boardGroups.position,
-      standaloneGroupId: boards.standaloneGroupId,
-      standaloneGroupTitle: standaloneBoardGroups.title,
-    })
-    .from(boards)
-    .innerJoin(workspaces, eq(workspaces.id, boards.workspaceId))
-    .leftJoin(boardGroups, eq(boardGroups.id, boards.groupId))
-    .leftJoin(standaloneBoardGroups, eq(standaloneBoardGroups.id, boards.standaloneGroupId))
-    .where(inArray(boards.id, accessibleBoards.map((board) => board.id)));
+  const rows = await navigationMetadataQuery.execute({ boardIds: accessibleBoards.map((board) => board.id) });
   const metadata = new Map(rows.map((row) => [row.boardId, {
     workspaceCreatedAt: row.workspaceCreatedAt,
     boardPosition: row.boardPosition,
@@ -260,30 +267,145 @@ const accessibleBoardColumns = {
   timelineEnabled: featureEnabledSql("timeline"),
 } as const;
 
+const workspaceKeyBoardsQuery = db
+  .select({
+    ...accessibleBoardColumns,
+  })
+  .from(boards)
+  .innerJoin(workspaces, eq(workspaces.id, boards.workspaceId))
+  .innerJoin(clients, eq(clients.id, workspaces.clientId))
+  .innerJoin(workspaceMembers, and(
+    eq(workspaceMembers.workspaceId, workspaces.id),
+    eq(workspaceMembers.userId, sql.placeholder("userId")),
+  ))
+  .where(and(
+    eq(workspaces.id, sql.placeholder("workspaceId")),
+    isNull(clients.suspendedAt),
+    isNull(clients.deletedAt),
+    isNull(workspaces.archivedAt),
+    isNull(boards.archivedAt),
+  ))
+  .orderBy(asc(boards.position))
+  .prepare("accessibleBoardsWorkspaceKey");
+
+const personalKeyBoardsQuery = db
+  .select({
+    boardId: boards.id,
+    workspaceId: boards.workspaceId,
+    workspaceName: workspaces.name,
+    workspaceIcon: workspaces.icon,
+    workspaceAccentColor: workspaces.accentColor,
+    workspaceKind: workspaces.kind,
+    clientId: clients.id,
+    clientName: clients.name,
+    boardName: boards.name,
+    boardIcon: boards.icon,
+    boardIconColor: boards.iconColor,
+    inProgressEnabled: sql<boolean>`${boards.inProgressEnabled} and ${workspaces.inProgressEnabled} and ${clients.inProgressEnabled}`,
+    dependenciesEnabled: featureEnabledSql("dependencies"),
+    timelineEnabled: featureEnabledSql("timeline"),
+    clientRole: clientMembers.clientRole,
+    clientSuspendedAt: clientMembers.suspendedAt,
+    clientRemovedAt: clientMembers.removedAt,
+    boardRole: boardMembers.role,
+    assignedItemsOnly: boardMembers.assignedItemsOnly,
+    workspaceMemberId: workspaceMembers.userId,
+    mcpPolicy: clients.mcpPolicy,
+  })
+  .from(boards)
+  .innerJoin(workspaces, eq(workspaces.id, boards.workspaceId))
+  .innerJoin(clients, eq(clients.id, workspaces.clientId))
+  .leftJoin(clientMembers, and(
+    eq(clientMembers.clientId, workspaces.clientId),
+    eq(clientMembers.userId, sql.placeholder("userId")),
+  ))
+  .leftJoin(boardMembers, and(eq(boardMembers.boardId, boards.id), eq(boardMembers.userId, sql.placeholder("userId"))))
+  .leftJoin(workspaceMembers, and(eq(workspaceMembers.workspaceId, workspaces.id), eq(workspaceMembers.userId, sql.placeholder("userId"))))
+  .where(and(
+    isNull(workspaces.archivedAt),
+    isNull(boards.archivedAt),
+    isNull(clients.suspendedAt),
+    isNull(clients.deletedAt),
+    // Retained inactive memberships must block the board-member guest fallback.
+    or(
+      isNull(clientMembers.userId),
+      and(isNull(clientMembers.suspendedAt), isNull(clientMembers.removedAt)),
+    ),
+    or(
+      and(
+        isNull(clientMembers.suspendedAt),
+        isNull(clientMembers.removedAt),
+        inArray(clientMembers.clientRole, ["owner", "admin"]),
+      ),
+      isNotNull(boardMembers.userId),
+    ),
+  ))
+  .orderBy(asc(workspaces.createdAt), asc(boards.position))
+  .prepare("accessibleBoardsPersonalKey");
+
+const orgAdminBoardsQuery = db
+  .select({
+    ...accessibleBoardColumns,
+  })
+  .from(boards)
+  .innerJoin(workspaces, eq(workspaces.id, boards.workspaceId))
+  .innerJoin(clients, eq(clients.id, workspaces.clientId))
+  .where(and(
+    eq(workspaces.clientId, sql.placeholder("clientId")),
+    isNull(clients.suspendedAt),
+    isNull(clients.deletedAt),
+    isNull(workspaces.archivedAt),
+    isNull(boards.archivedAt),
+  ))
+  .orderBy(asc(workspaces.createdAt), asc(boards.position))
+  .prepare("accessibleBoardsOrgAdmin");
+
+const explicitBoardsQuery = db
+  .select({
+    ...accessibleBoardColumns,
+    role: boardMembers.role,
+    assignedItemsOnly: boardMembers.assignedItemsOnly,
+    workspaceMemberId: workspaceMembers.userId,
+  })
+  .from(boardMembers)
+  .innerJoin(boards, eq(boards.id, boardMembers.boardId))
+  .innerJoin(workspaces, eq(workspaces.id, boards.workspaceId))
+  .innerJoin(clients, eq(clients.id, workspaces.clientId))
+  .leftJoin(clientMembers, and(
+    eq(clientMembers.clientId, workspaces.clientId),
+    eq(clientMembers.userId, sql.placeholder("userId")),
+  ))
+  .leftJoin(workspaceMembers, and(
+    eq(workspaceMembers.workspaceId, workspaces.id),
+    eq(workspaceMembers.userId, sql.placeholder("userId")),
+  ))
+  .where(and(
+    eq(boardMembers.userId, sql.placeholder("userId")),
+    // An organisation deletion removes memberships synchronously and purges board rows in the
+    // background. Keep the host status in the access predicate so an old board grant cannot be
+    // reclassified as guest access in between those two operations.
+    isNull(clients.suspendedAt),
+    isNull(clients.deletedAt),
+    or(
+      and(
+        eq(workspaces.clientId, sql.placeholder("clientId")),
+        isNull(clientMembers.suspendedAt),
+        isNull(clientMembers.removedAt),
+      ),
+      isNull(clientMembers.userId),
+    ),
+    isNull(workspaces.archivedAt),
+    isNull(boards.archivedAt),
+  ))
+  .orderBy(asc(workspaces.createdAt), asc(boards.position))
+  .prepare("accessibleBoardsExplicit");
+
 async function loadAccessibleBoardsUncached(auth: AuthClaims): Promise<AccessibleBoard[]> {
   const readOnlyCredential = auth.apiKeyKind === "personal" && auth.apiKeyScope === "read";
   const byId = new Map<string, UnorderedAccessibleBoard>();
 
   if (auth.authKind === "apiKey" && auth.apiKeyKind !== "personal") {
-    const rows = await db
-      .select({
-        ...accessibleBoardColumns,
-      })
-      .from(boards)
-      .innerJoin(workspaces, eq(workspaces.id, boards.workspaceId))
-      .innerJoin(clients, eq(clients.id, workspaces.clientId))
-      .innerJoin(workspaceMembers, and(
-        eq(workspaceMembers.workspaceId, workspaces.id),
-        eq(workspaceMembers.userId, auth.sub),
-      ))
-      .where(and(
-        eq(workspaces.id, auth.apiKeyWorkspaceId!),
-        isNull(clients.suspendedAt),
-        isNull(clients.deletedAt),
-        isNull(workspaces.archivedAt),
-        isNull(boards.archivedAt),
-      ))
-      .orderBy(asc(boards.position));
+    const rows = await workspaceKeyBoardsQuery.execute({ userId: auth.sub, workspaceId: auth.apiKeyWorkspaceId! });
     return applyNavigationOrder(auth.cid, rows.map((row) => ({
       id: row.boardId,
       workspaceId: row.workspaceId,
@@ -306,59 +428,7 @@ async function loadAccessibleBoardsUncached(auth: AuthClaims): Promise<Accessibl
   }
 
   if (auth.apiKeyKind === "personal") {
-    const rows = await db
-      .select({
-        boardId: boards.id,
-        workspaceId: boards.workspaceId,
-        workspaceName: workspaces.name,
-        workspaceIcon: workspaces.icon,
-        workspaceAccentColor: workspaces.accentColor,
-        workspaceKind: workspaces.kind,
-        clientId: clients.id,
-        clientName: clients.name,
-        boardName: boards.name,
-        boardIcon: boards.icon,
-        boardIconColor: boards.iconColor,
-        inProgressEnabled: sql<boolean>`${boards.inProgressEnabled} and ${workspaces.inProgressEnabled} and ${clients.inProgressEnabled}`,
-        dependenciesEnabled: featureEnabledSql("dependencies"),
-        timelineEnabled: featureEnabledSql("timeline"),
-        clientRole: clientMembers.clientRole,
-        clientSuspendedAt: clientMembers.suspendedAt,
-        clientRemovedAt: clientMembers.removedAt,
-        boardRole: boardMembers.role,
-        assignedItemsOnly: boardMembers.assignedItemsOnly,
-        workspaceMemberId: workspaceMembers.userId,
-        mcpPolicy: clients.mcpPolicy,
-      })
-      .from(boards)
-      .innerJoin(workspaces, eq(workspaces.id, boards.workspaceId))
-      .innerJoin(clients, eq(clients.id, workspaces.clientId))
-      .leftJoin(clientMembers, and(
-        eq(clientMembers.clientId, workspaces.clientId),
-        eq(clientMembers.userId, auth.sub),
-      ))
-      .leftJoin(boardMembers, and(eq(boardMembers.boardId, boards.id), eq(boardMembers.userId, auth.sub)))
-      .leftJoin(workspaceMembers, and(eq(workspaceMembers.workspaceId, workspaces.id), eq(workspaceMembers.userId, auth.sub)))
-      .where(and(
-        isNull(workspaces.archivedAt),
-        isNull(boards.archivedAt),
-        isNull(clients.suspendedAt),
-        isNull(clients.deletedAt),
-        // Retained inactive memberships must block the board-member guest fallback.
-        or(
-          isNull(clientMembers.userId),
-          and(isNull(clientMembers.suspendedAt), isNull(clientMembers.removedAt)),
-        ),
-        or(
-          and(
-            isNull(clientMembers.suspendedAt),
-            isNull(clientMembers.removedAt),
-            inArray(clientMembers.clientRole, ["owner", "admin"]),
-          ),
-          isNotNull(boardMembers.userId),
-        ),
-      ))
-      .orderBy(asc(workspaces.createdAt), asc(boards.position));
+    const rows = await personalKeyBoardsQuery.execute({ userId: auth.sub });
 
     // Personal credentials reach boards in Free organisations too; only unattended workspace
     // credentials are restricted to paid organisations (enforced at authentication). Each board's
@@ -395,59 +465,8 @@ async function loadAccessibleBoardsUncached(auth: AuthClaims): Promise<Accessibl
   // Admin and explicit grants are independent reads. Merge admins first so a narrower
   // explicit membership cannot replace their effective authority.
   const [adminRows, explicitRows] = await Promise.all([
-    isOrgAdmin(auth) ? db
-      .select({
-        ...accessibleBoardColumns,
-      })
-      .from(boards)
-      .innerJoin(workspaces, eq(workspaces.id, boards.workspaceId))
-      .innerJoin(clients, eq(clients.id, workspaces.clientId))
-      .where(and(
-        eq(workspaces.clientId, auth.cid),
-        isNull(clients.suspendedAt),
-        isNull(clients.deletedAt),
-        isNull(workspaces.archivedAt),
-        isNull(boards.archivedAt),
-      ))
-      .orderBy(asc(workspaces.createdAt), asc(boards.position)) : [],
-    db
-      .select({
-        ...accessibleBoardColumns,
-        role: boardMembers.role,
-        assignedItemsOnly: boardMembers.assignedItemsOnly,
-        workspaceMemberId: workspaceMembers.userId,
-      })
-      .from(boardMembers)
-      .innerJoin(boards, eq(boards.id, boardMembers.boardId))
-      .innerJoin(workspaces, eq(workspaces.id, boards.workspaceId))
-      .innerJoin(clients, eq(clients.id, workspaces.clientId))
-      .leftJoin(clientMembers, and(
-        eq(clientMembers.clientId, workspaces.clientId),
-        eq(clientMembers.userId, auth.sub),
-      ))
-      .leftJoin(workspaceMembers, and(
-        eq(workspaceMembers.workspaceId, workspaces.id),
-        eq(workspaceMembers.userId, auth.sub),
-      ))
-      .where(and(
-        eq(boardMembers.userId, auth.sub),
-        // An organisation deletion removes memberships synchronously and purges board rows in the
-        // background. Keep the host status in the access predicate so an old board grant cannot be
-        // reclassified as guest access in between those two operations.
-        isNull(clients.suspendedAt),
-        isNull(clients.deletedAt),
-        or(
-          and(
-            eq(workspaces.clientId, auth.cid),
-            isNull(clientMembers.suspendedAt),
-            isNull(clientMembers.removedAt),
-          ),
-          isNull(clientMembers.userId),
-        ),
-        isNull(workspaces.archivedAt),
-        isNull(boards.archivedAt),
-      ))
-      .orderBy(asc(workspaces.createdAt), asc(boards.position)),
+    isOrgAdmin(auth) ? orgAdminBoardsQuery.execute({ clientId: auth.cid }) : [],
+    explicitBoardsQuery.execute({ userId: auth.sub, clientId: auth.cid }),
   ]);
 
   for (const row of adminRows) {

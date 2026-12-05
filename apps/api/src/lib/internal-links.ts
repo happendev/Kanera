@@ -1,7 +1,7 @@
 import type { BacklinkSummary, LinkedInternalSummary } from "@kanera/shared/dto";
 import { SERVER_EVENTS } from "@kanera/shared/events";
 import { boards, cards, internalLinks, lists, notes, workspaces, type InternalLinkSourceType, type InternalLinkTargetType, type Note } from "@kanera/shared/schema";
-import { and, eq, ilike, inArray, like, or } from "drizzle-orm";
+import { and, eq, ilike, inArray, like, or, sql } from "drizzle-orm";
 import type { AuthClaims } from "../auth/plugin.js";
 import { db, type TxOnly as Tx } from "../db.js";
 import { env } from "../env.js";
@@ -355,45 +355,52 @@ export function readableCardIds(claims: AuthClaims, rows: { id: string; boardId:
   return linkedEntityAccess(claims).readableCardIds(rows);
 }
 
+// Linked notes and cards load on every card detail open; both queries are fixed-shape, so they are
+// prepared once instead of being rebuilt by drizzle per request.
+const linkedNoteRowsQuery = db
+  .select({
+    note: notes,
+    boardName: boards.name,
+  })
+  .from(internalLinks)
+  .innerJoin(notes, or(
+    and(eq(internalLinks.sourceType, "card"), eq(internalLinks.sourceId, sql.placeholder("cardId")), eq(internalLinks.targetType, "note"), eq(internalLinks.targetId, notes.id)),
+    and(eq(internalLinks.sourceType, "note"), eq(internalLinks.targetType, "card"), eq(internalLinks.targetId, sql.placeholder("cardId")), eq(internalLinks.sourceId, notes.id)),
+  ))
+  .leftJoin(boards, eq(boards.id, notes.boardId))
+  .where(eq(internalLinks.workspaceId, sql.placeholder("workspaceId")))
+  .prepare("cardLinkedNotes");
+
+const linkedCardRowsQuery = db
+  .select({
+    id: cards.id,
+    organisationKey: cards.organisationKey,
+    key: cards.key,
+    title: cards.title,
+    boardId: boards.id,
+    boardName: boards.name,
+    boardIcon: boards.icon,
+    boardIconColor: boards.iconColor,
+    listName: lists.name,
+  })
+  .from(internalLinks)
+  .innerJoin(cards, or(
+    and(eq(internalLinks.sourceType, "card"), eq(internalLinks.sourceId, sql.placeholder("cardId")), eq(internalLinks.targetType, "card"), eq(internalLinks.targetId, cards.id)),
+    and(eq(internalLinks.sourceType, "card"), eq(internalLinks.targetType, "card"), eq(internalLinks.targetId, sql.placeholder("cardId")), eq(internalLinks.sourceId, cards.id)),
+  ))
+  .innerJoin(boards, eq(boards.id, cards.boardId))
+  .innerJoin(lists, eq(lists.id, cards.listId))
+  .where(eq(internalLinks.workspaceId, sql.placeholder("workspaceId")))
+  .prepare("cardLinkedCards");
+
 export async function loadLinkedNotesForCard(claims: AuthClaims, cardId: string, workspaceId: string): Promise<LinkedInternalSummary[]> {
   // Both directions in one OR: the planner resolves this with a BitmapOr across the two directional
   // indexes (internal_links_workspace_source_idx / _target_idx), so it is already index-served —
   // splitting it into two queries per relation measured no faster and cost two extra round-trips.
   // Internal links never cross workspaces, so one switch decides every note row on this card.
   // The note and card halves are independent, so they run concurrently.
-  const noteRowsQuery = notesEnabledForWorkspace(workspaceId).then((enabled) => !enabled ? [] : db
-    .select({
-      note: notes,
-      boardName: boards.name,
-    })
-    .from(internalLinks)
-    .innerJoin(notes, or(
-      and(eq(internalLinks.sourceType, "card"), eq(internalLinks.sourceId, cardId), eq(internalLinks.targetType, "note"), eq(internalLinks.targetId, notes.id)),
-      and(eq(internalLinks.sourceType, "note"), eq(internalLinks.targetType, "card"), eq(internalLinks.targetId, cardId), eq(internalLinks.sourceId, notes.id)),
-    ))
-    .leftJoin(boards, eq(boards.id, notes.boardId))
-    .where(eq(internalLinks.workspaceId, workspaceId)));
-
-  const cardRowsQuery = db
-    .select({
-      id: cards.id,
-      organisationKey: cards.organisationKey,
-      key: cards.key,
-      title: cards.title,
-      boardId: boards.id,
-      boardName: boards.name,
-      boardIcon: boards.icon,
-      boardIconColor: boards.iconColor,
-      listName: lists.name,
-    })
-    .from(internalLinks)
-    .innerJoin(cards, or(
-      and(eq(internalLinks.sourceType, "card"), eq(internalLinks.sourceId, cardId), eq(internalLinks.targetType, "card"), eq(internalLinks.targetId, cards.id)),
-      and(eq(internalLinks.sourceType, "card"), eq(internalLinks.targetType, "card"), eq(internalLinks.targetId, cardId), eq(internalLinks.sourceId, cards.id)),
-    ))
-    .innerJoin(boards, eq(boards.id, cards.boardId))
-    .innerJoin(lists, eq(lists.id, cards.listId))
-    .where(eq(internalLinks.workspaceId, workspaceId));
+  const noteRowsQuery = notesEnabledForWorkspace(workspaceId).then((enabled) => !enabled ? [] : linkedNoteRowsQuery.execute({ cardId, workspaceId }));
+  const cardRowsQuery = linkedCardRowsQuery.execute({ cardId, workspaceId });
 
   const access = linkedEntityAccess(claims);
   // Access checks are memoised per board/workspace inside `access`, so starting them all at once
