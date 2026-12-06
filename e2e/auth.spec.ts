@@ -100,9 +100,6 @@ for (const reason of ["explicit", "rejected", "another tab"] as const) {
         tx.oncomplete = () => { db.close(); resolve(count); };
       };
     }))).toBe(0);
-    await page.screenshot({ path: test.info().outputPath(`logout-${reason}-desktop.png`) });
-    await page.setViewportSize({ width: 390, height: 844 });
-    await page.screenshot({ path: test.info().outputPath(`logout-${reason}-phone.png`) });
     if (reason === "explicit") {
       await page.locator("#email").fill(users.marcus.email);
       await page.locator("#password").fill(TEST_PASSWORD);
@@ -130,9 +127,6 @@ test(`logout cleanup ${failure}: stays silent, allows sign-in and retries automa
   await expect(page.locator("#email")).toBeVisible();
   await expect(page.getByRole("alert")).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Try again" })).toHaveCount(0);
-  await page.screenshot({ path: test.info().outputPath("silent-cleanup-desktop.png") });
-  await page.setViewportSize({ width: 390, height: 844 });
-  await page.screenshot({ path: test.info().outputPath("silent-cleanup-phone.png") });
   await page.locator("#email").fill(users.marcus.email);
   await page.locator("#password").fill(TEST_PASSWORD);
   await page.getByRole("button", { name: "Sign in", exact: true }).click();

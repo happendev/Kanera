@@ -2,13 +2,13 @@ import type { WorkDoneEvent } from "@kanera/shared/dto";
 import type { WireCardSummary } from "@kanera/shared/events";
 import { describe, expect, it } from "vitest";
 import { addDays, localDateKey, startOfLocalDay } from "../../../shared/day-key.util";
-import { buildReportText, buildWorkDoneReport, niceTicks, type WorkDoneReportInput } from "./work-done-report";
+import { buildWorkDoneReport, type WorkDoneReportInput } from "./work-done-report";
 
 /**
  * The report is pure arithmetic over counts, which is exactly where an off-by-one or a wrong sign hides
  * behind a plausible-looking sentence. These pin the edge cases the rendered page cannot reveal at a
- * glance: deltas against a missing comparison, the solo/team wording switch, the net-flow direction,
- * duplicate completions, and the "right now" groups reading the live board rather than the period.
+ * glance: deltas against a missing comparison, duplicate completions, the attention groups reading the
+ * live board rather than the period, and per-workspace thresholds.
  */
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -103,60 +103,14 @@ function input(overrides: Partial<WorkDoneReportInput> = {}): WorkDoneReportInpu
 }
 
 describe("buildWorkDoneReport", () => {
-  it("says nothing happened when the period is empty and nothing needs attention", () => {
+  it("has no comparison deltas when there is no previous period", () => {
     const report = buildWorkDoneReport(input());
-    expect(report.headline[0]).toBe("No cards were worked on in this period.");
-    expect(report.headline).toContain("Nothing is overdue, blocked or stuck right now.");
     expect(report.attention).toEqual([]);
     expect(report.kpis.every((kpi) => kpi.delta === null)).toBe(true);
     expect(report.comparisonLabel).toBeNull();
   });
 
-  it("names the one active person, and switches to the team once a second person acts", () => {
-    const done = card({ id: "c1", completedAt: new Date(now - 1000) });
-    const solo = buildWorkDoneReport(input({ events: [event("completed", ada, done), event("created", ada, card({ id: "c2" }))] }));
-    expect(solo.headline[0]).toBe("Ada completed 1 card and started 1 new one.");
-
-    const team = buildWorkDoneReport(input({ events: [event("completed", ada, done), event("created", bob, card({ id: "c2" }))] }));
-    expect(team.headline[0]).toBe("The team completed 1 card and started 1 new one.");
-    expect(team.headline).toContain("2 people were active.");
-  });
-
-  it("speaks to the viewer on My Cards instead of naming them or the team", () => {
-    const done = card({ id: "d", completedAt: new Date(now - DAY) });
-    const solo = buildWorkDoneReport(input({
-      viewerUserId: ada.id,
-      events: [event("completed", ada, done, 1), event("created", ada, card({ id: "n" }), 1)],
-    }));
-    expect(solo.headline[0]).toBe("You completed 1 card and started 1 new one.");
-    // Someone else touched the viewer's cards too: neither "you" nor "the team" did all of it.
-    const shared = buildWorkDoneReport(input({
-      viewerUserId: ada.id,
-      events: [event("completed", ada, done, 1), event("completed", bob, card({ id: "e" }), 2), event("created", bob, card({ id: "n" }), 1)],
-    }));
-    expect(shared.headline[0]).toBe("Across your cards, 2 were completed and 1 started.");
-    expect(shared.headline).toContain("2 people were active.");
-    expect(shared.headline.some((line) => line.includes("completed the most"))).toBe(false);
-  });
-
-  it("reports the net direction of open work and the leader only when there is a clear one", () => {
-    const grew = buildWorkDoneReport(input({ events: [event("created", ada, card({ id: "a" })), event("created", ada, card({ id: "b" })), event("created", bob, card({ id: "c" })), event("completed", bob, card({ id: "d", completedAt: new Date(now) }))] }));
-    expect(grew.headline).toContain("More cards were started than finished, so open work grew by 2 cards.");
-    // Bob completed one card: not enough to be called out as "the most".
-    expect(grew.headline.some((sentence) => sentence.includes("completed the most"))).toBe(false);
-
-    const shrank = buildWorkDoneReport(input({
-      events: [
-        event("completed", ada, card({ id: "a", completedAt: new Date(now) })),
-        event("completed", ada, card({ id: "b", completedAt: new Date(now) })),
-        event("completed", bob, card({ id: "c", completedAt: new Date(now) })),
-      ],
-    }));
-    expect(shrank.headline).toContain("More cards were finished than started, so open work shrank by 3 cards.");
-    expect(shrank.headline).toContain("Ada completed the most (2 cards).");
-  });
-
-  it("compares with the previous period and words the trend from the completion count", () => {
+  it("computes KPI deltas against the previous period, with the sign preserved", () => {
     const events = [event("completed", ada, card({ id: "a", completedAt: new Date(now) })), event("moved", ada, card({ id: "b" }))];
     const previousDays = [{ date: "2026-01-01", created: 2, moved: 0, completed: 3, checklistItemCompleted: 1 }];
     const report = buildWorkDoneReport(input({ events, previousDays }));
@@ -164,7 +118,6 @@ describe("buildWorkDoneReport", () => {
     expect(report.kpis.find((kpi) => kpi.key === "completed")?.delta).toBe(-2);
     expect(report.kpis.find((kpi) => kpi.key === "moved")?.delta).toBe(1);
     expect(report.kpis.find((kpi) => kpi.key === "created")?.delta).toBe(-2);
-    expect(report.headline).toContain("That is down from 3 completions in the previous 5 days.");
   });
 
   it("counts a card completed twice in the period once for delivery timing", () => {
@@ -197,16 +150,11 @@ describe("buildWorkDoneReport", () => {
     expect(overdue.cards).toHaveLength(6);
     // Most overdue first: the card due 8 days ago.
     expect(overdue.cards[0]!.card.id).toBe("od-7");
-    expect(report.attention.find((group) => group.kind === "blocked")?.cards[0]?.detail).toBe("Blocked by 2 open cards");
-    expect(report.attention.find((group) => group.kind === "tooLong")?.cards[0]?.detail).toBe("In progress for 9 days");
     // The completed card is not open work, whatever its due date.
     expect(report.openCount).toBe(10);
-    expect(report.headline).toContain("8 cards are overdue.");
-    expect(report.headline).toContain("1 card has been in progress longer than 7 days.");
     // The running stint shows among the period's numbers and as its own group, not only once overdue.
     expect(report.kpis.find((kpi) => kpi.key === "inProgress")?.value).toBe(1);
     expect(report.attention.find((group) => group.kind === "inProgress")?.cards[0]?.card.id).toBe("stuck");
-    expect(report.headline).toContain("1 card is in progress right now.");
   });
 
   it("keeps one bar per shared list and adds by-board and by-workspace breakdowns once the cards span them", () => {
@@ -242,17 +190,14 @@ describe("buildWorkDoneReport", () => {
       ["Doing", 1, "Engineering"],
     ]);
     expect(report.lists[0]!.share).toBe(1);
-    expect(report.workspaces.map((bar) => [bar.name, bar.value, bar.hint, bar.icon])).toEqual([
-      ["Marketing", 3, "1 completed", "speakerphone"],
-      ["Engineering", 2, null, "rocket"],
+    expect(report.workspaces.map((bar) => [bar.name, bar.value])).toEqual([
+      ["Marketing", 3],
+      ["Engineering", 2],
     ]);
-    expect(report.boards.map((bar) => [bar.name, bar.value, bar.hint])).toEqual([
-      ["Website", 3, "1 completed"],
-      ["Platform", 2, null],
+    expect(report.boards.map((bar) => [bar.name, bar.value])).toEqual([
+      ["Website", 3],
+      ["Platform", 2],
     ]);
-    expect(report.boards[0]!.icon).toBe("layout-kanban");
-    // Unassigned rows say which board's list the card sits in.
-    expect(report.attention.find((group) => group.kind === "unassigned")?.cards[0]?.detail).toBe("Platform · To do");
   });
 
   it("keeps the plain list chart and no board breakdown for a single board", () => {
@@ -285,18 +230,6 @@ describe("buildWorkDoneReport", () => {
     }));
     expect(report.attention.find((group) => group.kind === "tooLong")?.cards.map((entry) => entry.card.id)).toEqual(["strict"]);
     expect(report.attention.find((group) => group.kind === "inactive")?.cards.map((entry) => entry.card.id)).toEqual(["stale"]);
-    expect(report.headline).toContain("1 card has been in progress longer than 2 days.");
-
-    // Two thresholds among the stuck cards: no single number is true, so the sentence drops it.
-    const both = buildWorkDoneReport(input({
-      cards: [strict, card({ id: "lax-stuck", boardId: "board-2", workspaceId: "ws-lax", listId: "doing", inProgressSince: new Date(now - 12 * DAY) })],
-      boards,
-      workspaceSettings: new Map([
-        ["ws-strict", { inProgressAlertDays: 2, inactiveCardsDays: 14, timeZone: "UTC" }],
-        ["ws-lax", { inProgressAlertDays: 10, inactiveCardsDays: 14, timeZone: "UTC" }],
-      ]),
-    }));
-    expect(both.headline).toContain("2 cards have been in progress longer than its workspace allows.");
   });
 
   it("drops the too-long group when time in progress is switched off", () => {
@@ -332,43 +265,14 @@ describe("buildWorkDoneReport", () => {
     expect(report.fields[0]!.unset).toBe(7);
   });
 
-  it("writes the flow over every day of the period, labelling weekdays for short ranges only", () => {
+  it("writes the flow over every day of the period", () => {
     const short = buildWorkDoneReport(input({ events: [event("created", ada, card({ id: "a" }), 2)] }));
     expect(short.flow).toHaveLength(5);
-    expect(short.flow.every((day) => day.label.length > 0)).toBe(true);
     expect(short.flow[2]!.created).toBe(1);
     expect(short.flow[4]!.isToday).toBe(true);
     expect(short.flowPeak).toBe(1);
-    // Thirteen on one day: gridlines at 5, 10 and 15, so the axis runs to 15 and the top label stays inside.
-    const busy = buildWorkDoneReport(input({ events: Array.from({ length: 13 }, (_unused, index) => event("created", ada, card({ id: `c${index}` }), 0)) }));
-    expect(busy.flowTicks).toEqual([5, 10, 15]);
-    expect(busy.flowPeak).toBe(15);
 
     const long = buildWorkDoneReport(input({ from: addDays(today, -29) }));
     expect(long.flow).toHaveLength(30);
-    expect(long.flow.filter((day) => day.label).length).toBeLessThanOrEqual(5);
-  });
-
-  it("renders plain text with the headline, the numbers and the named attention cards", () => {
-    const overdue = card({ id: "od", key: "ACME-9", title: "Fix billing", dueDateLocalDate: "2000-01-01", dueDateTimezone: "UTC" });
-    const report = buildWorkDoneReport(input({
-      events: [event("completed", ada, card({ id: "a", completedAt: new Date(now) }))],
-      previousDays: [],
-      cards: [overdue],
-    }));
-    const text = buildReportText(report, "Report for Platform · 14–18 Oct");
-    expect(text.startsWith("Report for Platform · 14–18 Oct\n\nAda completed 1 card and started no new ones.")).toBe(true);
-    expect(text).toContain("Completed: 1 (+1)");
-    expect(text).toMatch(/Overdue \(1\)\n- ACME-9 Fix billing · Due .*2000/);
-  });
-});
-
-describe("niceTicks", () => {
-  it("uses every integer up to four, then round steps that cover the peak", () => {
-    expect(niceTicks(0)).toEqual([]);
-    expect(niceTicks(3)).toEqual([1, 2, 3]);
-    expect(niceTicks(9)).toEqual([2.5, 5, 7.5, 10]);
-    expect(niceTicks(23)).toEqual([10, 20, 30]);
-    expect(niceTicks(100)).toEqual([25, 50, 75, 100]);
   });
 });

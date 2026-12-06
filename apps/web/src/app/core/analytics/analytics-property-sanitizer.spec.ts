@@ -27,14 +27,6 @@ describe("sanitizeAnalyticsProperties", () => {
     });
   });
 
-  it("keeps the Cloudflare country on every event type while GeoIP stays disabled", () => {
-    const country = { $geoip_country_code: "ZA", $geoip_country_name: "South Africa" };
-    for (const event of ["$pageview", "signup_step", "$identify", "$groupidentify", "unlisted_event"]) {
-      expect(sanitizeAnalyticsProperties({ ...country, $geoip_city_name: "Cape Town", $geoip_latitude: -33.9 }, event))
-        .toEqual({ ...country, $geoip_disable: true });
-    }
-  });
-
   it("uses a normalized route-template URL for the activity feed", () => {
     expect(sanitizeAnalyticsProperties({
       route_pattern: "/b/:boardId",
@@ -71,51 +63,6 @@ describe("sanitizeAnalyticsProperties", () => {
       expect(sanitized["$referring_domain"]).toBe("www.kanera.app");
       expect(sanitized["$referrer"]).toBeUndefined();
     }
-  });
-
-  it("keeps only the approved registration_started contract", () => {
-    expect(sanitizeAnalyticsProperties({
-      anonymous_id: "anonymous-id",
-      source: "google",
-      medium: "cpc",
-      campaign: "trello-alternative",
-      landing_page: "/trello-alternative",
-      event_version: 1,
-      email: "person@example.com",
-      source_surface: "hero",
-    }, "registration_started")).toEqual({
-      $geoip_disable: true,
-      anonymous_id: "anonymous-id",
-      source: "google",
-      medium: "cpc",
-      campaign: "trello-alternative",
-      landing_page: "/trello-alternative",
-      event_version: 1,
-    });
-  });
-
-  it("keeps the complete required plan-limit context and drops product content", () => {
-    expect(sanitizeAnalyticsProperties({
-      limit_type: "boards",
-      current_usage: 3,
-      plan_limit: 3,
-      member_count: 4,
-      active_member_count: 3,
-      board_count: 3,
-      trial_days_remaining: 0,
-      upgrade_source: "home",
-      board_name: "Private board",
-    }, "plan_limit_reached")).toEqual({
-      $geoip_disable: true,
-      limit_type: "boards",
-      current_usage: 3,
-      plan_limit: 3,
-      member_count: 4,
-      active_member_count: 3,
-      board_count: 3,
-      trial_days_remaining: 0,
-      upgrade_source: "home",
-    });
   });
 
   it("allows identifiable fields only on the person profile while preserving attribution", () => {

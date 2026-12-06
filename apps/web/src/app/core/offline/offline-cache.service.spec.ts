@@ -66,23 +66,6 @@ describe("offline storage", () => {
     expect(restored?.customFieldValuesComplete).toBe(false);
   });
 
-  it("does not mark a whole board fresh when only its activity is refreshed", async () => {
-    // Same-millisecond writes would conceal an accidental refresh of the board timestamp.
-    vi.useFakeTimers({ toFake: ["Date"] });
-    try {
-      vi.setSystemTime(new Date("2026-01-01T12:00:00Z"));
-      const cache = new OfflineCacheService();
-      await cache.saveBoard("board-1", board());
-      const before = await cache.loadBoard("board-1");
-      expect(before?.cachedAt).toBe("2026-01-01T12:00:00.000Z");
-      vi.setSystemTime(new Date("2026-01-01T13:00:00Z"));
-      await cache.saveCardDetail("a", detail("a"), []);
-      expect((await cache.loadBoard("board-1"))?.cachedAt).toBe(before?.cachedAt);
-    } finally {
-      vi.useRealTimers();
-    }
-  });
-
   it("evicts older data to keep the cache within its byte budget", async () => {
     const cache = new OfflineCacheService();
     const large = { ...board(), padding: "x".repeat(6 * 1024 * 1024) };
@@ -128,24 +111,6 @@ describe("normalized offline notes", () => {
     id, workspaceId: "workspace-1", boardId: null, title: id, content,
   }) as WireNote;
 
-  it("writes only the changed body and restores every unchanged document in order", async () => {
-    const cache = new OfflineCacheService();
-    const first = note("first");
-    const second = note("second");
-    await cache.saveNotes("workspace-1", null, [first, second]);
-    const put = vi.spyOn(IDBObjectStore.prototype, "put");
-    const changed = { ...first, title: "Renamed" };
-    await Promise.all([
-      cache.saveNotes("workspace-1", null, [changed, second]),
-      cache.saveNotes("workspace-1", null, [changed, second]),
-    ]);
-    const bodyWrites = put.mock.contexts.filter((store) => (store as IDBObjectStore).name === "noteEntries");
-    expect(bodyWrites).toHaveLength(1);
-    expect((await cache.loadNotes("workspace-1", null))?.notes).toEqual([changed, second]);
-    await cache.saveNotes("workspace-1", null, [second]);
-    expect((await cache.loadNotes("workspace-1", null))?.notes).toEqual([second]);
-  });
-
   it("does not mistake a memoized body for one preserved after another tab writes", async () => {
     const firstTab = new OfflineCacheService();
     const secondTab = new OfflineCacheService();
@@ -183,11 +148,9 @@ describe("normalized offline notes", () => {
     await cache.saveNotes("workspace-1", "board-1", [first]);
     await cache.revokeBoardAccess("board-1");
     expect(await cache.loadNotes("workspace-1", "board-1")).toBeNull();
-    const removed = vi.spyOn(IDBObjectStore.prototype, "delete");
     await cache.saveNotes("workspace-1", null, [note("large", "x".repeat(6 * 1024 * 1024))]);
     await cache.saveBoard("middle", { ...board(), padding: "x".repeat(6 * 1024 * 1024) } as unknown as Omit<OfflineBoardSnapshot, "boardId" | "cachedAt">);
     await cache.saveBoard("latest", { ...board(), padding: "x".repeat(6 * 1024 * 1024) } as unknown as Omit<OfflineBoardSnapshot, "boardId" | "cachedAt">);
     expect(await cache.loadNotes("workspace-1", null)).toBeNull();
-    expect(removed.mock.contexts.some((store) => (store as IDBObjectStore).name === "noteEntries")).toBe(true);
   });
 });

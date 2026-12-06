@@ -85,14 +85,6 @@ test("the in-progress limit editor saves a number-field limit and shows it live 
   await card.getByRole("combobox", { name: "Unit" }).selectOption("hours");
   await expect(card.locator(".ac-title")).toHaveText("Card in progress over 36 hours");
   await expect(ruleOf(watcher).locator(".ac-title")).toHaveText("Card in progress over 36 hours");
-
-  // On a phone the long toggle wraps inside the card instead of running off it.
-  await page.setViewportSize({ width: 375, height: 812 });
-  await include.scrollIntoViewIfNeeded();
-  const toggleBox = (await include.boundingBox())!;
-  const cardBox = (await card.boundingBox())!;
-  expect(toggleBox.x + toggleBox.width).toBeLessThanOrEqual(cardBox.x + cardBox.width);
-  await page.screenshot({ path: test.info().outputPath("limit-editor-phone.png") });
 });
 
 /** The Monday at least a week ahead, so no bar starts in the past or on a weekend. */

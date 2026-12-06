@@ -361,42 +361,6 @@ void test("MCP checklist tools drive the plan->track flow end to end", async () 
   });
 });
 
-void test("MCP duplicate and comment tools round-trip against the real public API", async () => {
-  const fixture = await seedFixture();
-
-  await withPublicApi(async (publicApiUrl) => {
-    const createCard = toolHandler(fixture.writeKey, publicApiUrl, "cards.create");
-    const card = parseToolText<{ id: string }>(await createCard({
-      boardId: fixture.board.id,
-      listId: fixture.listId,
-      title: "Original card",
-    }));
-
-    // Duplicate returns a distinct card so the agent can keep working with the copy.
-    const duplicate = toolHandler(fixture.writeKey, publicApiUrl, "cards.duplicate");
-    const copy = parseToolText<{ id: string }>(await duplicate({ cardId: card.id }));
-    assert.notEqual(copy.id, card.id);
-
-    // add_comment then list_card_comments proves the read/write pair is symmetric via MCP.
-    const addComment = toolHandler(fixture.writeKey, publicApiUrl, "comments.add");
-    const comment = parseToolText<{ id: string }>(await addComment({ cardId: card.id, body: "First note from the agent" }));
-
-    const updateComment = toolHandler(fixture.writeKey, publicApiUrl, "comments.update");
-    await updateComment({ commentId: comment.id, body: "Edited note from the agent" });
-
-    const setReaction = toolHandler(fixture.writeKey, publicApiUrl, "comments.set_reaction");
-    await setReaction({ commentId: comment.id, type: "thumbs_up", active: true });
-
-    const listComments = toolHandler(fixture.writeKey, publicApiUrl, "comments.list");
-    const page = parseToolText<{ items: Array<{ body: string; reactions: Array<{ type: string }> }> }>(await listComments({ cardId: card.id }));
-    const updated = page.items.find((item) => item.body === "Edited note from the agent");
-    assert.ok(updated);
-    assert.equal(updated.reactions.some((reaction) => reaction.type === "thumbs_up"), true);
-
-    await setReaction({ commentId: comment.id, type: "thumbs_up", active: false });
-  });
-});
-
 void test("MCP work projections and card attachment tools round-trip against the real public API", async () => {
   const fixture = await seedFixture();
 

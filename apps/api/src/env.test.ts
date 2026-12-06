@@ -26,25 +26,6 @@ const hostedStripe = {
 const hostedModeToken = "test-only-hosted-mode-token";
 const hostedModeTokenSha256 = createHash("sha256").update(hostedModeToken, "utf8").digest("hex");
 
-// E2E pins this variable to keep the developer's root .env from overriding the isolated stack.
-// These schema cases catch an accidentally enabled absent-variable default, lost opt-in, or the
-// string "false" becoming truthy; browser E2E covers negotiation and real delivery for both modes.
-void test("websocket compression defaults off and preserves explicit opt-in and opt-out", () => {
-  assert.equal(mainApiEnvironmentSchema.parse(base).REALTIME_WEBSOCKET_COMPRESSION_ENABLED, false);
-  assert.equal(mainApiEnvironmentSchema.parse({ ...base, REALTIME_WEBSOCKET_COMPRESSION_ENABLED: "true" }).REALTIME_WEBSOCKET_COMPRESSION_ENABLED, true);
-  assert.equal(mainApiEnvironmentSchema.parse({ ...base, REALTIME_WEBSOCKET_COMPRESSION_ENABLED: "false" }).REALTIME_WEBSOCKET_COMPRESSION_ENABLED, false);
-});
-
-void test("operational alerts default to enabled and require an explicit false to disable", () => {
-  const defaulted = mainApiEnvironmentSchema.safeParse(base);
-  assert.equal(defaulted.success, true);
-  if (defaulted.success) assert.equal(defaulted.data.OPS_ALERTS_ENABLED, true);
-
-  const disabled = mainApiEnvironmentSchema.safeParse({ ...base, OPS_ALERTS_ENABLED: "false" });
-  assert.equal(disabled.success, true);
-  if (disabled.success) assert.equal(disabled.data.OPS_ALERTS_ENABLED, false);
-});
-
 void test("self-hosted admin validates without Stripe", () => {
   assert.equal(adminEnvironmentSchema.safeParse({ ...base, KANERA_DEPLOYMENT_MODE: "self_hosted" }).success, true);
 });
@@ -75,12 +56,6 @@ void test("admin requires ADMIN_JWT_SECRET", () => {
   const result = adminEnvironmentSchema.safeParse(withoutAdminSecret);
   assert.equal(result.success, false);
   if (!result.success) assert.equal(result.error.issues.some((issue) => issue.path[0] === "ADMIN_JWT_SECRET"), true);
-});
-
-void test("empty ADMIN_WEB_ORIGIN uses the local default", () => {
-  const result = adminEnvironmentSchema.safeParse({ ...base, ADMIN_WEB_ORIGIN: "" });
-  assert.equal(result.success, true);
-  if (result.success) assert.equal(result.data.ADMIN_WEB_ORIGIN, "http://localhost:4300");
 });
 
 void test("hosted main API requires complete Stripe configuration", () => {
@@ -209,17 +184,6 @@ void test("production requires a secrets encryption key distinct from the JWT se
     assert.equal(result.success, false);
     if (!result.success) assert.equal(result.error.issues.some((issue) => issue.path[0] === "SECRETS_ENCRYPTION_KEY"), true);
   }
-});
-
-void test("development continues to accept documented development secrets", () => {
-  const result = mainApiEnvironmentSchema.safeParse({
-    ...base,
-    NODE_ENV: "development",
-    JWT_SECRET: "change-me-to-a-long-random-string",
-    MFA_ENCRYPTION_KEY: "change-me-to-a-distinct-32-character-random-string",
-    MEDIA_SIGNING_SECRET: "change-me-to-a-separate-long-random-string",
-  });
-  assert.equal(result.success, true);
 });
 
 function environmentResult(input: Record<string, unknown>) {

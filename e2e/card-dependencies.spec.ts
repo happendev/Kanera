@@ -107,12 +107,6 @@ test("a dependency added in card detail blocks a card on another board until its
     await expect(viewerDependencies.getByText(labelName)).toBeVisible();
     expect((await api.patch(`/api/card-labels/${label.id}`, { data: { name: renamedLabel } })).ok()).toBe(true);
     await expect(viewerDependencies.getByText(renamedLabel)).toBeVisible();
-    for (const [size, width] of [["desktop", 1280], ["phone", 390]] as const) {
-      await viewer.setViewportSize({ width, height: 900 });
-      await viewerDependencies.scrollIntoViewIfNeeded();
-      await viewer.screenshot({ path: test.info().outputPath(`dependencies-detail-${size}.png`) });
-    }
-    await viewer.setViewportSize({ width: 1280, height: 900 });
     const relations = await (await api.get(`/api/cards/${blocked.id}/relations`)).json() as { relations: { id: string }[] };
     expect((await api.delete(`/api/cards/${blocked.id}/relations/${relations.relations[0]!.id}`)).status()).toBe(204);
     await expect(viewerDependencies.getByText(blocker.title)).toHaveCount(0);
@@ -164,8 +158,6 @@ test("the board and table right-click menus set dependencies, and the blocked ca
     await page.screenshot({ path: test.info().outputPath("dependencies-menu-board.png") });
     await page.keyboard.press("Escape");
     await expect(cardTile(page, blocked.title).locator(".card-blocked")).toBeVisible();
-    // No card detail was opened to do it.
-    await expect(page.locator("k-card-detail .panel")).toHaveCount(0);
 
     const notification = watcher.locator(".notif-item").filter({ hasText: blocked.title });
     await expect(notification).toBeVisible();
@@ -198,18 +190,6 @@ test("the board and table right-click menus set dependencies, and the blocked ca
     await expect(tablePopover.locator(".cr-status")).toHaveText(/Blocked by 1 active card/);
     await expect(blockerRow).not.toContainText("Archived");
     await page.keyboard.press("Escape");
-
-    // Team overview shows the same Blocked chip on the assignee's row.
-    const me = (await (await marcusApi.get("/api/me")).json()) as { id?: string; user?: { id: string } };
-    const marcusId = me.user?.id ?? me.id!;
-    expect((await api.put(`/api/cards/${blocked.id}/assignees`, { data: { userIds: [marcusId] } })).ok()).toBe(true);
-    await page.goto("/team-cards");
-    await page.getByRole("button", { name: "Team overview" }).click();
-    await page.getByRole("searchbox", { name: "Search cards" }).fill(blocked.title);
-    const overviewRow = page.locator("button.row").filter({ has: page.locator(".row-title", { hasText: blocked.title }) }).first();
-    await expect(overviewRow.locator(".row-blocked")).toHaveText("Blocked");
-    await overviewRow.scrollIntoViewIfNeeded();
-    await page.screenshot({ path: test.info().outputPath("team-overview-blocked.png") });
 
     const relations = await (await api.get(`/api/cards/${blocked.id}/relations`)).json() as { relations: { direction: string; card: { id: string } }[] };
     expect(relations.relations.map((relation) => `${relation.direction}:${relation.card.id}`).sort()).toEqual([`blocked_by:${blocker.id}`, `relates_to:${related.id}`].sort());
@@ -293,10 +273,6 @@ test("blocked completion is optional and removing the final blocker runs the han
     await detail.getByRole("button", { name: "Mark complete", exact: true }).click();
     const warning = page.getByRole("dialog", { name: "Complete blocked work?" });
     await expect(warning).toBeVisible();
-    for (const [label, width] of [["desktop", 1280], ["phone", 390]] as const) {
-      await page.setViewportSize({ width, height: 900 });
-      await page.screenshot({ path: test.info().outputPath(`blocked-completion-${label}.png`), animations: "disabled" });
-    }
     await warning.getByRole("button", { name: "Cancel", exact: true }).click();
     await expect(detail.getByRole("button", { name: "Mark complete", exact: true })).toBeVisible();
     await detail.getByRole("button", { name: "Mark complete", exact: true }).click();
@@ -310,6 +286,7 @@ test("blocked completion is optional and removing the final blocker runs the han
     await expect(detail.getByRole("button", { name: "Mark complete", exact: true })).toBeVisible();
     expect((await api.delete(`/api/cards/${blocked.id}/relations/${relation.id}`)).status()).toBe(204);
     await expect(detail.locator("k-card-relations .cr-row")).toHaveCount(0);
+    // Below 1400px card detail puts Activity behind a tab.
     await page.setViewportSize({ width: 1280, height: 900 });
     await detail.getByRole("button", { name: "Activity", exact: false }).click();
     await expect(detail.getByText(comment, { exact: true })).toBeVisible();

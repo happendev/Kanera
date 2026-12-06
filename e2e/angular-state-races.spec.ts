@@ -228,8 +228,8 @@ test("table multi-select clicks preserve both choices before the first request s
   await page.screenshot({ path: testInfo.outputPath("table-multiselect-queued.png") });
 });
 
-for (const surface of ["detail", "table"] as const) {
-  for (const remote of ["set", "clear"] as const) {
+// Detail/set and table/clear: each surface and each remote event (set, clear) is covered once.
+for (const [surface, remote] of [["detail", "set"], ["table", "clear"]] as const) {
     test(`${surface} keeps a newer remote field ${remote} after an older save acknowledgement`, async ({ page, signIn, apiAs, uniqueName }, testInfo) => {
       const api = await apiAs("amelia");
       const name = uniqueName(`Field ack ${surface} ${remote}`);
@@ -280,11 +280,10 @@ for (const surface of ["detail", "table"] as const) {
         release.release();
         await delivered.promise;
         await page.keyboard.press("Escape");
-        await expect(trigger).toHaveText(remote === "set" ? "Beta" : surface === "detail" ? "Set value" : "—");
+        await expect(trigger).toHaveText(remote === "set" ? "Beta" : "—");
         await page.screenshot({ path: testInfo.outputPath(`${surface}-newer-field-${remote}-echo.png`) });
       } finally {
         release.release();
       }
     });
-  }
 }

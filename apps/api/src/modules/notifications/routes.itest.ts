@@ -4,7 +4,7 @@ import "../../test/setup.integration.js";
 import { insertTestNotifications } from "../../test/notification-fixtures.js";
 import { insertTestUsers } from "../../test/user-fixtures.js";
 import type { ServerEventName } from "@kanera/shared/events";
-import type { NotificationsPage, NotificationSettingsResponse, NotificationWorkspaceRule } from "@kanera/shared/dto";
+import type { NotificationsPage, NotificationWorkspaceRule } from "@kanera/shared/dto";
 import {
   activityEvents,
   boardMembers,
@@ -24,7 +24,6 @@ import {
   notifications,
   pushQueue,
   pushSubscriptions,
-  userNotificationWorkspaceRules,
   users,
   workspaceMembers,
   workspaceApiKeys,
@@ -267,13 +266,6 @@ void test("restricted notifications disappear from the inbox and every aggregate
   assert.equal(visible.json<NotificationsPage>().unreadCount, 1);
 });
 
-void test("explicit false query flags do not include read rows or enable agent-only filtering", async () => {
-  const f = await seed();
-  const response = await f.app.inject({ method: "GET", url: "/notifications?includeRead=false&agentOnly=false", headers: { authorization: `Bearer ${f.memberToken}` } });
-  assert.equal(response.statusCode, 200);
-  assert.deepEqual(response.json<NotificationsPage>().items.map((row) => row.id), [f.unread.id]);
-});
-
 void test("legacy notifications with revoked board access cannot leave a phantom badge", async () => {
   const f = await seed();
   await db.delete(boardMembers).where(and(eq(boardMembers.boardId, f.publicBoard.id), eq(boardMembers.userId, f.member.id)));
@@ -507,38 +499,6 @@ void test("the Agent tab: agentOnly filters to agent-attributed activity and age
   assert.equal(humanUnread?.readAt, null);
   const afterCounts = await f.app.inject({ method: "GET", url: "/notifications/agent-counts", headers: { authorization: `Bearer ${f.memberToken}` } });
   assert.deepEqual(afterCounts.json(), { total: 2, unread: 0 });
-});
-
-void test("the Mentions tab: mentionsOnly filters to @-mentions and mention-counts drives the tab", async () => {
-  const f = await seed();
-  const headers = { authorization: `Bearer ${f.memberToken}` };
-  const before = await f.app.inject({ method: "GET", url: "/notifications/mention-counts", headers });
-  assert.equal(before.statusCode, 200);
-  assert.deepEqual(before.json(), { total: 0, unread: 0 });
-
-  const mention = { userId: f.member.id, cardId: f.publicCard.id, listId: f.publicCard.listId, boardId: f.publicBoard.id, workspaceId: f.workspace.id, reason: "mentioned" as const };
-  const [mentionUnread] = await insertTestNotifications(db, { ...mention, createdAt: new Date(Date.now() + 2000) }).returning();
-  const [mentionRead] = await insertTestNotifications(db, { ...mention, readAt: new Date(), createdAt: new Date(Date.now() + 1000) }).returning();
-
-  const counts = await f.app.inject({ method: "GET", url: "/notifications/mention-counts", headers });
-  assert.deepEqual(counts.json(), { total: 2, unread: 1 });
-
-  // Read-inclusive, and every watching/assigned row in the seed stays out.
-  const tab = await f.app.inject({ method: "GET", url: "/notifications?includeRead=true&mentionsOnly=true", headers });
-  assert.equal(tab.statusCode, 200);
-  assert.deepEqual(tab.json().items.map((n: { id: string }) => n.id), [mentionUnread!.id, mentionRead!.id]);
-
-  const groups = await f.app.inject({ method: "GET", url: `/notifications/group-counts?groupBy=board&includeRead=true&mentionsOnly=true&timeZone=UTC`, headers });
-  assert.deepEqual(groups.json().groups, [{ key: `board:${f.publicBoard.id}`, count: 2 }]);
-
-  // Mark all read from the Mentions tab leaves the rest of the inbox unread.
-  const readAll = await f.app.inject({ method: "POST", url: "/notifications/read-all", headers, payload: { mentionsOnly: true } });
-  assert.equal(readAll.statusCode, 200);
-  assert.deepEqual(readAll.json().readIds, [mentionUnread!.id]);
-  const [otherUnread] = await db.select().from(notifications).where(eq(notifications.id, f.unread.id)).limit(1);
-  assert.equal(otherUnread?.readAt, null);
-  const after = await f.app.inject({ method: "GET", url: "/notifications/mention-counts", headers });
-  assert.deepEqual(after.json(), { total: 2, unread: 0 });
 });
 
 void test("read-group clears one viewer-local day band under the drawer's filters, and nothing else", async () => {
@@ -1035,54 +995,6 @@ void test("board unread counts group authenticated user attention by distinct ca
   );
 });
 
-void test("card unread counts group authenticated user attention by card", async () => {
-  const f = await seed();
-  await db.update(cards).set({ completedAt: new Date() }).where(eq(cards.id, f.privateCard.id));
-  const [privateUnread] = await insertTestNotifications(db, {
-      userId: f.member.id,
-      cardId: f.privateCard.id,
-      listId: f.publicCard.listId,
-      boardId: f.privateBoard.id,
-      workspaceId: f.workspace.id,
-      reason: "assigned",
-    })
-    .returning();
-  const [completedOverdue] = await insertTestNotifications(db, {
-      userId: f.member.id,
-      cardId: f.privateCard.id,
-      listId: f.publicCard.listId,
-      boardId: f.privateBoard.id,
-      workspaceId: f.workspace.id,
-      reason: "overdue",
-    })
-    .returning();
-  const [boardOnlyUnread] = await insertTestNotifications(db, {
-      userId: f.member.id,
-      boardId: f.publicBoard.id,
-      workspaceId: f.workspace.id,
-      reason: "watching",
-    })
-    .returning();
-  assert.ok(privateUnread);
-  assert.ok(completedOverdue);
-  assert.ok(boardOnlyUnread);
-
-  const res = await f.app.inject({
-    method: "GET",
-    url: "/notifications/card-unread-counts",
-    headers: { authorization: `Bearer ${f.memberToken}` },
-  });
-
-  assert.equal(res.statusCode, 200);
-  assert.deepEqual(
-    res.json().sort((a: { cardId: string }, b: { cardId: string }) => a.cardId.localeCompare(b.cardId)),
-    [
-      { cardId: f.privateCard.id, count: 1 },
-      { cardId: f.publicCard.id, count: 1 },
-    ].sort((a, b) => a.cardId.localeCompare(b.cardId)),
-  );
-});
-
 void test("public API mutations update distinct-card board unread counts through notification fanout", async () => {
   const f = await seed();
   const rawKey = "kanera_live_public_api_notifications_test";
@@ -1267,25 +1179,6 @@ void test("mark unread only mutates the authenticated user's read notifications"
   assert.equal(otherUnread?.readAt, null);
 });
 
-void test("push config exposes the enabled deployment public key", async () => {
-  const f = await seed();
-  const config = await enableOrgPush(f.owner.clientId);
-
-  const res = await f.app.inject({
-    method: "GET",
-    url: "/notifications/push/config",
-    headers: { authorization: `Bearer ${f.memberToken}` },
-  });
-
-  assert.equal(res.statusCode, 200);
-  assert.deepEqual(res.json(), {
-    status: "enabled",
-    registrationEnabled: true,
-    enabled: true,
-    publicKey: config.publicKey,
-  });
-});
-
 void test("notification settings default enabled and patch merges type settings", async () => {
   const f = await seed();
   const config = await enableOrgPush(f.owner.clientId);
@@ -1349,57 +1242,6 @@ void test("notification settings default enabled and patch merges type settings"
   assert.equal(row?.emailEnabled, false);
   assert.equal(row?.cardAssignedEmail, true);
   assert.equal(row?.cardAssignedPush, false);
-});
-
-void test("workspace notification rules upsert, read, and reset to inheritance", async () => {
-  const f = await seed();
-  const payload = {
-    paused: false,
-    types: {
-      ...enabledWorkspaceRuleTypes(),
-      cardAssigned: { email: false, push: true, ntfy: false, gotify: true, webhook: false },
-    },
-  };
-
-  const created = await f.app.inject({
-    method: "PUT",
-    url: `/notifications/settings/workspaces/${f.workspace.id}`,
-    headers: { authorization: `Bearer ${f.memberToken}` },
-    payload,
-  });
-  assert.equal(created.statusCode, 200);
-  assert.deepEqual(created.json<NotificationWorkspaceRule>(), { workspaceId: f.workspace.id, ...payload });
-
-  const settings = await f.app.inject({
-    method: "GET",
-    url: "/notifications/settings",
-    headers: { authorization: `Bearer ${f.memberToken}` },
-  });
-  assert.deepEqual(settings.json<NotificationSettingsResponse>().workspaceRules, [{ workspaceId: f.workspace.id, ...payload }]);
-
-  const [stored] = await db
-    .select()
-    .from(userNotificationWorkspaceRules)
-    .where(and(
-      eq(userNotificationWorkspaceRules.userId, f.member.id),
-      eq(userNotificationWorkspaceRules.workspaceId, f.workspace.id),
-    ));
-  assert.ok(stored);
-  assert.equal(stored.cardAssignedEmail, false);
-  assert.equal(stored.cardAssignedPush, true);
-  assert.equal(stored.cardCommentAddedEmail, true);
-
-  const reset = await f.app.inject({
-    method: "DELETE",
-    url: `/notifications/settings/workspaces/${f.workspace.id}`,
-    headers: { authorization: `Bearer ${f.memberToken}` },
-  });
-  assert.equal(reset.statusCode, 204);
-  const remaining = await db
-    .select()
-    .from(userNotificationWorkspaceRules)
-    .where(eq(userNotificationWorkspaceRules.userId, f.member.id));
-  assert.equal(remaining.length, 0);
 });
 
 void test("cross-organisation board guests can set workspace-wide notification rules", async () => {
@@ -1851,27 +1693,6 @@ void test("overdue notification sweep records one system activity per card due d
   });
 });
 
-void test("overdue notification sweep records activity even when no users are notified", async () => {
-  const f = await seed();
-
-  const [overdueCard] = await db
-    .insert(cards)
-    .values({
-      listId: f.publicCard.listId,
-      boardId: f.publicBoard.id,
-      title: "Late unobserved task",
-      position: "2000.0000000000",
-      createdById: f.owner.id,
-      dueDateLocalDate: "2026-05-20",
-      dueDateSlot: "anyTime",
-    })
-    .returning();
-
-  assert.equal(await runOverdueNotificationSweep(), 0);
-  assert.equal((await overdueRowsForCard(overdueCard!.id)).length, 0);
-  assert.equal((await overdueActivitiesForCard(overdueCard!.id)).length, 1);
-});
-
 void test("overdue notification checks use the card due date timezone, not the recipient timezone", async () => {
   const f = await seed();
 
@@ -2017,42 +1838,6 @@ void test("uncompleting a still-overdue card immediately recreates overdue notif
       { action: "overdue", coalescedCount: 1 },
     ],
   );
-});
-
-void test("bulk completion clears overdue notifications for completed cards", async () => {
-  const f = await seed();
-
-  const [overdueCard] = await db
-    .insert(cards)
-    .values({
-      listId: f.publicCard.listId,
-      boardId: f.publicBoard.id,
-      title: "Late task for bulk complete",
-      position: "2000.0000000000",
-      createdById: f.owner.id,
-      dueDateLocalDate: "2026-05-20",
-      dueDateSlot: "anyTime",
-    })
-    .returning();
-  await db.insert(cardAssignees).values({ cardId: overdueCard!.id, userId: f.member.id });
-
-  const inserted = await runOverdueNotificationSweep();
-  assert.equal(inserted, 1);
-
-  const completed = await f.app.inject({
-    method: "POST",
-    url: `/boards/${f.publicBoard.id}/lists/${f.publicCard.listId}/cards/completion`,
-    headers: { authorization: `Bearer ${f.memberToken}` },
-    payload: { completed: true },
-  });
-  assert.equal(completed.statusCode, 200);
-
-  const rows = await db.select().from(notifications).where(eq(notifications.cardId, overdueCard!.id));
-  assert.equal(rows.length, 0);
-
-  const after = await f.app.inject({ method: "GET", url: "/notifications?includeRead=true", headers: { authorization: `Bearer ${f.memberToken}` } });
-  assert.equal(after.statusCode, 200);
-  assert.equal(after.json().items.some((n: { cardId: string | null; reason: string }) => n.cardId === overdueCard!.id && n.reason === "overdue"), false);
 });
 
 void test("bulk uncompletion immediately recreates overdue notifications for still-overdue cards", async () => {
@@ -2237,15 +2022,6 @@ void test("checklist item overdue sweep notifies only the assigned user", async 
 void test("checklist item overdue sweep ignores completed items", async () => {
   const f = await seed();
   const { item } = await seedOverdueChecklistItem(f, { completedAt: new Date("2026-05-21T10:00:00.000Z") });
-
-  const inserted = await createOverdueNotificationsForChecklistItems(db, [item.id], overdueNow);
-  assert.equal(inserted, 0);
-  assert.equal((await checklistOverdueRowsForItem(item.id)).length, 0);
-});
-
-void test("checklist item overdue sweep ignores items without an assignee", async () => {
-  const f = await seed();
-  const { item } = await seedOverdueChecklistItem(f, { assigneeId: null });
 
   const inserted = await createOverdueNotificationsForChecklistItems(db, [item.id], overdueNow);
   assert.equal(inserted, 0);

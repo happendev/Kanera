@@ -113,6 +113,10 @@ services:
   postgres:
     image: postgres:18.7-alpine
     restart: unless-stopped
+    # Parallel queries exchange data through /dev/shm. Docker's 64 MB default fails such a query
+    # outright ("could not resize shared memory segment") once a parallel hash join outgrows it,
+    # rather than slowing it down. It is a ceiling, not a reservation.
+    shm_size: 256mb
     # pg_stat_statements must be loaded at server start via shared_preload_libraries; CREATE EXTENSION
     # alone is not enough. track=top records top-level statements (not every nested statement) to keep
     # overhead low. The extension itself is created in docker/postgres/init.sql.

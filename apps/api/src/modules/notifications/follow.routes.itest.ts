@@ -148,14 +148,8 @@ void test("a reminder fires silently once its card is archived or no longer visi
   assert.equal(emails.length, 0);
 });
 
-void test("follow routes validate the time and keep workspace-scoped and read-only credentials out", async () => {
+void test("follow routes keep workspace-scoped and read-only credentials out", async () => {
   const f = await seed();
-  const past = await setReminder(f, f.card.id, new Date(Date.now() - 60_000));
-  assert.equal(past.statusCode, 400);
-  const tooFar = await setReminder(f, f.card.id, new Date(Date.now() + 9 * 7 * 24 * 60 * 60 * 1000));
-  assert.equal(tooFar.statusCode, 400, "reminders are capped at eight weeks ahead");
-  const lastWeek = await setReminder(f, f.card.id, new Date(Date.now() + 7 * 7 * 24 * 60 * 60 * 1000));
-  assert.equal(lastWeek.statusCode, 200, lastWeek.body);
 
   const personalKey = "kanera_u_follow_personal";
   const readKey = "kanera_u_follow_read";

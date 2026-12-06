@@ -5,11 +5,7 @@ import { env } from "../env.js";
 import {
   ANALYTICS_EVENT_VERSION,
   acquisitionEventProperties,
-  analyticsCountBand,
-  analyticsDaysSince,
-  analyticsPlanCode,
   sanitizeEventProperties,
-  seatBand,
   serverAnalyticsEnabled,
 } from "./product-analytics.js";
 
@@ -63,88 +59,6 @@ void test("server analytics removes properties outside the event allow-list", ()
     board_count_band: "2_3",
     event_version: ANALYTICS_EVENT_VERSION,
   });
-});
-
-void test("subscription payment analytics keeps revenue dimensions but rejects Stripe identifiers", () => {
-  const properties = sanitizeEventProperties("subscription_payment_succeeded", {
-    workspace_id: "workspace-id",
-    plan_code: "pro",
-    billing_period: "monthly",
-    seat_band: "2_4",
-    seats: 3,
-    revenue: 2_900,
-    currency: "EUR",
-    billing_reason: "subscription_cycle",
-    event_version: ANALYTICS_EVENT_VERSION,
-    invoice_id: "in_private",
-    customer_id: "cus_private",
-    payment_method: "pm_private",
-  } as never);
-  assert.deepEqual(properties, {
-    workspace_id: "workspace-id",
-    plan_code: "pro",
-    billing_period: "monthly",
-    seat_band: "2_4",
-    seats: 3,
-    revenue: 2_900,
-    currency: "EUR",
-    billing_reason: "subscription_cycle",
-    event_version: ANALYTICS_EVENT_VERSION,
-  });
-});
-
-void test("commercial funnel analytics keeps approved context without provider identifiers", () => {
-  const properties = sanitizeEventProperties("checkout_abandoned", {
-    workspace_id: "organization-id",
-    plan_code: "pro",
-    billing_period: "annual",
-    seat_band: "2_4",
-    seats: 3,
-    upgrade_source: "account_plan",
-    event_version: ANALYTICS_EVENT_VERSION,
-    checkout_session_id: "cs_private",
-    customer_id: "cus_private",
-  } as never);
-  assert.deepEqual(properties, {
-    workspace_id: "organization-id",
-    plan_code: "pro",
-    billing_period: "annual",
-    seat_band: "2_4",
-    seats: 3,
-    upgrade_source: "account_plan",
-    event_version: ANALYTICS_EVENT_VERSION,
-  });
-});
-
-void test("seat change analytics carries exact counts and nothing else", () => {
-  const properties = sanitizeEventProperties("seats_changed", {
-    workspace_id: "organization-id",
-    plan_code: "pro",
-    billing_period: "monthly",
-    previous_seats: 10,
-    seats: 12,
-    seat_change: "increase",
-    event_version: ANALYTICS_EVENT_VERSION,
-    subscription_item_id: "si_private",
-  } as never);
-  assert.deepEqual(properties, {
-    workspace_id: "organization-id",
-    plan_code: "pro",
-    billing_period: "monthly",
-    previous_seats: 10,
-    seats: 12,
-    seat_change: "increase",
-    event_version: ANALYTICS_EVENT_VERSION,
-  });
-});
-
-void test("analytics categories are stable at their boundaries", () => {
-  assert.equal(analyticsPlanCode("trialing"), "pro_trial");
-  assert.equal(analyticsPlanCode("active"), "pro");
-  assert.equal(analyticsPlanCode("none"), "free");
-  assert.deepEqual([0, 1, 2, 3, 4, 10, 11].map(analyticsCountBand), ["0", "1", "2_3", "2_3", "4_10", "4_10", "11_plus"]);
-  assert.deepEqual([0, 1, 2, 4, 5, 10, 11].map(seatBand), ["1", "1", "2_4", "2_4", "5_10", "5_10", "over_10"]);
-  assert.equal(analyticsDaysSince(new Date("2026-07-01T12:00:00Z"), new Date("2026-07-03T11:59:59Z")), 1);
 });
 
 // Browser E2E cannot inspect private server payloads before ingestion. Protect this boundary

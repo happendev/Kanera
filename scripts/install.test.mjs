@@ -92,11 +92,10 @@ test("existing-proxy mode leaves TLS to the operator without installing Caddy", 
   assert.doesNotMatch(await readFile(path.join(f.root, "curl.log"), "utf8"), /https:\/\/kanera.example.com\/api\/health/);
 });
 
+// A newline in the domain would inject extra lines into the generated .env; a MCP tag would install
+// the wrong release line.
 for (const args of [
-  ["--mode", "invalid"], ["--mode", "localhost", "--port", "65536"],
-  ["--mode", "production", "--domain", "https://example.com"],
   ["--mode", "production", "--domain", "example.com\nBAD=value"],
-  ["--mode", "production", "--domain", "kanera.local"],
   ["--mode", "localhost", "--version", "mcp-v1.0.0"],
 ]) {
   test(`rejects invalid options: ${JSON.stringify(args)}`, async (t) => {

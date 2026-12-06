@@ -83,7 +83,7 @@ const CHECKLIST_DRAG_SCROLL_MAX_STEP_PX = 20;
 // The scroller carries `cdkScrollable` so CDK tracks it as a scrollable parent: that is what makes
 // each manual scrollTop change re-sort the drag against the newly revealed rows. Without the
 // registration CDK ignores the scroll event and the drop indicator freezes at its pre-scroll slot.
-export function checklistDragScrollStep(pointerY: number, top: number, bottom: number): number {
+function checklistDragScrollStep(pointerY: number, top: number, bottom: number): number {
   if (pointerY < top + CHECKLIST_DRAG_SCROLL_EDGE_PX) {
     const distance = top + CHECKLIST_DRAG_SCROLL_EDGE_PX - pointerY;
     return -Math.ceil(Math.min(1, Math.max(0, distance / CHECKLIST_DRAG_SCROLL_EDGE_PX)) * CHECKLIST_DRAG_SCROLL_MAX_STEP_PX);

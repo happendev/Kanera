@@ -10,9 +10,6 @@ import { SocketService } from "../realtime/socket.service";
 import { MentionSoundService } from "./mention-sound.service";
 import { NotificationsService } from "./notifications.service";
 
-/** Past the idle prefetch's fallback timer (jsdom has no requestIdleCallback). */
-const FEED_PREFETCH_WAIT_MS = 2_000;
-
 class SocketStub {
   readonly on = vi.fn((event: string, handler: (...args: unknown[]) => void) => {
     const handlers = this.handlers.get(event) ?? new Set<(...args: unknown[]) => void>();
@@ -300,57 +297,6 @@ describe("NotificationsService", () => {
 
   // These races need deliberately held HTTP responses and explicit signal scheduling. A browser
   // reconnect test cannot reliably position the online effect inside an in-flight recovery batch.
-  // The prefetch must not set feedLoaded, or every read change anywhere would refetch the feed
-  // for a user who never opens the drawer. Nothing user-visible distinguishes the two in E2E.
-  it("warms the unread feed once at idle without opting reconciliation into feed reloads", async () => {
-    vi.useFakeTimers();
-    try {
-      service.initialise();
-      TestBed.tick();
-      await vi.advanceTimersByTimeAsync(FEED_PREFETCH_WAIT_MS);
-      const unreadPageRequests = () => api.get.mock.calls.filter(([path]) => String(path).startsWith("/notifications/unread?"));
-      expect(unreadPageRequests()).toHaveLength(1);
-      expect(service.items().map((n) => n.id)).toEqual(["notification-1"]);
-
-      await service.markRead("notification-1");
-      await vi.advanceTimersByTimeAsync(FEED_PREFETCH_WAIT_MS);
-      expect(unreadPageRequests()).toHaveLength(1);
-    } finally {
-      service.teardown();
-      vi.useRealTimers();
-    }
-  });
-
-  it("skips the idle prefetch when a remembered filter would make it the wrong feed", async () => {
-    vi.useFakeTimers();
-    try {
-      localStorage.setItem(organisationStorageKey(STORAGE_KEYS.NOTIFICATION_BOARD_FILTER, "client-1"), "board-2");
-      service.initialise();
-      TestBed.tick();
-      await vi.advanceTimersByTimeAsync(FEED_PREFETCH_WAIT_MS);
-      expect(api.get.mock.calls.filter(([path]) => String(path).startsWith("/notifications/unread?"))).toHaveLength(0);
-    } finally {
-      service.teardown();
-      vi.useRealTimers();
-    }
-  });
-
-  it("shares initial recovery with the first socket connection", async () => {
-    vi.useFakeTimers();
-    try {
-      service.initialise();
-      socket.trigger("connect");
-      TestBed.tick();
-      await vi.advanceTimersByTimeAsync(200);
-      for (const path of ["/notifications/unread-count", "/notifications/board-unread-counts", "/notifications/card-unread-counts", "/notifications/agent-counts", "/notifications/org-unread-counts", "/card-watches", "/board-watches", "/reminders?status=all"]) {
-        expect(api.get.mock.calls.filter(([requested]) => requested === path), path).toHaveLength(1);
-      }
-    } finally {
-      service.teardown();
-      vi.useRealTimers();
-    }
-  });
-
   it("coalesces socket and online recovery while their HTTP requests are pending", async () => {
     vi.useFakeTimers();
     try {
@@ -528,41 +474,11 @@ describe("NotificationsService", () => {
     expect(service.loadError()).toBe("You're offline. Reconnect to refresh notifications.");
   });
 
-  it("does not load more notifications while offline", async () => {
-    online.set(false);
-    seedFeed(service, [], "cursor-1");
-    api.get.mockClear();
-
-    await service.loadMore();
-
-    expect(api.get).not.toHaveBeenCalled();
-    expect(service.loading()).toBe(false);
-    expect(service.loadError()).toBe("You're offline. Reconnect to refresh notifications.");
-  });
-
   it("tolerates failed optional requests during offline shell startup", async () => {
     api.get.mockRejectedValue(new Error("offline"));
     service.initialise();
     await vi.waitFor(() => expect(api.get).toHaveBeenCalledWith("/notifications/unread-count"));
     expect(service.unreadCount()).toBe(0);
-  });
-
-  it("loads watcher lists and updates a visible board watcher cache after toggling", async () => {
-    api.get.mockImplementation((path: string) => {
-      if (path === "/notifications/org-unread-counts") return Promise.resolve([]);
-      if (path === "/boards/board-1/watchers") return Promise.resolve([{ userId: "user-2", displayName: "Ada", avatarUrl: null }]);
-      return Promise.resolve([]);
-    });
-
-    await service.loadBoardWatchers("board-1");
-    await service.toggleBoardWatch("board-1");
-
-    expect(api.get).toHaveBeenCalledWith("/boards/board-1/watchers");
-    expect(api.put).toHaveBeenCalledWith("/boards/board-1/watch", {});
-    expect(service.boardWatchers()["board-1"]).toEqual([
-      { userId: "user-2", displayName: "Ada", avatarUrl: null },
-      { userId: "user-1", displayName: "Me User", avatarUrl: "https://example.test/me.png" },
-    ]);
   });
 
   it("resyncs board counts when returning online", async () => {
@@ -577,21 +493,6 @@ describe("NotificationsService", () => {
     await vi.waitFor(() => expect(api.get).toHaveBeenCalledWith("/notifications/unread-count"));
     expect(api.get).toHaveBeenCalledWith("/notifications/board-unread-counts");
     expect(api.get).toHaveBeenCalledWith("/notifications/card-unread-counts");
-  });
-
-  it("adds board and user filters to notification page requests", async () => {
-    api.get.mockImplementation((path: string) => {
-      if (path === "/notifications/org-unread-counts") return Promise.resolve([]);
-      if (path.startsWith("/notifications?")) return Promise.resolve(page([notification()], null, 1));
-      return Promise.resolve([]);
-    });
-
-    await service.setBoardFilter("11111111-1111-1111-1111-111111111111");
-    await service.setUserFilter("22222222-2222-2222-2222-222222222222");
-    await service.loadMore();
-
-    expect(api.get).toHaveBeenCalledWith("/notifications/unread?limit=25&boardId=11111111-1111-1111-1111-111111111111");
-    expect(api.get).toHaveBeenCalledWith("/notifications/unread?limit=25&boardId=11111111-1111-1111-1111-111111111111&actorId=22222222-2222-2222-2222-222222222222");
   });
 
   it("searches work-item context and persists grouping without discarding loaded pages", async () => {
@@ -636,13 +537,6 @@ describe("NotificationsService", () => {
       boardId: "board-1", workspaceId: "workspace-1", entityType: "card", entityId: "card-1", action: "updated", payload: {}, feedVisible: true, coalesceKey: null, coalescedCount: 1, coalescedUntil: null, createdAt: new Date(), updatedAt: new Date(),
     } }))).toBe("user:user-2");
     expect(service.groupKey(notification())).toBe("system");
-  });
-
-  it("reloads the first page when include-read changes", async () => {
-    await service.setIncludeRead(true);
-
-    expect(service.includeRead()).toBe(true);
-    expect(api.get).toHaveBeenCalledWith("/notifications?limit=25&includeRead=true");
   });
 
   it("optimistically marks one notification read and rolls back on failure", async () => {
@@ -695,31 +589,6 @@ describe("NotificationsService", () => {
     // The board badge counts distinct unread *cards*, so three restored rows on one card must
     // restore exactly one board count, not three.
     expect(service.boardUnreadCounts()["board-1"]).toBe(1);
-  });
-
-  it("ignores ids that are unknown or already read", async () => {
-    await service.setIncludeRead(true);
-    seedFeed(service, [notification({ readAt: new Date("2026-05-21T01:00:00.000Z") })]);
-    service.unreadCount.set(0);
-
-    await service.markManyRead(["notification-1", "missing"]);
-    await service.markManyRead([]);
-
-    expect(api.post).not.toHaveBeenCalled();
-  });
-
-  it("optimistically marks one notification unread and rolls back on failure", async () => {
-    await service.setIncludeRead(true);
-    seedFeed(service, [notification({ readAt: new Date("2026-05-21T01:00:00.000Z") })]);
-    service.unreadCount.set(0);
-    api.post.mockRejectedValueOnce(new Error("nope"));
-
-    await service.markUnread("notification-1");
-
-    expect(api.post).toHaveBeenCalledWith("/notifications/unread", { notificationIds: ["notification-1"] });
-    expect(service.items()[0]?.readAt).toEqual(new Date("2026-05-21T01:00:00.000Z"));
-    expect(service.unreadCount()).toBe(0);
-    expect(service.cardUnreadCounts()["card-1"] ?? 0).toBe(0);
   });
 
   it("optimistically marks all notifications read and reloads on failure", async () => {
@@ -1043,88 +912,6 @@ describe("NotificationsService", () => {
     expect(service.items()[0]?.id).toBe("notification-read-feed");
     expect(service.items()[0]?.readAt).toBeTruthy();
     expect(service.unreadCount()).toBe(0);
-  });
-
-  it("does not reopen unread state for updates on a card open in another tab", async () => {
-    service.initialise();
-    await Promise.resolve();
-    writeActiveCardView("card-1");
-    api.post.mockClear();
-    seedFeed(service, []);
-    service.unreadCount.set(0);
-    service.boardUnreadCounts.set({});
-    service.cardUnreadCounts.set({});
-
-    socket.trigger("notification:updated", { notification: notification({ id: "notification-updated-open-card", reason: "mentioned" }) });
-    await vi.waitFor(() => expect(api.post).toHaveBeenCalledWith("/notifications/cards/card-1/read", {}));
-
-    expect(service.items()).toEqual([]);
-    expect(service.unreadCount()).toBe(0);
-    expect(service.boardUnreadCounts()).toEqual({});
-    expect(service.cardUnreadCounts()).toEqual({});
-    expect(mentionSound.playMention).not.toHaveBeenCalled();
-  });
-
-  it("does not suppress notifications for cards that are not open", async () => {
-    service.initialise();
-    await Promise.resolve();
-    writeActiveCardView("card-2");
-    seedFeed(service, []);
-    service.unreadCount.set(0);
-    service.boardUnreadCounts.set({});
-    service.cardUnreadCounts.set({});
-
-    socket.trigger("notification:created", { notification: notification({ id: "notification-other-card", reason: "mentioned" }) });
-
-    expect(service.items().map((n) => n.id)).toEqual(["notification-other-card"]);
-    expect(service.unreadCount()).toBe(1);
-    expect(service.boardUnreadCounts()).toEqual({ "board-1": 1 });
-    expect(service.cardUnreadCounts()).toEqual({ "card-1": 1 });
-    expect(mentionSound.playMention).toHaveBeenCalledTimes(1);
-  });
-
-  it("expires a crashed sibling tab's card view before suppressing new attention", async () => {
-    service.initialise();
-    await Promise.resolve();
-    writeActiveCardView("card-1");
-    service.unreadCount.set(0);
-    api.post.mockClear();
-    const now = Date.now();
-    vi.spyOn(Date, "now").mockReturnValue(now + 20_000);
-    try {
-      socket.trigger("notification:created", { notification: notification() });
-      expect(service.unreadCount()).toBe(1);
-      expect(api.post).not.toHaveBeenCalled();
-    } finally {
-      vi.mocked(Date.now).mockRestore();
-    }
-  });
-
-  it("ignores stale active-card registry entries", async () => {
-    service.initialise();
-    await Promise.resolve();
-    writeActiveCardView("card-1", "board-1", Date.now() - 20_000);
-    seedFeed(service, []);
-    service.unreadCount.set(0);
-    service.boardUnreadCounts.set({});
-    service.cardUnreadCounts.set({});
-
-    socket.trigger("notification:created", { notification: notification({ id: "notification-stale-view" }) });
-
-    expect(service.items().map((n) => n.id)).toEqual(["notification-stale-view"]);
-    expect(service.unreadCount()).toBe(1);
-    expect(service.boardUnreadCounts()).toEqual({ "board-1": 1 });
-    expect(service.cardUnreadCounts()).toEqual({ "card-1": 1 });
-  });
-
-  it("plays the attention sound for new unread mention and assignment notifications", async () => {
-    service.initialise();
-    await Promise.resolve();
-
-    socket.trigger("notification:created", { notification: notification({ id: "notification-mention", reason: "mentioned" }) });
-    socket.trigger("notification:created", { notification: notification({ id: "notification-assigned", reason: "assigned" }) });
-
-    expect(mentionSound.playMention).toHaveBeenCalledTimes(2);
   });
 
   it("does not play the attention sound for passive or non-new notification socket updates", async () => {

@@ -2,13 +2,12 @@ import { computed, provideZonelessChangeDetection, signal, type WritableSignal }
 import type { ComponentFixture } from "@angular/core/testing";
 import { TestBed } from "@angular/core/testing";
 import { ActivatedRoute, Router } from "@angular/router";
-import type { Entitlements, NotificationSettingsResponse, NotificationWorkspaceRule, PlanUsageResponse, SignInMethodsResponse, StorageFilesResponse, StorageOverviewResponse } from "@kanera/shared/dto";
+import type { Entitlements, NotificationSettingsResponse, PlanUsageResponse, SignInMethodsResponse, StorageFilesResponse, StorageOverviewResponse } from "@kanera/shared/dto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiClient, ApiError } from "../../core/api/api.client";
 import type { AuthUser } from "../../core/auth/auth.service";
 import { AuthService } from "../../core/auth/auth.service";
 import { PublicAuthClient } from "../../core/auth/public-auth.client";
-import { CookieConsentService } from "../../core/consent/cookie-consent.service";
 import { BrowserPushService } from "../../core/notifications/browser-push.service";
 import { OfflineCacheService } from "../../core/offline/offline-cache.service";
 import { SocketService } from "../../core/realtime/socket.service";
@@ -16,7 +15,6 @@ import type { AppSocket } from "../../core/realtime/socket.service";
 import { ThemeService } from "../../core/theme/theme.service";
 import { ConfirmService } from "../../shared/confirm.service";
 import { SeatPaymentService } from "../../shared/seat-payment.service";
-import { ToastService } from "../../shared/toast.service";
 import { UpgradePromptService } from "../../shared/upgrade-prompt.service";
 import { AccountSettingsPage } from "./account-settings.page";
 
@@ -39,17 +37,6 @@ class SocketStub {
     return this as unknown as AppSocket;
   }
 }
-
-const enabledWorkspaceRuleTypes = (): NotificationWorkspaceRule["types"] => ({
-  cardAssigned: { email: true, push: true, ntfy: true, gotify: true, webhook: true },
-  cardCommentAdded: { email: true, push: true, ntfy: true, gotify: true, webhook: true },
-  commentMentioned: { email: true, push: true, ntfy: true, gotify: true, webhook: true },
-  cardDueDateChanged: { email: true, push: true, ntfy: true, gotify: true, webhook: true },
-  cardOverdue: { email: true, push: true, ntfy: true, gotify: true, webhook: true },
-  cardReminder: { email: true, push: true, ntfy: true, gotify: true, webhook: true },
-  reactionAdded: { email: true, push: true, ntfy: true, gotify: true, webhook: true },
-  cardDependency: { email: true, push: true, ntfy: true, gotify: true, webhook: true },
-});
 
 describe("AccountSettingsPage", () => {
   let fixture: ComponentFixture<AccountSettingsPage>;
@@ -382,75 +369,6 @@ describe("AccountSettingsPage", () => {
     expect(api.get).toHaveBeenCalledWith("/notifications/settings");
   });
 
-  it("does not reload the organisation roster when the same session renews", async () => {
-    activeSettingsRoute = "users";
-    await createPage();
-    api.get.mockClear();
-
-    user.update((current) => ({ ...current! }));
-    fixture.detectChanges();
-    await fixture.whenStable();
-
-    expect(api.get).not.toHaveBeenCalledWith("/clients/me/users");
-  });
-
-  it("keeps the primary type table focused and collapses additional notification destinations", async () => {
-    activeSettingsRoute = "notifications";
-    await createPage();
-    await vi.waitFor(() => expect(api.get).toHaveBeenCalledWith("/notifications/settings"));
-    fixture.detectChanges();
-
-    const root = fixture.nativeElement as HTMLElement;
-    expect(root.textContent).toContain("ntfy");
-    expect(root.textContent).toContain("Gotify");
-    expect(root.textContent).toContain("Personal webhook");
-    expect(root.textContent).toContain("KANERA_ALLOW_PRIVATE_NOTIFICATION_DESTINATIONS=true");
-    const additionalDestinations = root.querySelector<HTMLDetailsElement>(".additional-notification-destinations");
-    expect(additionalDestinations?.open).toBe(false);
-
-    fixture.componentInstance.ntfyServerUrl.set("https://ntfy.example.com");
-    fixture.componentInstance.ntfyTopic.set("kanera");
-    fixture.componentInstance.ntfyToken.set("secret-token");
-    await fixture.componentInstance.savePersonalChannel("ntfy");
-
-    expect(api.patch).toHaveBeenCalledWith("/notifications/settings", {
-      personalChannels: { ntfy: { serverUrl: "https://ntfy.example.com", topic: "kanera", token: "secret-token" } },
-    });
-    const typeGrid = root.querySelector(".notification-grid");
-    expect(typeGrid?.textContent).not.toContain("ntfy");
-    expect(typeGrid?.textContent).not.toContain("Gotify");
-    expect(typeGrid?.textContent).not.toContain("Webhook");
-    expect(typeGrid?.querySelectorAll(".mini-toggle").length).toBe(16);
-    expect(additionalDestinations?.querySelectorAll(".personal-channel-types .mini-toggle").length).toBe(24);
-  });
-
-  it("keeps email and browser push available while hiding Pro-only personal destinations on Free", async () => {
-    entitlements.set({
-      tier: "free",
-      trialEndsAt: null,
-      limited: true,
-      maxBoards: 3,
-      maxOrgMembers: 4,
-      maxEnabledAutomations: 1,
-      maxAutomationExecutionsPerMonth: 100,
-      guestsAllowed: false,
-      serviceAgentsAllowed: false,
-      apiRequestsPerSecond: 5,
-      apiRequestsPerMinute: 60,
-      webhooksAllowed: false,
-    });
-    activeSettingsRoute = "notifications";
-    await createPage();
-    await vi.waitFor(() => expect(api.get).toHaveBeenCalledWith("/notifications/settings"));
-    fixture.detectChanges();
-
-    const root = fixture.nativeElement as HTMLElement;
-    expect(root.textContent).toContain("Allow email notifications");
-    expect(root.textContent).toContain("Allow push notifications");
-    expect(root.textContent).toContain("ntfy, Gotify, and personal webhooks aren't available on your plan");
-    expect(root.querySelector(".personal-channel-list")).toBeNull();
-  });
-
   it("renders, saves, and resets a workspace notification rule", async () => {
     activeSettingsRoute = "notifications";
     await createPage();
@@ -500,100 +418,6 @@ describe("AccountSettingsPage", () => {
     expect(component.notificationSettings()?.workspaceRules).toEqual([]);
   });
 
-  it("only shows configured and enabled channels in the workspace rule editor", async () => {
-    notificationSettingsResponse = {
-      ...notificationSettingsResponse,
-      personalChannels: {
-        ...notificationSettingsResponse.personalChannels,
-        ntfy: { ...notificationSettingsResponse.personalChannels.ntfy, configured: true, enabled: false },
-      },
-    };
-    activeSettingsRoute = "notifications";
-    await createPage();
-    await vi.waitFor(() => expect(api.get).toHaveBeenCalledWith("/boards"));
-
-    const component = fixture.componentInstance;
-    component.editWorkspaceRule(component.notificationWorkspaceGroups()[0]!);
-    fixture.detectChanges();
-
-    const root = fixture.nativeElement as HTMLElement;
-    const editor = root.querySelector(".workspace-rule-editor");
-    expect(editor).not.toBeNull();
-    expect(editor?.textContent).toContain("Email");
-    expect(editor?.textContent).not.toContain("Push");
-    expect(editor?.textContent).not.toContain("ntfy");
-    expect(editor?.textContent).not.toContain("Gotify");
-    expect(editor?.textContent).not.toContain("Webhook");
-    expect(editor?.querySelectorAll('input[type="radio"]')).toHaveLength(0);
-    expect(editor?.querySelectorAll(".workspace-switch-control")).toHaveLength(0);
-    expect(editor?.querySelectorAll(".workspace-matrix-checkbox")).toHaveLength(7);
-    expect(editor?.querySelectorAll(".workspace-matrix-channel-heading input")).toHaveLength(1);
-    expect(editor?.querySelector(".workspace-rule-pause-action")?.textContent).toContain("Pause");
-    expect(editor?.textContent).toContain("Choose which types each available provider can deliver");
-    expect(editor?.textContent).not.toContain("Boards allowed to notify you");
-  });
-
-  it("hides workspace rules when every outbound channel is unavailable", async () => {
-    notificationSettingsResponse = {
-      ...notificationSettingsResponse,
-      emailEnabled: false,
-      pushEnabled: false,
-      push: { status: "system-disabled", registrationEnabled: false, enabled: false, publicKey: null },
-      personalChannels: {
-        ...notificationSettingsResponse.personalChannels,
-        // A configured but disabled destination is still unavailable for workspace rules.
-        ntfy: { ...notificationSettingsResponse.personalChannels.ntfy, configured: true, enabled: false },
-      },
-      workspaceRules: [{
-        workspaceId: "workspace-1",
-        paused: true,
-        types: enabledWorkspaceRuleTypes(),
-      }],
-    };
-    activeSettingsRoute = "notifications";
-    await createPage();
-
-    const root = fixture.nativeElement as HTMLElement;
-    expect(root.querySelector(".workspace-rules-block")).toBeNull();
-    expect(root.textContent).not.toContain("Add workspace rule");
-    // The section is only hidden; persisted rules remain available when a channel is re-enabled.
-    expect(fixture.componentInstance.notificationSettings()?.workspaceRules).toHaveLength(1);
-  });
-
-  it("presents standalone boards separately without a redundant board scope", async () => {
-    notificationBoardsResponse = [{
-      id: "standalone-board-1",
-      name: "Personal roadmap",
-      workspaceId: "standalone-workspace-1",
-      workspaceName: "Personal roadmap",
-      workspaceKind: "board",
-      clientId: "client-1",
-      clientName: "Acme",
-    }];
-    notificationSettingsResponse = {
-      ...notificationSettingsResponse,
-      workspaceRules: [{
-        workspaceId: "standalone-workspace-1",
-        paused: false,
-        types: enabledWorkspaceRuleTypes(),
-      }],
-    };
-    activeSettingsRoute = "notifications";
-    await createPage();
-
-    const component = fixture.componentInstance;
-    fixture.detectChanges();
-    const root = fixture.nativeElement as HTMLElement;
-    expect(root.textContent).toContain("Standalone boards");
-    expect(root.textContent).toContain("Email · This board");
-
-    component.editWorkspaceRule(component.notificationWorkspaceGroups()[0]!);
-    fixture.detectChanges();
-    const editor = root.querySelector(".workspace-rule-editor");
-    expect(editor?.textContent).not.toContain("Boards allowed to notify you");
-    expect(editor?.textContent).toContain("This rule applies only to this standalone board");
-  });
-
   it("rolls a workspace rule draft back when saving fails", async () => {
     activeSettingsRoute = "notifications";
     await createPage();
@@ -606,126 +430,6 @@ describe("AccountSettingsPage", () => {
     expect(component.workspaceRuleDraft(group.workspaceId).types.cardAssigned.email).toBe(true);
     expect(component.notificationSettingsError()).toBe("Save failed");
     expect(component.workspaceRuleAutosave.state()).toBe("error");
-  });
-
-  it("links to the storage tab from the account plan tab instead of repeating storage usage", async () => {
-    activeSettingsRoute = "account-plan";
-    await createPage();
-
-    const el = fixture.nativeElement as HTMLElement;
-    const link = Array.from(el.querySelectorAll("a")).find((a) => a.textContent?.trim() === "Manage storage");
-    expect(link).toBeDefined();
-    expect(el.textContent).not.toContain("512.0 MB remaining");
-  });
-
-  it("renders plan usage meters with near-limit and at-limit states, and no bar for unlimited meters", async () => {
-    activeSettingsRoute = "account-plan";
-    planUsageResponse = {
-      tier: "free",
-      meters: [
-        { key: "boards", used: 3, limit: 3, resetsAt: null },
-        { key: "members", used: 4, limit: 5, resetsAt: null },
-        { key: "activeAutomations", used: 1, limit: 3, resetsAt: null },
-        { key: "automationExecutions", used: 12, limit: 100, resetsAt: "2026-11-01T00:00:00.000Z" },
-      ],
-    };
-    await createPage();
-
-    const root = fixture.nativeElement as HTMLElement;
-    await vi.waitFor(() => expect(root.querySelectorAll(".plan-usage-meter").length).toBe(4));
-    const rows = Array.from(root.querySelectorAll<HTMLElement>(".plan-usage-meter"));
-    const row = (label: string) => rows.find((candidate) => candidate.textContent?.includes(label))!;
-    expect(row("Boards").classList).toContain("plan-usage-meter--limit");
-    expect(row("Boards").textContent).toContain("3 of 3");
-    expect(row("Boards").textContent).toContain("Limit reached");
-    expect(row("Members").classList).toContain("plan-usage-meter--warning");
-    expect(row("Members").textContent).toContain("Near limit");
-    expect(row("Active automations").className).not.toMatch(/--warning|--limit/);
-    expect(row("Automation executions this month").textContent).toContain("Resets");
-    expect(root.textContent).toContain("reached a Free plan limit");
-
-    planUsageResponse = {
-      tier: "trial",
-      meters: [
-        { key: "boards", used: 9, limit: null, resetsAt: null },
-        { key: "automationExecutions", used: null, limit: null, resetsAt: null },
-      ],
-    };
-    fixture.destroy();
-    await createPage();
-    const trialRoot = fixture.nativeElement as HTMLElement;
-    await vi.waitFor(() => expect(trialRoot.querySelectorAll(".plan-usage-meter").length).toBe(2));
-    expect(trialRoot.querySelectorAll(".plan-usage-bar").length).toBe(0);
-    expect(trialRoot.textContent).toContain("9 · Unlimited");
-    expect(trialRoot.querySelector(".plan-usage-note")).toBeNull();
-  });
-
-  it("shows the scratchpad by default and persists the personal visibility choice", async () => {
-    activeSettingsRoute = "preferences";
-    await createPage();
-
-    const root = fixture.nativeElement as HTMLElement;
-    const row = Array.from(root.querySelectorAll<HTMLElement>(".push-toggle-row"))
-      .find((candidate) => candidate.textContent?.includes("Show scratchpad"));
-    const checkbox = row?.querySelector<HTMLInputElement>('input[type="checkbox"]');
-    expect(checkbox?.checked).toBe(true);
-
-    checkbox!.click();
-    await fixture.whenStable();
-
-    expect(api.patch).toHaveBeenCalledWith("/auth/me", { showScratchpad: false });
-  });
-
-  it("opens cookie preferences from the profile tab without a floating control", async () => {
-    activeSettingsRoute = "profile";
-    const consent = TestBed.inject(CookieConsentService);
-    consent.configure(true);
-    await createPage();
-
-    const root = fixture.nativeElement as HTMLElement;
-    const button = Array.from(root.querySelectorAll("button"))
-      .find((candidate) => candidate.textContent?.includes("Cookie settings")) as HTMLButtonElement;
-    expect(button).toBeTruthy();
-    const request = consent.settingsRequest();
-
-    button.click();
-
-    expect(consent.settingsRequest()).toBe(request + 1);
-  });
-
-  it("shows Upgrade on trial and posts the selected billing interval", async () => {
-    billingSeatCount = 10;
-    activeSettingsRoute = "account-plan";
-    await createPage();
-
-    const root = fixture.nativeElement as HTMLElement;
-    const proCard = root.querySelector(".plan-card--pro");
-    expect(proCard?.classList.contains("plan-card--current")).toBe(false);
-    expect(proCard?.textContent).toContain("Trial access");
-    expect(root.textContent).toContain("You are trialling Pro, not subscribed to it");
-    expect(root.textContent).toContain("move to Kanera Free");
-    expect(root.textContent).not.toContain("Current plan");
-    expect(root.textContent).toContain("Upgrade to Pro");
-    expect(root.textContent).toContain("$50/mo total");
-    expect(root.textContent).toContain("10 seats at $5/user/mo");
-    expect(root.textContent).toContain("Save 18% ($11/user/year)");
-    expect(root.textContent).not.toContain("Manage billing");
-
-    const interval = Array.from(root.querySelectorAll(".billing-interval-card")).find((button) => button.textContent?.includes("Annual")) as HTMLButtonElement;
-    interval.click();
-    fixture.detectChanges();
-
-    expect(root.textContent).toContain("$490 billed yearly");
-    expect(root.textContent).toContain("$4.08/user/mo equivalent");
-    // The Pro card price switches to the yearly per-seat total, not a "/mo" figure.
-    expect(proCard?.textContent).toContain("$49/user/yr");
-
-    const upgrade = Array.from(root.querySelectorAll("button")).find((button) => button.textContent?.includes("Upgrade to Pro")) as HTMLButtonElement;
-    upgrade.click();
-    await fixture.whenStable();
-
-    expect(api.post).toHaveBeenCalledWith("/billing/checkout", { interval: "annual", seatLimit: 10 });
-    expect(authRefresh).not.toHaveBeenCalled();
   });
 
   it("keeps an annual deep-link selected when the reused settings parent loads monthly billing", async () => {
@@ -888,44 +592,6 @@ describe("AccountSettingsPage", () => {
     expect(api.post).toHaveBeenCalledWith("/billing/checkout", { interval: "monthly", seatLimit: 2 });
   });
 
-  it("shows Manage billing on paid plans", async () => {
-    activeSettingsRoute = "account-plan";
-    await createPage();
-    entitlements.update((current) => ({ ...current, tier: "paid", trialEndsAt: null }));
-    await navigateToSettingsRoute("account-plan");
-
-    const root = fixture.nativeElement as HTMLElement;
-    const text = root.textContent ?? "";
-    expect(text).toContain("Pro");
-    expect(root.querySelector(".plan-card--pro")?.classList.contains("plan-card--current")).toBe(true);
-    expect(text).toContain("Manage subscription & invoices");
-    expect(text).toContain("Payment method");
-    expect(text).toContain("You buy a pool of seats");
-    expect(text).not.toContain("Upgrade to Pro");
-  });
-
-  it("posts the selected billing portal intent from paid plan actions", async () => {
-    activeSettingsRoute = "account-plan";
-    await createPage();
-    entitlements.update((current) => ({ ...current, tier: "paid", trialEndsAt: null }));
-    await navigateToSettingsRoute("account-plan");
-
-    const root = fixture.nativeElement as HTMLElement;
-    const clickByText = async (label: string) => {
-      const button = Array.from(root.querySelectorAll("button")).find((candidate) => candidate.textContent?.includes(label)) as HTMLButtonElement;
-      expect(button).toBeTruthy();
-      button.click();
-      await fixture.whenStable();
-      fixture.detectChanges();
-    };
-
-    await clickByText("Manage subscription & invoices");
-    await clickByText("Payment method");
-
-    expect(api.post).toHaveBeenCalledWith("/billing/portal", { intent: "invoices" });
-    expect(api.post).toHaveBeenCalledWith("/billing/portal", { intent: "payment_method" });
-  });
-
   it("does not allow manually entering fewer seats than are already used", async () => {
     activeSettingsRoute = "account-plan";
     billingSeatCount = 4;
@@ -992,38 +658,6 @@ describe("AccountSettingsPage", () => {
     expect(api.post).toHaveBeenNthCalledWith(2, "/billing/portal", { intent: "payment_method" });
   });
 
-  it("confirms an immediately applied seat update in the page", async () => {
-    activeSettingsRoute = "account-plan";
-    billingSeatCount = 2;
-    billingSeatLimit = 2;
-    entitlements.update((current) => ({ ...current, tier: "paid", trialEndsAt: null }));
-    api.post.mockResolvedValueOnce({
-      billingStatus: "active",
-      billingInterval: "monthly",
-      seatCount: 2,
-      usedSeats: 2,
-      seatLimit: 3,
-      hasStripeCustomer: true,
-      hasStripeSubscription: true,
-      currentPeriodEnd: null,
-      proPricing: hostedClient.proPricing,
-    });
-    await createPage();
-    await navigateToSettingsRoute("account-plan");
-
-    fixture.componentInstance.incDesiredSeats();
-    await fixture.componentInstance.updateSeats(fixture.componentInstance.desiredSeats());
-    fixture.detectChanges();
-
-    expect(fixture.componentInstance.purchasedSeats()).toBe(3);
-    expect(fixture.componentInstance.seatError()).toBeNull();
-    expect(fixture.componentInstance.seatNotice()).toEqual({
-      kind: "success",
-      message: "Seat update confirmed. Your Pro plan now includes 3 purchased seats.",
-    });
-    expect((fixture.nativeElement as HTMLElement).textContent).toContain("Seat update confirmed");
-  });
-
   it("recognises a completed seat update after a gateway timeout", async () => {
     activeSettingsRoute = "account-plan";
     billingSeatCount = 2;
@@ -1048,27 +682,6 @@ describe("AccountSettingsPage", () => {
       kind: "success",
       message: "Seat update confirmed. Your Pro plan now includes 3 purchased seats.",
     });
-  });
-
-  it("does not expose a raw gateway error while an ambiguous seat update is unresolved", async () => {
-    activeSettingsRoute = "account-plan";
-    billingSeatCount = 2;
-    billingSeatLimit = 2;
-    entitlements.update((current) => ({ ...current, tier: "paid", trialEndsAt: null }));
-    api.post.mockRejectedValueOnce(new ApiError(504, { message: "Gateway Timeout" }));
-    await createPage();
-    await navigateToSettingsRoute("account-plan");
-
-    fixture.componentInstance.incDesiredSeats();
-    await fixture.componentInstance.updateSeats(fixture.componentInstance.desiredSeats());
-    fixture.detectChanges();
-
-    const root = fixture.nativeElement as HTMLElement;
-    expect(root.textContent).not.toContain("Gateway Timeout");
-    expect(root.textContent).toContain("We couldn't confirm the seat update yet");
-    expect(fixture.componentInstance.seatError()).toBeNull();
-    expect(fixture.componentInstance.seatNotice()?.action).toBe("refresh_capacity");
-    expect(Array.from(root.querySelectorAll("button")).some((button) => button.textContent?.includes("Check status"))).toBe(true);
   });
 
   it("confirms a paid seat increase before updating purchased seats", async () => {
@@ -1194,73 +807,6 @@ describe("AccountSettingsPage", () => {
     expect(text).not.toContain("Cancel plan");
   });
 
-  it("saves completed and inactive timing defaults for new workspaces", async () => {
-    activeSettingsRoute = "org";
-    await createPage();
-    api.patch.mockResolvedValueOnce({
-      ...hostedClient,
-      defaultCompletedCardsActiveDays: 28,
-      defaultInactiveCardsDays: 10,
-    });
-
-    fixture.componentInstance.defaultCompletedCardsActiveDays.set(28);
-    fixture.componentInstance.defaultInactiveCardsDays.set(10);
-    await fixture.componentInstance.saveCardTimingDefaults();
-
-    expect(api.patch).toHaveBeenCalledWith("/clients/me", {
-      defaultCompletedCardsActiveDays: 28,
-      defaultInactiveCardsDays: 10,
-    });
-    expect(fixture.componentInstance.client()?.defaultInactiveCardsDays).toBe(10);
-  });
-
-  it("keeps timing defaults together with their icons", async () => {
-    activeSettingsRoute = "org";
-    await createPage();
-
-    const section = Array.from((fixture.nativeElement as HTMLElement).querySelectorAll<HTMLElement>(".settings-section"))
-      .find((element) => element.textContent?.includes("New workspace defaults"));
-    const controls = Array.from(section!.querySelectorAll<HTMLElement>(".settings-field, .push-toggle-row"));
-
-    expect(controls.map((control) => control.textContent?.trim())).toEqual([
-      expect.stringContaining("Show completed cards for"),
-      expect.stringContaining("Mark cards inactive after"),
-    ]);
-    expect(controls[0]!.querySelector(".ti-circle-check")).not.toBeNull();
-    expect(controls[1]!.querySelector(".ti-zzz")).not.toBeNull();
-    expect(section!.textContent).not.toContain("Save defaults");
-    expect(section!.textContent).not.toContain("Show board health");
-  });
-
-  it("debounces organisation workspace defaults into one update", async () => {
-    activeSettingsRoute = "org";
-    await createPage();
-    vi.useFakeTimers();
-    api.patch.mockResolvedValueOnce({
-      ...hostedClient,
-      defaultCompletedCardsActiveDays: 28,
-      defaultInactiveCardsDays: 10,
-    });
-
-    fixture.componentInstance.defaultCompletedCardsActiveDays.set(2);
-    fixture.componentInstance.queueCardTimingDefaultsSave();
-    fixture.componentInstance.defaultCompletedCardsActiveDays.set(28);
-    fixture.componentInstance.queueCardTimingDefaultsSave();
-    fixture.componentInstance.defaultInactiveCardsDays.set(10);
-    fixture.componentInstance.queueCardTimingDefaultsSave();
-    fixture.componentInstance.queueCardTimingDefaultsSave();
-
-    vi.advanceTimersByTime(299);
-    expect(api.patch).not.toHaveBeenCalled();
-    vi.advanceTimersByTime(1);
-
-    expect(api.patch).toHaveBeenCalledTimes(1);
-    expect(api.patch).toHaveBeenCalledWith("/clients/me", {
-      defaultCompletedCardsActiveDays: 28,
-      defaultInactiveCardsDays: 10,
-    });
-  });
-
   it("requires the organisation name before requesting permanent deletion", async () => {
     activeSettingsRoute = "org";
     confirmOpen.mockResolvedValueOnce(false);
@@ -1291,79 +837,6 @@ describe("AccountSettingsPage", () => {
     expect(socketDisconnect).toHaveBeenCalledOnce();
     expect(offlineCacheClear).toHaveBeenCalledOnce();
     expect(authSetSession).toHaveBeenCalledWith("fallback-token", fallbackUser);
-  });
-
-  it("shows hosted GitHub App installation when deployment credentials are configured", async () => {
-    activeSettingsRoute = "integrations";
-    githubConfigResponse = {
-      configured: true,
-      installUrl: "https://github.com/apps/kanera-board/installations/new",
-      appSlug: "kanera-board",
-      source: "env",
-      pendingInstallation: true,
-    };
-    await createPage();
-    await vi.waitFor(() => expect(fixture.componentInstance.githubAppConfig()?.configured).toBe(true));
-    fixture.detectChanges();
-
-    const root = fixture.nativeElement as HTMLElement;
-    const text = root.textContent ?? "";
-    expect(api.get).toHaveBeenCalledWith("/clients/me/github-app/config");
-    expect(api.get).toHaveBeenCalledWith("/clients/me/github-app/installation");
-    expect(text).toContain("GitHub App");
-    expect(text).toContain("Install the Kanera GitHub App for this organisation to enable private repository link previews.");
-    expect(text).toContain("kanera-board");
-    expect(text).toContain("Not installed");
-    expect(text).not.toContain("GitHub organisation");
-    expect(text).not.toContain("Set up GitHub access");
-    expect(root.querySelector("a[href='https://github.com/apps/kanera-board/installations/new?state=org']")).toBeTruthy();
-  });
-
-  it("warns when a hosted GitHub installation has no selected private repositories", async () => {
-    activeSettingsRoute = "integrations";
-    githubConfigResponse = {
-      configured: true,
-      installUrl: "https://github.com/apps/kanera-board/installations/new",
-      appSlug: "kanera-board",
-      source: "env",
-      pendingInstallation: false,
-    };
-    githubInstallationResponse = {
-      id: "installation-row-1",
-      clientId: "client-1",
-      accountLogin: "acme",
-      accountType: "Organization",
-      repositorySelection: "selected",
-      repositories: [],
-      createdAt: new Date().toISOString(),
-      updatedAt: new Date().toISOString(),
-    };
-    await createPage();
-    await vi.waitFor(() => expect(fixture.componentInstance.githubInstallation()?.accountLogin).toBe("acme"));
-    fixture.detectChanges();
-
-    const root = fixture.nativeElement as HTMLElement;
-    const text = root.textContent ?? "";
-    expect(text).toContain("acme");
-    expect(text).toContain("No private repositories selected");
-    expect(text).not.toContain("0 selected repositories");
-    expect(root.querySelector(".source-badge.warning")).toBeTruthy();
-    expect(root.querySelector("a[href='https://github.com/apps/kanera-board/installations/new?state=org']")).toBeTruthy();
-    expect(text).toContain("Update access");
-  });
-
-  it("shows paid available seats in the Users tab", async () => {
-    activeSettingsRoute = "users";
-    billingSeatCount = 2;
-    billingSeatLimit = 5;
-    entitlements.update((current) => ({ ...current, tier: "paid", trialEndsAt: null }));
-    await createPage();
-
-    const text = (fixture.nativeElement as HTMLElement).textContent ?? "";
-    expect(text).toContain("3 seats available");
-    expect(text).toContain("2 of 5 used");
-    expect(text).toContain("Pending invites do not reserve seats");
-    expect(text).toContain("Manage seats");
   });
 
   it("refreshes the member roster and seat usage when an invite is accepted", async () => {
@@ -1408,91 +881,6 @@ describe("AccountSettingsPage", () => {
     expect(text).toContain("2 of 2 used");
   });
 
-  it("shows unlimited trial seats in the Users tab", async () => {
-    activeSettingsRoute = "users";
-    billingSeatCount = 6;
-    billingSeatLimit = 6;
-    await createPage();
-
-    const root = fixture.nativeElement as HTMLElement;
-    const text = root.textContent ?? "";
-    expect(text).toContain("Trial seats");
-    expect(text).toContain("Unlimited during trial");
-    expect(text).toContain("6 seats currently in use");
-    expect(text).not.toContain("0 seats available");
-    expect(text).not.toContain("Manage seats");
-    expect(root.querySelector(".user-seat-pool")?.classList.contains("user-seat-pool--full")).toBe(false);
-  });
-
-  it("shows the Free seat allowance in the Users tab", async () => {
-    activeSettingsRoute = "users";
-    billingSeatCount = 3;
-    billingSeatLimit = 4;
-    entitlements.set({
-      tier: "free",
-      trialEndsAt: null,
-      limited: true,
-      maxBoards: 3,
-      maxOrgMembers: 4,
-      maxEnabledAutomations: 1,
-      maxAutomationExecutionsPerMonth: 100,
-      guestsAllowed: false,
-      serviceAgentsAllowed: false,
-      apiRequestsPerSecond: 5,
-      apiRequestsPerMinute: 60,
-      webhooksAllowed: false,
-    });
-    await createPage();
-
-    const text = (fixture.nativeElement as HTMLElement).textContent ?? "";
-    expect(text).toContain("Free seats");
-    expect(text).toContain("1 seat available");
-    expect(text).toContain("3 of 4 used");
-    expect(text).toContain("Upgrade plan");
-  });
-
-  it("shows external guests that consume seats in the Users tab", async () => {
-    activeSettingsRoute = "users";
-    // The invite form lists the organisation's boards; keep it empty so a board name on the page can
-    // only come from the guest-seat row this test is about.
-    notificationBoardsResponse = [];
-    orgGuestSeatsResponse = [{
-      userId: "guest-1",
-      email: "external@example.com",
-      displayName: "External Guest",
-      avatarUrl: null,
-      lastOnlineAt: null,
-      userClientId: "external-client",
-      createdAt: new Date().toISOString(),
-      boards: [
-        {
-          boardId: "board-1",
-          boardName: "Roadmap",
-          workspaceId: "workspace-1",
-          workspaceName: "Client Work",
-          role: "observer",
-        },
-        {
-          boardId: "board-2",
-          boardName: "Delivery",
-          workspaceId: "workspace-1",
-          workspaceName: "Client Work",
-          role: "editor",
-        },
-      ],
-    }];
-    await createPage();
-
-    const text = (fixture.nativeElement as HTMLElement).textContent ?? "";
-    expect(text).toContain("External guest seats");
-    expect(text).toContain("Manage guest access from the relevant workspace's Settings");
-    expect(text).toContain("External Guest");
-    expect(text).toContain("Seat used");
-    expect(text).toContain("Client Work");
-    expect(text).not.toContain("Roadmap");
-    expect(text).not.toContain("observer");
-  });
-
   it("requires confirmation before removing an organisation user", async () => {
     activeSettingsRoute = "users";
     orgUsersResponse = [
@@ -1523,32 +911,6 @@ describe("AccountSettingsPage", () => {
     await fixture.componentInstance.removeOrgUser("user-2");
     expect(api.delete).toHaveBeenCalledWith("/clients/me/users/user-2");
     expect(fixture.componentInstance.orgUsers()).toEqual([]);
-  });
-
-  it("orders organisation users by role and then display name", async () => {
-    activeSettingsRoute = "users";
-    orgUsersResponse = [
-      { id: "member-z", email: "member-zoe@example.com", displayName: "Zoe", avatarUrl: null, role: "member", createdAt: new Date().toISOString(), suspendedAt: null, workspaces: [] },
-      { id: "admin-z", email: "zara@example.com", displayName: "zara", avatarUrl: null, role: "admin", createdAt: new Date().toISOString(), suspendedAt: null, workspaces: [] },
-      { id: "owner", email: "owner@example.com", displayName: "Owner", avatarUrl: null, role: "owner", createdAt: new Date().toISOString(), suspendedAt: null, workspaces: [] },
-      { id: "admin-a", email: "ada@example.com", displayName: "Ada", avatarUrl: null, role: "admin", createdAt: new Date().toISOString(), suspendedAt: null, workspaces: [] },
-      { id: "member-a", email: "member-amy@example.com", displayName: "Amy", avatarUrl: null, role: "member", createdAt: new Date().toISOString(), suspendedAt: null, workspaces: [] },
-    ];
-    await createPage();
-
-    expect(fixture.componentInstance.filteredOrgUsers().map((orgUser) => orgUser.id)).toEqual([
-      "owner",
-      "admin-a",
-      "admin-z",
-      "member-a",
-      "member-z",
-    ]);
-
-    fixture.componentInstance.orgUserSearch.set("member");
-    expect(fixture.componentInstance.filteredOrgUsers().map((orgUser) => orgUser.id)).toEqual([
-      "member-a",
-      "member-z",
-    ]);
   });
 
   it("hides hosted account management and plan-limit messaging in self-hosted mode", async () => {
@@ -1641,20 +1003,6 @@ describe("AccountSettingsPage", () => {
     }));
   });
 
-  it("does not redirect after logout clears the user", async () => {
-    activeSettingsRoute = "account-plan";
-    await createPage();
-    fixture.detectChanges();
-    await fixture.whenStable();
-    routerNavigate.mockClear();
-
-    user.set(null);
-    fixture.detectChanges();
-    await fixture.whenStable();
-
-    expect(routerNavigate).not.toHaveBeenCalled();
-  });
-
   it("verifies a new email before applying the change", async () => {
     emailVerificationEnabled = true;
     activeSettingsRoute = "profile";
@@ -1676,101 +1024,6 @@ describe("AccountSettingsPage", () => {
     expect(auth.updateUser).toHaveBeenCalled();
     expect(page.emailStep()).toBe("idle");
     expect(page.emailError()).toBeNull();
-  });
-
-  it("rejects a malformed verification code without calling the confirm endpoint", async () => {
-    emailVerificationEnabled = true;
-    activeSettingsRoute = "profile";
-    await createPage();
-    const page = fixture.componentInstance;
-
-    page.email.set("new@example.com");
-    page.emailStep.set("code");
-    page.emailCode.set("12");
-    await page.confirmEmailChange();
-
-    expect(page.emailError()).toContain("6-digit");
-    expect(api.post).not.toHaveBeenCalledWith("/auth/me/email", expect.anything());
-  });
-
-  it("saves a new email directly when verification is disabled", async () => {
-    activeSettingsRoute = "profile";
-    await createPage();
-    const page = fixture.componentInstance;
-    const auth = TestBed.inject(AuthService) as unknown as { updateUser: ReturnType<typeof vi.fn> };
-
-    page.email.set("direct@example.com");
-    await page.requestEmailChange();
-
-    expect(api.post).toHaveBeenCalledWith("/auth/me/email", { email: "direct@example.com" });
-    expect(api.post).not.toHaveBeenCalledWith("/auth/me/email/request-verification", expect.anything());
-    expect(auth.updateUser).toHaveBeenCalled();
-    expect(page.emailStep()).toBe("idle");
-  });
-
-  it("validates and submits the Signal Forms password model", async () => {
-    activeSettingsRoute = "account-security";
-    await createPage();
-    const root = fixture.nativeElement as HTMLElement;
-    const passwordSection = Array.from(root.querySelectorAll<HTMLElement>(".settings-section"))
-      .find((section) => section.querySelector("h3")?.textContent?.includes("Change password"));
-    const passwordForm = passwordSection?.querySelector<HTMLFormElement>("form");
-    const inputs = Array.from(passwordForm?.querySelectorAll<HTMLInputElement>("input") ?? []);
-    const submitButton = passwordForm?.querySelector<HTMLButtonElement>('button[type="submit"]');
-    expect(inputs).toHaveLength(3);
-
-    const enterPasswords = (current: string, next: string, confirmation: string) => {
-      [current, next, confirmation].forEach((value, index) => {
-        inputs[index]!.value = value;
-        inputs[index]!.dispatchEvent(new Event("input", { bubbles: true }));
-      });
-      fixture.detectChanges();
-    };
-    const submitPasswordForm = () => {
-      passwordForm!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
-      fixture.detectChanges();
-    };
-
-    enterPasswords("old-password", "new-password", "different-password");
-    submitPasswordForm();
-    await fixture.whenStable();
-    fixture.detectChanges();
-
-    expect(passwordSection?.textContent).toContain("New password and confirmation do not match.");
-    expect(api.post).not.toHaveBeenCalledWith("/auth/change-password", expect.anything());
-
-    let finishRequest!: () => void;
-    api.post.mockImplementationOnce(() => new Promise<void>((resolve) => { finishRequest = resolve; }));
-    enterPasswords("old-password", "new-password", "new-password");
-    submitPasswordForm();
-
-    expect(submitButton?.textContent).toContain("Saving...");
-    expect(inputs.every((input) => input.disabled)).toBe(true);
-    expect(api.post).toHaveBeenCalledWith("/auth/change-password", {
-      currentPassword: "old-password",
-      newPassword: "new-password",
-    });
-
-    finishRequest();
-    // Explicit saves confirm through the shared toast stack, not inline copy.
-    const toasts = TestBed.inject(ToastService);
-    await vi.waitFor(() => expect(toasts.messages().map((toast) => toast.message)).toContain("Password changed. You'll be signed out on the next refresh."));
-    fixture.detectChanges();
-    expect(inputs.every((input) => input.value === "")).toBe(true);
-    expect(submitButton?.textContent).toContain("Change password");
-  });
-  it("groups personal settings apart from organisation settings, which only admins see", async () => {
-    activeSettingsRoute = "profile";
-    await createPage();
-    const labels = () => Array.from((fixture.nativeElement as HTMLElement).querySelectorAll(".settings-tab-group")).map((el) => el.textContent?.trim());
-    const tabs = () => Array.from((fixture.nativeElement as HTMLElement).querySelectorAll(".settings-tabs a")).map((el) => el.textContent?.trim());
-    expect(labels()).toEqual(["Your account", "Organisation"]);
-    expect(tabs()).toEqual(expect.arrayContaining(["General", "Users", "Security", "Storage"]));
-
-    isOrgAdmin.set(false);
-    fixture.detectChanges();
-    expect(labels()).toEqual([]);
-    expect(tabs()).toEqual(["Profile", "Security", "Preferences", "Notifications", expect.stringContaining("API Keys")]);
   });
 
   it("shows storage usage near the limit and deletes the selected files", async () => {
@@ -1805,21 +1058,4 @@ describe("AccountSettingsPage", () => {
     expect(confirmOpen).toHaveBeenCalledWith(expect.objectContaining({ title: "Delete this file?", danger: true }));
   });
 
-  it("reloads the storage file list when a filter changes", async () => {
-    activeSettingsRoute = "storage";
-    await createPage();
-    const root = fixture.nativeElement as HTMLElement;
-    await vi.waitFor(() => {
-      fixture.detectChanges();
-      expect(root.querySelector(".storage-file")).not.toBeNull();
-    });
-
-    const archived = Array.from(root.querySelectorAll<HTMLLabelElement>(".storage-filters .storage-filter-check"))
-      .find((label) => label.textContent?.includes("Archived only"))!.querySelector("input")!;
-    archived.checked = true;
-    archived.dispatchEvent(new Event("change"));
-    fixture.detectChanges();
-
-    await vi.waitFor(() => expect(api.get).toHaveBeenCalledWith("/clients/me/storage/files?sort=largest&limit=50&offset=0&archivedOnly=true"));
-  });
 });

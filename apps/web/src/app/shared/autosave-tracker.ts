@@ -4,7 +4,7 @@ import { signal } from "@angular/core";
 export type AutosaveState = "idle" | "saving" | "saved" | "error";
 
 /** How long "Saved" stays visible before the chip returns to idle. */
-export const AUTOSAVE_SAVED_VISIBLE_MS = 2500;
+const AUTOSAVE_SAVED_VISIBLE_MS = 2500;
 
 /**
  * State for a form that saves itself. Pair it with `k-autosave-status`: the chip is the visible

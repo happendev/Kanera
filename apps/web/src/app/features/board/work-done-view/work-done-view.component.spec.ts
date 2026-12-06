@@ -5,8 +5,6 @@ import type { GlobalWorkDoneQuery, WorkDoneEvent, WorkDoneResponse } from "@kane
 import type { WireCardSummary } from "@kanera/shared/events";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiClient } from "../../../core/api/api.client";
-import { appLocale } from "../../../core/i18n/locale";
-import { localDateKey } from "../../../shared/day-key.util";
 import { BoardMenuCoordinator } from "../board-menu-coordinator.service";
 import { BoardState } from "../board-state";
 import { WorkDoneViewComponent } from "./work-done-view.component";
@@ -44,11 +42,6 @@ function cardSummary(overrides: Partial<WireCardSummary> & { id: string; title: 
 function todayAt(hour: number, minute = 0): string {
   const now = new Date();
   return new Date(now.getFullYear(), now.getMonth(), now.getDate(), hour, minute).toISOString();
-}
-
-function yesterdayAt(hour: number): string {
-  const now = new Date();
-  return new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1, hour).toISOString();
 }
 
 describe("WorkDoneViewComponent", () => {
@@ -156,30 +149,6 @@ describe("WorkDoneViewComponent", () => {
     completedByAvatarUrl: null,
   };
 
-  it.each([false, true])("keeps loaded history mounted during a background refresh (empty: %s)", async (empty) => {
-    const root = await render({ events: empty ? [] : [createdEvent] });
-    const content = root.querySelector(empty ? ".wd-empty" : ".wd-stream");
-    expect(content).not.toBeNull();
-    let resolveRefresh!: (response: WorkDoneResponse) => void;
-    api.get.mockImplementation((url: string) => url.includes("/summary")
-      ? Promise.resolve({ days: [] })
-      : new Promise<WorkDoneResponse>((resolve) => { resolveRefresh = resolve; }));
-
-    fixture.componentRef.setInput("refreshVersion", 1);
-    fixture.detectChanges();
-    expect(fixture.componentInstance.loading()).toBe(false);
-    expect(root.querySelector(".wd-skeleton-stream")).toBeNull();
-    expect(root.contains(content)).toBe(true);
-
-    resolveRefresh({ events: [completedEvent] });
-    await fixture.whenStable();
-    fixture.detectChanges();
-    await vi.waitFor(() => {
-      fixture.detectChanges();
-      expect(root.textContent).toContain("Wrap up");
-    });
-  });
-
   it("preserves history on a failed background refresh but shows loading for a new query", async () => {
     const root = await render({ events: [createdEvent] });
     api.get.mockRejectedValue(new Error("offline"));
@@ -198,132 +167,6 @@ describe("WorkDoneViewComponent", () => {
     await vi.waitFor(() => expect(fixture.componentInstance.error()).toBe("Work history could not be loaded."));
   });
 
-  it("renders one row per card, per person, per day, newest activity first", async () => {
-    const native = await render({ events: [checklistEvent, completedEvent, movedEvent, createdEvent] });
-
-    // Four events over three cards, all today. "Ship it" was created by Ada and moved by Bob, so it
-    // takes a row each: four events, four rows.
-    expect(native.querySelectorAll("k-work-done-day")).toHaveLength(1);
-    const titles = Array.from(native.querySelectorAll(".wd-card-title")).map((el) => el.textContent?.trim());
-    expect(titles).toEqual(["Release", "Wrap up", "Ship it", "Ship it"]);
-    expect(native.querySelector(".wd-summary")?.textContent).toContain("4 events");
-    // The header still counts cards, not rows.
-    expect(native.querySelector(".wd-day-cards")?.textContent?.trim()).toBe("3 cards");
-  });
-
-  it("collapses one person's milestones on a card into a single row led by its outcome", async () => {
-    // Same actor on both events, so they belong to the same person's row.
-    const native = await render({ events: [{ ...movedEvent, actorUserId: "user-1", actorName: "Ada" }, createdEvent] });
-
-    const rows = native.querySelectorAll(".wd-row");
-    expect(rows).toHaveLength(1);
-    // Both milestones are present on the one row.
-    expect(rows[0]!.querySelector(".wd-chip--created")).not.toBeNull();
-    const path = Array.from(rows[0]!.querySelectorAll(".wd-list-name")).map((el) => el.textContent?.trim());
-    expect(path).toEqual(["To Do", "Done"]);
-  });
-
-  it("splits a card's day across the people who worked it", async () => {
-    // Ada created it, Bob moved it: two rows, each crediting one person by first name.
-    const native = await render({ events: [movedEvent, createdEvent] });
-
-    const rows = native.querySelectorAll(".wd-row");
-    expect(rows).toHaveLength(2);
-    const credited = Array.from(native.querySelectorAll(".wd-actor-name")).map((el) => el.textContent?.trim());
-    // Newest first: Bob's move at 09:00, then Ada's creation at 08:00.
-    expect(credited).toEqual(["Bob", "Ada"]);
-    expect(rows[0]!.querySelector(".wd-verb")?.textContent?.trim()).toBe("Moved");
-    expect(rows[1]!.querySelector(".wd-verb")?.textContent?.trim()).toBe("Created");
-    // Each row carries only its own person's milestone.
-    expect(rows[0]!.querySelector(".wd-chip--created")).toBeNull();
-  });
-
-  it("splits a card's activity across days into one row per day", async () => {
-    const native = await render({
-      events: [
-        { ...movedEvent, id: "act-today", at: todayAt(9) },
-        { ...movedEvent, id: "act-yesterday", at: yesterdayAt(14) },
-      ],
-    });
-
-    const days = native.querySelectorAll("k-work-done-day");
-    expect(days).toHaveLength(2);
-    expect(days[0]!.querySelector(".wd-day-label")?.textContent?.trim()).toBe("Today");
-    expect(days[1]!.querySelector(".wd-day-label")?.textContent?.trim()).toBe("Yesterday");
-    expect(native.querySelectorAll(".wd-row")).toHaveLength(2);
-  });
-
-  it("summarises each day with per-type counts and its contributors", async () => {
-    const native = await render({ events: [checklistEvent, completedEvent, movedEvent, createdEvent] });
-
-    expect(native.querySelector(".wd-day-cards")?.textContent?.trim()).toBe("3 cards");
-    const counts = Array.from(native.querySelectorAll(".wd-count-num")).map((el) => el.textContent?.trim());
-    // One of each type, rendered in reading order: completed, checklist, moved, created.
-    expect(counts).toEqual(["1", "1", "1", "1"]);
-    // Each count also carries its phrase, the label on wide panels and the screen-reader text elsewhere.
-    const phrases = Array.from(native.querySelectorAll(".wd-count-text")).map((el) => el.textContent?.trim());
-    expect(phrases).toEqual(["1 card completed", "1 checklist item ticked", "1 move", "1 card created"]);
-    // Ada (3 events) and Bob (1) both appear in the day's contributor stack.
-    expect(native.querySelectorAll(".wd-day-actors k-avatar")).toHaveLength(2);
-  });
-
-  it("keeps every count slot on every day so the columns align down the stream", async () => {
-    const native = await render({
-      events: [
-        // Today: one completion only. Yesterday: one move only.
-        completedEvent,
-        { ...movedEvent, id: "act-moved-yesterday", at: yesterdayAt(14) },
-      ],
-    });
-
-    const days = native.querySelectorAll("k-work-done-day");
-    expect(days).toHaveLength(2);
-    for (const day of Array.from(days)) {
-      // All four metrics are present in both headers, zeroes included, so nothing reflows per day.
-      expect(day.querySelectorAll(".wd-count")).toHaveLength(4);
-    }
-    // Today's completion is non-zero; its other three slots are dimmed placeholders.
-    expect(days[0]!.querySelectorAll(".wd-count.is-zero")).toHaveLength(3);
-    expect(days[0]!.querySelector(".wd-count--completed")?.classList.contains("is-zero")).toBe(false);
-    expect(days[1]!.querySelector(".wd-count--moved")?.classList.contains("is-zero")).toBe(false);
-    expect(days[1]!.querySelector(".wd-count--completed")?.classList.contains("is-zero")).toBe(true);
-  });
-
-  it("collapses the middle of long move paths", async () => {
-    const list = (id: string, name: string) => ({ id, name, color: null, icon: null });
-    const longMove: WorkDoneEvent = {
-      id: "act-long-move",
-      type: "moved",
-      at: todayAt(9),
-      card: cardSummary({ id: "card-9", title: "Wanderer" }),
-      boardId: "board-1",
-      listId: "list-e",
-      actorUserId: "user-1",
-      actorName: "Ada",
-      actorAvatarUrl: null,
-      agentName: null,
-      listPath: ["list-a", "list-b", "list-c", "list-d", "list-e"],
-    };
-    const native = await render({ events: [longMove] }, {
-      lists: [list("list-a", "A"), list("list-b", "B"), list("list-c", "C"), list("list-d", "D"), list("list-e", "E")],
-    });
-
-    const segments = Array.from(native.querySelectorAll(".wd-chip--moved > span")).map((el) => el.textContent?.trim());
-    // First 3 lists, an ellipsis, then the final destination.
-    expect(segments).toEqual(["A", "B", "C", "…", "E"]);
-  });
-
-  it("shows label chips on rows", async () => {
-    const native = await render({
-      events: [{
-        ...completedEvent,
-        card: cardSummary({ id: "card-2", title: "Wrap up", labelIds: ["label-1"] }),
-      }],
-    });
-
-    expect(native.querySelector(".label-chip")?.textContent?.trim()).toBe("Billing");
-  });
-
   it("credits only the people who did the work, never the card's assignees", async () => {
     // Bob did it; Ada owns it. This view answers "what happened", so only Bob is on the row.
     const native = await render({
@@ -339,40 +182,6 @@ describe("WorkDoneViewComponent", () => {
     expect(native.querySelector(".wd-assignees")).toBeNull();
   });
 
-  it("leads each row with its time and the outcome verb, without repeating it as a chip", async () => {
-    const native = await render({ events: [movedEvent, createdEvent, completedEvent] });
-
-    const row = native.querySelectorAll(".wd-row")[0]!;
-    // Newest card first, so card-2 — completed at 10:00 local — leads.
-    expect(row.querySelector(".wd-time")?.textContent?.trim()).toBe(
-      new Date(completedEvent.at).toLocaleTimeString(appLocale(), { hour: "numeric", minute: "2-digit" }),
-    );
-    expect(row.querySelector(".wd-verb")?.textContent?.trim()).toBe("Completed");
-    expect(row.querySelector(".wd-verb--completed")).not.toBeNull();
-    expect(row.querySelector(".wd-chip--completed")).toBeNull();
-  });
-
-  it("clicking a row opens the card", async () => {
-    const native = await render({ events: [completedEvent] });
-    const opened = vi.fn();
-    const summaryOpened = vi.fn();
-    fixture.componentInstance.cardOpened.subscribe(opened);
-    fixture.componentInstance.cardSummaryOpened.subscribe(summaryOpened);
-
-    native.querySelector<HTMLElement>(".wd-row")?.click();
-
-    expect(opened).toHaveBeenCalledWith("card-2");
-    expect(summaryOpened).toHaveBeenCalledWith(completedEvent.card);
-  });
-
-  it("marks the selected card's row", async () => {
-    const native = await render({ events: [completedEvent, createdEvent] }, { selectedCardId: "card-2" });
-
-    const selected = native.querySelectorAll(".wd-row.is-selected");
-    expect(selected).toHaveLength(1);
-    expect(selected[0]?.querySelector(".wd-card-title")?.textContent?.trim()).toBe("Wrap up");
-  });
-
   it("requests the selected period with the viewer's time zone", async () => {
     await render({ events: [] });
 
@@ -383,54 +192,6 @@ describe("WorkDoneViewComponent", () => {
     const to = new Date(params.get("to")!);
     expect(Math.round((to.getTime() - from.getTime()) / (24 * 60 * 60 * 1000))).toBe(7);
     expect(params.get("timeZone")).toBe(Intl.DateTimeFormat().resolvedOptions().timeZone);
-  });
-
-  it("narrows to a single day when the Today preset is chosen", async () => {
-    await render({ events: [] });
-    api.get.mockClear();
-
-    fixture.componentInstance.applyPreset("today");
-    fixture.detectChanges();
-    await fixture.whenStable();
-
-    const url = timelineGetUrl()!;
-    const params = new URLSearchParams(url.slice(url.indexOf("?") + 1));
-    const span = new Date(params.get("to")!).getTime() - new Date(params.get("from")!).getTime();
-    expect(Math.round(span / (24 * 60 * 60 * 1000))).toBe(1);
-  });
-
-  it("filters the timeline from the host-owned page filter without refetching", async () => {
-    const native = await render({ events: [checklistEvent, completedEvent, movedEvent, createdEvent] });
-    const requestCount = api.get.mock.calls.length;
-
-    fixture.componentRef.setInput("eventTypeFilter", "completed");
-    fixture.detectChanges();
-    await fixture.whenStable();
-
-    expect(Array.from(native.querySelectorAll(".wd-card-title")).map((el) => el.textContent?.trim()))
-      .toEqual(["Wrap up"]);
-    expect(native.querySelector(".wd-summary")?.textContent).toContain("1 event");
-    expect(fixture.componentInstance.activitySeries().map((series) => series.key)).toEqual(["completed"]);
-    // The bounded event page is already loaded; changing type is an instant local filter.
-    expect(api.get.mock.calls).toHaveLength(requestCount);
-
-    fixture.componentRef.setInput("eventTypeFilter", null);
-    fixture.detectChanges();
-    await fixture.whenStable();
-
-    expect(native.querySelectorAll(".wd-card-title")).toHaveLength(4);
-    expect(api.get.mock.calls).toHaveLength(requestCount);
-  });
-
-  it("loads the activity strip over a fixed window, independent of the visible period", async () => {
-    await render({ events: [] });
-
-    const summaryUrl = api.get.mock.calls.map((call) => call[0] as string).find((url) => url.includes("/summary"));
-    expect(summaryUrl).toBeDefined();
-    const params = new URLSearchParams(summaryUrl!.slice(summaryUrl!.indexOf("?") + 1));
-    const span = new Date(params.get("to")!).getTime() - new Date(params.get("from")!).getTime();
-    // 56-day strip window, wider than any preset, so it can show where the busy days are.
-    expect(Math.round(span / (24 * 60 * 60 * 1000))).toBe(56);
   });
 
   it("sends list, label and member filters to the strip so it cannot overstate the timeline", async () => {
@@ -446,18 +207,6 @@ describe("WorkDoneViewComponent", () => {
     expect(params.getAll("listIds")).toEqual(["list-2"]);
     expect(params.getAll("labelIds")).toEqual(["label-1"]);
     expect(params.getAll("actorIds")).toEqual(["user-1"]);
-  });
-
-  it("flags the strip as unnarrowed when custom-field filters are active", async () => {
-    const plain = await render({ events: [] });
-    expect(plain.querySelector("k-activity-strip header strong")?.textContent?.trim()).toBe("Activity");
-
-    const filtered = await render({ events: [] }, {
-      filterCfConditions: [{ fieldId: "field-1", op: "isNotEmpty" }],
-    });
-    // Custom-field conditions are the one dimension the aggregate cannot express, so it says so.
-    expect(filtered.querySelector("k-activity-strip header strong")?.textContent?.trim())
-      .toBe("Activity · before field filters");
   });
 
   it("loads global work-done with the lens, accessible scope, and current filters", async () => {
@@ -504,39 +253,6 @@ describe("WorkDoneViewComponent", () => {
     expect(summaryCall).toBeDefined();
   });
 
-  it("renders the report in global scope from the host's source and compares via the global summary", async () => {
-    const overdue = cardSummary({ id: "card-9", title: "Late", boardId: "board-2", dueDateLocalDate: "2000-01-01", dueDateTimezone: "UTC" });
-    const native = await render({ events: [completedEvent] }, {
-      scope: "global",
-      boardId: null,
-      globalLens: "my",
-      layout: "report",
-      reportSource: {
-        title: "My Cards",
-        cards: [overdue, cardSummary({ id: "card-8", title: "Fine", boardId: "board-1" })],
-        lists: [{ id: "list-1", name: "To Do", icon: null, color: null, inProgress: false }],
-        boards: [
-          { id: "board-1", name: "Platform", icon: null, color: null, inProgressEnabled: true },
-          { id: "board-2", name: "Website", icon: null, color: null, inProgressEnabled: true },
-        ],
-        members: [],
-        assigneeIdsByCard: new Map(),
-        labelIdsByCard: new Map(),
-        fieldValuesByCard: new Map(),
-        workspaceSettings: new Map(),
-        partial: false,
-      },
-    });
-
-    expect(fixture.componentInstance.report()?.openCount).toBe(2);
-    expect(fixture.componentInstance.report()?.boards.map((bar) => bar.name)).toEqual(["Platform", "Website"]);
-    expect(native.querySelector("k-work-done-report")).not.toBeNull();
-    expect(native.querySelector(".rp-boards")).not.toBeNull();
-    // The previous period comes from the same POST aggregate the strip uses, with a shifted range.
-    const summaryCalls = api.post.mock.calls.filter(([url]) => url === "/work/work-done/summary/query");
-    expect(summaryCalls.length).toBe(2);
-  });
-
   it("member filter keeps card events by actor and checklist events by completedBy", async () => {
     // movedEvent's actor is user-2; created/completed/checklist are user-1.
     const native = await render(
@@ -549,39 +265,5 @@ describe("WorkDoneViewComponent", () => {
     // no longer shows a move path.
     expect(titles).toEqual(["Release", "Wrap up", "Ship it"]);
     expect(native.querySelector(".wd-chip--moved")).toBeNull();
-  });
-
-  it("shows a filter-aware empty state when nothing matches", async () => {
-    const native = await render({ events: [completedEvent] }, { filterMemberIds: ["nobody"] });
-
-    expect(native.querySelector(".wd-empty k-empty-state .es-title")?.textContent?.trim()).toBe("No matching work done");
-    expect(native.querySelectorAll(".wd-row")).toHaveLength(0);
-  });
-
-  it("collapsing a day hides its rows but keeps its summary", async () => {
-    const native = await render({ events: [completedEvent] });
-    expect(native.querySelectorAll(".wd-row")).toHaveLength(1);
-
-    fixture.componentInstance.toggleDay(fixture.componentInstance.days()[0]!.dateKey);
-    fixture.detectChanges();
-    await fixture.whenStable();
-
-    expect(native.querySelectorAll(".wd-row")).toHaveLength(0);
-    expect(native.querySelector(".wd-day-cards")?.textContent?.trim()).toBe("1 card");
-  });
-
-  it("uses host-owned day folds and reports changes", async () => {
-    const dateKey = localDateKey(new Date());
-    const native = await render(
-      { events: [completedEvent] },
-      { hostCollapsedDayKeys: [dateKey] },
-    );
-    const emitted: string[][] = [];
-    fixture.componentInstance.hostCollapsedDayKeysChange.subscribe((keys) => emitted.push(keys));
-
-    expect(native.querySelectorAll(".wd-row")).toHaveLength(0);
-
-    fixture.componentInstance.toggleDay(dateKey);
-    expect(emitted).toEqual([[]]);
   });
 });

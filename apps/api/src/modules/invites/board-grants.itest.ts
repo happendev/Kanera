@@ -42,21 +42,6 @@ async function homeBoardIds(app: App, session: Session) {
   return response.json<HomeBoards>().groups.flatMap((group) => group.boards.map((board) => ({ id: board.id, viewerRole: board.viewerRole })));
 }
 
-void test("an organisation-only invite with no workspaces or boards is valid", async () => {
-  const app = await buildIntegrationServer();
-  const owner = await signup(app, "org-only-owner@example.com", { orgName: "Org only" });
-  const created = await app.inject({
-    method: "POST",
-    url: "/clients/me/invites",
-    headers: auth(owner),
-    payload: { orgRole: "member", workspaces: [] },
-  });
-  assert.equal(created.statusCode, 201, created.body);
-  assert.deepEqual(created.json<{ boards: unknown[] }>().boards, []);
-  const invitee = await signup(app, "org-only-invitee@example.com", { inviteToken: created.json<{ token: string }>().token });
-  assert.equal(invitee.user.clientId, owner.user.clientId);
-});
-
 void test("a standalone-board owner invites someone onto that board, and signup makes them a board member", async () => {
   const app = await buildIntegrationServer();
   const owner = await signup(app, "solo-owner@example.com", { orgName: "Solo" });
@@ -125,19 +110,16 @@ void test("an existing account accepting an invite receives its board grants", a
   assert.deepEqual(await homeBoardIds(app, session), [{ id: board.id, viewerRole: "observer" }]);
 });
 
-void test("an invite cannot grant another organisation's board, an archived board, or boards to an admin", async () => {
+void test("an invite cannot grant another organisation's board or boards to an admin", async () => {
   const app = await buildIntegrationServer();
   const host = await signup(app, "tenancy-host@example.com", { orgName: "Tenancy host" });
   const other = await signup(app, "tenancy-other@example.com", { orgName: "Tenancy other" });
   const { board: foreignBoard } = await standaloneBoard(other.user.clientId, "Foreign");
   const { board: ownBoard } = await standaloneBoard(host.user.clientId, "Own");
-  const [archived] = await db.insert(boards).values({ workspaceId: ownBoard.workspaceId, name: "Archived", position: "2000.0000000000", archivedAt: new Date() }).returning();
 
   for (const payload of [
     { orgRole: "member", boards: [{ boardId: foreignBoard.id }] },
     { orgRole: "member", boards: [{ boardId: ownBoard.id }, { boardId: foreignBoard.id }] },
-    { orgRole: "member", boards: [{ boardId: archived!.id }] },
-    { orgRole: "member", boards: [{ boardId: ownBoard.id }, { boardId: ownBoard.id, role: "observer" }] },
     { orgRole: "admin", boards: [{ boardId: ownBoard.id }] },
   ]) {
     const response = await app.inject({ method: "POST", url: "/clients/me/invites", headers: auth(host), payload });

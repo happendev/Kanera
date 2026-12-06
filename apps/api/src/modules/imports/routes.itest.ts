@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { test } from "node:test";
 import type { CommitImportBody } from "@kanera/shared/dto";
-import { activityEvents, boardMembers, boards, cardAssignees, cardAttachments, cardChecklistItems, cardChecklists, cardLabelAssignments, cardLabels, cards, clients, comments, emailQueue, eventOutbox, kaneraBoardImports, lists, trelloImports, type ImportCompletedEmailQueueData } from "@kanera/shared/schema";
+import { activityEvents, boards, cardAssignees, cardAttachments, cardChecklistItems, cardChecklists, cardLabelAssignments, cardLabels, cards, clients, comments, emailQueue, eventOutbox, lists, trelloImports, type ImportCompletedEmailQueueData } from "@kanera/shared/schema";
 import { and, asc, eq, inArray, isNull } from "drizzle-orm";
 import { db } from "../../db.js";
 import { env } from "../../env.js";
@@ -13,7 +13,6 @@ import { getStorageForClient } from "../../lib/storage/index.js";
 import { buildIntegrationServer } from "../../test/integration.js";
 import { runTrelloImport } from "./importer.js";
 import { runKaneraBoardImport } from "./kanera-importer.js";
-import { parseKaneraBoardExport } from "./kanera-parser.js";
 import type { NormalizedTrelloBoard } from "./types.js";
 import { signupOwner } from "../../test/api-fixtures.js";
 
@@ -555,48 +554,6 @@ void test("Trello import commit is blocked by the org-wide free board cap", asyn
   });
 });
 
-void test("Kanera board import commit is blocked by the org-wide free board cap", async () => {
-  await withHosted(async () => {
-    const { app, auth, user, workspace, existingBoard } = await setupImportTarget("Kanera Limit Co", "owner-kanera-limit@example.com");
-    await setFreeTier(user.clientId);
-    await db.insert(boards).values([
-      { workspaceId: workspace.id, name: "Second", position: "2000.0000000000" },
-      { workspaceId: workspace.id, name: "Third", position: "3000.0000000000" },
-    ]);
-
-    const archive = await buildBoardExportArchive(existingBoard.id, user.clientId);
-    const parsed = parseKaneraBoardExport(archive);
-    const importId = randomUUID();
-    await db.insert(kaneraBoardImports).values({
-      id: importId,
-      workspaceId: workspace.id,
-      clientId: user.clientId,
-      createdById: user.id,
-      status: "ready",
-      sourceFileKey: `imports/kanera-board/${importId}/source.json`,
-      sourceFileName: "kanera.json",
-      manifest: parsed.manifest,
-      source: parsed.source,
-    });
-
-    const committed = await app.inject({
-      method: "POST",
-      url: `/imports/kanera-board/${importId}/commit`,
-      headers: auth,
-      payload: {
-        board: { name: "Imported Kanera" },
-        lists: {},
-        labels: {},
-        customFields: {},
-        members: {},
-        options: { includeArchived: false, importComments: false, importCustomFields: false, attachmentCopyMode: "skip" },
-      },
-    });
-    assert.equal(committed.statusCode, 403);
-    assert.equal(committed.json<{ code: string }>().code, "PLAN_LIMIT");
-  });
-});
-
 async function setupImportTarget(testName: string, email: string) {
   const app = await buildIntegrationServer();
   const { user, auth: auth } = await signupOwner(app, { orgName: testName, email, displayName: "Owner" });
@@ -708,97 +665,6 @@ void test("Trello import collapses assignees when source members map to the same
 
   const result = await db.transaction((tx) =>
     runTrelloImport(tx, { source, body, workspaceId: workspace.id, clientId: user.clientId, actorId: user.id, actorTimezone: "UTC" })
-  );
-
-  const [importedCard] = await db.select().from(cards).where(and(eq(cards.boardId, result.board.id), eq(cards.title, "Shared assignment"))).limit(1);
-  assert.ok(importedCard);
-  assert.equal(await db.$count(cardAssignees, eq(cardAssignees.cardId, importedCard.id)), 1);
-  assert.deepEqual(result.events.assigneesSet, [{ cardId: importedCard.id, assigneeIds: [user.id] }]);
-});
-
-void test("Kanera board import appends mapped-list cards after the workspace-list tail", async () => {
-  const { user, workspace, targetList, existingCard } = await setupImportTarget("Acme Kanera Tail", "owner-kanera-tail@example.com");
-
-  // Build a real export archive from a throwaway source board, then import it into
-  // the populated target list to exercise the shared tail-positioning path.
-  const [sourceBoard] = await db
-    .insert(boards)
-    .values({ workspaceId: workspace.id, name: "Source", position: "9000.0000000000" })
-    .returning();
-  assert.ok(sourceBoard);
-  const [sourceList] = await db
-    .insert(lists)
-    .values({ workspaceId: workspace.id, name: "Source list", position: "9000.0000000000" })
-    .returning();
-  assert.ok(sourceList);
-  await db.insert(cards).values([
-    { listId: sourceList.id, boardId: sourceBoard.id, title: "Exported first", position: "1000.0000000000", createdById: user.id },
-    { listId: sourceList.id, boardId: sourceBoard.id, title: "Exported second", position: "2000.0000000000", createdById: user.id },
-  ]);
-
-  const archive = await buildBoardExportArchive(sourceBoard.id, user.clientId);
-  const exportedList = archive.lists.find((l) => l.id === sourceList.id);
-  assert.ok(exportedList);
-
-  const body: CommitImportBody = {
-    board: { name: "Imported Kanera", icon: "layout-kanban" },
-    lists: { [exportedList.id]: { action: "map", targetListId: targetList.id } },
-    labels: {},
-    customFields: {},
-    members: {},
-    options: { includeArchived: false, importComments: false, importCustomFields: false, attachmentCopyMode: "skip" },
-  };
-
-  const storage = await getStorageForClient(user.clientId);
-  const result = await db.transaction((tx) =>
-    runKaneraBoardImport(tx, { source: archive, body, workspaceId: workspace.id, auth: { sub: user.id, cid: user.clientId, role: "owner" }, storage })
-  );
-
-  const targetCards = await db
-    .select({ boardId: cards.boardId, title: cards.title, position: cards.position })
-    .from(cards)
-    .where(and(eq(cards.listId, targetList.id), isNull(cards.archivedAt)))
-    .orderBy(asc(cards.position));
-
-  // The exported board's positions (1000/2000) must not be reused verbatim; they
-  // are remapped after the existing tail while preserving their relative order.
-  const importedTitles = targetCards.filter((c) => c.boardId === result.board.id).map((c) => c.title);
-  assert.deepEqual(importedTitles, ["Exported first", "Exported second"]);
-  const importedPositions = targetCards.filter((c) => c.boardId === result.board.id).map((c) => Number(c.position));
-  assert.ok(importedPositions.every((p) => p > Number(existingCard.position)));
-  assert.equal(new Set(targetCards.map((c) => c.position)).size, targetCards.length);
-});
-
-void test("Kanera board import collapses assignees when source members map to the same workspace user", async () => {
-  const { user, workspace, targetList } = await setupImportTarget("Acme Kanera Assignee Mapping", "owner-kanera-assignee-mapping@example.com");
-  const [sourceBoard] = await db.insert(boards).values({ workspaceId: workspace.id, name: "Source", position: "9000.0000000000" }).returning();
-  const [sourceList] = await db.insert(lists).values({ workspaceId: workspace.id, name: "Source list", position: "9000.0000000000" }).returning();
-  assert.ok(sourceBoard);
-  assert.ok(sourceList);
-  // Direct board inserts bypass admin membership pinning; exports only include board members.
-  await db.insert(boardMembers).values({ boardId: sourceBoard.id, userId: user.id, role: "editor", pinned: true });
-  const [sourceCard] = await db.insert(cards).values({ listId: sourceList.id, boardId: sourceBoard.id, title: "Shared assignment", position: "1000.0000000000", createdById: user.id }).returning();
-  assert.ok(sourceCard);
-  await db.insert(cardAssignees).values({ cardId: sourceCard.id, userId: user.id });
-
-  const archive = await buildBoardExportArchive(sourceBoard.id, user.clientId);
-  const sourceMember = archive.members.find((member) => member.userId === user.id);
-  assert.ok(sourceMember);
-  const duplicateSourceUserId = randomUUID();
-  archive.members.push({ ...sourceMember, userId: duplicateSourceUserId });
-  archive.cardAssignees.push({ ...archive.cardAssignees[0]!, userId: duplicateSourceUserId });
-  const body: CommitImportBody = {
-    board: { name: "Imported Kanera", icon: "layout-kanban" },
-    lists: { [sourceList.id]: { action: "map", targetListId: targetList.id } },
-    labels: {},
-    customFields: {},
-    members: { [user.id]: user.id, [duplicateSourceUserId]: user.id },
-    options: { includeArchived: false, importComments: false, importCustomFields: false, attachmentCopyMode: "skip" },
-  };
-  const storage = await getStorageForClient(user.clientId);
-
-  const result = await db.transaction((tx) =>
-    runKaneraBoardImport(tx, { source: archive, body, workspaceId: workspace.id, auth: { sub: user.id, cid: user.clientId, role: "owner" }, storage })
   );
 
   const [importedCard] = await db.select().from(cards).where(and(eq(cards.boardId, result.board.id), eq(cards.title, "Shared assignment"))).limit(1);

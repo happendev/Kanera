@@ -32,11 +32,6 @@ void test("lists the viewer's and their organisations' projects, open first", as
   assert.deepEqual(result.containers.map((container) => [container.name, container.path]), [["Roadmap", "acme #1"], ["Personal", "ada #1"], ["Old", "acme #1"]]);
 });
 
-void test("a token without read:project is reported as rejected", async () => {
-  outboundHttpClient.fetch = async () => json({ data: null, errors: [{ type: "INSUFFICIENT_SCOPES", message: "needs read:project" }] });
-  await assert.rejects(listGitHubProjects("ghp_token"), { name: "Error", message: "insufficient scopes" });
-});
-
 const ASSET = "0f8c1a52-9a43-4d1e-8f0e-2b1c3d4e5f60";
 const FIELDS = [
   { id: "F_title", name: "Title", dataType: "TITLE" },

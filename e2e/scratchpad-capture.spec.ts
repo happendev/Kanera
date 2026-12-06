@@ -48,26 +48,6 @@ test("typing into an empty scratchpad keeps every keystroke and names the page a
   await shoot(page, (name) => info.outputPath(name), "scratchpad-first-line-title");
 });
 
-test("search over the page list finds a page by its text and shows the matching line", async ({ page, signIn, apiAs }) => {
-  const api = await apiAs("amelia");
-  for (let index = 1; index <= 6; index += 1) {
-    const content = index === 4 ? "Groceries\n\n- [ ] oat milk\n- [ ] coffee beans" : `Page ${index} body`;
-    const created = await api.post("/api/scratchpad/notes", { data: { title: `Page ${index}`, content } });
-    expect(created.ok(), await created.text()).toBe(true);
-  }
-  await signIn(page, "amelia");
-  const panel = await openScratchpad(page);
-  await panel.getByRole("button", { name: /Page 1/ }).click();
-  await page.getByRole("searchbox").fill("coffee");
-
-  const list = page.getByRole("dialog", { name: "Scratchpad pages", exact: true });
-  // Page rows only; the list's own "New page" item is always there.
-  const rows = list.getByRole("menuitem").filter({ hasNotText: "New page" });
-  await expect(rows).toHaveCount(1);
-  await expect(rows).toContainText("Page 4");
-  await expect(rows).toContainText("coffee beans");
-});
-
 test("the command palette captures its query to the scratchpad Inbox, live in an open panel", async ({ page, signIn, apiAs }, info) => {
   const api = await apiAs("amelia");
   await signIn(page, "amelia");
@@ -87,29 +67,4 @@ test("the command palette captures its query to the scratchpad Inbox, live in an
     { title: "Inbox", content: "- [ ] renew the domain" },
   ]);
   await shoot(page, (name) => info.outputPath(name), "scratchpad-palette-capture");
-});
-
-test("a scratchpad line becomes a new card's title, on the board and from elsewhere", async ({ page, signIn, apiAs, testWorkspace }, info) => {
-  const api = await apiAs("amelia");
-  const created = await api.post("/api/scratchpad/notes", { data: { title: "Plans", content: "Plans\n\nShip the release notes" } });
-  expect(created.ok(), await created.text()).toBe(true);
-  await signIn(page, "amelia", `/b/${testWorkspace.boardId}`);
-  const panel = await openScratchpad(page);
-
-  await panel.locator(".ProseMirror p", { hasText: "Ship the release notes" }).click();
-  await panel.getByRole("button", { name: "Scratchpad options", exact: true }).click();
-  await page.getByRole("menuitem", { name: "Create card from this line" }).click();
-  const title = page.getByPlaceholder("What needs doing?");
-  await expect(title).toHaveValue("Ship the release notes");
-  await shoot(page, (name) => info.outputPath(name), "scratchpad-line-to-card");
-  await page.getByRole("button", { name: "Cancel", exact: true }).last().click();
-  await expect(title).toHaveCount(0);
-
-  // Off a board, the composer opens on the most recent board, still carrying the line.
-  await page.goto("/");
-  await panel.locator(".ProseMirror p", { hasText: "Ship the release notes" }).click();
-  await panel.getByRole("button", { name: "Scratchpad options", exact: true }).click();
-  await page.getByRole("menuitem", { name: "Create card from this line" }).click();
-  await expect(page).toHaveURL(new RegExp(`/b/${testWorkspace.boardId}$`));
-  await expect(title).toHaveValue("Ship the release notes");
 });

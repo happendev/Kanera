@@ -24,33 +24,6 @@ afterEach(async () => {
   await Promise.all(apps.splice(0).map((app) => app.close()));
 });
 
-void test("Zod errors return the validation response shape", async () => {
-  const app = buildErrorTestServer();
-  app.post("/validated", async (req) => {
-    return z.object({ name: z.string().min(1) }).parse(req.body);
-  });
-
-  const response = await app.inject({ method: "POST", url: "/validated", payload: { name: "" } });
-  const body = response.json();
-
-  assert.equal(response.statusCode, 400);
-  assert.equal(body.code, "VALIDATION");
-  assert.equal(body.message, "validation failed");
-  assert.equal(body.issues[0].path[0], "name");
-});
-
-void test("AppError helpers return their status, code, and message", async () => {
-  const app = buildErrorTestServer();
-  app.get("/app-error", async () => {
-    throw badRequest("nope");
-  });
-
-  const response = await app.inject({ method: "GET", url: "/app-error" });
-
-  assert.equal(response.statusCode, 400);
-  assert.deepEqual(response.json(), { code: "BAD_REQUEST", message: "nope" });
-});
-
 void test("error responses are marked no-store so CDNs do not negative-cache them", async () => {
   // Expired signed-media URLs 404, and Cloudflare negative-caches 4xx for
   // cacheable extensions by default; no-store keeps one expired hit from

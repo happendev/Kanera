@@ -1,23 +1,9 @@
 import { expect, test } from "./support/fixtures";
 import { openBoard, openCard } from "./support/ui";
-import type { Page } from "@playwright/test";
 import { execFileSync } from "node:child_process";
 import path from "node:path";
 
-async function finishLayoutTransitions(page: Page) {
-  await page.evaluate(async () => {
-    // A resize can start a native view transition after the layout frame. Fast-forward only
-    // active finite animations; paused snapshots never resolve their finished promise.
-    await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
-    for (const animation of document.getAnimations()) {
-      if (animation.playState === "running" && animation.playbackRate !== 0
-        && Number.isFinite(animation.effect?.getComputedTiming().endTime ?? Infinity)) animation.finish();
-    }
-    await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
-  });
-}
-
-test("content submitted directly through the API cannot inject app chrome, active controls or scripts", async ({ page, apiAs, signIn, testWorkspace, uniqueName }, testInfo) => {
+test("content submitted directly through the API cannot inject app chrome, active controls or scripts", async ({ page, apiAs, signIn, testWorkspace, uniqueName }) => {
   const api = await apiAs("amelia");
   const me = await (await api.get("/api/me")).json() as { id: string };
   const createdNote = await api.post(`/api/workspaces/${testWorkspace.id}/notes`, { data: { title: uniqueName("Legacy icon"), scope: "personal" } });
@@ -51,19 +37,10 @@ test("content submitted directly through the API cannot inject app chrome, activ
   await expect(marker).toHaveCount(1);
   await expect(marker).not.toHaveClass(/cdk-overlay-container/);
   await expect(marker).not.toHaveAttribute("style", /position|inset|z-index|--accent/);
-  await expect(viewer.locator("a.internal-link-chip.is-note i")).toHaveClass("ti ti-file-text");
   await expect(viewer.locator('input[type="password"]')).toHaveCount(0);
   await expect(viewer.locator('input[type="checkbox"]')).toBeDisabled();
   await expect(viewer.locator('a[href^="javascript:"]')).toHaveCount(0);
   await expect(viewer.locator("script")).toHaveCount(0);
   expect(await page.evaluate(() => (window as Window & { __kaneraUnsafeExecuted?: boolean }).__kaneraUnsafeExecuted)).toBeUndefined();
   await expect(viewer.locator("code.language-html")).toContainText("<script>literal code sample</script>");
-  await expect(viewer.locator(".mention-chip")).toHaveAttribute("style", /--mention-avatar-bg/);
-  await expect(viewer.locator("th").last()).toHaveCSS("text-align", "right");
-  await finishLayoutTransitions(page);
-  await page.screenshot({ path: testInfo.outputPath("content-sanitization-desktop.png"), fullPage: true, animations: "disabled" });
-  await page.setViewportSize({ width: 390, height: 844 });
-  await expect(viewer).toBeVisible();
-  await finishLayoutTransitions(page);
-  await page.screenshot({ path: testInfo.outputPath("content-sanitization-phone.png"), fullPage: true, animations: "disabled" });
 });

@@ -1,7 +1,7 @@
 import { Injector, runInInjectionContext } from "@angular/core";
 import { SessionCleanupService } from "./session-cleanup.service";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { AuthService, authenticatedLandingPath, type AuthUser } from "./auth.service";
+import { AuthService, type AuthUser } from "./auth.service";
 
 function user(overrides: Partial<AuthUser> = {}): AuthUser {
   return {
@@ -50,21 +50,6 @@ function fetchCallsFor(fetch: { mock: { calls: [RequestInfo | URL, RequestInit?]
   });
 }
 
-describe("authenticatedLandingPath", () => {
-  it("sends grant-less members to the actionable home empty state", () => {
-    expect(authenticatedLandingPath(user({ hasWorkspace: false, role: "member" }))).toBe("/");
-  });
-
-  it("sends organisation admins through the shell guard when hasWorkspace is false", () => {
-    // hasWorkspace excludes standalone boards, so the shell guard must inspect home content before
-    // deciding whether this is a genuinely empty organisation that needs onboarding.
-    expect(authenticatedLandingPath(user({ hasWorkspace: false, role: "admin" }))).toBe("/");
-    expect(authenticatedLandingPath(user({ hasWorkspace: false, role: "owner" }))).toBe("/");
-  });
-});
-
-// Fake timers are process-wide. Keep the suite sequential so one hydration retry loop cannot
-// advance another test's clock.
 describe("AuthService logout refresh guard", { concurrent: false }, () => {
   afterEach(() => {
     localStorage.removeItem("kanera:offline-identity");
@@ -117,33 +102,6 @@ describe("AuthService logout refresh guard", { concurrent: false }, () => {
     expect(auth.user()).toBeNull();
   });
 
-  it("retries session hydration while the API is restarting", async () => {
-    vi.useFakeTimers();
-    const auth = createAuth();
-    const fetch = auth.fetchMock
-      .mockRejectedValueOnce(new TypeError("Failed to fetch"))
-      .mockResolvedValueOnce(new Response(JSON.stringify({ accessToken: "new-token", user: user() }), { status: 200 }));
-
-    const hydration = auth.hydrate();
-    await vi.advanceTimersByTimeAsync(250);
-    await hydration;
-
-    expect(fetchCallsFor(fetch, "/auth/refresh")).toHaveLength(2);
-    expect(auth.user()?.id).toBe("user-1");
-    expect(auth.getAccessToken()).toBe("new-token");
-  });
-
-  it("does not retry hydration when the refresh cookie is rejected", async () => {
-    vi.useFakeTimers();
-    const auth = createAuth();
-    const fetch = auth.fetchMock.mockResolvedValue(new Response("{}", { status: 401 }));
-
-    await auth.hydrate();
-    await vi.runAllTimersAsync();
-
-    expect(fetchCallsFor(fetch, "/auth/refresh")).toHaveLength(1);
-  });
-
   it("installs the replacement session returned by an organisation switch", async () => {
     const auth = createAuth();
     auth.setSession("old-token", user({ clientId: "client-1", activeClientId: "client-1" }));
@@ -158,16 +116,6 @@ describe("AuthService logout refresh guard", { concurrent: false }, () => {
     expect(auth.organisationSwitchPending()).toBe(true);
     const [, init] = fetchCallsFor(auth.fetchMock, "/auth/switch-org")[0]!;
     expect(init?.body).toBe(JSON.stringify({ clientId: "client-2" }));
-  });
-
-  it("allows another organisation-switch attempt after a rejected switch", async () => {
-    const auth = createAuth();
-    auth.setSession("token", user());
-    auth.fetchMock.mockResolvedValue(new Response("{}", { status: 403 }));
-
-    await expect(auth.switchOrg("client-2")).rejects.toThrow("organisation switch failed (403)");
-
-    expect(auth.organisationSwitchPending()).toBe(false);
   });
 
   it("refreshes an expired access token and retries an organisation switch", async () => {

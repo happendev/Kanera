@@ -12,7 +12,7 @@ import type { AnalyticsOrganizationIdentity, AnalyticsPageView, AnalyticsRuntime
 const DEVELOPMENT_HOSTNAMES = new Set(["localhost", "127.0.0.1", "::1", "[::1]"]);
 
 /** PostHog's standard country fields from the API-supplied code; GeoIP itself stays disabled. */
-export function analyticsCountryProperties(country: string | null | undefined): { $geoip_country_code?: string; $geoip_country_name?: string } {
+function analyticsCountryProperties(country: string | null | undefined): { $geoip_country_code?: string; $geoip_country_name?: string } {
   if (!country || !/^[A-Z]{2}$/.test(country)) return {};
   let name: string | undefined;
   try { name = new Intl.DisplayNames(["en"], { type: "region" }).of(country); } catch { name = undefined; }

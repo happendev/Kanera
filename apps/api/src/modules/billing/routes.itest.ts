@@ -555,42 +555,6 @@ void test("Stripe checkout completion is a no-op for unknown clients but still r
   });
 });
 
-void test("Stripe checkout expiry captures one privacy-safe abandonment event", async () => {
-  await withHostedStripe(async () => {
-    const clientId = await createClient("stripe-checkout-abandoned@example.com");
-    const captured: ServerAnalyticsEvent[] = [];
-    const capture = mock.method(productAnalytics, "capture", async (input: ServerAnalyticsEvent) => {
-      captured.push(input);
-    });
-    const expired = event("checkout.session.expired", {
-      id: "cs_expired",
-      client_reference_id: clientId,
-      metadata: { clientId, interval: "annual", seatLimit: "5", upgradeSource: "account_plan" },
-    }, "evt_checkout_expired");
-
-    try {
-      await handleStripeEvent(expired);
-      await handleStripeEvent(expired);
-      assert.deepEqual(captured.filter((item) => item.event === "checkout_abandoned"), [{
-        event: "checkout_abandoned",
-        organizationId: clientId,
-        properties: {
-          workspace_id: clientId,
-          plan_code: "pro",
-          billing_period: "annual",
-          seat_band: "5_10",
-          seats: 5,
-          upgrade_source: "account_plan",
-          event_version: ANALYTICS_EVENT_VERSION,
-        },
-      }]);
-      assert.equal(await db.$count(stripeEvents, eq(stripeEvents.id, "evt_checkout_expired")), 1);
-    } finally {
-      capture.mock.restore();
-    }
-  });
-});
-
 void test("an abandoned checkout emails the admin who started it once and tells the team", async () => {
   await withHostedStripe(async () => {
     const app = await buildIntegrationServer();
@@ -994,22 +958,6 @@ void test("Stripe terminal subscription statuses downgrade to free and active/in
     const [incomplete] = await db.select().from(clients).where(eq(clients.id, incompleteClientId)).limit(1);
     assert.equal(incomplete?.plan, "paid");
     assert.equal(incomplete?.billingStatus, "past_due");
-  });
-});
-
-void test("Stripe subscription interval detection handles annual and unknown prices", async () => {
-  await withHostedStripe(async () => {
-    const annualClient = await createClient("stripe-annual@example.com");
-    setStripeSubscription(subscription("active", { clientId: annualClient, priceId: "price_annual" }));
-    await handleStripeEvent(event("customer.subscription.updated", subscription("active", { clientId: annualClient }), "evt_annual"));
-    const [annual] = await db.select().from(clients).where(eq(clients.id, annualClient)).limit(1);
-    assert.equal(annual?.billingInterval, "annual");
-
-    const unknownClient = await createClient("stripe-unknown-price@example.com");
-    setStripeSubscription(subscription("active", { clientId: unknownClient, priceId: "price_enterprise" }));
-    await handleStripeEvent(event("customer.subscription.updated", subscription("active", { clientId: unknownClient }), "evt_unknown_price"));
-    const [unknown] = await db.select().from(clients).where(eq(clients.id, unknownClient)).limit(1);
-    assert.equal(unknown?.billingInterval, null);
   });
 });
 

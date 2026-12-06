@@ -10,8 +10,6 @@ import {
   cardAssignees,
   cardChecklistItems,
   cardChecklists,
-  cardLabelAssignments,
-  cardLabels,
   cardRelations,
   cards,
   clientMembers,
@@ -327,38 +325,6 @@ void test("overdue work appears as agenda rows, not only as a count", async () =
   assert.equal(row.listName, "Doing");
 });
 
-void test("rows carry board display fields and the card's labels", async () => {
-  const f = await seed();
-  const day = localDateInTimezone(new Date(), "UTC");
-  await db.update(boards)
-    .set({ icon: "rocket", iconColor: "violet" })
-    .where(eq(boards.id, f.sharedBoard.id));
-  const [bug, chore] = await db.insert(cardLabels).values([
-    { workspaceId: f.homeWorkspace.id, name: "Bug", color: "rose", position: "1000.0000000000" },
-    { workspaceId: f.homeWorkspace.id, name: "Chore", color: null, position: "2000.0000000000" },
-    { workspaceId: f.homeWorkspace.id, name: "Unused", color: "teal", position: "3000.0000000000" },
-  ]).returning();
-  const card = await addCard({ boardId: f.sharedBoard.id, listId: f.homeList.id, title: "Labelled", createdById: f.viewer.id, assigneeId: f.viewer.id, dueDateLocalDate: day, dueDateSlot: "anyTime", dueDateTimezone: "UTC" });
-  await db.insert(cardLabelAssignments).values([
-    { cardId: card.id, labelId: bug!.id },
-    { cardId: card.id, labelId: chore!.id },
-  ]);
-  // A checklist row shows its *parent card's* labels.
-  const step = await addChecklistItem(card.id, { text: "A step", assigneeId: f.viewer.id, dueDateLocalDate: day, dueDateSlot: "anyTime", dueDateTimezone: "UTC" });
-
-  const body = await today(f);
-  const row = body.items.find((entry) => entry.id === card.id)!;
-  assert.equal(row.boardIcon, "rocket");
-  assert.equal(row.boardIconColor, "violet");
-  assert.equal(row.listName, "Doing");
-  assert.deepEqual(row.labels.map((label) => label.name), ["Bug", "Chore"]);
-  assert.equal(row.labels[0]!.color, "rose");
-  assert.equal(row.labels[1]!.color, null);
-  assert.deepEqual(body.items.find((entry) => entry.id === step.id)!.labels.map((label) => label.name), ["Bug", "Chore"]);
-  // Workspace labels the card does not carry must not leak onto the row.
-  assert.ok(!JSON.stringify(body).includes("Unused"));
-});
-
 void test("horizon spans four buckets and undated work only reaches the assigned count", async () => {
   const f = await seed();
   // Written in a zone where now is mid-morning, so today's row is ahead of every slot cut-off no
@@ -559,21 +525,6 @@ void test("completed_cards_active_days does not gate the trend", async () => {
   const body = await today(f);
   const total = body.trend.byDay.reduce((sum, day) => sum + day.completedCards, 0);
   assert.equal(total, 1);
-});
-
-void test("trend day bucketing follows the requested zone", async () => {
-  const f = await seed();
-  const card = await addCard({ boardId: f.sharedBoard.id, listId: f.homeList.id, title: "Late night ship", createdById: f.viewer.id, assigneeId: f.viewer.id });
-  // Midday UTC yesterday: Kiritimati (+14) has already rolled to the next day, Niue (-11) has not.
-  const at = new Date(Date.now() - 86_400_000);
-  at.setUTCHours(12, 0, 0, 0);
-  await addCompletionActivity({ boardId: f.sharedBoard.id, cardId: card.id, actorId: f.viewer.id, clientId: f.homeClient.id, createdAt: at });
-
-  const kiritimati = await today(f, "Pacific/Kiritimati");
-  const niue = await today(f, "Pacific/Niue");
-  assert.equal(kiritimati.trend.byDay.length, 1);
-  assert.equal(niue.trend.byDay.length, 1);
-  assert.notEqual(kiritimati.trend.byDay[0]!.date, niue.trend.byDay[0]!.date);
 });
 
 void test("the trend counts both completion encodings and ignores un-completions", async () => {

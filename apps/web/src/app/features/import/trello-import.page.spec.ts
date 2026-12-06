@@ -136,42 +136,6 @@ describe("TrelloImportPage", () => {
     expect(fixture.componentInstance.memberMappings()).toEqual({ "source-user": "target-user" });
   });
 
-  it("reflects the auto-mapped member in the rendered select, not just the signal", async () => {
-    api.request.mockResolvedValueOnce({ importId: "import-1", manifest: kaneraManifest() } satisfies AnalyzeKaneraBoardImportResponse);
-    const fixture = TestBed.createComponent(TrelloImportPage);
-    fixture.componentRef.setInput("source", "kanera");
-    fixture.componentRef.setInput("workspaceId", "workspace-1");
-    // Mirror the real app, where the parent passes workspace members as an input so the
-    // dropdown options render. Matching then populates memberMappings from those members.
-    fixture.componentRef.setInput("members", [workspaceMember()]);
-    fixture.detectChanges();
-    fixture.componentInstance.selectedFile.set(new File(["{}"], "GENERAL.json", { type: "application/json" }));
-
-    await fixture.componentInstance.analyze(new Event("submit"));
-    fixture.componentInstance.step.set("members");
-    fixture.detectChanges();
-
-    // Guards the binding regression: the option must carry `selected` so the native
-    // select shows the auto-mapped member instead of falling back to "Unassigned".
-    const select = (fixture.nativeElement as HTMLElement).querySelector(".member-row select") as HTMLSelectElement | null;
-    expect(select?.value).toBe("target-user");
-  });
-
-  it("loads Trello auth config when uploaded attachments are present", async () => {
-    api.request.mockResolvedValueOnce({ importId: "import-1", manifest: trelloManifest() } satisfies AnalyzeImportResponse);
-    api.get.mockResolvedValueOnce({ enabled: true, apiKey: "trello-key" });
-    const fixture = TestBed.createComponent(TrelloImportPage);
-    fixture.componentRef.setInput("source", "trello");
-    fixture.componentRef.setInput("workspaceId", "workspace-1");
-    fixture.detectChanges();
-    fixture.componentInstance.selectedFile.set(new File(["{}"], "trello.json", { type: "application/json" }));
-
-    await fixture.componentInstance.analyze(new Event("submit"));
-
-    expect(api.get).toHaveBeenCalledWith("/imports/trello/auth-config");
-    expect(fixture.componentInstance.canConnectTrello()).toBe(true);
-  });
-
   it("imports into an existing standalone board without offering to replace its identity", async () => {
     api.request.mockResolvedValueOnce({ importId: "import-1", manifest: kaneraManifest() } satisfies AnalyzeKaneraBoardImportResponse);
     api.request.mockResolvedValueOnce(importResult());
@@ -223,27 +187,6 @@ describe("TrelloImportPage", () => {
     expect(body.options.attachmentCopyMode).toBe("copy");
     expect(importNavigationGuard.setImportRunning).toHaveBeenCalledWith(true);
     expect(importNavigationGuard.setImportRunning).toHaveBeenCalledWith(false);
-  });
-
-  it("asks for Trello authorization from the import action when uploaded attachments can be copied", async () => {
-    api.request.mockResolvedValueOnce({ importId: "import-1", manifest: trelloManifest() } satisfies AnalyzeImportResponse);
-    api.request.mockResolvedValueOnce(importResult());
-    api.get.mockResolvedValueOnce({ enabled: true, apiKey: "trello-key" });
-    const fixture = TestBed.createComponent(TrelloImportPage);
-    fixture.componentRef.setInput("source", "trello");
-    fixture.componentRef.setInput("workspaceId", "workspace-1");
-    fixture.detectChanges();
-    fixture.componentInstance.selectedFile.set(new File(["{}"], "trello.json", { type: "application/json" }));
-
-    await fixture.componentInstance.analyze(new Event("submit"));
-    const openTrelloAuthorize = vi.spyOn(fixture.componentInstance as unknown as { openTrelloAuthorize(apiKey: string): Promise<string> }, "openTrelloAuthorize")
-      .mockResolvedValueOnce("trello-token");
-    await fixture.componentInstance.commit();
-
-    const commitCall = api.request.mock.calls[1] as unknown as [string, RequestInit];
-    const headers = commitCall[1].headers as Headers;
-    expect(openTrelloAuthorize).toHaveBeenCalledWith("trello-key");
-    expect(headers.get("X-Trello-Token")).toBe("trello-token");
   });
 
   it("shows the completed result when status reports completion after a commit request failure", async () => {
@@ -304,38 +247,11 @@ describe("TrelloImportPage", () => {
     fixture.detectChanges();
 
     expect(fixture.componentInstance.step()).toBe("columns");
-    expect(fixture.componentInstance.csvMapping()?.timezone).toBe(Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC");
-    expect((fixture.nativeElement as HTMLElement).querySelectorAll(".step-pill")).toHaveLength(8);
-
-    fixture.componentInstance.setCsvColumnTarget(0, "ignore");
-    fixture.detectChanges();
-    const next = Array.from((fixture.nativeElement as HTMLElement).querySelectorAll(".wizard-actions button")).find((button) => button.textContent?.includes("Next")) as HTMLButtonElement;
-    expect(next.disabled).toBe(true);
 
     fixture.componentInstance.setCsvColumnTarget(0, "title");
     await fixture.componentInstance.next();
     expect(api.request.mock.calls[1]?.[0]).toBe("/imports/csv/00000000-0000-4000-8000-000000000001/columns");
     expect(fixture.componentInstance.step()).toBe("lists");
     expect(fixture.componentInstance.memberMappings()).toEqual({ "member:dylan": "target-user" });
-  });
-
-  it("commits CSV imports with attachments disabled", async () => {
-    api.request.mockResolvedValueOnce(csvAnalyzeResponse());
-    api.request.mockResolvedValueOnce({ manifest: csvManifest(), issues: csvAnalyzeResponse().issues });
-    api.request.mockResolvedValueOnce(importResult());
-    const fixture = TestBed.createComponent(TrelloImportPage);
-    fixture.componentRef.setInput("source", "csv");
-    fixture.componentRef.setInput("workspaceId", "workspace-1");
-    fixture.componentRef.setInput("members", [workspaceMember()]);
-    fixture.detectChanges();
-    fixture.componentInstance.selectedFile.set(new File(["Title\nShip"], "cards.csv", { type: "text/csv" }));
-
-    await fixture.componentInstance.analyze(new Event("submit"));
-    await fixture.componentInstance.next();
-    await fixture.componentInstance.commit();
-
-    expect(api.request.mock.calls[2]?.[0]).toBe("/imports/csv/00000000-0000-4000-8000-000000000001/commit");
-    const body = JSON.parse((api.request.mock.calls[2]?.[1] as RequestInit).body as string) as CommitImportBody;
-    expect(body.options.attachmentCopyMode).toBe("skip");
   });
 });

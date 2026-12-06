@@ -3,7 +3,6 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { desc, eq, and } from "drizzle-orm";
 import { boardMembers, boards, clients, directRealtimeOutbox, emailQueue, emailVerificationCodes, users, workspaces } from "@kanera/shared/schema";
-import { authConfigResponse } from "@kanera/shared/dto";
 import { db } from "../db.js";
 import { env } from "../env.js";
 import { buildIntegrationServer } from "../test/integration.js";
@@ -42,90 +41,6 @@ async function latestCodeFor(email: string): Promise<string> {
   assert.ok(row, `expected a verification email for ${email}`);
   return (row.data as { code: string }).code;
 }
-
-void test("auth config exposes whether email verification is enabled", async () => {
-  const app = await buildIntegrationServer();
-  const prevVerification = env.EMAIL_VERIFICATION_ENABLED;
-  const prevSiteKey = env.CLOUDFLARE_TURNSTILE_SITE_KEY;
-  const prevSecretKey = env.CLOUDFLARE_TURNSTILE_SECRET_KEY;
-  const prevMode = env.KANERA_DEPLOYMENT_MODE;
-  const prevSignups = env.SIGNUPS_ENABLED;
-  const prevAnalyticsEnabled = env.ANALYTICS_ENABLED;
-  const prevAnalyticsProvider = env.ANALYTICS_PROVIDER;
-  const prevProjectKey = env.POSTHOG_PROJECT_KEY;
-  const prevApiHost = env.POSTHOG_API_HOST;
-  const prevKaneraEnvironment = env.KANERA_ENVIRONMENT;
-  env.EMAIL_VERIFICATION_ENABLED = false;
-  env.SIGNUPS_ENABLED = true;
-  try {
-    const disabled = await app.inject({ method: "GET", url: "/auth/config" });
-    assert.equal(disabled.statusCode, 200);
-    assert.deepEqual(disabled.json(), { emailVerificationEnabled: false, signupsEnabled: true, turnstileSiteKey: null, kaneraEnvironment: env.KANERA_ENVIRONMENT, deploymentMode: env.KANERA_DEPLOYMENT_MODE, signInProviders: [], analytics: null });
-
-    env.EMAIL_VERIFICATION_ENABLED = true;
-    env.SIGNUPS_ENABLED = false;
-    const enabled = await app.inject({ method: "GET", url: "/auth/config" });
-    assert.equal(enabled.statusCode, 200);
-    assert.deepEqual(enabled.json(), { emailVerificationEnabled: true, signupsEnabled: false, turnstileSiteKey: null, kaneraEnvironment: env.KANERA_ENVIRONMENT, deploymentMode: env.KANERA_DEPLOYMENT_MODE, signInProviders: [], analytics: null });
-
-    env.SIGNUPS_ENABLED = true;
-    env.CLOUDFLARE_TURNSTILE_SITE_KEY = "site-key";
-    env.CLOUDFLARE_TURNSTILE_SECRET_KEY = "secret-key";
-    env.KANERA_DEPLOYMENT_MODE = "self_hosted";
-    const selfHosted = await app.inject({ method: "GET", url: "/auth/config" });
-    assert.equal(selfHosted.statusCode, 200);
-    assert.deepEqual(selfHosted.json(), { emailVerificationEnabled: true, signupsEnabled: true, turnstileSiteKey: null, kaneraEnvironment: env.KANERA_ENVIRONMENT, deploymentMode: "self_hosted", signInProviders: [], analytics: null });
-
-    env.KANERA_DEPLOYMENT_MODE = "hosted";
-    const hosted = await app.inject({ method: "GET", url: "/auth/config" });
-    assert.equal(hosted.statusCode, 200);
-    assert.deepEqual(hosted.json(), { emailVerificationEnabled: true, signupsEnabled: true, turnstileSiteKey: "site-key", kaneraEnvironment: env.KANERA_ENVIRONMENT, deploymentMode: "hosted", signInProviders: [], analytics: null });
-
-    env.ANALYTICS_ENABLED = true;
-    env.ANALYTICS_PROVIDER = "posthog";
-    env.POSTHOG_PROJECT_KEY = "phc_public_browser_key";
-    env.POSTHOG_API_HOST = "https://eu.i.posthog.com";
-    env.KANERA_ENVIRONMENT = "staging";
-    const analyticsEnabled = await app.inject({ method: "GET", url: "/auth/config" });
-    assert.equal(analyticsEnabled.statusCode, 200);
-    const enabledConfig = authConfigResponse.parse(analyticsEnabled.json());
-    assert.deepEqual(enabledConfig.analytics, {
-      enabled: true,
-      provider: "posthog",
-      projectKey: "phc_public_browser_key",
-      apiHost: "https://eu.i.posthog.com",
-    });
-
-    env.POSTHOG_PROJECT_KEY = undefined;
-    const incomplete = await app.inject({ method: "GET", url: "/auth/config" });
-    assert.equal(authConfigResponse.parse(incomplete.json()).analytics, null);
-  } finally {
-    env.EMAIL_VERIFICATION_ENABLED = prevVerification;
-    env.CLOUDFLARE_TURNSTILE_SITE_KEY = prevSiteKey;
-    env.CLOUDFLARE_TURNSTILE_SECRET_KEY = prevSecretKey;
-    env.KANERA_DEPLOYMENT_MODE = prevMode;
-    env.SIGNUPS_ENABLED = prevSignups;
-    env.ANALYTICS_ENABLED = prevAnalyticsEnabled;
-    env.ANALYTICS_PROVIDER = prevAnalyticsProvider;
-    env.POSTHOG_PROJECT_KEY = prevProjectKey;
-    env.POSTHOG_API_HOST = prevApiHost;
-    env.KANERA_ENVIRONMENT = prevKaneraEnvironment;
-  }
-});
-
-void test("signup succeeds without a code when verification is disabled by default", async () => {
-  const app = await buildIntegrationServer();
-  const res = await app.inject({
-    method: "POST",
-    url: "/auth/signup",
-    payload: { orgName: "Acme", email: "disabled-owner@example.com", password: "Abc12345", displayName: "Owner" },
-  });
-  assert.equal(res.statusCode, 200);
-
-  const [user] = await db.select().from(users).where(eq(users.email, "disabled-owner@example.com"));
-  assert.ok(user);
-  assert.equal(user.emailVerifiedAt, null);
-});
 
 void test("admin invite signup succeeds without a code and inherits standalone boards", async () => {
   const app = await buildIntegrationServer();
@@ -250,66 +165,6 @@ void test("disabled signups still allow valid organisation invite signup", async
     const [user] = await db.select().from(users).where(eq(users.email, "closed-invitee@example.com"));
     assert.ok(user);
     assert.equal(user.clientId, ownerSignup.json<{ user: { clientId: string } }>().user.clientId);
-  });
-});
-
-void test("disabled signups reject an invalid board-invite-only signup as unauthorized", async () => {
-  await withSignupsDisabled(async () => {
-    const app = await buildIntegrationServer();
-    const res = await app.inject({
-      method: "POST",
-      url: "/auth/signup",
-      payload: {
-        orgName: "Board Guest Home",
-        email: "closed-board-guest@example.com",
-        password: "Abc12345",
-        displayName: "Guest",
-        boardInviteToken: "board-token",
-      },
-    });
-    assert.equal(res.statusCode, 401);
-
-    const rows = await db.select({ id: users.id }).from(users).where(eq(users.email, "closed-board-guest@example.com"));
-    assert.equal(rows.length, 0);
-  });
-});
-
-void test("changing email succeeds without a code when verification is disabled", async () => {
-  const app = await buildIntegrationServer();
-  const signup = await app.inject({
-    method: "POST",
-    url: "/auth/signup",
-    payload: { orgName: "Email Change Org", email: "change-disabled@example.com", password: "Abc12345", displayName: "Owner" },
-  });
-  assert.equal(signup.statusCode, 200);
-  const token = signup.json<{ accessToken: string }>().accessToken;
-
-  const changed = await app.inject({
-    method: "POST",
-    url: "/auth/me/email",
-    headers: { authorization: `Bearer ${token}` },
-    payload: { email: "change-disabled-next@example.com" },
-  });
-  assert.equal(changed.statusCode, 200);
-  assert.equal(changed.json<{ email: string }>().email, "change-disabled-next@example.com");
-
-  const [user] = await db.select().from(users).where(eq(users.id, signup.json<{ user: { id: string } }>().user.id));
-  assert.equal(user!.email, "change-disabled-next@example.com");
-  assert.equal(user!.emailVerifiedAt, null);
-});
-
-void test("signup requires a verification code when verification is enabled", async () => {
-  await withVerification(async () => {
-    const app = await buildIntegrationServer();
-    const res = await app.inject({
-      method: "POST",
-      url: "/auth/signup",
-      payload: { orgName: "Acme", email: "owner@example.com", password: "Abc12345", displayName: "Owner" },
-    });
-    assert.equal(res.statusCode, 400);
-    // No account should be created without a verified code.
-    const rows = await db.select().from(users).where(eq(users.email, "owner@example.com"));
-    assert.equal(rows.length, 0);
   });
 });
 

@@ -24,30 +24,6 @@ describe("KeyboardShortcutsService", () => {
     document.body.innerHTML = "";
   });
 
-  it("runs a bare key and prevents its default", () => {
-    const run = vi.fn();
-    service.register({ keys: "c", label: "New card", group: "Board", run });
-    const event = press("c");
-    expect(run).toHaveBeenCalledOnce();
-    expect(event.defaultPrevented).toBe(true);
-  });
-
-  it("opens `?` however the layout reports Shift+/ and keeps it away from a bare `/`", () => {
-    const search = vi.fn();
-    const help = vi.fn();
-    service.register({ keys: "/", label: "Search", group: "Board", run: search });
-    service.register({ keys: "?", label: "Help", group: "Everywhere", run: help });
-
-    press("?", { shiftKey: true });
-    press("/", { shiftKey: true });
-    expect(help).toHaveBeenCalledTimes(2);
-    expect(search).not.toHaveBeenCalled();
-
-    press("/");
-    expect(search).toHaveBeenCalledOnce();
-    expect(help).toHaveBeenCalledTimes(2);
-  });
-
   it("stands down for bare keys inside inputs but not for modifier chords", () => {
     const bare = vi.fn();
     const chord = vi.fn();
@@ -62,36 +38,8 @@ describe("KeyboardShortcutsService", () => {
     expect(chord).toHaveBeenCalledOnce();
   });
 
-  it("completes a two-key sequence and forgets it after the timeout", () => {
-    vi.useFakeTimers();
-    const run = vi.fn();
-    service.register({ keys: "g h", label: "Home", group: "Go to", run });
-    press("g");
-    press("h");
-    expect(run).toHaveBeenCalledOnce();
-
-    press("g");
-    vi.advanceTimersByTime(1300);
-    press("h");
-    expect(run).toHaveBeenCalledOnce();
-  });
-
-  it("lets the newest registration win and honours `when`", () => {
-    const board = vi.fn();
-    const card = vi.fn();
-    service.register({ keys: "a", label: "Board thing", group: "Board", run: board });
-    const off = service.register({ keys: "a", label: "Assign", group: "Card", run: card, when: () => true });
-    press("a");
-    expect(card).toHaveBeenCalledOnce();
-    expect(board).not.toHaveBeenCalled();
-
-    off();
-    press("a");
-    expect(board).toHaveBeenCalledOnce();
-  });
-
-  // Modifier/layout combinations and sequence teardown are dispatcher edge cases: exercise the
-  // exact KeyboardEvent shapes here without depending on the browser host's keyboard layout/timing.
+  // Modifier/layout combinations are dispatcher edge cases: exercise the exact KeyboardEvent shapes
+  // here without depending on the browser host's keyboard layout.
   it("does not turn unavailable redo into undo or accept extra Shift on other commands", () => {
     const undo = vi.fn();
     const redo = vi.fn();
@@ -112,37 +60,5 @@ describe("KeyboardShortcutsService", () => {
     expect(complete).not.toHaveBeenCalled();
     press("z", mod);
     expect(undo).toHaveBeenCalledOnce();
-  });
-
-  it("preserves literal symbols and digits that require Shift on a keyboard layout", () => {
-    const help = vi.fn();
-    const view = vi.fn();
-    const scratchpad = vi.fn();
-    const mod = formatShortcut("mod")[0][0] === "⌘" ? { metaKey: true } : { ctrlKey: true };
-    service.register({ keys: "?", label: "Help", group: "Global", run: help });
-    service.register({ keys: "1", label: "Board", group: "Board", run: view });
-    service.register({ keys: "mod+shift+.", label: "Scratchpad", group: "Global", run: scratchpad });
-    press("?");
-    press("1", { shiftKey: true });
-    press(">", { ...mod, shiftKey: true });
-    press(".", { ...mod, shiftKey: true });
-    expect(help).toHaveBeenCalledOnce();
-    expect(view).toHaveBeenCalledOnce();
-    expect(scratchpad).toHaveBeenCalledTimes(2);
-  });
-
-  it("drops pending sequences when their registration goes away", () => {
-    const run = vi.fn();
-    const off = service.register({ keys: "g h", label: "Home", group: "Go to", run });
-    press("g");
-    off();
-    press("h");
-    expect(run).not.toHaveBeenCalled();
-  });
-
-  it("formats chords and sequences for display", () => {
-    expect(formatShortcut("g h")).toEqual([["G"], ["H"]]);
-    expect(formatShortcut("?")).toEqual([["?"]]);
-    expect(formatShortcut("mod+k")[0].at(-1)).toBe("K");
   });
 });

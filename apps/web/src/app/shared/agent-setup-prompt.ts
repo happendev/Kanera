@@ -1,4 +1,4 @@
-export const KANERA_AGENT_SETUP_PROMPT_URL = "https://www.kanera.app/agent-setup/prompt.md";
+const KANERA_AGENT_SETUP_PROMPT_URL = "https://www.kanera.app/agent-setup/prompt.md";
 
 export function buildAgentSetupPrompt(mcpUrl: string): string {
   return [

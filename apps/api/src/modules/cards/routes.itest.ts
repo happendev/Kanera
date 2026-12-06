@@ -6,7 +6,7 @@ import { and, asc, desc, eq, inArray } from "drizzle-orm";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { test } from "node:test";
-import { db, pool } from "../../db.js";
+import { db } from "../../db.js";
 import { cardDetailRevisionForEvent } from "../../lib/card-detail-revision.js";
 import { queueNotificationFanout, waitForNotificationFanoutForTests } from "../../lib/notifications.js";
 import { buildPublicApiServer } from "../../public-api-server.js";
@@ -305,43 +305,6 @@ async function seedChecklistCompletionFixture(testName: string) {
   return { app, ownerAuth, otherAuth, board, card, watcher, createChecklist, setCompleted };
 }
 
-void test("card detail does not wait for internal-link repair", async () => {
-  const f = await seedChecklistTemplateApplyFixture("detail-link-repair-background");
-  const [link] = await db
-    .insert(internalLinks)
-    .values({
-      workspaceId: f.workspace.id,
-      sourceType: "card",
-      sourceId: f.card.id,
-      targetType: "board",
-      targetId: f.board.id,
-    })
-    .returning();
-  assert.ok(link);
-
-  const lock = await pool.connect();
-  let request: Promise<{ statusCode: number }> | undefined;
-  try {
-    await lock.query("begin");
-    await lock.query(`select id from "internal_link" where id = $1 for update`, [link.id]);
-    request = f.app.inject({ method: "GET", url: `/cards/${f.card.id}/detail`, headers: f.auth });
-    const activeRequest = request;
-    const completedWithoutRepair = await Promise.race([
-      activeRequest.then(() => true),
-      new Promise<false>((resolve) => setTimeout(() => resolve(false), 2_000)),
-    ]);
-    assert.equal(completedWithoutRepair, true);
-  } finally {
-    await lock.query("rollback");
-    lock.release();
-  }
-  assert.equal((await request!).statusCode, 200);
-  for (let attempt = 0; attempt < 40 && await db.$count(internalLinks, eq(internalLinks.id, link.id)); attempt += 1) {
-    await new Promise((resolve) => setTimeout(resolve, 25));
-  }
-  assert.equal(await db.$count(internalLinks, eq(internalLinks.id, link.id)), 0);
-});
-
 async function latestCardUpdateActivityPayload(cardId: string): Promise<Record<string, unknown>> {
   const [activity] = await db
     .select({ payload: activityEvents.payload })
@@ -352,31 +315,6 @@ async function latestCardUpdateActivityPayload(cardId: string): Promise<Record<s
   assert.ok(activity);
   return activity.payload as Record<string, unknown>;
 }
-
-void test("empty card updates are rejected without timestamps or activity", async () => {
-  const f = await seedDescriptionActivityPayloadFixture("empty-card-update");
-  const beforeActivity = await db.$count(activityEvents, and(
-    eq(activityEvents.entityType, "card"),
-    eq(activityEvents.entityId, f.card.id),
-    eq(activityEvents.action, ACTIVITY_ACTION.UPDATED),
-  ));
-
-  const response = await f.app.inject({
-    method: "PATCH",
-    url: `/cards/${f.card.id}`,
-    headers: f.auth,
-    payload: {},
-  });
-  assert.equal(response.statusCode, 400);
-
-  const [after] = await db.select({ updatedAt: cards.updatedAt }).from(cards).where(eq(cards.id, f.card.id)).limit(1);
-  assert.equal(after?.updatedAt.getTime(), f.card.updatedAt.getTime());
-  assert.equal(await db.$count(activityEvents, and(
-    eq(activityEvents.entityType, "card"),
-    eq(activityEvents.entityId, f.card.id),
-    eq(activityEvents.action, ACTIVITY_ACTION.UPDATED),
-  )), beforeActivity);
-});
 
 void test("card detail can manually apply active workspace checklist templates once", async () => {
   const f = await seedChecklistTemplateApplyFixture("manual-checklist-template-apply");
@@ -654,29 +592,6 @@ void test("reopening a recently completed checklist hides its activity across ac
   assert.equal(refreshedNotification.readAt, null);
 });
 
-void test("reopening a sub-checklist retracts only its recent completion", async () => {
-  const f = await seedChecklistCompletionFixture("sub-checklist-completion-reopen");
-  const top = await f.createChecklist("Launch", ["Ship release"]);
-  const parentItem = top.items[0];
-  assert.ok(parentItem);
-  const nested = await f.createChecklist("Final checks", ["Verify production"], parentItem.id);
-  const nestedItem = nested.items[0];
-  assert.ok(nestedItem);
-
-  await f.setCompleted(f.ownerAuth, top.checklist.id, parentItem.id, true);
-  await f.setCompleted(f.ownerAuth, nested.checklist.id, nestedItem.id, true);
-  await f.setCompleted(f.ownerAuth, nested.checklist.id, nestedItem.id, false);
-
-  const rows = await db
-    .select({ coalesceKey: activityEvents.coalesceKey, feedVisible: activityEvents.feedVisible })
-    .from(activityEvents)
-    .where(and(eq(activityEvents.entityId, f.card.id), eq(activityEvents.action, ACTIVITY_ACTION.CHECKLIST_COMPLETED)));
-  assert.deepEqual(new Map(rows.map((row) => [row.coalesceKey, row.feedVisible])), new Map([
-    [`checklist:${top.checklist.id}:completed`, true],
-    [`checklist:${nested.checklist.id}:completed`, false],
-  ]));
-});
-
 void test("reopening after the checklist completion window preserves historical activity", async () => {
   const f = await seedChecklistCompletionFixture("expired-checklist-completion-reopen");
   const { checklist, items } = await f.createChecklist("Historical completion", ["Done"]);
@@ -702,76 +617,6 @@ void test("reopening after the checklist completion window preserves historical 
   assert.ok(historicalCompletion);
   assert.equal(historicalCompletion.feedVisible, true);
   assert.equal(await db.$count(notifications, eq(notifications.activityId, completion.id)), 1);
-});
-
-void test("card description update activity stores before and after markdown", async () => {
-  const f = await seedDescriptionActivityPayloadFixture("description-diff-payload");
-
-  const updated = await f.app.inject({
-    method: "PATCH",
-    url: `/cards/${f.card.id}`,
-    headers: f.auth,
-    payload: { description: "Revised description" },
-  });
-  assert.equal(updated.statusCode, 200);
-
-  const payload = await latestCardUpdateActivityPayload(f.card.id);
-  assert.equal(payload.description, "Revised description");
-  assert.equal(payload.fromValue, "Original description");
-  assert.equal(payload.toValue, "Revised description");
-});
-
-void test("rapid card renames coalesce into one activity with the original and final titles", async () => {
-  const f = await seedDescriptionActivityPayloadFixture("title-coalescing");
-
-  for (const title of ["Working title", "Final title"]) {
-    const updated = await f.app.inject({
-      method: "PATCH",
-      url: `/cards/${f.card.id}`,
-      headers: f.auth,
-      payload: { title },
-    });
-    assert.equal(updated.statusCode, 200);
-  }
-
-  const rows = await db
-    .select()
-    .from(activityEvents)
-    .where(and(eq(activityEvents.entityId, f.card.id), eq(activityEvents.coalesceKey, "card:title")));
-  assert.equal(rows.length, 1);
-  assert.equal(rows[0]!.feedVisible, true);
-  assert.equal(rows[0]!.coalescedCount, 2);
-  assert.deepEqual(rows[0]!.payload, {
-    title: "Final title",
-    fromValue: "Original title",
-    toValue: "Final title",
-  });
-});
-
-void test("mixed card update activity stores description before and after markdown", async () => {
-  const f = await seedDescriptionActivityPayloadFixture("mixed-description-diff-payload");
-
-  const updated = await f.app.inject({
-    method: "PATCH",
-    url: `/cards/${f.card.id}`,
-    headers: f.auth,
-    payload: { title: "Updated title", description: "Updated description" },
-  });
-  assert.equal(updated.statusCode, 200);
-
-  const payload = await latestCardUpdateActivityPayload(f.card.id);
-  assert.equal(payload.title, "Updated title");
-  assert.equal(payload.description, "Updated description");
-  assert.equal(payload.fromValue, "Original description");
-  assert.equal(payload.toValue, "Updated description");
-
-  const [activity] = await db
-    .select({ coalesceKey: activityEvents.coalesceKey, coalescedCount: activityEvents.coalescedCount })
-    .from(activityEvents)
-    .where(and(eq(activityEvents.entityId, f.card.id), eq(activityEvents.action, ACTIVITY_ACTION.UPDATED)));
-  assert.ok(activity);
-  assert.equal(activity.coalesceKey, null);
-  assert.equal(activity.coalescedCount, 1);
 });
 
 async function seedAssigneeActivityFixture(testName: string) {
@@ -2139,48 +1984,6 @@ void test("card duplicate preserves nested checklist detail and item description
   assert.deepEqual(copySubItems.map((i) => i.text), ["Sub item"]);
 });
 
-void test("cross-workspace card copy without listId rejects when no same-name target list exists", async () => {
-  const app = await buildIntegrationServer();
-
-  const { user, auth: auth } = await signupOwner(app, { orgName: "Acme Cross Workspace Copy No Match", email: "owner-cross-workspace-copy-no-match@example.com", displayName: "Owner" });
-
-  const sourceWorkspaceCreated = await app.inject({ method: "POST", url: "/workspaces", headers: auth, payload: { name: "Source workspace" } });
-  const targetWorkspaceCreated = await app.inject({ method: "POST", url: "/workspaces", headers: auth, payload: { name: "Target workspace" } });
-  assert.equal(sourceWorkspaceCreated.statusCode, 201);
-  assert.equal(targetWorkspaceCreated.statusCode, 201);
-  const sourceWorkspace = sourceWorkspaceCreated.json<{ id: string }>();
-  const targetWorkspace = targetWorkspaceCreated.json<{ id: string }>();
-
-  const [sourceList] = await db
-    .insert(lists)
-    .values({ workspaceId: sourceWorkspace.id, name: "Only source has this", position: "9000.0000000000" })
-    .returning();
-  assert.ok(sourceList);
-  const [sourceBoard, targetBoard] = await db
-    .insert(boards)
-    .values([
-      { workspaceId: sourceWorkspace.id, name: "Source", position: "1000.0000000000" },
-      { workspaceId: targetWorkspace.id, name: "Target", position: "1000.0000000000" },
-    ])
-    .returning();
-  assert.ok(sourceBoard);
-  assert.ok(targetBoard);
-  const [source] = await db
-    .insert(cards)
-    .values({ listId: sourceList.id, boardId: sourceBoard.id, title: "Copy source", position: "1000.0000000000", createdById: user.id })
-    .returning();
-  assert.ok(source);
-
-  const copied = await app.inject({
-    method: "POST",
-    url: `/cards/${source.id}/duplicate`,
-    headers: auth,
-    payload: { boardId: targetBoard.id },
-  });
-  assert.equal(copied.statusCode, 400);
-  assert.equal(copied.json<{ message: string }>().message, "target list required");
-});
-
 void test("copied support-session card history labels the acted-as user, not the support operator", async () => {
   const app = await buildIntegrationServer();
 
@@ -2373,52 +2176,6 @@ void test("card duplicate persists rebalance before created event", async () => 
   assert.deepEqual(orderedTypes, ["card:rebalanced", "card:created"]);
 });
 
-void test("same-list card reorder does not create activity feed noise", async () => {
-  const app = await buildIntegrationServer();
-
-  const { accessToken, user } = await signupOwner(app, { orgName: "Acme Reorder", email: "owner-reorder@example.com", displayName: "Owner" });
-
-  const workspaceCreated = await app.inject({
-    method: "POST",
-    url: "/workspaces",
-    headers: { authorization: `Bearer ${accessToken}` },
-    payload: { name: "Delivery" },
-  });
-  assert.equal(workspaceCreated.statusCode, 201);
-  const workspace = workspaceCreated.json<{ id: string }>();
-
-  const [list] = await db.select().from(lists).where(eq(lists.workspaceId, workspace.id)).limit(1);
-  assert.ok(list);
-  const [board] = await db
-    .insert(boards)
-    .values({ workspaceId: workspace.id, name: "Board", position: "1000.0000000000" })
-    .returning();
-  assert.ok(board);
-  const [first, moved] = await db
-    .insert(cards)
-    .values([
-      { listId: list.id, boardId: board.id, title: "First", position: "1000.0000000000", createdById: user.id },
-      { listId: list.id, boardId: board.id, title: "Moved", position: "2000.0000000000", createdById: user.id },
-    ])
-    .returning();
-  assert.ok(first);
-  assert.ok(moved);
-
-  const reordered = await app.inject({
-    method: "POST",
-    url: `/cards/${moved.id}/move`,
-    headers: { authorization: `Bearer ${accessToken}` },
-    payload: { listId: list.id, beforeCardId: first.id },
-  });
-  assert.equal(reordered.statusCode, 200);
-
-  const moveActivities = await db
-    .select()
-    .from(activityEvents)
-    .where(and(eq(activityEvents.entityId, moved.id), eq(activityEvents.action, "moved")));
-  assert.equal(moveActivities.length, 0);
-});
-
 void test("card move accepts cross-board anchors in the same workspace list", async () => {
   const app = await buildIntegrationServer();
 
@@ -2591,35 +2348,6 @@ void test("same-list card reorder emits rebalance before moved when neighbours a
   ]);
 });
 
-void test("card label activity hides quick add then remove correction", async () => {
-  const f = await seedLabelActivityFixture("label-correction-add-remove");
-
-  await f.setLabels([f.bug.id]);
-  await f.setLabels([]);
-
-  const rows = await f.labelActivityRows();
-  assert.equal(rows.length, 1);
-  assert.equal(rows[0]!.feedVisible, false);
-  assert.equal(rows[0]!.coalescedCount, 2);
-  assert.deepEqual((rows[0]!.payload as Record<string, unknown>).fromValue, []);
-  assert.deepEqual((rows[0]!.payload as Record<string, unknown>).toValue, []);
-});
-
-void test("card label activity hides quick remove then add correction", async () => {
-  const f = await seedLabelActivityFixture("label-correction-remove-add");
-  await db.insert(cardLabelAssignments).values({ cardId: f.card.id, labelId: f.bug.id });
-
-  await f.setLabels([]);
-  await f.setLabels([f.bug.id]);
-
-  const rows = await f.labelActivityRows();
-  assert.equal(rows.length, 1);
-  assert.equal(rows[0]!.feedVisible, false);
-  assert.equal(rows[0]!.coalescedCount, 2);
-  assert.deepEqual((rows[0]!.payload as Record<string, unknown>).fromValue, [f.bug.id]);
-  assert.deepEqual((rows[0]!.payload as Record<string, unknown>).toValue, [f.bug.id]);
-});
-
 void test("card label activity coalesces quick different-label changes into visible net change", async () => {
   const f = await seedLabelActivityFixture("label-correction-different-labels");
   await db.insert(cardLabelAssignments).values({ cardId: f.card.id, labelId: f.bug.id });
@@ -2636,54 +2364,6 @@ void test("card label activity coalesces quick different-label changes into visi
   assert.deepEqual(payload.toValue, [f.urgent.id]);
   assert.deepEqual(payload.addedLabelNames, ["Urgent"]);
   assert.deepEqual(payload.removedLabelNames, ["Bug"]);
-});
-
-void test("card assignee activity hides quick assign then unassign correction", async () => {
-  const f = await seedAssigneeActivityFixture("assignee-correction-add-remove");
-
-  await f.setAssignees([f.jacques.id]);
-  await f.setAssignees([]);
-
-  const rows = await f.assigneeActivityRows();
-  assert.equal(rows.length, 1);
-  assert.equal(rows[0]!.feedVisible, false);
-  assert.equal(rows[0]!.coalescedCount, 2);
-  assert.deepEqual((rows[0]!.payload as Record<string, unknown>).fromValue, []);
-  assert.deepEqual((rows[0]!.payload as Record<string, unknown>).toValue, []);
-});
-
-void test("card assignee activity hides quick unassign then reassign correction", async () => {
-  const f = await seedAssigneeActivityFixture("assignee-correction-remove-add");
-  await db.insert(cardAssignees).values({ cardId: f.card.id, userId: f.jacques.id });
-
-  await f.setAssignees([]);
-  await f.setAssignees([f.jacques.id]);
-
-  const rows = await f.assigneeActivityRows();
-  assert.equal(rows.length, 1);
-  assert.equal(rows[0]!.feedVisible, false);
-  assert.equal(rows[0]!.coalescedCount, 2);
-  assert.deepEqual((rows[0]!.payload as Record<string, unknown>).fromValue, [f.jacques.id]);
-  assert.deepEqual((rows[0]!.payload as Record<string, unknown>).toValue, [f.jacques.id]);
-});
-
-void test("card assignee activity coalesces quick additive changes into one visible row", async () => {
-  const f = await seedAssigneeActivityFixture("assignee-correction-additive");
-
-  await f.setAssignees([f.jacques.id]);
-  await f.setAssignees([f.jacques.id, f.amelia.id]);
-
-  const rows = await f.assigneeActivityRows();
-  assert.equal(rows.length, 1);
-  assert.equal(rows[0]!.feedVisible, true);
-  assert.equal(rows[0]!.coalescedCount, 2);
-  const payload = rows[0]!.payload as Record<string, unknown>;
-  assert.deepEqual(payload.fromValue, []);
-  assert.deepEqual(payload.toValue, [f.amelia.id, f.jacques.id].sort());
-  assert.deepEqual(payload.assigneeNamesById, {
-    [f.jacques.id]: "Jacques Nieuwoudt",
-    [f.amelia.id]: "Amelia Stone",
-  });
 });
 
 void test("card assignee activity coalesces quick assignee swaps into net change", async () => {

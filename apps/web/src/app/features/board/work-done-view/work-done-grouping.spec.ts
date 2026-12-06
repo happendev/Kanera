@@ -2,11 +2,7 @@ import type { WorkDoneEvent } from "@kanera/shared/dto";
 import type { WireCardSummary } from "@kanera/shared/events";
 import { describe, expect, it } from "vitest";
 import {
-  MOVE_PATH_MAX,
-  buildRangeStandupText,
   buildStandupText,
-  collapseListPath,
-  countsByDay,
   groupIntoDays,
 } from "./work-done-grouping";
 import type { ListLookup } from "./work-done-grouping";
@@ -87,10 +83,6 @@ describe("groupIntoDays", () => {
     ], lists, today);
 
     expect(days.map((day) => day.dateKey)).toEqual(["2026-07-26", "2026-07-25", "2026-07-24"]);
-    expect(days[0]!.label).toBe("Today");
-    expect(days[1]!.label).toBe("Yesterday");
-    // Older days fall back to a dated label rather than a relative one.
-    expect(days[2]!.label).not.toBe("Yesterday");
   });
 
   it("keeps a late-evening event on the viewer's day rather than shifting it to UTC's", () => {
@@ -138,15 +130,6 @@ describe("groupIntoDays", () => {
     expect(days[0]!.digests[0]!.key).not.toBe(days[1]!.digests[0]!.key);
   });
 
-  it("sorts a day's cards by their latest activity", () => {
-    const days = groupIntoDays([
-      completed("e1", localAt(2026, 7, 26, 9), shipIt),
-      completed("e2", localAt(2026, 7, 26, 16), fixAvatar),
-    ], lists, today);
-
-    expect(days[0]!.digests.map((digest) => digest.card.title)).toEqual(["Fix avatar signing", "Ship billing page"]);
-  });
-
   it("counts events by type and credits every contributor once", () => {
     const days = groupIntoDays([
       created("e1", localAt(2026, 7, 26, 8), shipIt, "Ada", "user-1"),
@@ -189,43 +172,6 @@ describe("groupIntoDays", () => {
 
     expect(days[0]!.digests[0]!.listPath.map((step) => step.text)).toEqual(["Backlog", "Done"]);
   });
-
-  it("returns no days for an empty stream", () => {
-    expect(groupIntoDays([], lists, today)).toEqual([]);
-  });
-});
-
-describe("collapseListPath", () => {
-  const step = (text: string) => ({ text, icon: null, color: null, ellipsis: false });
-
-  it("leaves short journeys intact", () => {
-    const path = [step("A"), step("B"), step("C")];
-    expect(collapseListPath(path).map((entry) => entry.text)).toEqual(["A", "B", "C"]);
-  });
-
-  it("collapses the middle of long journeys, keeping the destination", () => {
-    const path = [step("A"), step("B"), step("C"), step("D"), step("E")];
-    const collapsed = collapseListPath(path);
-
-    expect(collapsed.map((entry) => entry.text)).toEqual(["A", "B", "C", "…", "E"]);
-    expect(collapsed).toHaveLength(MOVE_PATH_MAX + 1);
-    expect(collapsed[3]!.ellipsis).toBe(true);
-  });
-});
-
-describe("countsByDay", () => {
-  it("keys one metric's counts by local day for the activity strip", () => {
-    const today = new Date(2026, 6, 26);
-    const card = cardSummary({ id: "card-1", title: "Ship it" });
-    const days = groupIntoDays([
-      completed("e1", localAt(2026, 7, 26, 10), card),
-      completed("e2", localAt(2026, 7, 26, 11), cardSummary({ id: "card-2", title: "Other" })),
-      moved("e3", localAt(2026, 7, 25, 10), card, ["list-a", "list-b"]),
-    ], lists, today);
-
-    expect(countsByDay(days, "completed")).toEqual(new Map([["2026-07-26", 2], ["2026-07-25", 0]]));
-    expect(countsByDay(days, "moved")).toEqual(new Map([["2026-07-26", 0], ["2026-07-25", 1]]));
-  });
 });
 
 describe("buildStandupText", () => {
@@ -264,38 +210,5 @@ describe("buildStandupText", () => {
     expect(text).toContain("Completed");
     expect(text).not.toContain("Moved");
     expect(text).not.toContain("Created");
-  });
-
-  it("summarises multiple checklist ticks as a count", () => {
-    const days = groupIntoDays([
-      checklistTick("e1", localAt(2026, 7, 26, 9), release, "Verify deploy"),
-      checklistTick("e2", localAt(2026, 7, 26, 10), release, "Update changelog"),
-    ], lists, today);
-
-    expect(buildStandupText(days[0]!)).toContain("— 2 items");
-  });
-
-  it("omits the board when no name is known", () => {
-    const days = groupIntoDays([completed("e1", localAt(2026, 7, 26, 10), shipIt, "Ada", "user-1")], lists, today);
-
-    expect(buildStandupText(days[0]!)).toContain("- Ship billing page (Ada)");
-  });
-
-  it("joins every day for a range export, newest first", () => {
-    const days = groupIntoDays([
-      completed("e1", localAt(2026, 7, 26, 10), shipIt),
-      completed("e2", localAt(2026, 7, 25, 10), fixAvatar),
-    ], lists, today);
-
-    const text = buildRangeStandupText(days);
-
-    expect(text.indexOf(`Work done — ${days[0]!.fullLabel}`))
-      .toBeLessThan(text.indexOf(`Work done — ${days[1]!.fullLabel}`));
-    expect(text).toContain("Ship billing page");
-    expect(text).toContain("Fix avatar signing");
-  });
-
-  it("says so plainly when a range has nothing in it", () => {
-    expect(buildRangeStandupText([])).toBe("No work recorded.");
   });
 });

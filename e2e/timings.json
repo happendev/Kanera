@@ -1,7 +1,6 @@
 {
   "measuredAt": "2026-10-29T19:16:46.952Z",
   "files": {
-    "account-settings-pages.spec.ts": 19902,
     "agent-files.spec.ts": 13312,
     "angular-editor-races.spec.ts": 84736,
     "angular-session-races.spec.ts": 14694,
@@ -37,7 +36,6 @@
     "in-progress-lists.spec.ts": 36834,
     "keyboard-shortcuts.spec.ts": 31501,
     "lane-insert.spec.ts": 27975,
-    "lightbox-touch.spec.ts": 10761,
     "live-card-edits.spec.ts": 62554,
     "mcp-checklists.spec.ts": 13465,
     "mcp-events.spec.ts": 10021,
@@ -45,7 +43,6 @@
     "mentions.spec.ts": 16585,
     "mfa-invite.spec.ts": 18204,
     "notes-toggle.spec.ts": 30632,
-    "offline-navigation.spec.ts": 13700,
     "offline-team-overview.spec.ts": 18947,
     "offline-up-next.spec.ts": 14905,
     "offline-views.spec.ts": 54212,
@@ -64,9 +61,7 @@
     "time-tracking.spec.ts": 8410,
     "timeline-notifications.spec.ts": 46465,
     "timeline.spec.ts": 137653,
-    "unchanged-edits.spec.ts": 6878,
     "user-profile.spec.ts": 22279,
-    "work-table-folds.spec.ts": 12913,
     "workspace-board-order.spec.ts": 10947
   }
 }

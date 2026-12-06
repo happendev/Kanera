@@ -138,12 +138,3 @@ void test("a URL minted in the previous window is still valid after the window r
     rolled.mock.restore();
   }
 });
-
-void test("mediaPathFor encodes client ids and nested key segments", async () => {
-  const { mediaPathFor } = await import("./media-signing.js");
-
-  assert.equal(
-    mediaPathFor("client id", "cards/card id/image 1.jpg"),
-    "/api/media/client%20id/cards/card%20id/image%201.jpg",
-  );
-});

@@ -34,7 +34,7 @@ export function clampPxPerDay(px: number): number {
  * header changes granularity as a zoom passes through them rather than at fixed steps.
  */
 export type TimelineScale = "day" | "week" | "month";
-export function timelineScale(pxPerDay: number): TimelineScale {
+function timelineScale(pxPerDay: number): TimelineScale {
   return pxPerDay >= 22 ? "day" : pxPerDay >= 7 ? "week" : "month";
 }
 

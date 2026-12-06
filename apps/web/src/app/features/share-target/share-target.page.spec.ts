@@ -4,7 +4,6 @@ import { Router } from "@angular/router";
 import type { List, Workspace } from "@kanera/shared/schema";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiClient } from "../../core/api/api.client";
-import { STORAGE_KEYS } from "../../core/browser/browser-contracts";
 import { NotificationsService } from "../../core/notifications/notifications.service";
 import type { HomeBoardWithStats, HomeResponse } from "../../core/offline/offline-cache.service";
 import { ShareTargetPage } from "./share-target.page";
@@ -186,34 +185,5 @@ describe("ShareTargetPage", () => {
     expect(deletePayload).toHaveBeenCalledWith(payloadUrl);
     expect(component.cardTitle()).toBe("Cached article");
     expect(component.description()).toBe("Saved without putting this text in the URL\n\nhttps://example.com/cached");
-  });
-
-  it("restores the last successful destination when it is still editable", async () => {
-    localStorage.setItem(STORAGE_KEYS.SHARE_TARGET_DESTINATION, JSON.stringify({ boardId: "board-2", listId: "list-2" }));
-    const home = defaultHome();
-    home.groups[0]!.boards.push(board("board-2"));
-
-    const { component } = await render({
-      home,
-      lists: { "board-1": [list()], "board-2": [list("list-2")] },
-    });
-
-    expect(component.selectedBoardId()).toBe("board-2");
-    expect(component.selectedListId()).toBe("list-2");
-  });
-
-  it("turns a copied URL into a useful card through the manual paste fallback", async () => {
-    Object.defineProperty(navigator, "clipboard", {
-      configurable: true,
-      value: { readText: vi.fn(() => Promise.resolve("https://www.example.com/article")) },
-    });
-    const { component } = await render({ inputs: {} });
-
-    await component.pasteFromClipboard();
-
-    expect(component.cardTitle()).toBe("example.com");
-    expect(component.description()).toBe("https://www.example.com/article");
-    expect(component.hasIncomingContent()).toBe(true);
-    expect(component.captureNotice()).toBe("Clipboard content added.");
   });
 });

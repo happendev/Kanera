@@ -57,7 +57,7 @@ function openBrowser(url: string): void {
 }
 
 /** Honour the parser's normalized `--no-browser` representation before launching anything. */
-export function openBrowserIfEnabled(
+function openBrowserIfEnabled(
   flags: CommandContext["flags"],
   url: string,
   launch: (target: string) => void = openBrowser,

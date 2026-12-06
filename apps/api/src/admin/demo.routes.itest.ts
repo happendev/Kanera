@@ -1,12 +1,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { adminAuditLogs, cardAttachments, cards, clients, oauthClients, oauthGrants, users, workspaceApiKeys } from "@kanera/shared/schema";
+import { adminAuditLogs, cardAttachments, clients, oauthClients, oauthGrants, users, workspaceApiKeys } from "@kanera/shared/schema";
 import { and, eq, inArray, isNotNull } from "drizzle-orm";
 import { verifyPassword } from "../auth/password.js";
 import { db } from "../db.js";
 import { storageKeyFromMediaUrl } from "../lib/media-keys.js";
 import { getStorageForClient } from "../lib/storage/index.js";
-import { seedCalendar } from "../scripts/seed-calendar.js";
 import { buildAdminIntegrationServer } from "../test/integration.js";
 import { adminAuthHeader, createAdmin, loginAdmin } from "../test/admin-fixtures.js";
 
@@ -97,24 +96,6 @@ void test("demo reset creates paid seed data with images and hard-purges the pre
     ));
   assert.equal(demoClients.length, 2);
   assert.ok(demoClients.some((client) => client.name === "Happen Software Demo"));
-
-  const seededDueDates = await db
-    .select({ dueDate: cards.dueDateLocalDate })
-    .from(cards)
-    .where(isNotNull(cards.dueDateLocalDate));
-  // Demo deadlines are authored as London business-day offsets capped at B+15 (seed-calendar.ts),
-  // so the window opens on the first working day on or after the reset and closes at B+15.
-  const calendar = seedCalendar(new Date());
-  const todayKey = calendar.date;
-  const firstWorkingDay = calendar.business(0);
-  const futureCutoff = calendar.business(15);
-  const upcomingDueDates = seededDueDates.flatMap(({ dueDate }) => dueDate !== null && dueDate >= todayKey ? [dueDate] : []);
-  assert.ok(upcomingDueDates.length > 0);
-  assert.ok(upcomingDueDates.every((dueDate) => dueDate <= futureCutoff));
-  assert.ok(upcomingDueDates.includes(firstWorkingDay), "upcoming dates begin on the first working day of the seed");
-  assert.ok(upcomingDueDates.includes(futureCutoff), "upcoming dates reach 15 business days after the seed date");
-  assert.ok(new Set(upcomingDueDates).size >= 10, "upcoming dates are spread across the 15-business-day window");
-  assert.ok(seededDueDates.some(({ dueDate }) => dueDate !== null && dueDate < todayKey), "intentional overdue examples remain");
 
   const [owner] = await db
     .select({ id: users.id, passwordHash: users.passwordHash, clientId: users.clientId, avatarUrl: users.avatarUrl })

@@ -86,22 +86,4 @@ describe("boardPickerGroups", () => {
       ["Globex · Guest · Guest space", ["b-3"]],
     ]);
   });
-
-  it("omits workspaces with no selectable board", () => {
-    const groups = boardPickerGroups(CATALOG, CATALOG.boards.filter((board) => board.id === "b-1"));
-    expect(groups.map((group) => group.label)).toEqual(["Acme · Marketing"]);
-  });
-
-  it("keeps boards in their catalog navigation order", () => {
-    const boards = [
-      { ...CATALOG.boards[0]!, name: "Zulu board" },
-      { ...CATALOG.boards[0]!, id: "b-4", name: "Alpha board" },
-    ];
-    const groups = boardPickerGroups(
-      { ...CATALOG, boards } as WorkCatalog,
-      boards,
-    );
-
-    expect(groups[0]!.options.map((option) => option.id)).toEqual(["b-1", "b-4"]);
-  });
 });

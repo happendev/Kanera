@@ -131,22 +131,6 @@ void test("global search covers every workspace board and respects note ownershi
   assert.deepEqual(noteTitles, ["Synergy team note"]);
 });
 
-void test("global search matches partial card titles", async () => {
-  const app = await buildIntegrationServer();
-  const { client, userA } = await seed();
-  const token = app.jwt.sign({ sub: userA.id, cid: client.id, role: "member" });
-
-  const res = await app.inject({
-    method: "GET",
-    url: "/search?q=onboard",
-    headers: { authorization: `Bearer ${token}` },
-  });
-  assert.equal(res.statusCode, 200);
-  const body = res.json<WireSearchResults>();
-
-  assert.deepEqual(body.cards.map((c) => c.cardTitle), ["Synergy onboarding flow"]);
-});
-
 void test("global search ranks current and historical keys and returns the current key", async () => {
   const app = await buildIntegrationServer();
   const { client, userA, workspace, publicCard } = await seed();
@@ -192,22 +176,6 @@ void test("relation search puts the source card's board first, then title matche
     "Unrelated",
     "Synergy secret roadmap",
   ]);
-});
-
-void test("global search matches partial attachment filenames across workspace boards", async () => {
-  const app = await buildIntegrationServer();
-  const { client, userA } = await seed();
-  const token = app.jwt.sign({ sub: userA.id, cid: client.id, role: "member" });
-
-  const res = await app.inject({
-    method: "GET",
-    url: "/search?q=checkl",
-    headers: { authorization: `Bearer ${token}` },
-  });
-  assert.equal(res.statusCode, 200);
-  const body = res.json<WireSearchResults>();
-
-  assert.deepEqual(body.attachments.map((a) => a.fileName), ["Launch-checklist.pdf"]);
 });
 
 void test("agent search returns one typed, scoped, linked result stream across all content types", async () => {

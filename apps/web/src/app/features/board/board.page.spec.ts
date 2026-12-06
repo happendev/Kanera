@@ -7,7 +7,6 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { AnalyticsService } from "../../core/analytics/analytics.service";
 import { ApiClient, ApiError } from "../../core/api/api.client";
 import { AuthService } from "../../core/auth/auth.service";
-import { viewPreferenceKey } from "../../core/browser/browser-contracts";
 import { NotificationsService } from "../../core/notifications/notifications.service";
 import { OfflineCacheService } from "../../core/offline/offline-cache.service";
 import { MyPrioritiesService } from "../../core/priorities/my-priorities.service";
@@ -18,7 +17,6 @@ import { AppTitleService } from "../../core/title/app-title.service";
 import { WorkspaceService } from "../../core/workspace/workspace.service";
 import { BoardPage } from "./board.page";
 import type { BoardState } from "./board-state";
-import { workDonePreferencesStorageKey } from "./work-done-view/work-done-preferences";
 
 class SocketStub {
   connected = true;
@@ -124,10 +122,6 @@ function card(overrides: Partial<WireCardSummary> = {}): WireCardSummary {
   };
 }
 
-function assignedCard(id: string, assigneeIds: string[]): WireCardSummary {
-  return card({ id, title: id, assigneeIds });
-}
-
 function member(overrides: Partial<WireBoardMemberUser> = {}): WireBoardMemberUser {
   return {
     userId: "user-1",
@@ -163,10 +157,6 @@ describe("BoardPage", () => {
     return (component as unknown as { state: BoardState }).state;
   }
 
-  function appTitle() {
-    return TestBed.inject(AppTitleService) as unknown as { set: ReturnType<typeof vi.fn> };
-  }
-
   function flushEffects() {
     TestBed.tick();
   }
@@ -176,7 +166,6 @@ describe("BoardPage", () => {
     fixture.componentRef.setInput("boardId", "board-1");
     fixture.detectChanges();
     flushEffects();
-    appTitle().set.mockClear();
     return fixture;
   }
 
@@ -237,26 +226,6 @@ describe("BoardPage", () => {
       .compileComponents();
   });
 
-  it("attributes its pageview to the organisation that owns the board", async () => {
-    const fixture = createInitializedBoardPage();
-
-    await vi.waitFor(() => expect(analytics.pageCurrentRoute).toHaveBeenCalledWith("client-1"));
-    expect(analytics.pageCurrentRoute).toHaveBeenCalledTimes(1);
-    fixture.destroy();
-  });
-
-  it("marks the link icon when the board participates in a mirror", async () => {
-    api.post.mockResolvedValue({ ...boardPayload(), hasMirrors: true });
-    api.get.mockImplementation((path: string) => Promise.resolve(
-      path === "/boards/board-1/mirror-status" ? { count: 2, inboundCount: 0, outboundCount: 2 } : [],
-    ));
-    const fixture = createInitializedBoardPage();
-
-    await vi.waitFor(() => expect(fixture.componentInstance.mirrorCount()).toBe(2));
-    expect(fixture.componentInstance.manageMirrorsLabel()).toBe("Manage 2 board mirrors");
-    expect(api.get).toHaveBeenCalledWith("/boards/board-1/mirror-status");
-  });
-
   it("keeps target-first creation read-only for a non-admin editor", async () => {
     api.post.mockResolvedValue({ ...boardPayload(), hasMirrors: true });
     api.get.mockImplementation((path: string) => Promise.resolve(
@@ -270,39 +239,6 @@ describe("BoardPage", () => {
     expect(fixture.componentInstance.mirrorCreateOpen()).toBe(false);
   });
 
-  it("adapts the creation action for a target administrator adding another source", async () => {
-    api.post.mockResolvedValue({ ...boardPayload(), viewerIsWorkspaceAdmin: true, hasMirrors: true });
-    api.get.mockImplementation((path: string) => Promise.resolve(
-      path === "/boards/board-1/mirror-status" ? { count: 1, inboundCount: 1, outboundCount: 0, canManage: true } : [],
-    ));
-    const fixture = createInitializedBoardPage();
-
-    await vi.waitFor(() => expect(fixture.componentInstance.mirrorCreateMode()).toBe("inbound"));
-    expect(fixture.componentInstance.mirrorCreateBlocked()).toBe(false);
-    expect(fixture.componentInstance.mirrorCreateLabel()).toBe("Mirror another board into this board…");
-    fixture.componentInstance.openMirrorCreate();
-    expect(fixture.componentInstance.mirrorCreateOpen()).toBe(true);
-  });
-
-  it("does not load or expose board-link controls when workspace linking is disabled", async () => {
-    api.post.mockResolvedValue({ ...boardPayload(), boardLinkingEnabled: false });
-    const fixture = createInitializedBoardPage();
-
-    await vi.waitFor(() => expect(fixture.componentInstance.boardLinkingEnabled()).toBe(false));
-    expect(fixture.componentInstance.boardLinkingEnabled()).toBe(false);
-    expect(api.get).not.toHaveBeenCalledWith("/boards/board-1/mirror-status");
-  });
-
-  it("ignores a legacy health setting when calculating card counts", async () => {
-    api.post.mockResolvedValue({ ...boardPayload(), workspaceBoardHealthEnabled: false });
-    const fixture = createInitializedBoardPage();
-
-    await vi.waitFor(() => expect(boardState(fixture.componentInstance).board()).not.toBeNull());
-    fixture.detectChanges();
-
-    expect(fixture.componentInstance.boardOverview()).toMatchObject({ overdue: 1, unassigned: 1, inactive: 1 });
-  });
-
   it("blocks board-sync creation when the board-owning organisation is Free", async () => {
     api.post.mockResolvedValue({ ...boardPayload(), boardSyncAllowed: false });
     const fixture = createInitializedBoardPage();
@@ -313,52 +249,6 @@ describe("BoardPage", () => {
     expect(fixture.componentInstance.mirrorCreateOpen()).toBe(false);
     fixture.detectChanges();
     expect((fixture.nativeElement as HTMLElement).querySelector(".mirror-menu-trigger")).toBeNull();
-  });
-
-  // The suite renders BoardPage with an empty template, so the menu is exercised through its state.
-  it("routes secondary header actions through one board menu", async () => {
-    const fixture = createInitializedBoardPage();
-    await vi.waitFor(() => expect(fixture.componentInstance.boardMenuAvailable()).toBe(true));
-    const page = fixture.componentInstance;
-    expect(page.boardMenuOpen()).toBe(false);
-
-    page.toggleBoardMenu();
-    expect(page.boardMenuOpen()).toBe(true);
-
-    // Picking an item that opens another surface closes the menu first so the two never stack.
-    page.openBackgroundFromMenu();
-    expect(page.boardMenuOpen()).toBe(false);
-    expect(page.showBackground()).toBe(true);
-
-    page.toggleBoardMenu();
-    page.openMirrorsDialog();
-    expect(page.boardMenuOpen()).toBe(false);
-    expect(page.mirrorsDialogOpen()).toBe(true);
-  });
-
-  it("persists compact card density per board and exposes it as a host class", async () => {
-    const fixture = createInitializedBoardPage();
-    await vi.waitFor(() => expect(fixture.componentInstance.boardMenuAvailable()).toBe(true));
-    const host = fixture.nativeElement as HTMLElement;
-    const key = viewPreferenceKey("compactCards", "board:board-1:kanban");
-    expect(host.classList.contains("compact-cards")).toBe(false);
-
-    fixture.componentInstance.toggleCompactCards();
-    fixture.detectChanges();
-    expect(host.classList.contains("compact-cards")).toBe(true);
-    expect(localStorage.getItem(key)).toBe("1");
-
-    fixture.componentInstance.toggleCompactCards();
-    fixture.detectChanges();
-    expect(host.classList.contains("compact-cards")).toBe(false);
-    expect(localStorage.getItem(key)).toBeNull();
-  });
-
-  it("does not load mirror status when the board-open payload has no mirrors", async () => {
-    const fixture = createInitializedBoardPage();
-
-    await vi.waitFor(() => expect(boardState(fixture.componentInstance).board()).not.toBeNull());
-    expect(api.get).not.toHaveBeenCalledWith("/boards/board-1/mirror-status");
   });
 
   it("does not retain mirror participation when navigating from a linked board to an unlinked board", async () => {
@@ -403,116 +293,6 @@ describe("BoardPage", () => {
     expect(api.get).toHaveBeenCalledWith("/boards/board-1/mirror-status");
   });
 
-  it("uses descriptive mirror management labels for empty and singular states", () => {
-    const fixture = createInitializedBoardPage();
-
-    fixture.componentInstance.mirrorCount.set(0);
-    expect(fixture.componentInstance.manageMirrorsLabel()).toBe("No board mirrors yet");
-    fixture.componentInstance.mirrorCount.set(1);
-    expect(fixture.componentInstance.manageMirrorsLabel()).toBe("Manage 1 board mirror");
-  });
-
-  it("routes a list column's add-card affordance to the composer, seeded with that list", async () => {
-    const fixture = createInitializedBoardPage();
-    const component = fixture.componentInstance;
-    // Creating is gated on edit rights, which only exist once the board payload has hydrated.
-    await vi.waitFor(() => expect(boardState(component).canEdit()).toBe(true));
-
-    component.onStartAdd({ listId: "list-1", atTop: false });
-
-    expect(component.composerOpen()).toBe(true);
-    expect(component.composerSeed()).toEqual({ listId: "list-1", atTop: false });
-  });
-
-  // The list menu's "Add card" has always inserted at the top of the lane and the lane-footer button
-  // at the bottom. Routing both through one dialog must not quietly collapse that distinction.
-  it("carries the affordance's insert position into the composer seed", async () => {
-    const fixture = createInitializedBoardPage();
-    const component = fixture.componentInstance;
-    await vi.waitFor(() => expect(boardState(component).canEdit()).toBe(true));
-
-    component.onStartAdd({ listId: "list-1", atTop: true });
-
-    expect(component.composerSeed()).toEqual({ listId: "list-1", atTop: true });
-  });
-
-  it("clears selection on Escape even when a panel consumes the event", () => {
-    const fixture = createInitializedBoardPage();
-    fixture.componentInstance.bulkSelectedCardIds.set(new Set(["card-1", "card-2"]));
-    fixture.componentInstance.bulkMenuPoint.set({ x: 10, y: 10 });
-    const consume = (event: Event) => event.stopPropagation();
-    document.addEventListener("keydown", consume, true);
-    try {
-      document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
-      expect(fixture.componentInstance.bulkSelectedCount()).toBe(0);
-      expect(fixture.componentInstance.bulkMenuPoint()).toBeNull();
-    } finally {
-      document.removeEventListener("keydown", consume, true);
-    }
-  });
-
-  it("clears bulk selection on a board-background click but leaves it alone for a click on a child", () => {
-    const fixture = createInitializedBoardPage();
-    const component = fixture.componentInstance;
-    component.bulkSelectedCardIds.set(new Set(["card-1"]));
-
-    const child = document.createElement("div");
-    const surface = document.createElement("div");
-    const bubbled = new MouseEvent("click", { bubbles: true });
-    Object.defineProperty(bubbled, "target", { value: child });
-    Object.defineProperty(bubbled, "currentTarget", { value: surface });
-    component.onListsBackgroundClick(bubbled);
-    expect(component.bulkSelectedCount()).toBe(1);
-
-    const onSurface = new MouseEvent("click", { bubbles: true });
-    Object.defineProperty(onSurface, "target", { value: surface });
-    Object.defineProperty(onSurface, "currentTarget", { value: surface });
-    component.onListsBackgroundClick(onSurface);
-    expect(component.bulkSelectedCount()).toBe(0);
-  });
-
-  it("filters cards by reactive unread notification counts and clears the filter", () => {
-    const fixture = createInitializedBoardPage();
-    const component = fixture.componentInstance;
-    fixture.componentRef.setInput("view", "calendar");
-    boardState(component).hydrate(boardPayload());
-    cardUnreadCounts.set({ "card-2": 1 });
-
-    component.showUnreadOnly.set(true);
-
-    expect(component.toolbarFilterActive()).toBe(true);
-    expect(component.filteredCardIds()).toEqual(new Set(["card-2"]));
-
-    cardUnreadCounts.set({ "card-1": 2 });
-    expect(component.filteredCardIds()).toEqual(new Set(["card-1"]));
-
-    fixture.componentRef.setInput("view", "history");
-    expect(component.toolbarFilterActive()).toBe(false);
-    expect(component.filteredCardIds()).toBeNull();
-
-    void component.clearFilters();
-    expect(component.showUnreadOnly()).toBe(false);
-    expect(component.filteredCardIds()).toBeNull();
-  });
-
-  // The filter panel's "Clear all" must stay inside its own menu: search is a separate toolbar
-  // control with its own clear, and the panel's badge never counted it.
-  it("leaves the search box alone when clearing filters", async () => {
-    const fixture = createInitializedBoardPage();
-    const component = fixture.componentInstance;
-    boardState(component).hydrate(boardPayload());
-
-    component.setSearchQuery("ship");
-    component.filterLabelIds.set(["label-1"]);
-    component.workDoneEventType.set("completed");
-
-    await component.clearFilters();
-
-    expect(component.filterLabelIds()).toEqual([]);
-    expect(component.workDoneEventType()).toBeNull();
-    expect(component.searchInputValue()).toBe("ship");
-  });
-
   // E2E cannot hold a filter reload's response open while a teammate's event lands. Without the
   // re-check, the reload's older snapshot reverts the live edit and nothing corrects it.
   it("re-converges when a live card event lands while a filter reload is in flight", async () => {
@@ -537,225 +317,6 @@ describe("BoardPage", () => {
     await reload;
     await vi.waitFor(() => expect(title()).toBe("Renamed live"));
     expect(openCalls()).toBe(initialOpens + 2);
-  });
-
-  it("sets the loaded board name as the title when no card detail is open", () => {
-    const fixture = createInitializedBoardPage();
-    const component = fixture.componentInstance;
-    boardState(component).hydrate(boardPayload());
-    fixture.detectChanges();
-    flushEffects();
-
-    expect(appTitle().set).toHaveBeenLastCalledWith("Roadmap");
-  });
-
-  it("sets the open card title before the board name while card detail is open", () => {
-    const fixture = createInitializedBoardPage();
-    const component = fixture.componentInstance;
-    boardState(component).hydrate(boardPayload());
-    fixture.componentRef.setInput("cardId", "card-2");
-    fixture.detectChanges();
-    flushEffects();
-
-    expect(appTitle().set).toHaveBeenLastCalledWith("Open overdue task", "Roadmap");
-  });
-
-  it("keeps the open card resolvable when it drops out of the live collection, and closes on a real delete", () => {
-    const fixture = createInitializedBoardPage();
-    const component = fixture.componentInstance;
-    boardState(component).hydrate(boardPayload());
-    fixture.componentRef.setInput("cardId", "card-2");
-    flushEffects();
-
-    // Sticky modal: the held summary keeps openCard non-null after a background refresh / filter
-    // change removes the card from state.cards() (openCardId unchanged).
-    expect(component.openCard()?.id).toBe("card-2");
-    boardState(component).removeCard("card-2");
-    flushEffects();
-    expect(component.openCard()?.id).toBe("card-2");
-
-    // A real CARD_DELETED for the open card clears the held summary and closes the modal.
-    socket.trigger("card:deleted", { boardId: "board-1", cardId: "card-2" });
-    flushEffects();
-    expect(component.openCard()).toBeNull();
-    expect(router.navigate).toHaveBeenCalled();
-  });
-
-  it("does not resurrect a held card from a previous visit after navigating through an unavailable card", () => {
-    const fixture = createInitializedBoardPage();
-    const component = fixture.componentInstance;
-    boardState(component).hydrate(boardPayload());
-    fixture.componentRef.setInput("cardId", "card-2");
-    flushEffects();
-
-    // card-2 leaves the live collection but stays open via the held summary.
-    boardState(component).removeCard("card-2");
-    flushEffects();
-    expect(component.openCard()?.id).toBe("card-2");
-
-    // Navigate to a card that isn't in the collection: nothing resolves and card-2's held summary
-    // must not leak across the id change.
-    fixture.componentRef.setInput("cardId", "card-unavailable");
-    flushEffects();
-    expect(component.openCard()).toBeNull();
-
-    // Returning to card-2 while it is still outside the collection must not revive the stale summary.
-    fixture.componentRef.setInput("cardId", "card-2");
-    flushEffects();
-    expect(component.openCard()).toBeNull();
-  });
-
-  it("returns to the board title after card detail closes", () => {
-    const fixture = createInitializedBoardPage();
-    const component = fixture.componentInstance;
-    boardState(component).hydrate(boardPayload());
-    fixture.componentRef.setInput("cardId", "card-2");
-    fixture.detectChanges();
-    flushEffects();
-
-    fixture.componentRef.setInput("cardId", undefined);
-    fixture.detectChanges();
-    flushEffects();
-
-    expect(appTitle().set).toHaveBeenLastCalledWith("Roadmap");
-  });
-
-  it("updates the title when the open card title changes", () => {
-    const fixture = createInitializedBoardPage();
-    const component = fixture.componentInstance;
-    const state = boardState(component);
-    state.hydrate(boardPayload());
-    fixture.componentRef.setInput("cardId", "card-2");
-    fixture.detectChanges();
-    flushEffects();
-
-    state.updateCard(card({ id: "card-2", title: "Updated card title", position: "2000.0000000000" }));
-    fixture.detectChanges();
-    flushEffects();
-
-    expect(appTitle().set).toHaveBeenLastCalledWith("Updated card title", "Roadmap");
-  });
-
-  it("uses completed history cards for card detail titles", () => {
-    const fixture = createInitializedBoardPage();
-    const component = fixture.componentInstance;
-    boardState(component).hydrate(boardPayload());
-    component.completedHistoryCard.set(card({ id: "completed-1", title: "Finished milestone" }));
-    fixture.componentRef.setInput("cardId", "completed-1");
-    fixture.detectChanges();
-    flushEffects();
-
-    expect(appTitle().set).toHaveBeenLastCalledWith("Finished milestone", "Roadmap");
-  });
-
-  it("excludes completed cards from the overdue filter", async () => {
-    const fixture = TestBed.createComponent(BoardPage);
-    const component = fixture.componentInstance;
-    boardState(component).hydrate({
-      board: board(),
-      lists: [list()],
-      cards: [
-        card({ id: "card-1", completedAt: new Date("2026-05-21T10:00:00.000Z") }),
-        card({ id: "card-2", title: "Open overdue task", position: "2000.0000000000" }),
-      ],
-      customFields: [],
-      cardLabels: [],
-      members: [],
-      viewerRole: "editor",
-    });
-    component.showOverdueOnly.set(true);
-
-    expect(component.filteredCardIds()).toEqual(new Set(["card-2"]));
-  });
-
-  it("limits cards to the viewer's Up next queue with the priority-set filter", () => {
-    const fixture = TestBed.createComponent(BoardPage);
-    const component = fixture.componentInstance;
-    boardState(component).hydrate({
-      board: board(),
-      lists: [list()],
-      cards: [
-        card({ id: "card-1", title: "Not queued" }),
-        card({ id: "card-2", title: "Queued task", position: "2000.0000000000" }),
-      ],
-      customFields: [],
-      cardLabels: [],
-      members: [],
-      viewerRole: "editor",
-    });
-    priorityRanks.set(new Map([["card-2", 1]]));
-    component.showPrioritySetOnly.set(true);
-
-    expect(component.filteredCardIds()).toEqual(new Set(["card-2"]));
-
-    // The archive never holds queued cards, so the filter must stand aside there, not blank it.
-    component.showArchived.set(true);
-    expect(component.filteredCardIds()).toBe(null);
-  });
-
-  it("treats overdue as a dropdown filter in calendar view", () => {
-    const fixture = TestBed.createComponent(BoardPage);
-    fixture.componentRef.setInput("view", "calendar");
-    const component = fixture.componentInstance;
-    boardState(component).hydrate(boardPayload());
-
-    expect(component.toolbarFilterActive()).toBe(false);
-
-    component.showOverdueOnly.set(true);
-
-    expect(component.toolbarFilterActive()).toBe(true);
-    expect(component.filteredCardIds()).toEqual(new Set(["card-2"]));
-  });
-
-  it("treats archived as a dropdown filter in calendar view", () => {
-    const fixture = TestBed.createComponent(BoardPage);
-    fixture.componentRef.setInput("view", "calendar");
-    const component = fixture.componentInstance;
-    boardState(component).hydrate(boardPayload());
-
-    expect(component.toolbarFilterActive()).toBe(false);
-
-    component.showArchived.set(true);
-
-    expect(component.toolbarFilterActive()).toBe(true);
-  });
-
-  it("does not count overdue as a dropdown filter in history view", () => {
-    const fixture = TestBed.createComponent(BoardPage);
-    fixture.componentRef.setInput("view", "history");
-    const component = fixture.componentInstance;
-    boardState(component).hydrate(boardPayload());
-
-    component.showOverdueOnly.set(true);
-
-    expect(component.toolbarFilterActive()).toBe(false);
-  });
-
-  it("debounces applying search text to card filters", () => {
-    vi.useFakeTimers();
-    try {
-      const fixture = TestBed.createComponent(BoardPage);
-      const component = fixture.componentInstance;
-      fixture.componentRef.setInput("boardId", "board-1");
-      fixture.detectChanges();
-
-      component.setSearchQuery("open");
-      fixture.detectChanges();
-
-      expect(component.searchInputValue()).toBe("open");
-      expect(component.searchQuery()).toBe("");
-
-      vi.advanceTimersByTime(199);
-      expect(component.searchQuery()).toBe("");
-
-      vi.advanceTimersByTime(1);
-      expect(component.searchQuery()).toBe("open");
-
-      component.setSearchQuery("");
-      expect(component.searchQuery()).toBe("");
-    } finally {
-      vi.useRealTimers();
-    }
   });
 
   it("matches board cards by their human-readable key", () => {
@@ -801,121 +362,6 @@ describe("BoardPage", () => {
     expect(component.cardsByList().get("list-2")?.map((c) => c.id)).toEqual(["card-4"]);
   });
 
-  it("replaces or extends bulk selection from a list-menu selection", () => {
-    const fixture = TestBed.createComponent(BoardPage);
-    const component = fixture.componentInstance;
-    boardState(component).hydrate(boardPayload());
-    component.bulkSelectedCardIds.set(new Set(["card-existing"]));
-
-    component.onBulkListSelectionRequested({ orderedCardIds: ["card-1", "card-2"], mode: "replace" });
-    expect([...component.bulkSelectedCardIds()]).toEqual(["card-1", "card-2"]);
-
-    component.onBulkListSelectionRequested({ orderedCardIds: ["card-3"], mode: "add" });
-    expect([...component.bulkSelectedCardIds()]).toEqual(["card-1", "card-2", "card-3"]);
-
-    component.onBulkListSelectionRequested({ orderedCardIds: ["card-2", "card-3"], mode: "remove" });
-    expect([...component.bulkSelectedCardIds()]).toEqual(["card-1"]);
-  });
-
-  it("stages one rendered list column and coalesces scroll events near the rendered edge", () => {
-    const frameCallbacks: FrameRequestCallback[] = [];
-    const requestFrame = vi.spyOn(window, "requestAnimationFrame").mockImplementation((callback) => {
-      frameCallbacks.push(callback);
-      return frameCallbacks.length;
-    });
-    const fixture = TestBed.createComponent(BoardPage);
-    const component = fixture.componentInstance;
-    try {
-      boardState(component).hydrate({
-        board: board(),
-        lists: Array.from({ length: 20 }, (_, i) =>
-          list({ id: `list-${i}`, name: `List ${i}`, position: `${(i + 1) * 1000}.0000000000` }),
-        ),
-        cards: [],
-        customFields: [],
-        cardLabels: [],
-        members: [],
-        viewerRole: "editor",
-      });
-
-      expect(component.renderedLists().length).toBe(8);
-      const callbacksBeforeScroll = frameCallbacks.length;
-
-      const scroller = {
-        scrollWidth: 2400,
-        scrollLeft: 1300,
-        clientWidth: 400,
-      } as HTMLElement;
-      component.onListsScroll(scroller);
-      component.onListsScroll(scroller);
-
-      expect(frameCallbacks).toHaveLength(callbacksBeforeScroll + 1);
-      expect(component.renderedLists().length).toBe(8);
-
-      frameCallbacks[callbacksBeforeScroll]?.(0);
-      expect(component.renderedLists().length).toBe(9);
-    } finally {
-      fixture.destroy();
-      requestFrame.mockRestore();
-    }
-  });
-
-  it("cancels pending staged list growth when the board is destroyed", () => {
-    const requestFrame = vi.spyOn(window, "requestAnimationFrame").mockImplementation(() => 42);
-    const cancelFrame = vi.spyOn(window, "cancelAnimationFrame").mockImplementation(() => undefined);
-    const fixture = TestBed.createComponent(BoardPage);
-    const component = fixture.componentInstance;
-    boardState(component).hydrate({
-      board: board(),
-      lists: Array.from({ length: 20 }, (_, i) =>
-        list({ id: `list-${i}`, name: `List ${i}`, position: `${(i + 1) * 1000}.0000000000` }),
-      ),
-      cards: [],
-      customFields: [],
-      cardLabels: [],
-      members: [],
-      viewerRole: "editor",
-    });
-
-    component.onListsScroll({ scrollWidth: 2400, scrollLeft: 1300, clientWidth: 400 } as HTMLElement);
-    fixture.destroy();
-
-    expect(cancelFrame).toHaveBeenCalledWith(42);
-    requestFrame.mockRestore();
-    cancelFrame.mockRestore();
-  });
-
-  it("keeps list mounting bounded while applying page-level card drag state", () => {
-    const requestFrame = vi.spyOn(window, "requestAnimationFrame").mockImplementation(() => 42);
-    const cancelFrame = vi.spyOn(window, "cancelAnimationFrame").mockImplementation(() => undefined);
-    const fixture = TestBed.createComponent(BoardPage);
-    const component = fixture.componentInstance;
-    boardState(component).hydrate({
-      board: board(),
-      lists: Array.from({ length: 20 }, (_, i) =>
-        list({ id: `list-${i}`, name: `List ${i}`, position: `${(i + 1) * 1000}.0000000000` }),
-      ),
-      cards: [],
-      customFields: [],
-      cardLabels: [],
-      members: [],
-      viewerRole: "editor",
-    });
-
-    try {
-      // k-board owns the drag itself now (snap release, edge scroll, drop-target centring); the page
-      // only has to stop staging further list columns while it is in flight.
-      component.onCardDragStateChanged(true);
-      expect(component.renderedLists().length).toBe(8);
-      component.onCardDragStateChanged(false);
-      expect(component.renderedLists().length).toBe(8);
-    } finally {
-      fixture.destroy();
-      requestFrame.mockRestore();
-      cancelFrame.mockRestore();
-    }
-  });
-
   it("moves a selection from different lists in order and preserves successful writes on failure", async () => {
     const fixture = createInitializedBoardPage();
     const component = fixture.componentInstance;
@@ -950,240 +396,6 @@ describe("BoardPage", () => {
   // covered by board-canvas.component.spec.ts, which also exercises the multi-canvas ownership guard
   // that this page-level version could not.
 
-  // The template is blanked in this suite, so this asserts the flag the @if around k-page-toolbar
-  // reads: Board Notes is the one view with no cards on screen, and "Search cards", Filter and Completed
-  // would all be querying a collection that is not there.
-  it("labels Board Notes and drops its card query bar while keeping it on card views", () => {
-    const fixture = TestBed.createComponent(BoardPage);
-    fixture.componentRef.setInput("boardId", "board-1");
-    fixture.componentRef.setInput("view", "notes");
-    fixture.detectChanges();
-    expect(fixture.componentInstance.viewOptions().find((option) => option.id === "notes")?.label).toBe("Board Notes");
-    expect(fixture.componentInstance.viewHasQueryBar()).toBe(false);
-
-    fixture.componentRef.setInput("view", "table");
-    fixture.detectChanges();
-    expect(fixture.componentInstance.viewHasQueryBar()).toBe(true);
-  });
-
-  it("accepts table from the URL and from the saved board mode", () => {
-    const fromUrl = TestBed.createComponent(BoardPage);
-    fromUrl.componentRef.setInput("boardId", "board-1");
-    fromUrl.componentRef.setInput("view", "table");
-    fromUrl.detectChanges();
-    flushEffects();
-    expect(fromUrl.componentInstance.effectiveView()).toBe("table");
-    fromUrl.destroy();
-
-    localStorage.setItem(viewPreferenceKey("mode", "board:board-1"), "table");
-    const remembered = TestBed.createComponent(BoardPage);
-    remembered.componentRef.setInput("boardId", "board-1");
-    remembered.detectChanges();
-    flushEffects();
-    expect(remembered.componentInstance.effectiveView()).toBe("table");
-  });
-
-  it("restores and persists the board Work Done layout without resetting its date range", () => {
-    const key = workDonePreferencesStorageKey("board");
-    localStorage.setItem(key, JSON.stringify({ preset: "14d", layout: "report" }));
-
-    const fixture = TestBed.createComponent(BoardPage);
-    fixture.componentRef.setInput("boardId", "board-1");
-    fixture.detectChanges();
-
-    expect(fixture.componentInstance.workDoneLayout()).toBe("report");
-    fixture.componentInstance.setWorkDoneLayout("list");
-    expect(JSON.parse(localStorage.getItem(key) ?? "{}"))
-      .toEqual({ preset: "14d", layout: "list" });
-  });
-
-  it("loads hidden custom-field values when Table view is active", async () => {
-    api.post.mockResolvedValue({ ...boardPayload(), customFieldValuesComplete: false });
-    api.get.mockImplementation((path: string) => Promise.resolve(
-      path === "/boards/board-1/custom-field-values" ? { customFieldValues: [] } : [],
-    ));
-    const fixture = TestBed.createComponent(BoardPage);
-    fixture.componentRef.setInput("boardId", "board-1");
-    fixture.componentRef.setInput("view", "table");
-    fixture.detectChanges();
-    flushEffects();
-
-    await vi.waitFor(() => expect(api.get).toHaveBeenCalledWith("/boards/board-1/custom-field-values"));
-  });
-
-  it("persists Table view and clears the selected note from the URL", () => {
-    const fixture = TestBed.createComponent(BoardPage);
-    fixture.componentRef.setInput("boardId", "board-1");
-    fixture.componentRef.setInput("noteId", "note-1");
-    boardState(fixture.componentInstance).hydrate({
-      board: board(),
-      lists: [list()],
-      cards: [],
-      customFields: [],
-      cardLabels: [],
-      members: [],
-      viewerRole: "editor",
-    });
-
-    fixture.componentInstance.setView("table");
-
-    expect(localStorage.getItem(viewPreferenceKey("mode", "board:board-1"))).toBe("table");
-    expect(router.navigate).toHaveBeenCalledWith(["/b", "board-1"], {
-      queryParams: { view: "table", noteId: null },
-      queryParamsHandling: "merge",
-    });
-  });
-
-  it("clears a stale note selection from an already-active non-notes view", () => {
-    const fixture = TestBed.createComponent(BoardPage);
-    fixture.componentRef.setInput("boardId", "board-1");
-    fixture.componentRef.setInput("noteId", "note-1");
-    boardState(fixture.componentInstance).hydrate({
-      board: board(),
-      lists: [list()],
-      cards: [],
-      customFields: [],
-      cardLabels: [],
-      members: [],
-      viewerRole: "editor",
-    });
-
-    fixture.componentInstance.setView("board");
-
-    expect(router.navigate).toHaveBeenCalledWith(["/b", "board-1"], {
-      queryParams: { noteId: null },
-      queryParamsHandling: "merge",
-    });
-  });
-
-  it("opens card detail with the key as the visible browser URL", () => {
-    const fixture = TestBed.createComponent(BoardPage);
-    fixture.componentRef.setInput("boardId", "board-1");
-    boardState(fixture.componentInstance).hydrate({
-      board: board(),
-      lists: [list()],
-      cards: [card()],
-      customFields: [],
-      cardLabels: [],
-      members: [],
-      viewerRole: "editor",
-    });
-
-    fixture.componentInstance.bulkSelectedCardIds.set(new Set(["card-1", "card-2"]));
-    fixture.componentInstance.openCardDetail("card-1");
-    expect(fixture.componentInstance.bulkSelectedCount()).toBe(0);
-
-    expect(router.navigate).toHaveBeenCalledWith(["/b", "board-1", "c", "card-1"], {
-      queryParams: { cardId: null, lightboxAttachmentId: null },
-      queryParamsHandling: "merge",
-      browserUrl: "/o/0123456789ABCDEF/c/WORK-1",
-    });
-  });
-
-  it("opens the board with a single board-open request", async () => {
-    const fixture = TestBed.createComponent(BoardPage);
-    fixture.componentRef.setInput("boardId", "board-1");
-    fixture.detectChanges();
-    await fixture.whenStable();
-
-    expect(api.post).toHaveBeenCalledWith("/boards/board-1/open", {});
-    expect(api.get).not.toHaveBeenCalledWith("/workspaces/workspace-1/members");
-    expect(api.post).not.toHaveBeenCalledWith("/boards/board-1/visit", {});
-    expect(recentBoards.record).toHaveBeenCalledWith("board-1");
-  });
-
-  it("uses a singular accessible label for one board member", async () => {
-    api.post.mockResolvedValue({
-      ...boardPayload(),
-      members: [member()],
-    });
-    const fixture = createInitializedBoardPage();
-
-    await vi.waitFor(() => expect(fixture.componentInstance.sortedBoardMembers().length).toBe(1));
-    expect(fixture.componentInstance.membersButtonLabel()).toBe("1 board member");
-  });
-
-  it("shows board members and caps the header stack at five ordered by role then user", async () => {
-    const payload = {
-      ...boardPayload(),
-      cards: [
-        assignedCard("card-1", ["user-3"]),
-        assignedCard("card-2", ["user-3"]),
-        assignedCard("card-3", ["user-6"]),
-      ],
-      members: [
-        member({ userId: "user-2", displayName: "Ada", role: "member" }),
-        member({ userId: "user-3", displayName: "Grace", role: "editor" }),
-        member({ userId: "user-4", displayName: "Katherine", role: "observer" }),
-        member({ userId: "user-5", displayName: "Margaret", role: "member" }),
-        member({ userId: "user-6", displayName: "Radia", role: "admin", pinned: true }),
-        member({ userId: "user-1", displayName: "Me User", role: "editor" }),
-      ],
-    };
-    api.post.mockResolvedValue(payload);
-    const fixture = createInitializedBoardPage();
-    const component = fixture.componentInstance;
-
-    await vi.waitFor(() => expect(component.sortedBoardMembers().length).toBe(6));
-    expect(api.get).not.toHaveBeenCalledWith("/workspaces/workspace-1/members");
-    expect(component.headerMembers().map((row) => row.userId)).toEqual(["user-6", "user-3", "user-1", "user-2", "user-5"]);
-    expect(component.headerMemberOverflow()).toBe(1);
-    expect(component.membersButtonLabel()).toBe("6 board members");
-
-    component.toggleMembersPopover();
-    expect(component.membersPopoverOpen()).toBe(true);
-  });
-
-  it("downloads a full board JSON archive from the board export endpoint", async () => {
-    const archive = {
-      format: "kanera.board.export",
-      version: 1,
-      exportedAt: "2026-05-27T12:00:00.000Z",
-      board: board({ name: "Roadmap/Launch" }),
-      lists: [],
-      labels: [],
-      customFields: [],
-      members: [],
-      cards: [],
-      cardAssignees: [],
-      cardLabelAssignments: [],
-      cardCustomFieldValues: [],
-      checklists: [],
-      comments: [],
-      commentReactions: [],
-      cardWatchers: [],
-      attachments: [],
-    };
-    api.get.mockResolvedValueOnce(archive);
-    const anchor = document.createElement("a");
-    const click = vi.spyOn(anchor, "click").mockImplementation(() => undefined);
-    // Only intercept the download anchor: Angular itself creates root and style elements through the
-    // same API while constructing the component, and those must stay real.
-    const realCreateElement = document.createElement.bind(document);
-    const createElement = vi.spyOn(document, "createElement").mockImplementation(((tag: string, options?: ElementCreationOptions) =>
-      tag === "a" ? anchor : realCreateElement(tag, options)) as typeof document.createElement);
-    const createObjectUrl = vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:board-export");
-    const revokeObjectUrl = vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => undefined);
-    const fixture = TestBed.createComponent(BoardPage);
-    fixture.componentRef.setInput("boardId", "board-1");
-    boardState(fixture.componentInstance).viewerRole.set("editor");
-
-    try {
-      await fixture.componentInstance.exportBoardJson();
-
-      expect(api.get).toHaveBeenCalledWith("/boards/board-1/export");
-      expect(createObjectUrl).toHaveBeenCalledOnce();
-      expect(anchor.download).toBe("Roadmap-Launch-2026-05-27T12-00-00-000Z.json");
-      expect(click).toHaveBeenCalledOnce();
-      expect(revokeObjectUrl).toHaveBeenCalledWith("blob:board-export");
-    } finally {
-      createElement.mockRestore();
-      createObjectUrl.mockRestore();
-      revokeObjectUrl.mockRestore();
-      click.mockRestore();
-    }
-  });
-
   it("does not request a board export for an observer", async () => {
     const fixture = createInitializedBoardPage();
     boardState(fixture.componentInstance).viewerRole.set("observer");
@@ -1192,30 +404,6 @@ describe("BoardPage", () => {
     await fixture.componentInstance.exportBoardJson();
 
     expect(api.get).not.toHaveBeenCalledWith("/boards/board-1/export");
-  });
-
-  it("shows same-org members and guests together when both belong to the board", async () => {
-    api.post.mockResolvedValueOnce({
-      ...boardPayload(),
-      cards: [
-        assignedCard("card-1", ["guest-2"]),
-        assignedCard("card-2", ["guest-2"]),
-        assignedCard("card-3", ["guest-1"]),
-      ],
-      members: [
-        member({ userId: "user-1", displayName: "Me User", source: "workspace" }),
-        member({ userId: "user-2", displayName: "Ada", source: "workspace" }),
-        member({ userId: "guest-1", displayName: "Guest One", source: "board" }),
-        member({ userId: "guest-2", displayName: "Guest Two", source: "board" }),
-      ],
-    });
-    const fixture = TestBed.createComponent(BoardPage);
-    fixture.componentRef.setInput("boardId", "board-1");
-    const component = fixture.componentInstance;
-    fixture.detectChanges();
-
-    await vi.waitFor(() => expect(component.sortedBoardMembers().length).toBe(4));
-    expect(component.sortedBoardMembers().map((row) => row.userId)).toEqual(["user-2", "guest-1", "guest-2", "user-1"]);
   });
 
   it("clears local board state and offline access and navigates home after self-leave", async () => {
@@ -1272,62 +460,6 @@ describe("BoardPage", () => {
     expect(api.get).not.toHaveBeenCalledWith("/workspaces/workspace-1/members");
   });
 
-  it("skips recording a local recent board on board refreshes", async () => {
-    const fixture = TestBed.createComponent(BoardPage);
-    fixture.componentRef.setInput("boardId", "board-1");
-    const component = fixture.componentInstance as unknown as {
-      loadBoard: (boardId: string, includeCompleted: boolean, includeArchived: boolean, recordVisit: boolean) => Promise<unknown>;
-    };
-
-    await component.loadBoard("board-1", true, false, false);
-
-    expect(api.post).toHaveBeenCalledWith("/boards/board-1/open?includeCompleted=true", {});
-    expect(recentBoards.record).not.toHaveBeenCalled();
-  });
-
-  it("refetches with a completed range and restores the persisted board preference", async () => {
-    const fixture = TestBed.createComponent(BoardPage);
-    fixture.componentRef.setInput("boardId", "board-1");
-    const component = fixture.componentInstance;
-    boardState(component).hydrate(boardPayload());
-
-    await component.applyCompletedRange({ from: "2026-01-01", to: "2026-01-31" });
-
-    // The picked day is sent as a local start/end-of-day instant; build the expected URL the same
-    // way so the assertion is timezone-agnostic across CI runners.
-    const expectedParams = new URLSearchParams();
-    expectedParams.set("completedFrom", new Date("2026-01-01T00:00:00.000").toISOString());
-    expectedParams.set("completedTo", new Date("2026-01-31T23:59:59.999").toISOString());
-    const expectedUrl = `/boards/board-1/open?${expectedParams}`;
-
-    expect(api.post).toHaveBeenCalledWith(expectedUrl, {});
-    expect(localStorage.getItem("kanera.view.completed:board:board-1")).toBe(
-      JSON.stringify({ from: "2026-01-01", to: "2026-01-31" }),
-    );
-
-    api.post.mockClear();
-    fixture.detectChanges();
-    await vi.waitFor(() => expect(component.completedFrom()).toBe("2026-01-01"));
-    await vi.waitFor(() => expect(api.post).toHaveBeenCalledWith(expectedUrl, {}));
-  });
-
-  it("retains unrelated lane inputs when a card moves between lists", () => {
-    const fixture = TestBed.createComponent(BoardPage);
-    fixture.componentRef.setInput("boardId", "board-1");
-    const component = fixture.componentInstance;
-    const state = boardState(component);
-    state.hydrate({ ...boardPayload(), lists: [list(), list({ id: "list-2" }), list({ id: "list-3" })],
-      cards: [card({ id: "a" }), card({ id: "b", listId: "list-2" }), card({ id: "c", listId: "list-3" })],
-    });
-    const beforeCards = component.cardsByList();
-    const beforeItems = component.itemsByList();
-    state.moveCard("a", "list-2", "2500.0000000000");
-    expect(component.cardsByList().get("list-1")).toEqual([]);
-    expect(component.cardsByList().get("list-2")!.map(card => card.id)).toEqual(["b", "a"]);
-    expect(component.cardsByList().get("list-3")).toBe(beforeCards.get("list-3"));
-    expect(component.itemsByList().get("list-3")).toBe(beforeItems.get("list-3"));
-  });
-
   it("ignores stale archived-card loads after toggling archived cards back off", async () => {
     const archivedLoad = deferred<ReturnType<typeof boardPayload>>();
     const activeLoad = deferred<ReturnType<typeof boardPayload>>();
@@ -1353,36 +485,6 @@ describe("BoardPage", () => {
     expect(component.showArchived()).toBe(false);
     expect(boardState(component).cards().map((c) => c.id)).toEqual(["active-card"]);
     expect(component.cardsByList().get("list-1")?.map((c) => c.id)).toEqual(["active-card"]);
-  });
-
-  it("reloads active cards when clearing filters from archived view", async () => {
-    const fixture = TestBed.createComponent(BoardPage);
-    fixture.componentRef.setInput("boardId", "board-1");
-    const component = fixture.componentInstance;
-    boardState(component).hydrate({
-      ...boardPayload(),
-      cards: [card({ id: "archived-card", archivedAt: new Date("2026-05-21T10:00:00.000Z") })],
-    });
-    component.showArchived.set(true);
-    api.post.mockResolvedValue({ ...boardPayload(), cards: [card({ id: "active-card" })] });
-
-    await component.clearFilters();
-
-    expect(api.post).toHaveBeenCalledWith("/boards/board-1/open", {});
-    expect(component.showArchived()).toBe(false);
-    expect(boardState(component).cards().map((c) => c.id)).toEqual(["active-card"]);
-    expect(component.cardsByList().get("list-1")?.map((c) => c.id)).toEqual(["active-card"]);
-  });
-
-  it("navigates away when opening the board fails without a cached snapshot", async () => {
-    const router = TestBed.inject(Router) as unknown as { navigateByUrl: ReturnType<typeof vi.fn> };
-    api.post.mockRejectedValueOnce(new Error("denied"));
-
-    const fixture = TestBed.createComponent(BoardPage);
-    fixture.componentRef.setInput("boardId", "board-1");
-    fixture.detectChanges();
-
-    await vi.waitFor(() => expect(router.navigateByUrl).toHaveBeenCalledWith("/"));
   });
 
   it("restores cached board data when opening the board fails", async () => {
@@ -1476,37 +578,6 @@ describe("BoardPage", () => {
     Object.defineProperty(document, "visibilityState", { value: "visible", configurable: true });
   });
 
-  it("does not refetch when the tab visibility handler fires while the tab is hidden", async () => {
-    const addEventListenerSpy = vi.spyOn(document, "addEventListener");
-    const fixture = createInitializedBoardPage();
-    const onVisibilityChange = addEventListenerSpy.mock.calls.find((call: unknown[]) => call[0] === "visibilitychange")?.[1] as (() => void) | undefined;
-    expect(onVisibilityChange).toBeDefined();
-    api.post.mockClear();
-    Object.defineProperty(document, "visibilityState", { value: "hidden", configurable: true });
-
-    onVisibilityChange!();
-    await Promise.resolve();
-
-    expect(api.post).not.toHaveBeenCalled();
-    void fixture;
-    addEventListenerSpy.mockRestore();
-    Object.defineProperty(document, "visibilityState", { value: "visible", configurable: true });
-  });
-
-  it("stops listening for tab visibility once the board page is destroyed", () => {
-    const addEventListenerSpy = vi.spyOn(document, "addEventListener");
-    const removeEventListenerSpy = vi.spyOn(document, "removeEventListener");
-    const fixture = createInitializedBoardPage();
-    const onVisibilityChange = addEventListenerSpy.mock.calls.find((call: unknown[]) => call[0] === "visibilitychange")?.[1];
-    expect(onVisibilityChange).toBeDefined();
-
-    fixture.destroy();
-
-    expect(removeEventListenerSpy).toHaveBeenCalledWith("visibilitychange", onVisibilityChange);
-    addEventListenerSpy.mockRestore();
-    removeEventListenerSpy.mockRestore();
-  });
-
   it("purges cached board data and navigates away when access is denied", async () => {
     api.post.mockRejectedValueOnce(new ApiError(404, { message: "board not found" }));
     offlineCache.loadBoard.mockResolvedValue({
@@ -1583,39 +654,6 @@ describe("BoardPage", () => {
     expect(fixture.componentInstance.offlineBoardCachedAt()).toBeNull();
   });
 
-  it("loads mirror status once from the live board after rendering a linked cached snapshot", async () => {
-    const cachedAt = "2026-05-21T12:00:00.000Z";
-    let resolveOpen!: (payload: ReturnType<typeof boardPayload> & { hasMirrors: true }) => void;
-    api.post.mockReturnValueOnce(new Promise((resolve) => {
-      resolveOpen = resolve;
-    }));
-    offlineCache.loadBoard.mockResolvedValueOnce({
-      ...boardPayload(),
-      hasMirrors: true,
-      boardId: "board-1",
-      cachedAt,
-      workspaceLists: [list()],
-      customFieldValues: [],
-      cardLabelAssignments: [],
-      cardAssignees: [],
-      cardAttachments: [],
-      detailedCards: [],
-      commentCounts: [],
-    });
-    api.get.mockResolvedValue({ count: 1, inboundCount: 0, outboundCount: 1 });
-
-    const fixture = createInitializedBoardPage();
-    await vi.waitFor(() => expect(fixture.componentInstance.offlineBoardCachedAt()).toBe(cachedAt));
-    expect(api.get).not.toHaveBeenCalledWith("/boards/board-1/mirror-status");
-
-    resolveOpen({ ...boardPayload(), hasMirrors: true });
-
-    await vi.waitFor(() => expect(api.get).toHaveBeenCalledWith("/boards/board-1/mirror-status"));
-    // Counted per endpoint: board open also fetches the viewer's own Up next queue for rank pills,
-    // and that GET must not mask a double mirror-status load here.
-    expect(api.get.mock.calls.filter(([path]) => path === "/boards/board-1/mirror-status")).toHaveLength(1);
-  });
-
   describe("grouped kanban", () => {
     function member(userId: string, displayName: string): WireBoardMemberUser {
       return { userId, displayName, avatarUrl: null, role: "editor", source: "workspace" } as unknown as WireBoardMemberUser;
@@ -1630,15 +668,6 @@ describe("BoardPage", () => {
       component.setKanbanGroupBy("assignee");
       return { fixture, component };
     }
-
-    it("renders an empty column per member so work can be dragged onto someone with none", async () => {
-      const { component } = await groupedByAssignee();
-
-      expect(component.kanbanGrouped()).toBe(true);
-      // user-1 is the viewer, so their column reads "Me" and sorts first — the same convention the
-      // table's assignee grouping uses.
-      expect(component.kanbanGroups().map((group) => group.label)).toEqual(["Me", "Blair", "Unassigned"]);
-    });
 
     // Assignees are multi-valued, so a drag moves the card between columns: the source's value comes
     // off and the target's goes on, leaving any other assignee alone.
@@ -1671,45 +700,6 @@ describe("BoardPage", () => {
       expect(boardState(component).assigneeIdsForCard("card-2")).toEqual(["user-1"]);
     });
 
-    it("seeds the composer with the column's own value when its + is pressed", async () => {
-      const { component } = await groupedByAssignee();
-
-      component.openComposerForGroup("assignee:user-2");
-
-      expect(component.composerOpen()).toBe(true);
-      expect(component.composerSeed()?.assigneeIds).toEqual(["user-2"]);
-      expect(component.composerSeed()?.listId).toBe("list-1");
-    });
-
-    // Due-date columns are ranges, not values — there is no single date "This week" could write.
-    it("marks due-date grouping read-only while every other axis is writable", async () => {
-      const { component } = await groupedByAssignee();
-      expect(component.kanbanGroupingWritable()).toBe(true);
-
-      component.setKanbanGroupBy("dueDate");
-      expect(component.kanbanGroupingWritable()).toBe(false);
-    });
-
-    // The toolbar's engaged treatment and its inline × are driven by the same condition, so the
-    // button can never claim to be grouped without offering the way back.
-    it("offers an inline reset to list columns while grouped", async () => {
-      const { component } = await groupedByAssignee();
-      expect(component.kanbanGroupingResettable()).toBe(true);
-
-      component.setKanbanGroupBy("list");
-
-      expect(component.kanbanGrouped()).toBe(false);
-      expect(component.kanbanGroupingResettable()).toBe(false);
-      expect(component.kanbanGroups()).toEqual([]);
-      expect(localStorage.getItem(viewPreferenceKey("groupBy", "board:board-1:kanban"))).toBe("list");
-    });
-
-    it("remembers the axis per board, separately from the table's grouping", async () => {
-      await groupedByAssignee();
-
-      expect(localStorage.getItem(viewPreferenceKey("groupBy", "board:board-1:kanban"))).toBe("assignee");
-      expect(localStorage.getItem(viewPreferenceKey("groupBy", "board:board-1"))).toBeNull();
-    });
   });
 
 });

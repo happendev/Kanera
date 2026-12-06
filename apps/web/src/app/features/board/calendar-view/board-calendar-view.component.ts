@@ -83,7 +83,7 @@ const COMPACT_MONTH_CARD_LIMIT = 3;
 const FULL_MONTH_CARD_LIMIT = 5;
 const AGENDA_CARD_LIMIT = 20;
 
-export function calendarLayoutForWidth(width: number): CalendarLayout {
+function calendarLayoutForWidth(width: number): CalendarLayout {
   // 0 means "not laid out" (and every width in a DOM-less test): keep the full grid rather than
   // guessing a phone layout for a component that has not been measured.
   if (width <= 0) return "full";

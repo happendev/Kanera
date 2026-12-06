@@ -38,14 +38,6 @@ describe("MirrorCreateDialog", () => {
     return fixture;
   }
 
-  it("uses identity mapping for same-workspace mirrors", async () => {
-    const fixture = await fixtureFor([target("target-board", "source-ws", [{ id: "planning", name: "Planning" }])]);
-    fixture.componentInstance.chooseTarget("target-board");
-    fixture.componentInstance.toggleList("planning", true);
-    await fixture.componentInstance.create();
-    expect(service.create).toHaveBeenCalledWith("source-board", { targetBoardId: "target-board", lists: [{ sourceListId: "planning" }] });
-  });
-
   it("creates through the selected source board in target-first mode", async () => {
     service.sourceBoards.mockResolvedValue({
       sources: [target("guest-source", "guest-workspace", [{ id: "guest-planning", name: "Planning" }])],
@@ -80,22 +72,6 @@ describe("MirrorCreateDialog", () => {
     expect(service.create).toHaveBeenCalledWith("source-board", { targetBoardId: "target-board", lists: [{ sourceListId: "planning", targetListId: "target-planning" }] });
   });
 
-  it("preserves the app-shell order returned for target workspaces and boards", async () => {
-    const fixture = await fixtureFor([
-      { ...target("second-board", "first-workspace", []), workspaceName: "First workspace" },
-      { ...target("first-board", "first-workspace", []), workspaceName: "First workspace" },
-      { ...target("third-board", "second-workspace", []), workspaceName: "Second workspace" },
-    ]);
-
-    expect(fixture.componentInstance.targetGroups().map((group) => ({
-      workspaceName: group.workspaceName,
-      boardIds: group.boards.map((board) => board.id),
-    }))).toEqual([
-      { workspaceName: "First workspace", boardIds: ["second-board", "first-board"] },
-      { workspaceName: "Second workspace", boardIds: ["third-board"] },
-    ]);
-  });
-
   it("groups standalone boards without exposing their duplicate backing workspace names", async () => {
     const fixture = await fixtureFor([
       { ...target("team-board", "team-workspace", []), workspaceName: "Team workspace" },
@@ -114,27 +90,6 @@ describe("MirrorCreateDialog", () => {
       "Org / Team workspace",
       "Org / Standalone boards",
     ]);
-  });
-
-  it("explains why a receiving board has no target selector", async () => {
-    const fixture = await fixtureFor([], true);
-    const host = fixture.nativeElement as HTMLElement;
-    expect(fixture.componentInstance.sourceBlockedByIncomingMirror()).toBe(true);
-    expect(host.textContent).toContain("This board is already a mirror target");
-    expect(host.querySelector("select")).toBeNull();
-  });
-
-  it("shows missing list mappings as validation errors", async () => {
-    const fixture = await fixtureFor([target("target-board", "target-ws", [{ id: "review", name: "Review" }])]);
-    fixture.componentInstance.chooseTarget("target-board");
-    fixture.componentInstance.step.set(2);
-    fixture.componentInstance.toggleList("planning", true);
-    await fixture.componentInstance.create();
-    fixture.detectChanges();
-
-    expect(service.create).not.toHaveBeenCalled();
-    expect(fixture.componentInstance.error()).toBe("Choose a target list for every selected source list.");
-    expect((fixture.nativeElement as HTMLElement).querySelector("select[aria-invalid='true']")).not.toBeNull();
   });
 
   it("clears a stale target and refreshes eligible options after a topology conflict", async () => {

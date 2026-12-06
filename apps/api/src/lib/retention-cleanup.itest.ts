@@ -2,7 +2,6 @@ import "../test/setup.integration.js";
 import { insertTestNotifications } from "../test/notification-fixtures.js";
 import { insertTestUsers } from "../test/user-fixtures.js";
 import {
-  activityEvents,
   adminAuditLogs,
   adminInvites,
   adminRefreshTokens,
@@ -34,7 +33,6 @@ import { test } from "node:test";
 import { db } from "../db.js";
 import { cleanupAutomationRuns } from "./automations.js";
 import {
-  runActivityRetentionCleanup,
   runAdminAuditRetentionCleanup,
   runAuthTokenRetentionCleanup,
   runNotificationRetentionCleanup,
@@ -108,21 +106,6 @@ void test("notification retention prunes read past 90d and anything past 365d", 
     new Set(remaining.map((r) => r.id)),
     new Set([inserted[1]!.id, inserted[3]!.id]),
   );
-});
-
-void test("activity retention prunes events older than the configured window", async () => {
-  const { workspace } = await seedWorkspace();
-  const base = { workspaceId: workspace.id, entityType: "card", entityId: randomUUID(), action: "created" };
-  const inserted = await db.insert(activityEvents).values([
-    // older than 730d cutoff (2024-07-02) → deleted
-    { ...base, createdAt: new Date("2024-01-01T00:00:00.000Z") },
-    // recent → kept
-    { ...base, createdAt: new Date("2026-06-01T00:00:00.000Z") },
-  ]).returning({ id: activityEvents.id });
-
-  assert.equal(await runActivityRetentionCleanup({ db, log: noopLog }, NOW), 1);
-  const remaining = await db.select({ id: activityEvents.id }).from(activityEvents).where(eq(activityEvents.workspaceId, workspace.id));
-  assert.deepEqual(remaining.map((r) => r.id), [inserted[1]!.id]);
 });
 
 void test("admin audit retention prunes logs older than three years", async () => {

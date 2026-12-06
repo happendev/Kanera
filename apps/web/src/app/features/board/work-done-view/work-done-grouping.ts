@@ -12,7 +12,7 @@ import type {
 } from "./work-done.types";
 
 /** Max list names shown in a move path before the middle collapses to an ellipsis. */
-export const MOVE_PATH_MAX = 4;
+const MOVE_PATH_MAX = 4;
 
 const NO_WORK_RECORDED = $localize`:Copied work done summary when nothing happened:No work recorded.`;
 
@@ -72,7 +72,7 @@ export function verbForType(type: WorkDoneEventType): string {
  * Collapses a resolved list journey so the row stays compact: a path of 5+ lists renders as
  * "first → second → third → … → last".
  */
-export function collapseListPath(steps: WorkDoneListStep[]): WorkDoneListStep[] {
+function collapseListPath(steps: WorkDoneListStep[]): WorkDoneListStep[] {
   if (steps.length <= MOVE_PATH_MAX) return steps;
   return [
     ...steps.slice(0, MOVE_PATH_MAX - 1),

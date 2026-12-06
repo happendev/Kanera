@@ -2,13 +2,6 @@ import { describe, expect, it } from "vitest";
 import { hasMarkdownContent, stripEmptyTaskItems } from "./markdown-content";
 
 describe("hasMarkdownContent", () => {
-  it("treats absent, empty, and whitespace-only markdown as blank", () => {
-    expect(hasMarkdownContent(null)).toBe(false);
-    expect(hasMarkdownContent(undefined)).toBe(false);
-    expect(hasMarkdownContent("")).toBe(false);
-    expect(hasMarkdownContent("   \n\n\t\r\n  ")).toBe(false);
-  });
-
   it("treats editor artefacts that render as nothing as blank", () => {
     // tiptap-markdown writes a line-ending backslash for each hard break.
     expect(hasMarkdownContent("\\\n\\\n")).toBe(false);

@@ -18,7 +18,7 @@ export interface WorkDonePreferences {
   layout?: WorkDoneLayout;
 }
 
-export function workDonePreferencesStorageKey(scope: WorkDonePreferenceScope): string {
+function workDonePreferencesStorageKey(scope: WorkDonePreferenceScope): string {
   return `${STORAGE_KEY}.${scope}`;
 }
 

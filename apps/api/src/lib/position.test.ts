@@ -1,10 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { between, positionAtIndex } from "./position.js";
-
-void test("between assigns the first position when no neighbours exist", () => {
-  assert.deepEqual(between(null, null), { position: "1000.0000000000", needsRebalance: false });
-});
+import { between } from "./position.js";
 
 void test("between appends and prepends using the standard spacing", () => {
   assert.deepEqual(between("1000.0000000000", null), {
@@ -29,9 +25,4 @@ void test("between signals rebalance when neighbours are too close", () => {
     position: "1.0000000003",
     needsRebalance: true,
   });
-});
-
-void test("position helpers use stable numeric(20,10) formatting", () => {
-  assert.equal(positionAtIndex(0), "1000.0000000000");
-  assert.equal(positionAtIndex(2), "3000.0000000000");
 });

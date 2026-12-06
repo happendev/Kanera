@@ -124,10 +124,10 @@ test("dragged cards reorder within and across lists for every viewer and after r
 // `positional`: the surface orders rows by position, so the drop lands at an exact slot. My Cards'
 // table always sorts by a field (due date by default), so a cross-list drop there only changes the
 // card's list; its rows still must not shift under the pointer.
+// One surface per state holder: the board's kanban (board socket bridge, positional drops) and My
+// Cards' table (its own state, list-grouped rows, non-positional drops).
 const MID_DRAG_SURFACES = [
   { name: "the board", route: "board", display: "kanban", positional: true },
-  { name: "the board's table", route: "board", display: "table", positional: true },
-  { name: "My Cards", route: "my-cards", display: "kanban", positional: true },
   { name: "My Cards' table", route: "my-cards", display: "table", positional: false },
 ] as const;
 

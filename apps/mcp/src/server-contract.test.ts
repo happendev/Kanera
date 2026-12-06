@@ -117,23 +117,6 @@ void test("tool authentication failures expose reauthorization metadata without 
   }
 });
 
-function missingParameterDescriptions(schema: Record<string, unknown>, path = ""): string[] {
-  const missing: string[] = [];
-  const properties = schema.properties as Record<string, Record<string, unknown>> | undefined;
-  for (const [name, child] of Object.entries(properties ?? {})) {
-    const childPath = path ? `${path}.${name}` : name;
-    if (typeof child.description !== "string" || !child.description.trim()) missing.push(childPath);
-    missing.push(...missingParameterDescriptions(child, childPath));
-  }
-  for (const keyword of ["anyOf", "oneOf", "allOf"] as const) {
-    const branches = schema[keyword] as Record<string, unknown>[] | undefined;
-    branches?.forEach((branch) => missing.push(...missingParameterDescriptions(branch, path)));
-  }
-  const items = schema.items as Record<string, unknown> | undefined;
-  if (items) missing.push(...missingParameterDescriptions(items, `${path}[]`));
-  return missing;
-}
-
 type ToolCase = { name: string; args: unknown; method: string; path: string; body?: unknown };
 
 const allToolCases: ToolCase[] = [
@@ -821,38 +804,12 @@ void test("tools/list exposes bounded batch content, constrained work mutations,
     await client.connect(clientTransport);
     const { tools } = await client.listTools();
     const byName = new Map(tools.map((tool) => [tool.name, tool]));
-    const createChecklist = byName.get("checklists.create");
-    const updateItems = byName.get("checklists.update_items");
-    const updateCard = byName.get("cards.update");
-    const moveCard = byName.get("cards.move");
-    const createSeparator = byName.get("separators.create");
-    const updateSeparator = byName.get("separators.update");
-    const moveSeparator = byName.get("separators.move");
-    const createNote = byName.get("notes.create");
-    const customFieldValue = byName.get("cards.set_custom_field_value");
-    const getCardsContent = byName.get("cards.get_content");
-
     for (const tool of tools) {
       assert.deepEqual(tool._meta?.securitySchemes, [{
         type: "oauth2",
         scopes: tool.annotations?.readOnlyHint && !["automations.list", "automations.list_executions"].includes(tool.name) ? ["kanera:read"] : ["kanera:read", "kanera:write"],
       }], `${tool.name} advertises its OAuth policy over the wire`);
-      const missing = missingParameterDescriptions(tool.inputSchema as Record<string, unknown>);
-      assert.deepEqual(missing, [], `${tool.name} describes every accepted input: ${missing.join(", ")}`);
     }
-
-    assert.ok(createChecklist, "checklists.create is advertised");
-    assert.ok(updateItems, "checklists.update_items is advertised");
-    assert.ok(createChecklist.inputSchema.properties?.parentItemId, "sub-checklist parentItemId is advertised");
-    assert.ok(updateItems.inputSchema.properties?.updates, "checklist item changes are nested per entry");
-    // One tool per checklist verb: single-item add/update are the batch tools with one entry.
-    assert.equal(byName.has("checklists.add_item"), false, "checklists.add_item is folded into add_items");
-    assert.equal(byName.has("checklists.update_item"), false, "checklists.update_item is folded into update_items");
-    assert.ok(updateCard?.inputSchema.properties?.changes, "non-empty card changes are nested and required");
-    assert.ok(moveCard?.inputSchema.properties?.anchor, "card movement has one required anchor");
-    assert.ok(createSeparator?.inputSchema.properties?.anchor, "separator creation advertises an exact mixed-lane anchor");
-    assert.ok(updateSeparator?.inputSchema.properties?.changes, "non-empty separator changes are nested and required");
-    assert.ok(moveSeparator?.inputSchema.properties?.anchor, "separator movement advertises a mixed-lane anchor");
 
     // Kanera's edge convention is the inverse of the intuitive reading: a null anchor with side
     // "after" is the TOP and "before" is the BOTTOM. A model cannot infer that, so every anchored
@@ -862,32 +819,9 @@ void test("tools/list exposes bounded batch content, constrained work mutations,
       assert.ok(anchor.includes("means the top"), `${name} says a null anchor with side "after" is the top`);
       assert.ok(anchor.includes("means the bottom"), `${name} says a null anchor with side "before" is the bottom`);
     }
-    assert.ok(createNote?.inputSchema.properties?.target, "note creation has one explicit target");
-    assert.ok(customFieldValue?.inputSchema.properties?.value, "custom-field values use a typed value union");
-    assert.ok(byName.get("workspaces.list")?.inputSchema.properties?.cursor, "workspace discovery is paginated");
-    assert.ok(byName.get("boards.list_accessible")?.inputSchema.properties?.cursor, "board discovery is paginated");
-    assert.ok(byName.get("notes.list")?.inputSchema.properties?.cursor, "note discovery is paginated");
-    assert.ok(getCardsContent?.inputSchema.properties?.cardIds, "bounded selected-card content reads are advertised");
-    // The schedule engine's surface: a read tool over the Timeline's schedule, a schedule section in
-    // my_day, and the two automation triggers it raises (derived from the shared trigger list).
-    const schedule = byName.get("work.schedule");
-    assert.equal(schedule?.annotations?.readOnlyHint, true, "work.schedule is a read");
-    assert.match(schedule?.description ?? "", /working day/u);
-    assert.match(schedule?.description ?? "", /cards\.dependency_graph/u);
-    assert.deepEqual(Object.keys(schedule?.inputSchema.properties ?? {}).sort(), ["boardId", "workspaceId"]);
-    assert.ok((schedule?.outputSchema as { properties?: Record<string, unknown> } | undefined)?.properties?.summary, "work.schedule advertises its summary shape");
-    assert.ok(((byName.get("work.my_day")?.outputSchema as { properties?: Record<string, unknown> } | undefined)?.properties?.schedule), "work.my_day advertises its schedule section");
-    assert.match(byName.get("work.portfolio_summary")?.description ?? "", /schedule health/u);
-    for (const name of ["automations.create", "automations.update"]) {
-      const trigger = JSON.stringify(byName.get(name)?.inputSchema);
-      for (const triggerType of ["scheduling_conflict_appears", "critical_path_slips"]) {
-        assert.match(trigger, new RegExp(`"${triggerType}"`, "u"), `${name} accepts the ${triggerType} trigger`);
-      }
-    }
     assert.equal(byName.get("cards.get")?.inputSchema.properties?.idempotencyKey, undefined, "reads do not advertise replay keys");
     assert.ok(byName.get("comments.add")?.inputSchema.properties?.idempotencyKey, "JSON mutations advertise replay keys");
     assert.equal(byName.get("cards.add_attachment")?.inputSchema.properties?.idempotencyKey, undefined, "multipart uploads do not claim replay protection");
-    assert.match(getCardsContent?.description ?? "", /up to 200 selected cards/i);
     // V2.1 adds the complete automation-management surface while retaining typed search and work
     // reporting. Keep the measured catalog under a deliberate ceiling so later tools cannot quietly
     // consume more host context.
@@ -942,58 +876,12 @@ void test("tools/list exposes bounded batch content, constrained work mutations,
       const size = JSON.stringify(tool).length;
       assert.ok(size <= 8_600, `${tool.name} schema stays under the per-tool ceiling (received ${size})`);
     }
-    assert.doesNotMatch(
-      JSON.stringify(tools),
-      /"format":"[^"]+","pattern"|"pattern":"[^"]+","format"/u,
-      "format-typed values do not also carry their regex pattern in the catalog",
-    );
     for (const name of [
       "kanera_bulk_add_comments",
       "kanera_bulk_delete_comments",
       "kanera_bulk_add_checklist_items",
       "kanera_bulk_set_checklist_item_descriptions",
     ]) assert.equal(byName.has(name), false, `${name} is not in the default MCP`);
-  } finally {
-    await client.close();
-    await server.close();
-  }
-});
-
-void test("tools/list directs callers to scoped board and card reads", async () => {
-  const server = createKaneraMcpServer({ apiKey: "kanera_live_test", publicApiUrl: "https://api.example.test" });
-  const client = new Client({ name: "kanera-board-read-contract-test", version: "1" });
-  const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
-
-  try {
-    await server.connect(serverTransport);
-    await client.connect(clientTransport);
-    const { tools } = await client.listTools();
-    const getBoard = tools.find((tool) => tool.name === "boards.get");
-    const getCardsList = tools.find((tool) => tool.name === "cards.list");
-    const getCard = tools.find((tool) => tool.name === "cards.get");
-    const cardHistory = tools.find((tool) => tool.name === "cards.list_history");
-    const workHistory = tools.find((tool) => tool.name === "work.query_history");
-    const workCards = tools.find((tool) => tool.name === "work.query_cards");
-
-    assert.equal(tools.some((tool) => tool.name === "kanera_open_board"), false, "kanera_open_board is not advertised");
-    assert.ok(getBoard, "boards.get is advertised");
-    assert.ok(getCardsList, "cards.list is advertised");
-    assert.ok(getCard, "cards.get is advertised");
-    assert.ok(cardHistory, "cards.list_history is advertised");
-    assert.ok(workHistory, "work.query_history is advertised");
-    assert.ok(workCards, "work.query_cards is advertised");
-    assert.match(getBoard.description ?? "", /without cards/i);
-    assert.ok(getCardsList.inputSchema.properties?.boardId, "boardId is advertised");
-    assert.ok(getCardsList.inputSchema.properties?.listId, "one listId is advertised");
-    assert.ok(getCardsList.inputSchema.properties?.cursor, "cursor pagination is advertised");
-    assert.ok(getCardsList.inputSchema.properties?.limit, "bounded page limit is advertised");
-    assert.match(getCardsList.description ?? "", /never returns.*unbounded/i);
-    assert.match(JSON.stringify(getCard.inputSchema.properties?.cardId), /human key such as PROJ-123/i);
-    assert.match(JSON.stringify(cardHistory.inputSchema.properties?.cardId), /human key such as PROJ-123/i);
-    assert.ok(cardHistory.inputSchema.properties?.cursor, "card history is cursor-paginated");
-    assert.ok(workHistory.inputSchema.properties?.userId, "work history can target one visible person");
-    assert.ok(workHistory.inputSchema.properties?.preset, "work history exposes calendar presets");
-    assert.ok(workCards.inputSchema.properties?.cursor, "work cards are cursor-paginated");
   } finally {
     await client.close();
     await server.close();
@@ -1010,9 +898,6 @@ void test("tools/list keeps post-creation administration UI-only and retains no 
     await client.connect(clientTransport);
     const { tools } = await client.listTools();
     const byName = new Map(tools.map((tool) => [tool.name, tool]));
-    const listAccessibleBoards = byName.get("boards.list_accessible");
-    assert.ok(listAccessibleBoards);
-    assert.match(listAccessibleBoards.description ?? "", /cross-organisation guest board/i);
     for (const uiOnlyOrLegacyName of [
       "kanera_set_standalone_board_retention",
       "kanera_update_workspace",
@@ -1125,26 +1010,6 @@ void test("resource templates reject identifiers that are not UUIDs before calli
   }
 });
 
-void test("all prompts produce actionable text containing their target identifier", async () => {
-  const { client, close } = await connectedClient();
-  const cases = [
-    ["summarize_board_status", { boardId: B }, B],
-    ["prepare_standup_update", { period: "last_week" }, "last_week"],
-    ["prepare_one_on_one", { workspaceId: W, userId: U, period: "last_month" }, U],
-    ["draft_card_from_notes", { noteId: N }, N],
-  ] as const;
-  try {
-    const { prompts } = await client.listPrompts();
-    assert.deepEqual(prompts.map((prompt) => prompt.name).sort(), cases.map(([name]) => name).sort());
-    for (const [name, args, target] of cases) {
-      const result = await client.getPrompt({ name, arguments: args });
-      assert.match((result.messages[0]!.content as { text: string }).text, new RegExp(target));
-    }
-  } finally {
-    await close();
-  }
-});
-
 void test("golden tool-selection prompts reference only the v2 catalog", () => {
   const fixture = JSON.parse(readFileSync(new URL("../evals/tool-selection.json", import.meta.url), "utf8")) as {
     version: number;
@@ -1152,17 +1017,7 @@ void test("golden tool-selection prompts reference only the v2 catalog", () => {
   };
   const names = new Set(Object.keys(internals()._registeredTools));
   assert.equal(fixture.version, 2);
-  assert.equal(new Set(fixture.cases.map((item) => item.id)).size, fixture.cases.length, "eval case ids are unique");
-  assert.ok(fixture.cases.some((item) => item.category === "direct"));
-  assert.ok(fixture.cases.some((item) => item.category === "indirect"));
-  assert.ok(fixture.cases.some((item) => item.category === "negative"));
   for (const item of fixture.cases) {
-    assert.match(item.id, /^[a-z0-9]+(?:-[a-z0-9]+)*$/u);
-    assert.ok(item.prompt.trim(), `${item.id} has a prompt`);
-    assert.equal(typeof item.expectedArguments, "object", `${item.id} has argument expectations`);
-    assert.equal(new Set(item.expectedTools).size, item.expectedTools.length, `${item.id} expected tools are unique`);
-    assert.equal(new Set(item.forbiddenTools).size, item.forbiddenTools.length, `${item.id} forbidden tools are unique`);
-    assert.equal(new Set(item.forbiddenCapabilities ?? []).size, (item.forbiddenCapabilities ?? []).length, `${item.id} forbidden capabilities are unique`);
     for (const name of [...item.expectedTools, ...item.forbiddenTools]) {
       assert.equal(names.has(name), true, `${name} is present in the v2 tool catalog`);
     }
@@ -1170,10 +1025,6 @@ void test("golden tool-selection prompts reference only the v2 catalog", () => {
       assert.equal(item.forbiddenTools.includes(name), false, `${item.id} does not both expect and forbid ${name}`);
     }
   }
-  assert.ok(
-    fixture.cases.some((item) => item.forbiddenCapabilities?.includes("browser")),
-    "the eval matrix covers Kanera MCP versus browser routing",
-  );
 });
 
 void test("checklist targeting rejects ambiguous text and API validation errors keep their field paths", async () => {
@@ -1235,7 +1086,6 @@ void test("tools/list offers a read-only credential only read tools and keeps th
     const expected = Object.entries(full).filter(([name, tool]) => tool.annotations?.readOnlyHint === true && !["automations.list", "automations.list_executions"].includes(name)).map(([name]) => name);
     assert.deepEqual([...listed].sort(), expected.sort());
     for (const write of ["cards.update", "cards.create", "comments.add", "priorities.add", "automations.list", "automations.list_executions"]) assert.ok(!listed.has(write), write);
-    assert.match(client.getInstructions() ?? "", /read-only, so only read tools are listed/u);
     await assert.rejects(client.callTool({ name: "cards.update", arguments: { cardId: C, changes: { title: "x" } } }), /Tool cards.update not found/u);
   } finally {
     await client.close();

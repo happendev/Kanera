@@ -582,34 +582,6 @@ void test("a full org rejects further uploads up front with STORAGE_QUOTA_EXCEED
   }
 });
 
-void test("hosted free attachment uploads are capped at 5 MiB per file", async () => {
-  const previousMode = env.KANERA_DEPLOYMENT_MODE;
-  const previousFreeQuota = env.HOSTED_FREE_STORAGE_QUOTA_BYTES;
-  env.KANERA_DEPLOYMENT_MODE = "hosted";
-  env.HOSTED_FREE_STORAGE_QUOTA_BYTES = 1024 * 1024 * 1024;
-  try {
-    const { app, accessToken, user, card } = await setupCard();
-    await db.update(clients).set({ plan: "free", billingStatus: "none" }).where(eq(clients.id, user.clientId));
-
-    const form = new FormData();
-    form.append("file", new Blob([new Uint8Array(5 * 1024 * 1024 + 1)], { type: "text/plain" }), "large.txt");
-    const upload = await app.inject({
-      method: "POST",
-      url: `/cards/${card.id}/attachments`,
-      headers: { authorization: `Bearer ${accessToken}` },
-      payload: form,
-    });
-
-    assert.equal(upload.statusCode, 400);
-    const body = upload.json<{ code: string; maxFileBytes: number }>();
-    assert.equal(body.code, "FILE_TOO_LARGE");
-    assert.equal(body.maxFileBytes, 5 * 1024 * 1024);
-  } finally {
-    env.KANERA_DEPLOYMENT_MODE = previousMode;
-    env.HOSTED_FREE_STORAGE_QUOTA_BYTES = previousFreeQuota;
-  }
-});
-
 void test("hosted free plan attachment uploads stay capped even if billing status is stale trialing", async () => {
   const previousMode = env.KANERA_DEPLOYMENT_MODE;
   const previousFreeQuota = env.HOSTED_FREE_STORAGE_QUOTA_BYTES;

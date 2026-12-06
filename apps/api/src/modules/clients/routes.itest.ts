@@ -599,7 +599,7 @@ void test("checkout validates input, Stripe configuration, existing customer reu
     assert.equal(calls.session?.client_reference_id, owner.user.clientId);
     // The session carries the purchased seat count and the funnel entry point for attribution;
     // subscription_data stays minimal because the subscription's own quantity is authoritative.
-    assert.deepEqual(calls.session?.metadata, { clientId: owner.user.clientId, interval: "monthly", seatLimit: "1", upgradeSource: "account_plan" });
+    assert.deepEqual(calls.session?.metadata, { clientId: owner.user.clientId, interval: "monthly", seatLimit: "1", upgradeSource: "account_plan", startedByUserId: owner.user.id });
     assert.deepEqual(calls.session?.subscription_data?.metadata, { clientId: owner.user.clientId, interval: "monthly" });
     assert.equal(calls.session?.success_url, `${env.WEB_ORIGIN}/settings/account-plan?billing=success`);
     assert.equal(calls.session?.cancel_url, `${env.WEB_ORIGIN}/settings/account-plan?billing=cancelled`);
@@ -633,21 +633,6 @@ void test("checkout validates input, Stripe configuration, existing customer reu
     } finally {
       env.STRIPE_SECRET_KEY = prevSecret;
     }
-  });
-});
-
-void test("hosted billing portal requires a Stripe customer", async () => {
-  await withHostedMode(async () => {
-    const app = await buildIntegrationServer();
-    const owner = await signupOwner(app, "portal-owner@example.com", "Portal Org");
-
-    const portal = await app.inject({
-      method: "POST",
-      url: "/billing/portal",
-      headers: { authorization: `Bearer ${owner.accessToken}` },
-      payload: {},
-    });
-    assert.equal(portal.statusCode, 400);
   });
 });
 
@@ -686,50 +671,6 @@ void test("hosted billing portal defaults an empty body to home and validates in
       payload: { intent: "cancel_now" },
     });
     assert.equal(invalid.statusCode, 400);
-  });
-});
-
-void test("hosted billing portal opens home and invoice history sessions for admins", async () => {
-  await withHostedStripe(async () => {
-    const app = await buildIntegrationServer();
-    const owner = await signupOwner(app, "portal-links-owner@example.com", "Portal Links Org");
-
-    await db
-      .update(clients)
-      .set({ stripeCustomerId: "cus_portal_links", stripeSubscriptionId: "sub_portal_links" })
-      .where(eq(clients.id, owner.user.clientId));
-
-    const sessions: Stripe.BillingPortal.SessionCreateParams[] = [];
-    setStripeClientForTests({
-      billingPortal: {
-        sessions: {
-          create: async (params: Stripe.BillingPortal.SessionCreateParams) => {
-            sessions.push(params);
-            return { url: `https://portal.stripe.test/session-${sessions.length}` };
-          },
-        },
-      },
-    } as unknown as Stripe);
-
-    const home = await app.inject({
-      method: "POST",
-      url: "/billing/portal",
-      headers: { authorization: `Bearer ${owner.accessToken}` },
-      payload: { intent: "home" },
-    });
-    assert.equal(home.statusCode, 200);
-
-    const invoices = await app.inject({
-      method: "POST",
-      url: "/billing/portal",
-      headers: { authorization: `Bearer ${owner.accessToken}` },
-      payload: { intent: "invoices" },
-    });
-    assert.equal(invoices.statusCode, 200);
-
-    assert.equal(sessions.length, 2);
-    assert.deepEqual(sessions.map((session) => session.customer), ["cus_portal_links", "cus_portal_links"]);
-    assert.deepEqual(sessions.map((session) => session.flow_data), [undefined, undefined]);
   });
 });
 

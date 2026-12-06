@@ -100,10 +100,10 @@ test("rapid list reversals clean activity and notifications while forward moves 
   await expect.poll(async () => (await savedMoves()).map((row) => [row.id, row.activity?.payload.fromListId, row.activity?.payload.toListId]))
     .toEqual([[firstNoticeId, listId("Backlog"), listId("In Progress")]]);
   await viewer.screenshot({ path: test.info().outputPath("reversed-list-moves-desktop.png") });
+  // Below 1400px card detail puts Activity behind a tab; the reloaded checks below use it.
   await viewer.setViewportSize({ width: 390, height: 844 });
   await viewerDetail.getByRole("button", { name: "Activity", exact: true }).click();
   await moves.scrollIntoViewIfNeeded();
-  await viewer.screenshot({ path: test.info().outputPath("reversed-list-moves-phone.png") });
 
   await moveCardToList(detail, "Backlog");
   await expect(moves).toHaveCount(0);

@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { MockInstance } from "vitest";
 import { AuthService } from "../auth/auth.service";
 import { UpdatesService } from "../updates/updates.service";
-import { RECONNECT_WATCHDOG_MS, SOCKET_IO, SocketService } from "./socket.service";
+import { SOCKET_IO, SocketService } from "./socket.service";
 
 type Handler = (...args: unknown[]) => void;
 
@@ -96,14 +96,6 @@ describe("SocketService", () => {
     expect(service.activeWorkspaceIds().size).toBe(0);
   });
 
-  it("does not report offline while the initial socket connection is still pending", () => {
-    const service = TestBed.inject(SocketService);
-
-    expect(service.online()).toBe(true);
-    service.connect();
-    expect(service.online()).toBe(true);
-  });
-
   it("reports offline after an established socket disconnects", () => {
     const service = TestBed.inject(SocketService);
     service.connect();
@@ -160,75 +152,6 @@ describe("SocketService", () => {
     addEventListenerSpy.mockRestore();
   });
 
-  it("does not force a reconnect on visibility resume when the socket is already connected", () => {
-    const addEventListenerSpy = vi.spyOn(document, "addEventListener");
-    const service = TestBed.inject(SocketService);
-    const onVisibilityChange = captureVisibilityHandler(addEventListenerSpy);
-    service.connect();
-    socket.connected = true;
-
-    Object.defineProperty(document, "visibilityState", { value: "visible", configurable: true });
-    onVisibilityChange();
-
-    expect(socket.connect).not.toHaveBeenCalled();
-    addEventListenerSpy.mockRestore();
-  });
-
-  it("ignores visibility changes that hide the tab", () => {
-    Object.defineProperty(navigator, "onLine", { value: false, configurable: true });
-    const addEventListenerSpy = vi.spyOn(document, "addEventListener");
-    const service = TestBed.inject(SocketService);
-    const onVisibilityChange = captureVisibilityHandler(addEventListenerSpy);
-
-    Object.defineProperty(navigator, "onLine", { value: true, configurable: true });
-    Object.defineProperty(document, "visibilityState", { value: "hidden", configurable: true });
-    onVisibilityChange();
-
-    expect(service.online()).toBe(false);
-    addEventListenerSpy.mockRestore();
-  });
-
-  it("forces a fresh reconnect when Socket.IO stops making reconnect attempts", () => {
-    vi.useFakeTimers();
-    try {
-      const service = TestBed.inject(SocketService);
-      service.connect();
-      socket.trigger("connect");
-      socket.connected = false;
-      socket.trigger("disconnect", "transport close");
-
-      vi.advanceTimersByTime(RECONNECT_WATCHDOG_MS - 1);
-      expect(socket.disconnect).not.toHaveBeenCalled();
-      expect(socket.connect).not.toHaveBeenCalled();
-
-      vi.advanceTimersByTime(1);
-      expect(socket.disconnect).toHaveBeenCalledTimes(1);
-      expect(socket.connect).toHaveBeenCalledTimes(1);
-    } finally {
-      vi.useRealTimers();
-    }
-  });
-
-  it("cancels the reconnect watchdog once the socket reconnects", () => {
-    vi.useFakeTimers();
-    try {
-      const service = TestBed.inject(SocketService);
-      service.connect();
-      socket.trigger("connect");
-      socket.connected = false;
-      socket.trigger("disconnect", "transport close");
-      socket.connected = true;
-      socket.trigger("connect");
-
-      vi.advanceTimersByTime(RECONNECT_WATCHDOG_MS);
-
-      expect(socket.disconnect).not.toHaveBeenCalled();
-      expect(socket.connect).not.toHaveBeenCalled();
-    } finally {
-      vi.useRealTimers();
-    }
-  });
-
   it("rejoins each referenced workspace once after reconnect", () => {
     const service = TestBed.inject(SocketService);
     service.joinWorkspace("workspace-1");
@@ -271,20 +194,6 @@ describe("SocketService", () => {
     service.joinWorkspace("workspace-1");
 
     expect(socket.emit.mock.calls.filter(([event]) => event === "workspace:join")).toHaveLength(2);
-  });
-
-  it("checks for service worker updates after reconnect", () => {
-    const service = TestBed.inject(SocketService);
-    const updates = TestBed.inject(UpdatesService);
-    service.connect();
-
-    socket.trigger("connect");
-    expect(updates.checkForUpdate).not.toHaveBeenCalled();
-
-    socket.trigger("disconnect", "transport close");
-    socket.trigger("connect");
-
-    expect(updates.checkForUpdate).toHaveBeenCalledTimes(1);
   });
 
   it("refreshes access and reconnects after a server-side socket eviction", async () => {

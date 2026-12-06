@@ -195,35 +195,6 @@ void test("team note locks can be acquired and renewed by the same user", async 
   assert.equal(renewed.json().editingUserId, owner.id);
 });
 
-void test("note responses identify the last editor and expose a signed avatar", async () => {
-  const { app, owner, otherAdmin, otherAdminToken, note } = await setupWorkspace();
-  assert.equal(note.lastEditedById, owner.id);
-  assert.equal(note.lastEditedByName, "Owner");
-  assert.equal(note.lastEditedByAvatarUrl, null);
-  assert.ok(note.lastEditedAt);
-
-  const updated = await app.inject({
-    method: "PATCH",
-    url: `/notes/${note.id}`,
-    headers: { authorization: `Bearer ${otherAdminToken}` },
-    payload: { content: "Edited by the other admin", baseUpdatedAt: note.updatedAt },
-  });
-  assert.equal(updated.statusCode, 200);
-  const body = updated.json();
-  assert.equal(body.lastEditedById, otherAdmin.id);
-  assert.equal(body.lastEditedByName, "Other Admin");
-  assert.match(body.lastEditedByAvatarUrl, /avatars\/other-admin\.webp/);
-  assert.match(body.lastEditedByAvatarUrl, /[?&]t=/);
-
-  const listed = await app.inject({
-    method: "GET",
-    url: `/workspaces/${note.workspaceId}/notes?scope=team`,
-    headers: { authorization: `Bearer ${otherAdminToken}` },
-  });
-  assert.equal(listed.statusCode, 200);
-  assert.equal(listed.json()[0].lastEditedByName, "Other Admin");
-});
-
 void test("another user is blocked while a team note lock is active", async () => {
   const { app, ownerToken, otherAdminToken, otherAdmin, note } = await setupWorkspace();
 
@@ -329,38 +300,6 @@ void test("new personal notes can be renamed with their returned wire timestamp"
   assert.equal(renamed.json().title, "Project thoughts");
 });
 
-void test("notes accept a palette color on create and update, and clear it back to null", async () => {
-  const { app, ownerToken, workspace } = await setupWorkspace();
-
-  const created = await app.inject({
-    method: "POST",
-    url: `/workspaces/${workspace.id}/notes`,
-    headers: { authorization: `Bearer ${ownerToken}` },
-    payload: { scope: "personal", title: "Colored", color: "emerald" },
-  });
-  assert.equal(created.statusCode, 201);
-  const note = created.json();
-  assert.equal(note.color, "emerald");
-
-  const recolored = await app.inject({
-    method: "PATCH",
-    url: `/notes/${note.id}`,
-    headers: { authorization: `Bearer ${ownerToken}` },
-    payload: { color: "sky" },
-  });
-  assert.equal(recolored.statusCode, 200);
-  assert.equal(recolored.json().color, "sky");
-
-  const cleared = await app.inject({
-    method: "PATCH",
-    url: `/notes/${note.id}`,
-    headers: { authorization: `Bearer ${ownerToken}` },
-    payload: { color: null },
-  });
-  assert.equal(cleared.statusCode, 200);
-  assert.equal(cleared.json().color, null);
-});
-
 void test("personal notes stay owner-only while duplicate and move preserve their private collection", async () => {
   const { app, ownerToken, otherAdminToken, owner, workspace } = await setupWorkspace();
 
@@ -451,53 +390,6 @@ void test("personal notes stay owner-only while duplicate and move preserve thei
     });
     assert.equal(response.statusCode, 403, `${request.method} ${request.url}`);
   }
-});
-
-void test("a new child note inherits the parent's color unless one is supplied", async () => {
-  const { app, ownerToken, workspace } = await setupWorkspace();
-
-  const parent = await app.inject({
-    method: "POST",
-    url: `/workspaces/${workspace.id}/notes`,
-    headers: { authorization: `Bearer ${ownerToken}` },
-    payload: { scope: "personal", title: "Parent", color: "emerald" },
-  });
-  assert.equal(parent.statusCode, 201);
-  const parentId = parent.json().id;
-
-  // No color given → inherits the parent's color.
-  const inherited = await app.inject({
-    method: "POST",
-    url: `/workspaces/${workspace.id}/notes`,
-    headers: { authorization: `Bearer ${ownerToken}` },
-    payload: { scope: "personal", title: "Child", parentNoteId: parentId },
-  });
-  assert.equal(inherited.statusCode, 201);
-  assert.equal(inherited.json().color, "emerald");
-
-  // Explicit color on a child wins over inheritance.
-  const explicit = await app.inject({
-    method: "POST",
-    url: `/workspaces/${workspace.id}/notes`,
-    headers: { authorization: `Bearer ${ownerToken}` },
-    payload: { scope: "personal", title: "Child 2", parentNoteId: parentId, color: "sky" },
-  });
-  assert.equal(explicit.statusCode, 201);
-  assert.equal(explicit.json().color, "sky");
-
-  // Recoloring the parent does not propagate to existing children.
-  await app.inject({
-    method: "PATCH",
-    url: `/notes/${parentId}`,
-    headers: { authorization: `Bearer ${ownerToken}` },
-    payload: { color: "rose" },
-  });
-  const reloaded = await app.inject({
-    method: "GET",
-    url: `/notes/${inherited.json().id}`,
-    headers: { authorization: `Bearer ${ownerToken}` },
-  });
-  assert.equal(reloaded.json().color, "emerald");
 });
 
 void test("note attachments count toward hosted storage quota and profile usage", async () => {

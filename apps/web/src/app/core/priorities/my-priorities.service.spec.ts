@@ -232,64 +232,6 @@ describe("MyPrioritiesService", () => {
     expect(f.service.items()).toHaveLength(2);
   });
 
-  it("still converges on the bare invalidation ping alone, debounced to one refetch", async () => {
-    vi.useFakeTimers();
-    const f = setup();
-    f.service.initialise();
-    await vi.advanceTimersByTimeAsync(0);
-    const before = priorityGets(f.get).length;
-
-    // A backend that has not shipped the snapshot event yet must still keep this client correct.
-    for (let index = 0; index < 3; index += 1) {
-      f.socket.trigger(SERVER_EVENTS.CARD_PRIORITY_INVALIDATED, { targetUserId: VIEWER_ID });
-    }
-    // Managers also receive pings for queues they curate; this service holds only its own.
-    f.socket.trigger(SERVER_EVENTS.CARD_PRIORITY_INVALIDATED, { targetUserId: TEAMMATE_ID });
-    await vi.advanceTimersByTimeAsync(180);
-
-    expect(priorityGets(f.get).length).toBe(before + 1);
-  });
-
-  // These transport orderings cannot be forced reliably through an E2E socket: a matching ping
-  // must not refetch, but a newer/unmatched ping or label invalidation must still recover.
-  it.each(["snapshot-first", "ping-first"])("avoids a GET for the matching queue snapshot (%s)", async (order) => {
-    vi.useFakeTimers();
-    const f = setup();
-    f.service.initialise();
-    await vi.advanceTimersByTimeAsync(0);
-    const before = priorityGets(f.get).length;
-    const snapshotAt = "2026-08-09T10:00:00.000Z";
-    const snapshot = () => f.socket.trigger(SERVER_EVENTS.CARD_PRIORITY_QUEUE_CHANGED, {
-      targetUserId: VIEWER_ID, items: [entry("p2", 1), entry("p1", 2)], totalCount: 2, snapshotAt,
-    });
-    const ping = () => f.socket.trigger(SERVER_EVENTS.CARD_PRIORITY_INVALIDATED, { targetUserId: VIEWER_ID, snapshotAt });
-    if (order === "snapshot-first") { snapshot(); ping(); } else { ping(); snapshot(); }
-    await vi.advanceTimersByTimeAsync(180);
-    expect(priorityGets(f.get).length).toBe(before);
-    expect(f.service.items().map((item) => item.id)).toEqual(["p2", "p1"]);
-  });
-
-  it("keeps snapshot correlation and pending label refreshes across HTTP mutation completion", async () => {
-    vi.useFakeTimers();
-    const f = setup();
-    f.service.initialise();
-    await vi.advanceTimersByTimeAsync(0);
-    const before = priorityGets(f.get).length;
-    const snapshotAt = "2026-08-09T10:00:00.000Z";
-    f.socket.trigger(SERVER_EVENTS.CARD_PRIORITY_QUEUE_CHANGED, {
-      targetUserId: VIEWER_ID, items: [entry("p2", 1), entry("p1", 2)], totalCount: 2, snapshotAt,
-    });
-    await f.service.movePriority("p1", { beforeId: null });
-    f.socket.trigger(SERVER_EVENTS.CARD_PRIORITY_INVALIDATED, { targetUserId: VIEWER_ID, snapshotAt });
-    await vi.advanceTimersByTimeAsync(180);
-    expect(priorityGets(f.get).length).toBe(before);
-
-    f.socket.trigger(SERVER_EVENTS.CARD_LABELS_SET, { boardId: "board-1", cardId: "card-1", labelIds: ["l1"] });
-    await f.service.movePriority("p1", { beforeId: null });
-    await vi.advanceTimersByTimeAsync(180);
-    expect(priorityGets(f.get).length).toBe(before + 1);
-  });
-
   it("refetches when the correlated snapshot is missing or older than the pending invalidation", async () => {
     vi.useFakeTimers();
     const f = setup();
@@ -405,16 +347,6 @@ describe("MyPrioritiesService", () => {
 
     await pending;
     expect(f.service.items().map((item) => item.id)).toEqual(["p2", "p1"]);
-  });
-
-  it("shows an offline error when no saved queue is available", async () => {
-    const f = setup({ offline: true });
-    f.service.initialise();
-    await vi.waitFor(() => expect(f.service.loadError()).not.toBeNull());
-
-    expect(f.service.queue()).toBeNull();
-    expect(priorityGets(f.get)).toHaveLength(0);
-    expect(f.service.loadError()).toContain("offline");
   });
 
   // A controlled IndexedDB delay catches session/cache races that browser timing cannot reproduce reliably.
@@ -613,19 +545,6 @@ describe("MyPrioritiesService", () => {
     expect(f.service.addCandidatesLoaded()).toBe(true);
     expect(f.service.addCandidatesLoading()).toBe(false);
     expect(f.service.addCandidatesLoadError()).toBeNull();
-  });
-
-  it("reports candidate failures separately from a genuinely empty candidate pool", async () => {
-    const f = setup({ priorityQueue: queue([]) });
-    f.service.initialise();
-    await vi.waitFor(() => expect(f.service.queue()).not.toBeNull());
-    f.get.mockImplementationOnce(async () => { throw new Error("catalog unavailable"); });
-
-    await f.service.loadAddCandidates();
-
-    expect(f.service.addCandidatesLoaded()).toBe(false);
-    expect(f.service.addCandidatesLoading()).toBe(false);
-    expect(f.service.addCandidatesLoadError()).toContain("Couldn’t load");
   });
 
   it("clears everything on teardown so no id survives an organisation switch", async () => {

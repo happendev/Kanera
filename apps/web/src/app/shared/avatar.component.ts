@@ -12,7 +12,7 @@ import { UserProfileCardService, type UserProfileAction } from "./user-profile/u
 /** Number of `--avatar-color-N-*` slots defined in styles.scss. */
 const AVATAR_COLOR_COUNT = 10;
 
-export function avatarColorIndex(userId: string | null | undefined, name: string): number {
+function avatarColorIndex(userId: string | null | undefined, name: string): number {
   const key = userId?.trim() || name.trim().toLocaleLowerCase() || "?";
   let hash = 0;
   for (let i = 0; i < key.length; i += 1) {

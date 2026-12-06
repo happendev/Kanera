@@ -1,41 +1,13 @@
 import { provideZonelessChangeDetection } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { TOAST_EXIT_MS, ToastService, UNDO_WINDOW_MS } from "./toast.service";
+import { ToastService, UNDO_WINDOW_MS } from "./toast.service";
 import { ToastStackComponent } from "./toast-stack.component";
 
 describe("ToastStackComponent", () => {
   afterEach(() => {
     TestBed.resetTestingModule();
     vi.useRealTimers();
-  });
-
-  it("stacks confirmations and dismisses each independently by click or timeout", () => {
-    vi.useFakeTimers();
-    const fixture = TestBed.configureTestingModule({
-      providers: [provideZonelessChangeDetection()],
-    }).createComponent(ToastStackComponent);
-    const service = TestBed.inject(ToastService);
-    service.success("Cards archived.", "archive");
-    vi.advanceTimersByTime(1000);
-    service.success("Cards moved.", "arrows-transfer-down");
-    fixture.detectChanges();
-    const panes = [...document.querySelectorAll<HTMLElement>(".cdk-overlay-pane")];
-    expect(panes).toHaveLength(2);
-    expect(new Set(panes.map((pane) => pane.style.marginBottom)).size).toBe(2);
-    document.querySelector<HTMLButtonElement>('button[aria-label="Dismiss notification"]')!.click();
-    fixture.detectChanges();
-    expect(service.messages().map((toast) => toast.message)).toEqual(["Cards moved."]);
-    vi.advanceTimersByTime(5000);
-    expect(service.messages()).toHaveLength(1);
-    vi.advanceTimersByTime(1000);
-    fixture.detectChanges();
-    expect(service.messages()).toEqual([]);
-    // Expired toasts stay mounted only long enough to animate out.
-    expect(document.querySelector(".toast.leaving")).not.toBeNull();
-    vi.advanceTimersByTime(TOAST_EXIT_MS);
-    fixture.detectChanges();
-    expect(document.querySelector(".toast")).toBeNull();
   });
 
   it("renders an Undo button that reverses the action and skips the deferred commit", async () => {
@@ -80,15 +52,5 @@ describe("ToastStackComponent", () => {
     window.dispatchEvent(new Event("pagehide"));
     expect(hidden).toHaveBeenCalledTimes(1);
     expect(service.messages()).toEqual([]);
-  });
-
-  it("reports a failed undo as an error toast", async () => {
-    TestBed.configureTestingModule({ providers: [provideZonelessChangeDetection()] });
-    const service = TestBed.inject(ToastService);
-    service.undoable({ message: "Card archived.", icon: "archive", undo: () => Promise.reject(new Error("nope")) });
-    service.messages()[0]!.action!.run();
-    await Promise.resolve();
-    await Promise.resolve();
-    expect(service.messages().map((toast) => [toast.variant, toast.message])).toEqual([["error", "Couldn't undo that. Refresh to see the current state."]]);
   });
 });

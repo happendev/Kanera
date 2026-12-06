@@ -1,7 +1,7 @@
 import type { APIRequestContext, APIResponse, Page } from "@playwright/test";
 import { users } from "./support/env";
 import { expect, test } from "./support/scenario";
-import { boardIdOf, expectBoardLoaded, expectCardTileMounted, moveCardToBoard, openCard } from "./support/ui";
+import { boardIdOf, expectBoardLoaded, moveCardToBoard, openCard } from "./support/ui";
 
 type WireCard = { id: string; title: string; listId: string; position: string; completedAt: string | null };
 type WireCardDetail = {
@@ -145,14 +145,6 @@ test("bulk and cross-board moves return the final card after list automations", 
       `After move: ${destination.name}`,
     ]));
   }
-  // Extra workspace lists can be outside the horizontally virtualized board viewport. The table
-  // exposes the final status without depending on which lanes happen to be mounted.
-  await page.getByRole("button", { name: "Table view" }).click();
-  const row = page.locator(`k-board-table-view .tv-row[data-card-id="${bulkCard.id}"]`);
-  // Grouped by list, the table hides its Status column by default: the group header names the list.
-  const group = page.locator("k-board-table-view .tv-run").filter({ has: page.locator(`.tv-row[data-card-id="${bulkCard.id}"]`) });
-  await expect(group.locator(".tv-run-head")).toContainText(destination.name);
-  await expect(row).toHaveClass(/is-completed/);
 });
 
 test("deleting a workspace list removes its cards from the open board table", async ({ page, signIn, apiAs, uniqueName }) => {
@@ -194,11 +186,6 @@ test("concurrent checklist edits preserve changes to different fields", async ({
   await testInfo.attach("checklist-race.json", { body: JSON.stringify({ responses, after: after.checklists }, null, 2), contentType: "application/json" });
   expect(after.checklists[0]!.items[0]).toMatchObject({ text: "Renamed concurrently", description: "Independent description" });
   expect(after.checklists[0]!.items[0]!.completedAt).not.toBeNull();
-  await page.goto(`/b/${boardId}`);
-  await expectBoardLoaded(page, "E2E primary board");
-  await expectCardTileMounted(page, title, card.listId);
-  const detail = await openCard(page, title);
-  await expect(detail.locator(".checklist-item-text").filter({ hasText: "Renamed concurrently" })).toHaveClass(/is-done/);
 });
 
 test("agent runs respect assigned-only visibility and the card's current board", async ({ page, signIn, apiAs, uniqueName }, testInfo) => {

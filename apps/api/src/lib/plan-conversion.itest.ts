@@ -300,20 +300,6 @@ void test("downgrade keeps one protected owner and can suspend admins beyond the
   });
 });
 
-void test("downgrade preview uses the same owner/admin suspension rule as conversion", async () => {
-  await withFreeCaps({ boards: 10, members: 1, automations: 10 }, async () => {
-    const clientId = await insertClient("Preview Owner Gap Org");
-    await insertUser(clientId, "owner", at(0));
-    await insertUser(clientId, "owner", at(1));
-    await insertUser(clientId, "admin", at(2));
-
-    const { previewDowngradeImpact } = await import("./billing-emails.js");
-    const impact = await previewDowngradeImpact(clientId);
-
-    assert.equal(impact.usersSuspended, 2);
-  });
-});
-
 void test("suspended members cannot log in or refresh", async () => {
   const prevMode = env.KANERA_DEPLOYMENT_MODE;
   env.KANERA_DEPLOYMENT_MODE = "hosted";

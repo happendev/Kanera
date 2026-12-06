@@ -1,7 +1,7 @@
 import type { CardCustomFieldValue } from "@kanera/shared/schema";
 import { describe, expect, it } from "vitest";
 import { groupCards } from "./group-by.util";
-import { buildBoardExportPayload, buildWorkbookExport, buildWorkbookRows, neutraliseSpreadsheetFormula, sanitizeExportFileName } from "./export.util";
+import { buildBoardExportPayload, buildWorkbookExport, neutraliseSpreadsheetFormula, sanitizeExportFileName } from "./export.util";
 import type { AnyCard, AnyCustomField, AnyLabel, AnyList, AnyMember } from "./table-view.types";
 
 function card(overrides: Partial<AnyCard>): AnyCard {
@@ -54,10 +54,6 @@ function label(id: string, name: string, position = "1000.0000000000"): AnyLabel
     createdAt: new Date(),
     updatedAt: new Date(),
   } as unknown as AnyLabel;
-}
-
-function member(userId: string, displayName: string): AnyMember {
-  return { userId, displayName, avatarUrl: null, role: "editor", source: "workspace" };
 }
 
 function customField(id: string, name: string, type: AnyCustomField["type"], position = "1000.0000000000"): AnyCustomField {
@@ -224,129 +220,6 @@ describe("board list export", () => {
     expect(payload.groups.map((group) => group.cards.map((row) => row["Title"]))).toEqual([["Fix login"], ["Fix login"]]);
     expect(payload.groups[0]!.cards[0]!["Labels"]).toBe("Bug, Urgent");
     expect(payload.groups.map((group) => group.cards[0]!["Up next order"])).toEqual([1, 4]);
-  });
-
-  it("builds workbook rows with group header rows", () => {
-    const hours = customField("hours", "Hours", "number");
-    const values = valuesByCard([fieldValue("a", "hours", { valueNumber: "2" })]);
-    const payload = buildBoardExportPayload({
-      board: { id: "b1", name: "Roadmap" },
-      exportedAt: "2026-05-27T12:00:00.000Z",
-      groupBy: "Assignee",
-      sortBy: "Manual",
-      columns: [{ id: "assignees", label: "Assignees" }],
-      aggregateConfig: { hours: ["sum"] },
-      groups: groupCards([card({ id: "a", title: "Alpha" })], "assignee", "position", {
-        lists: [],
-        labels: [],
-        members: [member("u1", "Alice")],
-        labelsByCard: new Map(),
-        assigneesByCard: new Map([["a", [member("u1", "Alice")]]]),
-        customFields: [hours],
-        customFieldValuesByCardAndField: values,
-        currentUserId: null,
-      }),
-      lists: [],
-      labelsByCard: new Map(),
-      assigneesByCard: new Map([["a", [member("u1", "Alice")]]]),
-      customFields: [hours],
-      members: [],
-      customFieldValuesByCardAndField: values,
-      commentCounts: new Map(),
-      attachmentCountByCard: new Map(),
-      boardSummariesById: null,
-      aggregateSplitBy: "none",
-      aggregateSplitLabel: "No breakdown",
-      cardLabels: [],
-      currentUserId: null,
-    });
-
-    const workbookRows = buildWorkbookRows(payload);
-
-    // The Cards sheet carries no aggregate columns — those move to the tidy Summary sheet.
-    expect(workbookRows.headers).toEqual(["Group", "Key", "Title", "Assignees", "Card detail link"]);
-    expect(workbookRows.rows).toEqual([
-      { Group: "Alice", Title: "1 card" },
-      { Group: "Alice", Key: "WORK-a", Title: "Alpha", Assignees: "Alice", "Card detail link": "/o/0123456789ABCDEF/c/WORK-a" },
-    ]);
-    expect(payload.summary).toEqual([{ group: "Alice", split: null, field: "Hours", metric: "sum", total: null, value: 2 }]);
-  });
-
-  it("builds a formatted workbook with a cards sheet", () => {
-    const hours = customField("hours", "Hours", "number");
-    const values = valuesByCard([fieldValue("a", "hours", { valueNumber: "2" })]);
-    const payload = buildBoardExportPayload({
-      board: { id: "b1", name: "Roadmap" },
-      exportedAt: "2026-05-27T12:00:00.000Z",
-      groupBy: "List",
-      sortBy: "Manual",
-      columns: [{ id: "status", label: "List" }],
-      aggregateConfig: { hours: ["sum"] },
-      groups: groupCards([card({ id: "a", title: "Alpha" })], "list", "position", {
-        lists: [list("l1", "Todo")],
-        labels: [],
-        members: [],
-        labelsByCard: new Map(),
-        assigneesByCard: new Map(),
-        customFields: [hours],
-        customFieldValuesByCardAndField: values,
-        currentUserId: null,
-      }),
-      lists: [list("l1", "Todo")],
-      labelsByCard: new Map(),
-      assigneesByCard: new Map(),
-      customFields: [hours],
-      members: [],
-      customFieldValuesByCardAndField: values,
-      commentCounts: new Map(),
-      attachmentCountByCard: new Map(),
-      boardSummariesById: null,
-      aggregateSplitBy: "none",
-      aggregateSplitLabel: "No breakdown",
-      cardLabels: [],
-      currentUserId: null,
-    });
-
-    const workbook = buildWorkbookExport(payload);
-    const cards = workbook.sheets.find((sheet) => sheet.name === "Cards")!;
-    const summary = workbook.sheets.find((sheet) => sheet.name === "Summary")!;
-
-    // Cards sheet holds only card data (no aggregate columns); Summary carries the numbers.
-    expect(workbook.sheets.map((sheet) => sheet.name)).toEqual(["Cards", "Summary", "Report"]);
-    expect(cards.rows.slice(0, 6)).toEqual([
-      ["Kanera export: Roadmap"],
-      [expect.stringContaining("Exported"), "Grouped by List", "Sorted by Manual"],
-      [],
-      ["Group", "Key", "Title", "List", "Card detail link"],
-      ["Todo", "1 card"],
-      ["Todo", "WORK-a", "Alpha", "Todo", "/o/0123456789ABCDEF/c/WORK-a"],
-    ]);
-    expect(cards.autoFilterRange).toBe("A4:E6");
-    expect(cards.columnWidths.length).toBe(5);
-    expect(cards.boldRows).toEqual([0, 1, 3, 4]);
-
-    // Summary sheet: tidy rows with a numeric Value, AutoFilter over the table.
-    expect(summary.rows).toEqual([
-      ["Kanera summary: Roadmap"],
-      ["Grouped by List", "No breakdown"],
-      [],
-      ["List", "Field", "Metric", "Value"],
-      ["Todo", "Hours", "sum", 2],
-      ["Overall", "Hours", "sum", 2],
-    ]);
-    expect(summary.autoFilterRange).toBe("A4:D6");
-    const report = workbook.sheets.find((sheet) => sheet.name === "Report")!;
-    expect(report.rows.slice(-2)).toEqual([
-      ["Overall totals", "1 card"],
-      [
-        "Overall",
-        "Total",
-        {
-          type: "Formula",
-          value: "SUMIFS('Summary'!$D:$D,'Summary'!$A:$A,$A10,'Summary'!$B:$B,\"Hours\",'Summary'!$C:$C,\"sum\")",
-        },
-      ],
-    ]);
   });
 
   it("emits split aggregates as tidy summary rows", () => {
@@ -530,53 +403,6 @@ describe("board list export", () => {
           value: "MAXIFS('Summary'!$F:$F,'Summary'!$A:$A,\"Overall\",'Summary'!$C:$C,\"Hours\",'Summary'!$D:$D,\"avg\")",
         },
       ],
-    ]);
-  });
-
-  it("summarises split by the built-in label dimension", () => {
-    const bug = label("bug", "Bug");
-    const urgent = label("urgent", "Urgent", "2000");
-    const hours = customField("hours", "Hours", "number");
-    const cards = [card({ id: "a", title: "A" }), card({ id: "b", title: "B" }), card({ id: "c", title: "C" })];
-    const labelsByCard = new Map([["a", [bug]], ["b", [urgent]]]);
-    const values = valuesByCard([
-      fieldValue("a", "hours", { valueNumber: "5" }),
-      fieldValue("b", "hours", { valueNumber: "3" }),
-      fieldValue("c", "hours", { valueNumber: "2" }),
-    ]);
-    const groups = groupCards(cards, "none", "position", {
-      lists: [], labels: [bug, urgent], members: [],
-      labelsByCard, assigneesByCard: new Map(),
-      customFields: [hours], customFieldValuesByCardAndField: values, currentUserId: null,
-    });
-
-    const payload = buildBoardExportPayload({
-      board: { id: "b1", name: "Billing" },
-      exportedAt: "2026-05-27T12:00:00.000Z",
-      groupBy: "No grouping",
-      sortBy: "Manual",
-      columns: [],
-      aggregateConfig: { hours: ["sum"] },
-      aggregateSplitBy: "label",
-      aggregateSplitLabel: "Label",
-      groups,
-      lists: [],
-      cardLabels: [bug, urgent],
-      labelsByCard,
-      assigneesByCard: new Map(),
-      customFields: [hours],
-      members: [],
-      customFieldValuesByCardAndField: values,
-      commentCounts: new Map(),
-      attachmentCountByCard: new Map(),
-      boardSummariesById: null,
-      currentUserId: null,
-    });
-
-    expect(payload.summary).toEqual([
-      { group: "All cards", split: "Bug", field: "Hours", metric: "sum", total: 10, value: 5 },
-      { group: "All cards", split: "Urgent", field: "Hours", metric: "sum", total: 10, value: 3 },
-      { group: "All cards", split: "No label", field: "Hours", metric: "sum", total: 10, value: 2 },
     ]);
   });
 

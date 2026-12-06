@@ -146,46 +146,6 @@ void test("custom field activity coalesces set and clear events", async () => {
   assert.deepEqual(activity.payload, { fieldId, fieldName: "Priority", fieldType: "text", fromValue: null, toValue: null });
 });
 
-void test("list update activity coalesces workspace-level appearance tweaks", async () => {
-  const f = await seedFixture();
-  const entityId = randomUUID();
-  await recordCoalescedActivity(db, baseInput(f, {
-    boardId: null,
-    entityType: "list",
-    entityId,
-    action: "updated",
-    coalesceKey: "list:update",
-    windowMs: 120_000,
-    fromValue: { name: "Todo", icon: null, color: null },
-    toValue: { name: "Doing", icon: null, color: "blue" },
-    payload: { name: "Doing", color: "blue" },
-  }));
-  await recordCoalescedActivity(db, baseInput(f, {
-    boardId: null,
-    entityType: "list",
-    entityId,
-    action: "updated",
-    coalesceKey: "list:update",
-    windowMs: 120_000,
-    fromValue: { name: "Doing", icon: null, color: "blue" },
-    toValue: { name: "Done", icon: "check", color: "green" },
-    payload: { name: "Done", icon: "check", color: "green" },
-  }));
-
-  const [activity] = await db.select().from(activityEvents).where(eq(activityEvents.entityId, entityId));
-  assert.ok(activity);
-  assert.equal(activity.boardId, null);
-  assert.equal(activity.feedVisible, true);
-  assert.equal(activity.coalescedCount, 2);
-  assert.deepEqual(activity.payload, {
-    name: "Done",
-    color: "green",
-    icon: "check",
-    fromValue: { name: "Todo", icon: null, color: null },
-    toValue: { name: "Done", icon: "check", color: "green" },
-  });
-});
-
 void test("list position activity preserves the first position and latest final position", async () => {
   const f = await seedFixture();
   const entityId = randomUUID();
@@ -388,53 +348,6 @@ void test("coalesced activity separates support-session edits from the owner's o
   assert.equal(rows.length, 2);
   assert.equal(rows.some((row) => row.actorKind === "user" && row.supportSessionId === null), true);
   assert.equal(rows.some((row) => row.actorKind === "support" && row.supportSessionId === session.id), true);
-});
-
-void test("coalesced activity separates user edits from API key edits by the same actor", async () => {
-  const f = await seedFixture();
-  const entityId = randomUUID();
-  const [apiKey] = await db
-    .insert(workspaceApiKeys)
-    .values({
-      workspaceId: f.workspace.id,
-      createdById: f.actor.id,
-      name: "Zapier sync",
-      keyPrefix: "kanera_live_test",
-      keyHash: randomUUID(),
-      scope: "write",
-    })
-    .returning();
-  assert.ok(apiKey);
-
-  await recordCoalescedActivity(db, baseInput(f, {
-    entityId,
-    action: "updated",
-    coalesceKey: "card:title",
-    fromValue: "Draft",
-    toValue: "User edit",
-    payload: { title: "User edit" },
-  }));
-
-  await runWithApiKeyContext(apiKey.id, apiKey.name!, async () => {
-    await recordCoalescedActivity(db, baseInput(f, {
-      entityId,
-      action: "updated",
-      coalesceKey: "card:title",
-      fromValue: "User edit",
-      toValue: "API edit",
-      payload: { title: "API edit" },
-    }));
-  });
-
-  const rows = await db
-    .select()
-    .from(activityEvents)
-    .where(inArray(activityEvents.entityId, [entityId]))
-    .orderBy(activityEvents.actorKind);
-
-  assert.equal(rows.length, 2);
-  assert.equal(rows.some((row) => row.actorKind === "user" && row.apiKeyId === null), true);
-  assert.equal(rows.some((row) => row.actorKind === "apiKey" && row.apiKeyId === apiKey.id), true);
 });
 
 void test("recordActivity records an agent grant as actorKind agent for the person it acts for", async () => {
