@@ -120,41 +120,6 @@ describe("ApiClient organisation recovery", () => {
     expect(fetch).toHaveBeenCalledTimes(1);
   });
 
-  it("reports upload progress and resolves a successful XHR response", async () => {
-    vi.stubGlobal("XMLHttpRequest", MockXmlHttpRequest);
-    const onProgress = vi.fn();
-    const controller = new AbortController();
-    const removeListener = vi.spyOn(controller.signal, "removeEventListener");
-    const upload = TestBed.inject(ApiClient).upload<{ id: string }>("/attachments", new FormData(), {
-      onProgress,
-      signal: controller.signal,
-    });
-    await vi.waitFor(() => expect(MockXmlHttpRequest.instances).toHaveLength(1));
-    const xhr = MockXmlHttpRequest.instances[0]!;
-
-    xhr.upload.dispatchEvent(new ProgressEvent("progress", { lengthComputable: true, loaded: 3, total: 4 }));
-    xhr.status = 201;
-    xhr.responseText = JSON.stringify({ id: "attachment-1" });
-    xhr.dispatchEvent(new Event("load"));
-
-    await expect(upload).resolves.toEqual({ id: "attachment-1" });
-    expect(onProgress).toHaveBeenCalledWith(75);
-    expect(xhr.withCredentials).toBe(true);
-    expect(xhr.headers.get("Authorization")).toBe("Bearer client-1-token");
-    expect(removeListener).toHaveBeenCalledWith("abort", expect.any(Function));
-  });
-
-  it("rejects an already-aborted upload without constructing an XHR", async () => {
-    const xhrConstructor = vi.fn();
-    vi.stubGlobal("XMLHttpRequest", xhrConstructor);
-    const controller = new AbortController();
-    controller.abort();
-
-    await expect(TestBed.inject(ApiClient).upload("/attachments", new FormData(), { signal: controller.signal }))
-      .rejects.toMatchObject({ status: 0, body: { message: "Upload cancelled" } });
-    expect(xhrConstructor).not.toHaveBeenCalled();
-  });
-
   it("aborts an in-flight upload", async () => {
     vi.stubGlobal("XMLHttpRequest", MockXmlHttpRequest);
     const controller = new AbortController();

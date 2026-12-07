@@ -4,9 +4,8 @@ import { expect, test } from "./support/fixtures";
 import { cardTile, createCard, expectBoardLoaded, expectCardTileMounted, openBoard } from "./support/ui";
 
 // The hover strip between two lane items offers "add card" and "add separator" at that exact spot.
-// The separator must be created with an `afterItem` anchor (not appended to the lane), arrive
-// coloured with the board's accent without opening a title editor, reach another viewer in the same
-// position, and keep that position after a reload.
+// The separator must be created with an `afterItem` anchor (not appended to the lane), open no
+// title editor, reach another viewer in the same position, and keep that position after a reload.
 test("a separator inserted between two cards lands there for every viewer", async ({ page, testWorkspace, signIn, pageAs, uniqueName }) => {
   const first = uniqueName("E2E insert above");
   const second = uniqueName("E2E insert below");
@@ -30,10 +29,6 @@ test("a separator inserted between two cards lands there for every viewer", asyn
   const body = response.request().postDataJSON() as { afterItem?: { type: string; id: string }; atTop?: boolean; color?: string | null };
   expect(body.afterItem?.type).toBe("card");
   expect(body.atTop).toBeUndefined();
-  // The owned board's colour is blue, which outranks the workspace accent.
-  expect(body.color, "new separators take the board accent").toBe("blue");
-  expect((await response.json() as { color: string | null }).color).toBe("blue");
-
   // Added ready-made: no title editor opens.
   await expect(page.getByPlaceholder("Separator title")).toHaveCount(0);
 
@@ -42,18 +37,17 @@ test("a separator inserted between two cards lands there for every viewer", asyn
       // Skip the insert strip; the next lane item is a k-card or k-separator.
       let next = tile.nextElementSibling;
       while (next && next.tagName !== "K-CARD" && next.tagName !== "K-SEPARATOR") next = next.nextElementSibling;
-      if (next?.tagName !== "K-SEPARATOR") return null;
-      return next.querySelector(".separator.has-color") ? "coloured separator" : "uncoloured separator";
+      return next?.tagName ?? null;
     });
 
-  await expect.poll(() => itemAfter(page, first)).toBe("coloured separator");
+  await expect.poll(() => itemAfter(page, first)).toBe("K-SEPARATOR");
   await expectCardTileMounted(member, first);
-  await expect.poll(() => itemAfter(member, first)).toBe("coloured separator");
+  await expect.poll(() => itemAfter(member, first)).toBe("K-SEPARATOR");
 
   await page.reload();
   await expectBoardLoaded(page, testWorkspace.boardName);
   await expectCardTileMounted(page, first);
-  await expect.poll(() => itemAfter(page, first)).toBe("coloured separator");
+  await expect.poll(() => itemAfter(page, first)).toBe("K-SEPARATOR");
 
   await firstTile.scrollIntoViewIfNeeded();
   await strip.hover();

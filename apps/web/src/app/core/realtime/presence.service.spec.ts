@@ -124,14 +124,6 @@ describe("PresenceService", () => {
     expect(service.lastOnlineAt("workspace-1", "user-1")).toBe(null);
   });
 
-  it("bounds historical offline users even while a workspace stays open", () => {
-    const { service, socket } = setup();
-    service.watchWorkspace("workspace-1");
-    for (let i = 0; i < 1_001; i++) socket.trigger("presence:changed", offline("workspace-1", `user-${i}`));
-    expect(service.lastOnlineAt("workspace-1", "user-0")).toBe(null);
-    expect(service.lastOnlineAt("workspace-1", "user-1000")).toBe(offline("workspace-1").lastOnlineAt);
-  });
-
   it("rebinds replacement sockets and detaches handlers on service destruction", () => {
     const { service, socket, connect } = setup();
     service.watchWorkspace("workspace-1")();

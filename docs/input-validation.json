@@ -3252,7 +3252,7 @@
     "apps/api/src/modules/scratchpad/routes.ts": "76d4bf7615529f1f9149ecd92de5f7b833da07acabae48292e7716afc10de4a2",
     "apps/api/src/modules/search/routes.ts": "54cba083555bde1e06f51748d356da0f12098b7851a5fac95bc9788e71ce64fb",
     "apps/api/src/modules/separators/routes.ts": "427fe1526a7ea100a7ec3ff0b6e045127c8dfca656dd83e9d57a9cc26a74de46",
-    "apps/api/src/modules/users/routes.ts": "753bb55d1904a08103d37cb5e75b8cde776376e5f5742f18755fcc2c481cd41e",
+    "apps/api/src/modules/users/routes.ts": "5fd647cc1709ae522e037d8852548105c16a2cd719763571b38bc40d2fdbba45",
     "apps/api/src/modules/work/routes.ts": "3c481e54f96263f836f75ec153e7d3a38e384bd57d30b14f65708a7059d6bf73",
     "apps/api/src/modules/work/work-cards-query.ts": "d0b12bb3f9a55811dada1994aeab31c33e2795fd7468f10211f74f58176b30a9",
     "apps/api/src/modules/work/agent-work.ts": "704b20113753bddbda2f487b77ad0ded40dce1b27ff0f4d7a026a39d7ffec554",
@@ -6741,7 +6741,7 @@
       "cookies": "v66f21e980a63"
     },
     "apps/api/src/modules/users/routes.ts#http:GET /users/:userId/profile": {
-      "handlerSha256": "d204556de4b82a76331302641508e17fef14c710a61e89947db6cd9fc3c6c562",
+      "handlerSha256": "f27b8510af4565f1664c4a688878a45725271ea69772f2c4c883b34b37a59085",
       "params": "v64449b333615",
       "query": "vfe4bf0a76b82",
       "body": "v322750628d67",

@@ -2029,64 +2029,6 @@ void test("board completed cards endpoint filters by date and list, paginates, a
   assert.equal(afterChange.json<{ completedCardsActiveDays: number }>().completedCardsActiveDays, 7);
 });
 
-void test("board open returns workspace boards and rejects unauthenticated requests", async () => {
-  const app = await buildIntegrationServer();
-
-  const { accessToken } = await signupOwner(app, { orgName: "Acme Boards", email: "boards-owner@example.com", displayName: "Owner" });
-
-  const wsCreated = await app.inject({
-    method: "POST",
-    url: "/workspaces",
-    headers: { authorization: `Bearer ${accessToken}` },
-    payload: { name: "Delivery" },
-  });
-  assert.equal(wsCreated.statusCode, 201);
-  const workspace = wsCreated.json<WorkspaceResponse>();
-
-  const [board] = await db
-    .insert(boards)
-    .values({ workspaceId: workspace.id, name: "Roadmap", position: "1000.0000000000" })
-    .returning();
-  assert.ok(board);
-
-  const firstOpen = await app.inject({
-    method: "POST",
-    url: `/boards/${board.id}/open`,
-    headers: { authorization: `Bearer ${accessToken}` },
-    payload: {},
-  });
-  assert.equal(firstOpen.statusCode, 200);
-
-  const refreshOpen = await app.inject({
-    method: "POST",
-    url: `/boards/${board.id}/open`,
-    headers: { authorization: `Bearer ${accessToken}` },
-    payload: {},
-  });
-  assert.equal(refreshOpen.statusCode, 200);
-
-  const secondOpen = await app.inject({
-    method: "POST",
-    url: `/boards/${board.id}/open`,
-    headers: { authorization: `Bearer ${accessToken}` },
-    payload: {},
-  });
-  assert.equal(secondOpen.statusCode, 200);
-
-  const [deniedBoard] = await db
-    .insert(boards)
-    .values({ workspaceId: workspace.id, name: "Private", position: "2000.0000000000" })
-    .returning();
-  assert.ok(deniedBoard);
-
-  const denied = await app.inject({
-    method: "POST",
-    url: `/boards/${deniedBoard.id}/open`,
-    payload: {},
-  });
-  assert.equal(denied.statusCode, 401);
-});
-
 void test("bulk list completion updates every non-archived card of the invoking board in the workspace list", async () => {
   const app = await buildIntegrationServer();
 

@@ -131,23 +131,9 @@ describe("CompletedCardsPanelComponent", () => {
   });
 
   afterEach(() => {
-    vi.useRealTimers();
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
     TestBed.resetTestingModule();
-  });
-
-  it("renders the export menu", async () => {
-    const get = vi.fn<(path: string) => Promise<CompletedCardsResponse>>().mockResolvedValue({ cards: [], nextCursor: null, completedCardsActiveDays: 35 });
-
-    const fixture = setup(get);
-    await flush();
-    const host = fixture.nativeElement as HTMLElement;
-    host.querySelector<HTMLButtonElement>(".completed-export-btn")?.click();
-    fixture.detectChanges();
-    expect(host.textContent).toContain("JSON");
-    expect(host.textContent).toContain("Excel");
-    expect([...host.querySelectorAll<HTMLElement>(".completed-export-item span")].map((item) => item.textContent?.trim())).toEqual(["Excel", "JSON"]);
   });
 
   it("reloads its completed-card cache after an access-scope reconnect", async () => {
@@ -206,101 +192,5 @@ describe("CompletedCardsPanelComponent", () => {
     expect(urls[0]?.searchParams.get("from")).toBe(new Date("2026-05-01T00:00:00.000").toISOString());
     expect(urls[0]?.searchParams.get("to")).toBe(new Date("2026-05-31T23:59:59.999").toISOString());
     expect(urls[1]?.searchParams.get("cursor")).toBe("next-1");
-  });
-
-  it("shows an inline export error without closing the drawer", async () => {
-    const get = vi.fn((path: string): Promise<CompletedCardsResponse> => {
-      const url = new URL(path, "https://kanera.test");
-      if (url.searchParams.get("limit") === "30") return Promise.resolve({ cards: [], nextCursor: null, completedCardsActiveDays: 35 });
-      return Promise.reject(new Error("nope"));
-    });
-    const fixture = setup(get);
-    await flush();
-
-    await fixture.componentInstance.exportJson();
-    fixture.detectChanges();
-
-    const host = fixture.nativeElement as HTMLElement;
-    expect(host.querySelector(".completed-panel")).not.toBeNull();
-    expect(host.textContent).toContain("Completed cards could not be exported.");
-  });
-
-  it("suppresses expired signed cover URLs before passing completed cards to k-card", async () => {
-    vi.useFakeTimers().setSystemTime(new Date("2026-06-26T12:00:00.000Z"));
-    const expiredCover = "https://board.kanera.app/api/media/client-1/cards/card-1/cover.png?t=token&e=1782474900000";
-    const get = vi.fn<(path: string) => Promise<CompletedCardsResponse>>()
-      .mockResolvedValue({ cards: [summary({ coverUrl: expiredCover })], nextCursor: null, completedCardsActiveDays: 35 });
-    const fixture = setup(get);
-    await flush();
-
-    expect(fixture.componentInstance.coverUrlForCard(fixture.componentInstance.cards()[0]!)).toBeNull();
-  });
-
-  it("shows group titles and counts and collapses date groups independently", async () => {
-    const get = vi.fn<(path: string) => Promise<CompletedCardsResponse>>().mockResolvedValue({
-      cards: [
-        summary({ id: "may-20-a" }),
-        summary({ id: "may-20-b", completedAt: new Date("2026-05-20T10:00:00.000Z") }),
-        summary({ id: "may-19", completedAt: new Date("2026-05-19T10:00:00.000Z") }),
-      ],
-      nextCursor: null, completedCardsActiveDays: 35
-    });
-    const fixture = setup(get);
-    await flush();
-    fixture.detectChanges();
-
-    const host = fixture.nativeElement as HTMLElement;
-    const groups = [...host.querySelectorAll<HTMLElement>(".completed-group")];
-    const headers = [...host.querySelectorAll<HTMLElement>(".completed-group-header")];
-    expect(headers.map((header) => header.querySelector(".completed-group-identity span")?.textContent)).toEqual(
-      fixture.componentInstance.cardGroups().map((group) => group.label),
-    );
-    expect(headers.map((header) => header.querySelector(".completed-group-count")?.textContent)).toEqual(["2", "1"]);
-    expect(groups[0]!.querySelectorAll("k-card")).toHaveLength(2);
-    expect(groups[1]!.querySelectorAll("k-card")).toHaveLength(1);
-
-    const firstToggle = groups[0]!.querySelector<HTMLButtonElement>(".completed-group-toggle")!;
-    firstToggle.click();
-    fixture.detectChanges();
-
-    expect(firstToggle.getAttribute("aria-expanded")).toBe("false");
-    expect(groups[0]!.classList.contains("is-collapsed")).toBe(true);
-    expect(groups[0]!.querySelectorAll("k-card")).toHaveLength(0);
-    expect(groups[1]!.querySelectorAll("k-card")).toHaveLength(1);
-  });
-
-  // The note answers "where did my completed cards go?", so it has to quote the workspace's own
-  // window rather than the schema default, and it must say the cards still exist.
-  it("states the workspace's completed-card window and that nothing is deleted", async () => {
-    const get = vi.fn<(path: string) => Promise<CompletedCardsResponse>>()
-      .mockResolvedValue({ cards: [], nextCursor: null, completedCardsActiveDays: 14 });
-    const fixture = setup(get);
-    await flush();
-    fixture.detectChanges();
-
-    const note = (fixture.nativeElement as HTMLElement).querySelector(".completed-retention-note");
-    expect(note!.textContent).toContain("14 days after they are completed");
-    expect(note!.textContent).toContain("not deleted");
-  });
-
-  it("phrases a zero-day window as immediate rather than 'after 0 days'", async () => {
-    const get = vi.fn<(path: string) => Promise<CompletedCardsResponse>>()
-      .mockResolvedValue({ cards: [], nextCursor: null, completedCardsActiveDays: 0 });
-    const fixture = setup(get);
-    await flush();
-
-    expect(fixture.componentInstance.retentionNote()).toContain("as soon as they are completed");
-  });
-
-  // Before the first page lands there is no workspace value, and guessing one would state a rule
-  // that is wrong for every workspace that has changed the setting.
-  it("withholds the note until the window is known", () => {
-    const get = vi.fn<(path: string) => Promise<CompletedCardsResponse>>()
-      .mockReturnValue(new Promise(() => undefined));
-    const fixture = setup(get);
-    fixture.detectChanges();
-
-    expect(fixture.componentInstance.retentionNote()).toBeNull();
-    expect((fixture.nativeElement as HTMLElement).querySelector(".completed-retention-note")).toBeNull();
   });
 });

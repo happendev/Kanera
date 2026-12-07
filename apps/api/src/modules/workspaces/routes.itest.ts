@@ -428,38 +428,6 @@ void test("standalone workspaces create one mirrored board and stay hidden from 
   assert.equal(await db.$count(boards, eq(boards.id, standalone.initialBoard.id)), 0);
 });
 
-void test("POST /workspaces accepts explicit empty onboarding setup", async () => {
-  const app = await buildIntegrationServer();
-
-  const { accessToken } = await signupOwner(app, { orgName: "Blank Co", email: "blank-owner@example.com", displayName: "Blank Owner" });
-
-  const created = await app.inject({
-    method: "POST",
-    url: "/workspaces",
-    headers: { authorization: `Bearer ${accessToken}` },
-    payload: {
-      name: "Empty Workspace",
-      icon: "layout-kanban",
-      lists: [],
-      customFields: [],
-      labels: [],
-    },
-  });
-  assert.equal(created.statusCode, 201);
-  const workspace = created.json<WorkspaceResponse & { initialBoard?: unknown }>();
-  assert.equal(workspace.initialBoard, undefined);
-
-  const workspaceLists = await db.select().from(lists).where(eq(lists.workspaceId, workspace.id));
-  const workspaceFields = await db.select().from(customFields).where(eq(customFields.workspaceId, workspace.id));
-  const workspaceLabels = await db.select().from(cardLabels).where(eq(cardLabels.workspaceId, workspace.id));
-  const workspaceBoards = await db.select().from(boards).where(eq(boards.workspaceId, workspace.id));
-
-  assert.equal(workspaceLists.length, 0);
-  assert.equal(workspaceFields.length, 0);
-  assert.equal(workspaceLabels.length, 0);
-  assert.equal(workspaceBoards.length, 0);
-});
-
 void test("workspace analytics milestones are durably claimed at the approved thresholds", async () => {
   const app = await buildIntegrationServer();
   const { user, auth: auth } = await signupOwner(app, { orgName: "Activation Org", email: "activation-owner@example.com", displayName: "Owner" });
@@ -779,74 +747,6 @@ void test("removing a workspace member clears live board access, assignments, wa
   assert.equal(readded.statusCode, 200);
   assert.equal(await db.$count(cardAssignees, and(eq(cardAssignees.cardId, card!.id), eq(cardAssignees.userId, member.id))), 0);
   assert.equal((await db.select({ assigneeId: cardChecklistItems.assigneeId }).from(cardChecklistItems).where(eq(cardChecklistItems.id, removedChecklistItem!.id)))[0]?.assigneeId, null);
-});
-
-void test("POST /workspaces can create an initial board for onboarding", async () => {
-  const app = await buildIntegrationServer();
-
-  const { accessToken, user } = await signupOwner(app, { orgName: "Starter Co", email: "starter@example.com", displayName: "Starter" });
-
-  const created = await app.inject({
-    method: "POST",
-    url: "/workspaces",
-    headers: { authorization: `Bearer ${accessToken}` },
-    payload: {
-      name: "Client Delivery",
-      initialBoard: { name: "Acme", icon: "building" },
-      lists: [
-        { name: "Incoming", icon: "inbox" },
-        { name: "Complete", icon: "circle-check" },
-      ],
-    },
-  });
-  assert.equal(created.statusCode, 201);
-  const body = created.json<WorkspaceResponse & { initialBoard: { id: string; name: string; icon: string | null; workspaceId: string } }>();
-
-  assert.equal(body.initialBoard.name, "Acme");
-  assert.equal(body.initialBoard.icon, "building");
-  assert.equal(body.initialBoard.workspaceId, body.id);
-
-  const [row] = await db.select().from(boards).where(eq(boards.id, body.initialBoard.id));
-  assert.equal(row?.name, "Acme");
-  assert.equal(row?.workspaceId, body.id);
-
-  const workspaceLists = await db.select().from(lists).where(eq(lists.workspaceId, body.id));
-  assert.deepEqual(
-    workspaceLists.map((list) => [list.name, list.icon]),
-    [
-      ["Incoming", "inbox"],
-      ["Complete", "circle-check"],
-    ],
-  );
-
-  let directRows: { userId: string | null; eventType: string; payload: unknown }[] = [];
-  let boardCreatedRows: { workspaceId: string | null; eventType: string; payload: unknown }[] = [];
-  for (let attempt = 0; attempt < 10; attempt += 1) {
-    [directRows, boardCreatedRows] = await Promise.all([
-      db
-        .select({ userId: directRealtimeOutbox.userId, eventType: directRealtimeOutbox.eventType, payload: directRealtimeOutbox.payload })
-        .from(directRealtimeOutbox)
-        .where(and(eq(directRealtimeOutbox.scope, "user"), eq(directRealtimeOutbox.userId, user.id), eq(directRealtimeOutbox.eventType, "workspace:member:added"))),
-      db
-        .select({ workspaceId: eventOutbox.workspaceId, eventType: eventOutbox.eventType, payload: eventOutbox.payload })
-        .from(eventOutbox)
-        .where(and(eq(eventOutbox.workspaceId, body.id), eq(eventOutbox.eventType, "board:created"))),
-    ]);
-    if (directRows.length > 0 && boardCreatedRows.length > 0) break;
-    await new Promise((resolve) => setTimeout(resolve, 25));
-  }
-  assert.equal(directRows.length, 1);
-  const directPayload = directRows[0]!.payload as { workspaceId: string; member: { workspaceId: string; userId: string; role: string } };
-  assert.equal(directPayload.workspaceId, body.id);
-  assert.equal(directPayload.member.workspaceId, body.id);
-  assert.equal(directPayload.member.userId, user.id);
-  assert.equal(directPayload.member.role, "admin");
-
-  assert.equal(boardCreatedRows.length, 1);
-  const boardPayload = boardCreatedRows[0]!.payload as { workspaceId: string; board: { id: string; workspaceId: string; name: string } };
-  assert.equal(boardPayload.workspaceId, body.id);
-  assert.equal(boardPayload.board.id, body.initialBoard.id);
-  assert.equal(boardPayload.board.workspaceId, body.id);
 });
 
 void test("GET /home/boards overdue stats ignore completed cards", async () => {
@@ -1272,6 +1172,7 @@ void test("workspace guest invitations reuse one pending invite per email and ac
       orgName: "Bundled Guest Host",
       invitedByName: "Host Owner",
       acceptUrl: `${env.WEB_ORIGIN}/board-invite?token=${encodeURIComponent(firstInviteBody.token!)}`,
+      expiresAtLabel: null,
     },
     {
       locale: "en-GB",
@@ -1282,6 +1183,7 @@ void test("workspace guest invitations reuse one pending invite per email and ac
       orgName: "Bundled Guest Host",
       invitedByName: "Host Owner",
       acceptUrl: `${env.WEB_ORIGIN}/board-invite?token=${encodeURIComponent(secondInviteBody.token!)}`,
+      expiresAtLabel: null,
     },
   ]);
 

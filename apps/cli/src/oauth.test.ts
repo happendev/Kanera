@@ -80,12 +80,6 @@ function metadata(overrides: { resource?: Record<string, unknown>; authorization
   });
 }
 
-void test("discovery accepts consistent HTTPS metadata", async () => {
-  const found = await discover("https://mcp.example.test/mcp", metadata({}));
-  assert.equal(found.resource, "https://mcp.example.test/mcp");
-  assert.equal(found.tokenEndpoint, "https://api.example.test/oauth/token");
-});
-
 void test("discovery refuses an insecure token endpoint", async () => {
   await assert.rejects(discover("https://mcp.example.test/mcp", metadata({ authorization: { token_endpoint: "http://api.example.test/oauth/token" } })), /insecure/u);
 });

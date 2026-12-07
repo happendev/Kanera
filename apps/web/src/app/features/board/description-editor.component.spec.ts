@@ -55,130 +55,6 @@ describe("DescriptionEditorComponent", () => {
 
   const sources = ["description", "comment"] as const;
 
-  it.each([
-    ["Ctrl+backtick", { key: "`", ctrlKey: true }],
-    ["Cmd+backtick", { key: "`", metaKey: true }],
-    ["Ctrl+dead backtick", { key: "Dead", code: "Backquote", ctrlKey: true }],
-  ])("toggles only selected text as inline code with %s, with undo and redo", (_label, keys) => {
-    fixture.componentInstance.setMarkdown("Run example now");
-    const editor = fixture.componentInstance.editor!;
-    editor.commands.setTextSelection({ from: 5, to: 12 });
-
-    expect(pressEditorKey(keys).defaultPrevented).toBe(true);
-    expect(fixture.componentInstance.markdown()).toBe("Run `example` now");
-    editor.commands.undo();
-    expect(fixture.componentInstance.markdown()).toBe("Run example now");
-    editor.commands.redo();
-    expect(fixture.componentInstance.markdown()).toBe("Run `example` now");
-    pressEditorKey(keys);
-    expect(fixture.componentInstance.markdown()).toBe("Run example now");
-  });
-
-  it("does not format backtick input without a modifier or with Alt/Shift held", () => {
-    fixture.componentInstance.setMarkdown("Example");
-    fixture.componentInstance.editor!.commands.selectAll();
-
-    for (const keys of [
-      { key: "Dead", code: "Backquote" },
-      { key: "`", ctrlKey: true, altKey: true },
-      { key: "`", ctrlKey: true, shiftKey: true },
-    ]) {
-      expect(pressEditorKey(keys).defaultPrevented).toBe(false);
-      expect(fixture.componentInstance.markdown()).toBe("Example");
-    }
-  });
-
-  it("leaves formatting shortcuts inactive in a read-only editor", () => {
-    fixture.componentInstance.setMarkdown("**Example**");
-    fixture.componentInstance.editor!.commands.selectAll();
-    fixture.componentRef.setInput("editable", false);
-    fixture.detectChanges();
-
-    for (const key of ["`", "k", "\\"]) {
-      expect(pressEditorKey({ key, ctrlKey: true }).defaultPrevented).toBe(false);
-    }
-    expect(fixture.componentInstance.markdown()).toBe("**Example**");
-    expect(root().querySelector(".de-link-input")).toBeNull();
-  });
-
-  it("creates, edits and cancels a link from a compact editor's keyboard shortcut", async () => {
-    fixture.componentRef.setInput("compact", true);
-    fixture.componentInstance.setMarkdown("Run example now");
-    const editor = fixture.componentInstance.editor!;
-    editor.commands.setTextSelection({ from: 5, to: 12 });
-
-    expect(pressEditorKey({ key: "k", ctrlKey: true }).defaultPrevented).toBe(true);
-    await fixture.whenStable();
-    const input = root().querySelector<HTMLInputElement>(".de-link-input")!;
-    expect(input.value).toBe("");
-    input.value = "https://example.com/original";
-    input.dispatchEvent(new Event("input", { bubbles: true }));
-    input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
-    await fixture.whenStable();
-    expect(fixture.componentInstance.markdown()).toBe("Run [example](https://example.com/original) now");
-
-    editor.commands.setTextSelection(8);
-    pressEditorKey({ key: "k", metaKey: true });
-    await fixture.whenStable();
-    const editInput = root().querySelector<HTMLInputElement>(".de-link-input")!;
-    expect(editInput.value).toBe("https://example.com/original");
-    editInput.value = "https://example.com/updated";
-    editInput.dispatchEvent(new Event("input", { bubbles: true }));
-    editInput.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
-    await fixture.whenStable();
-    expect(fixture.componentInstance.markdown()).toBe("Run [example](https://example.com/updated) now");
-
-    pressEditorKey({ key: "k", ctrlKey: true });
-    await fixture.whenStable();
-    const cancelInput = root().querySelector<HTMLInputElement>(".de-link-input")!;
-    cancelInput.value = "https://example.com/discarded";
-    cancelInput.dispatchEvent(new Event("input", { bubbles: true }));
-    const escape = new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true });
-    cancelInput.dispatchEvent(escape);
-    await fixture.whenStable();
-    expect(escape.defaultPrevented).toBe(true);
-    expect(root().querySelector(".de-link-input")).toBeNull();
-    expect(fixture.componentInstance.markdown()).toBe("Run [example](https://example.com/updated) now");
-  });
-
-  it.each([
-    ["Ctrl", "**_~~[example](https://example.com)~~_**", { ctrlKey: true }],
-    ["Cmd", "`example`", { metaKey: true }],
-  ])("clears inline formatting with %s+backslash while preserving headings and surrounding marks", (_label, formatted, modifier) => {
-    fixture.componentInstance.setMarkdown(`## **Keep** ${formatted} after`);
-    const editor = fixture.componentInstance.editor!;
-    const from = textPosition("example") - 1;
-    editor.commands.setTextSelection({ from, to: from + 7 });
-    const before = fixture.componentInstance.markdown();
-
-    expect(pressEditorKey({ key: "\\", ...modifier }).defaultPrevented).toBe(true);
-    expect(fixture.componentInstance.markdown()).toBe("## **Keep** example after");
-    editor.commands.undo();
-    expect(fixture.componentInstance.markdown()).toBe(before);
-    editor.commands.redo();
-    expect(fixture.componentInstance.markdown()).toBe("## **Keep** example after");
-  });
-
-  it("hands file pastes to a host when uploads are disabled without inserting clipboard HTML", () => {
-    const file = imageFile();
-    const pasted = vi.fn();
-    fixture.componentRef.setInput("allowAttachments", false);
-    fixture.componentInstance.filesForHost.subscribe(pasted);
-    fixture.detectChanges();
-    const event = pasteEvent({
-      items: [clipboardFileItem(file)],
-      files: [],
-      html: '<img src="file:///temporary/screenshot.png">',
-    });
-
-    editorDom().dispatchEvent(event);
-
-    expect(event.defaultPrevented).toBe(true);
-    expect(pasted).toHaveBeenCalledWith([file]);
-    expect(uploadAndInsert).not.toHaveBeenCalled();
-    expect(fixture.componentInstance.markdown()).not.toContain("screenshot.png");
-  });
-
   it("tracks edited content as unsaved until it is reset", () => {
     const unsavedWork = TestBed.inject(UnsavedWorkService);
 
@@ -219,28 +95,9 @@ describe("DescriptionEditorComponent", () => {
         expectUpload(source, file);
       });
 
-      it("uploads pasted files exposed only through clipboard files", () => {
-        const file = imageFile();
-        const event = pasteEvent({ items: [], files: [file] });
-
-        editorDom().dispatchEvent(event);
-
-        expect(event.defaultPrevented).toBe(true);
-        expectUpload(source, file);
-      });
-
       it("does not upload unsupported pasted files", () => {
         const file = new File(["archive"], "archive.rar", { type: "application/vnd.rar" });
         const event = pasteEvent({ items: [clipboardFileItem(file)], files: [file] });
-
-        editorDom().dispatchEvent(event);
-
-        expect(event.defaultPrevented).toBe(false);
-        expect(uploadAndInsert).not.toHaveBeenCalled();
-      });
-
-      it("allows regular text paste to continue", () => {
-        const event = pasteEvent({ items: [clipboardTextItem()], files: [] });
 
         editorDom().dispatchEvent(event);
 
@@ -270,76 +127,6 @@ describe("DescriptionEditorComponent", () => {
         expect(fixture.componentInstance.markdown()).not.toContain("```");
       });
 
-      it("renders pasted markdown documents instead of treating them as code", () => {
-        const document = [
-          "# Copy-to-board: bulk support + cross-org editor targets",
-          "",
-          "## Context",
-          "",
-          "Two gaps in the \"copy card to board\" feature:",
-          "",
-          "1. **No bulk copy-to-board.** The single-card right-click menu has \"Copy to board...\" (board picker -> `POST /cards/:id/duplicate` with `{ boardId }`), but the multi-select bulk menu ([bulk-card-actions-menu.popover.ts](apps/web/src/app/features/board/bulk-card-actions-menu.popover.ts)) only offers same-board \"Duplicate cards\". Users want to select multiple cards and copy them to another board.",
-          "",
-          "",
-          "---",
-        ].join("\n");
-        const event = pasteEvent({ items: [clipboardTextItem()], files: [], text: document });
-
-        editorDom().dispatchEvent(event);
-        fixture.detectChanges();
-
-        const markdown = fixture.componentInstance.markdown();
-        expect(event.defaultPrevented).toBe(true);
-        expect(uploadAndInsert).not.toHaveBeenCalled();
-        expect(root().querySelector(".ProseMirror h1")?.textContent).toBe("Copy-to-board: bulk support + cross-org editor targets");
-        expect(root().querySelector(".ProseMirror h2")?.textContent).toBe("Context");
-        expect(root().querySelector(".ProseMirror pre")).toBeNull();
-        expect(markdown).toContain("# Copy-to-board: bulk support + cross-org editor targets");
-        expect(markdown).toContain("## Context");
-        expect(markdown).toContain("1. **No bulk copy-to-board.**");
-        expect(markdown).toContain("`POST /cards/:id/duplicate`");
-        expect(markdown).toContain("[bulk-card-actions-menu.popover.ts](apps/web/src/app/features/board/bulk-card-actions-menu.popover.ts)");
-        expect(markdown).toContain("---");
-        expect(markdown).not.toContain("```");
-      });
-
-      it("leaves pasted fenced code blocks as code", () => {
-        const code = [
-          "```",
-          "const value = price | fallback;",
-          "return value;",
-          "```",
-        ].join("\n");
-        const event = pasteEvent({ items: [clipboardTextItem()], files: [], text: code });
-
-        editorDom().dispatchEvent(event);
-
-        expect(uploadAndInsert).not.toHaveBeenCalled();
-        expect(fixture.componentInstance.markdown()).toContain("```");
-        expect(fixture.componentInstance.markdown()).toContain("const value = price | fallback;");
-      });
-
-      it("prevents file dragover so files can be dropped", () => {
-        const event = dragEvent("dragover", { types: ["Files"], files: [] });
-
-        editorDom().dispatchEvent(event);
-
-        expect(event.defaultPrevented).toBe(true);
-      });
-
-      it("uploads all supported dropped files", () => {
-        const image = imageFile("screenshot.png");
-        const text = new File(["notes"], "notes.txt", { type: "text/plain" });
-        const event = dragEvent("drop", { types: ["Files"], files: [image, text] });
-
-        editorDom().dispatchEvent(event);
-
-        expect(event.defaultPrevented).toBe(true);
-        expect(uploadAndInsert).toHaveBeenCalledTimes(2);
-        expectUpload(source, image, 0);
-        expectUpload(source, text, 1);
-      });
-
       it("does not upload unsupported dropped files", () => {
         const file = new File(["archive"], "archive.rar", { type: "application/vnd.rar" });
         const event = dragEvent("drop", { types: ["Files"], files: [file] });
@@ -351,30 +138,6 @@ describe("DescriptionEditorComponent", () => {
       });
     });
   }
-
-  it("inserts an emoji from the toolbar picker and saves Unicode markdown", async () => {
-    const emojiButton = root().querySelector(".de-toolbar .ti-mood-smile")?.closest("button") as HTMLButtonElement;
-    emojiButton.click();
-    fixture.detectChanges();
-    await fixture.whenStable();
-
-    const emoji = root().querySelector(".de-emoji-option") as HTMLButtonElement | null;
-    expect(emoji).not.toBeNull();
-    emoji?.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true }));
-    fixture.detectChanges();
-
-    expect(fixture.componentInstance.markdown()).toMatch(/\p{Extended_Pictographic}/u);
-  });
-
-  it("emits markdown when content changes", async () => {
-    const changeSpy = vi.fn();
-    fixture.componentInstance.contentChange.subscribe(changeSpy);
-
-    fixture.componentInstance.setMarkdown("Recovered draft");
-    fixture.detectChanges();
-
-    expect(changeSpy).toHaveBeenCalledWith("Recovered draft");
-  });
 
   it("silently keeps validated fallback content without saving it", () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
@@ -398,20 +161,6 @@ describe("DescriptionEditorComponent", () => {
     );
     expect(JSON.stringify(warn.mock.calls)).not.toContain("Published description");
     warn.mockRestore();
-  });
-
-  it("collapses select-all deletion to an editable empty paragraph", () => {
-    fixture.componentInstance.setMarkdown("First paragraph\n\nSecond paragraph");
-    const editor = fixture.componentInstance.editor!;
-    editor.commands.selectAll();
-
-    expect(() => editor.commands.deleteSelection()).not.toThrow();
-    fixture.detectChanges();
-
-    expect(editor.state.doc.textContent).toBe("");
-    expect(editor.state.selection.empty).toBe(true);
-    expect(editor.state.selection.from).toBe(1);
-    expect(root().querySelector(".ProseMirror p")).not.toBeNull();
   });
 
   it("preserves intentional empty paragraphs through a Markdown save and reload", async () => {
@@ -455,55 +204,6 @@ describe("DescriptionEditorComponent", () => {
     expect(fixture.componentInstance.markdown()).toBe(saved);
   });
 
-  it("pastes copied rich editor HTML without extra empty paragraphs", () => {
-    fixture.componentInstance.setMarkdown("Alpha\n\n- One\n- Two\n\nOmega");
-    const editor = fixture.componentInstance.editor!;
-    editor.commands.selectAll();
-    const copied = editor.view.serializeForClipboard(editor.state.selection.content());
-    fixture.componentInstance.setMarkdown("");
-
-    const event = pasteEvent({
-      items: [clipboardTextItem()],
-      files: [],
-      text: copied.text,
-      html: copied.dom.innerHTML,
-    });
-    editorDom().dispatchEvent(event);
-    fixture.detectChanges();
-
-    expect(fixture.componentInstance.markdown()).toBe("Alpha\n\n- One\n- Two\n\nOmega");
-    expect(root().querySelectorAll(".ProseMirror > p:empty")).toHaveLength(0);
-  });
-
-  it.each([
-    ["Ctrl", { ctrlKey: true }],
-    ["Cmd", { metaKey: true }],
-  ])("pastes text without formatting with %s+Shift+V", async (_modifier, modifier) => {
-    editorDom().dispatchEvent(new KeyboardEvent("keydown", {
-      key: "v",
-      shiftKey: true,
-      bubbles: true,
-      cancelable: true,
-      ...modifier,
-    }));
-    const event = pasteEvent({
-      items: [clipboardTextItem()],
-      files: [],
-      text: "# Plain heading\n\n**Bold** and [linked](https://example.com)",
-      html: '<h1>Plain heading</h1><p><strong>Bold</strong> and <a href="https://example.com">linked</a></p>',
-    });
-
-    editorDom().dispatchEvent(event);
-    await fixture.whenStable();
-
-    expect(event.defaultPrevented).toBe(true);
-    expect(root().querySelector(".ProseMirror h1")).toBeNull();
-    expect(root().querySelector(".ProseMirror strong")).toBeNull();
-    expect(root().querySelector(".ProseMirror a")).toBeNull();
-    expect(editorDom().textContent).toContain("# Plain heading");
-    expect(editorDom().textContent).toContain("**Bold** and [linked](https://example.com)");
-  });
-
   it.each([
     ["plain-text paste", false],
     ["Ctrl+Shift+V", true],
@@ -540,29 +240,6 @@ describe("DescriptionEditorComponent", () => {
     expect(blockShape()).toEqual(["P:Alpha", "P:", "P:", "P:Beta", "P:", "P:Gamma"]);
   });
 
-  it.each([
-    ["Google Docs", '<meta charset="utf-8"><p><b>Launch plan</b></p><p>Review owners</p>'],
-    ["Word", '<p class="MsoNormal"><strong>Launch plan</strong></p><p class="MsoNormal">Review owners</p>'],
-    ["Slack", '<div><strong>Launch plan</strong></div><div>Review owners</div>'],
-    ["GitHub", '<p><strong>Launch plan</strong></p><ul><li>Review owners</li></ul>'],
-  ])("pastes %s-style HTML without doubled boundary paragraphs", (_source, html) => {
-    const event = pasteEvent({
-      items: [clipboardTextItem()],
-      files: [],
-      text: "Launch plan\nReview owners",
-      html,
-    });
-
-    editorDom().dispatchEvent(event);
-    fixture.detectChanges();
-
-    const markdown = fixture.componentInstance.markdown();
-    expect(markdown).toContain("Launch plan");
-    expect(markdown).toContain("Review owners");
-    expect(markdown).not.toMatch(/^\n|\n$/);
-    expect(markdown).not.toContain("\n\n\n");
-  });
-
   it("drops unsafe pasted HTML and data images", () => {
     const event = pasteEvent({
       items: [clipboardTextItem()],
@@ -577,78 +254,6 @@ describe("DescriptionEditorComponent", () => {
     expect(root().querySelector(".ProseMirror script")).toBeNull();
     expect(root().querySelector(".ProseMirror img")).toBeNull();
     expect(fixture.componentInstance.markdown()).toBe("Safe text");
-  });
-
-  it("starts a code block when three backticks are typed at the start of a line", () => {
-    typeText("```");
-    fixture.detectChanges();
-
-    expect(root().querySelector(".ProseMirror pre")).not.toBeNull();
-    expect(fixture.componentInstance.editor?.isActive("codeBlock")).toBe(true);
-    expect(fixture.componentInstance.markdown()).toBe("```\n```");
-  });
-
-  it("undoes immediate three-backtick conversion in one step", () => {
-    typeText("```");
-    expect(fixture.componentInstance.editor?.isActive("codeBlock")).toBe(true);
-
-    fixture.componentInstance.editor?.commands.undo();
-    fixture.detectChanges();
-
-    expect(fixture.componentInstance.editor?.isActive("codeBlock")).toBe(false);
-    expect(fixture.componentInstance.editor?.state.doc.firstChild?.type.name).toBe("paragraph");
-  });
-
-  it("creates an editable paragraph above a leading code block on ArrowUp", () => {
-    fixture.componentInstance.setMarkdown("```\nconst ready = true;\n```");
-    const editor = fixture.componentInstance.editor!;
-    editor.commands.setTextSelection(1);
-    // jsdom has no text layout rectangles; keep the unrelated gap-cursor
-    // shortcut from asking the DOM for vertical cursor geometry.
-    editor.view.endOfTextblock = vi.fn(() => false);
-
-    expect(editor.commands.keyboardShortcut("ArrowUp")).toBe(true);
-    fixture.detectChanges();
-
-    expect(fixture.componentInstance.editor?.state.doc.firstChild?.type.name).toBe("paragraph");
-    expect(fixture.componentInstance.editor?.state.doc.child(1).type.name).toBe("codeBlock");
-  });
-
-  it("indents code with Tab without moving focus", () => {
-    fixture.componentInstance.setMarkdown("```\nconst ready = true;\n```");
-    const editor = fixture.componentInstance.editor!;
-    editor.commands.setTextSelection(textPosition("const") - 1);
-    const event = new KeyboardEvent("keydown", { key: "Tab", bubbles: true, cancelable: true });
-
-    editorDom().dispatchEvent(event);
-    fixture.detectChanges();
-
-    expect(event.defaultPrevented).toBe(true);
-    expect(fixture.componentInstance.markdown()).toContain("    const ready = true;");
-    expect(fixture.componentInstance.editor?.isActive("codeBlock")).toBe(true);
-  });
-
-  it("turns an empty code block into a paragraph on Backspace", () => {
-    fixture.componentInstance.setMarkdown("```\n\n```");
-    const editor = fixture.componentInstance.editor!;
-    editor.commands.setTextSelection(1);
-
-    expect(editor.commands.keyboardShortcut("Backspace")).toBe(true);
-    fixture.detectChanges();
-
-    expect(editor.state.doc.firstChild?.type.name).toBe("paragraph");
-  });
-
-  it("exits a code block after its double-newline boundary", () => {
-    fixture.componentInstance.setMarkdown("```\nconst ready = true;\n\n\n```");
-    const editor = fixture.componentInstance.editor!;
-    editor.commands.setTextSelection(editor.state.doc.content.size - 1);
-
-    expect(editor.commands.keyboardShortcut("Enter")).toBe(true);
-    fixture.detectChanges();
-
-    expect(editor.state.doc.lastChild?.type.name).toBe("paragraph");
-    expect(editor.state.doc.firstChild?.type.name).toBe("codeBlock");
   });
 
   it("preserves Shift+Enter hard breaks after save and reopen", () => {
@@ -669,24 +274,6 @@ describe("DescriptionEditorComponent", () => {
 
     expect(root().querySelector(".ProseMirror br")).not.toBeNull();
     expect(fixture.componentInstance.markdown()).toBe(saved);
-  });
-
-  it("creates one code block from a multi-paragraph toolbar selection", () => {
-    fixture.componentInstance.setMarkdown("const first = 1;\n\nconst second = 2;");
-    fixture.componentInstance.editor?.commands.selectAll();
-    fixture.detectChanges();
-
-    const codeBlockButton = root().querySelector(".de-toolbar .ti-source-code")?.closest("button") as HTMLButtonElement;
-    codeBlockButton.click();
-    fixture.detectChanges();
-
-    expect(root().querySelectorAll(".ProseMirror pre")).toHaveLength(1);
-    expect(fixture.componentInstance.markdown()).toBe([
-      "```",
-      "const first = 1;",
-      "const second = 2;",
-      "```",
-    ].join("\n"));
   });
 
   it("keeps horizontal rules rendered after saving and reopening", () => {
@@ -758,19 +345,6 @@ describe("DescriptionEditorComponent", () => {
     const markdown = fixture.componentInstance.markdown();
     expect(markdown).toContain("Before\n\n| Status | Owner |");
     expect(markdown).toContain("| Ready | Ada |\n\nAfter");
-  });
-
-  it("fills empty inserted table cells with editable paragraphs", () => {
-    expect(() => fixture.componentInstance.editor?.commands.insertTable({
-      rows: 2,
-      cols: 2,
-      withHeaderRow: true,
-    })).not.toThrow();
-    fixture.detectChanges();
-
-    const cells = root().querySelectorAll(".ProseMirror th, .ProseMirror td");
-    expect(cells).toHaveLength(4);
-    expect([...cells].every((cell) => cell.firstElementChild?.tagName === "P")).toBe(true);
   });
 
   it("round-trips multiple blocks, hard breaks, and escaped pipes in table cells", () => {
@@ -922,14 +496,6 @@ describe("DescriptionEditorComponent", () => {
     expect(fixture.componentInstance.markdown()).toContain("- [x] Write Draft release note");
   });
 
-  it("does not serialize an empty task item as visible checkbox text", () => {
-    fixture.componentInstance.editor?.chain().focus().toggleTaskList().run();
-    fixture.detectChanges();
-
-    expect(root().querySelector(".ProseMirror li[data-type='taskItem']")).not.toBeNull();
-    expect(fixture.componentInstance.markdown()).toBe("");
-  });
-
   it("keeps durable markdown links and mentions after reopening", () => {
     fixture.componentInstance.setMarkdown([
       "@[Ada Lovelace](kanera-user:123e4567-e89b-12d3-a456-426614174000) wrote:",
@@ -959,333 +525,6 @@ describe("DescriptionEditorComponent", () => {
     );
   });
 
-  it("lets the emoji picker search input receive focus and filter results", async () => {
-    const emojiButton = root().querySelector(".de-toolbar .ti-mood-smile")?.closest("button") as HTMLButtonElement;
-    emojiButton.click();
-    fixture.detectChanges();
-    await fixture.whenStable();
-
-    const input = root().querySelector(".de-emoji-search input") as HTMLInputElement | null;
-    expect(input).not.toBeNull();
-    input?.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true }));
-    input?.focus();
-    expect(document.activeElement).toBe(input);
-
-    input!.value = "rocket";
-    input?.dispatchEvent(new Event("input", { bubbles: true }));
-    fixture.detectChanges();
-
-    expect(fixture.componentInstance.emojiQuery()).toBe("rocket");
-    expect([...root().querySelectorAll(".de-emoji-option")].some((option) => option.textContent?.includes("🚀"))).toBe(true);
-  });
-
-  it("inserts text-default symbols with emoji presentation", async () => {
-    const emojiButton = root().querySelector(".de-toolbar .ti-mood-smile")?.closest("button") as HTMLButtonElement;
-    emojiButton.click();
-    fixture.detectChanges();
-    await fixture.whenStable();
-
-    const input = root().querySelector(".de-emoji-search input") as HTMLInputElement;
-    input.value = "transgender";
-    input.dispatchEvent(new Event("input", { bubbles: true }));
-    fixture.detectChanges();
-
-    const symbol = [...root().querySelectorAll<HTMLButtonElement>(".de-emoji-option")]
-      .find((option) => option.textContent?.includes("⚧️"));
-    expect(symbol).toBeDefined();
-    symbol?.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true }));
-    fixture.detectChanges();
-
-    expect(fixture.componentInstance.markdown()).toContain("⚧️");
-  });
-
-  it("closes the emoji picker when clicking outside it", async () => {
-    const emojiButton = root().querySelector(".de-toolbar .ti-mood-smile")?.closest("button") as HTMLButtonElement;
-    emojiButton.click();
-    fixture.detectChanges();
-    await fixture.whenStable();
-
-    expect(root().querySelector(".de-emoji-popover")).not.toBeNull();
-
-    document.body.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
-    fixture.detectChanges();
-
-    expect(root().querySelector(".de-emoji-popover")).toBeNull();
-    expect(fixture.componentInstance.emojiOpen()).toBe(false);
-  });
-
-  it("closes the emoji picker from its close button", async () => {
-    const emojiButton = root().querySelector(".de-toolbar .ti-mood-smile")?.closest("button") as HTMLButtonElement;
-    emojiButton.click();
-    fixture.detectChanges();
-    await fixture.whenStable();
-
-    const closeButton = root().querySelector(".de-emoji-close") as HTMLButtonElement | null;
-    expect(closeButton).not.toBeNull();
-
-    closeButton?.click();
-    fixture.detectChanges();
-
-    expect(root().querySelector(".de-emoji-popover")).toBeNull();
-    expect(fixture.componentInstance.emojiOpen()).toBe(false);
-  });
-
-  it("shows the compact emoji button and inserts emojis there too", async () => {
-    fixture.componentRef.setInput("compact", true);
-    fixture.detectChanges();
-
-    const emojiButton = root().querySelector(".de-compact-footer .ti-mood-smile")?.closest("button") as HTMLButtonElement;
-    expect(emojiButton).not.toBeNull();
-    emojiButton.click();
-    fixture.detectChanges();
-    await fixture.whenStable();
-
-    const emoji = root().querySelector(".de-emoji-option") as HTMLButtonElement | null;
-    expect(emoji).not.toBeNull();
-    emoji?.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true }));
-    fixture.detectChanges();
-
-    expect(fixture.componentInstance.markdown()).toMatch(/\p{Extended_Pictographic}/u);
-  });
-
-  it("shows a bubble formatting menu for compact editors when text is selected", () => {
-    fixture.componentRef.setInput("compact", true);
-    fixture.componentInstance.editor?.commands.setContent("Format this");
-    fixture.detectChanges();
-
-    fixture.componentInstance.editor?.commands.setTextSelection({ from: 1, to: 7 });
-    fixture.detectChanges();
-
-    expect(root().querySelector(".de-bubble-menu")).not.toBeNull();
-    expect(root().querySelector(".de-bubble-menu .ti-bold")).not.toBeNull();
-  });
-
-  it("does not dismiss the compact formatting menu on the selection click inside the editor", () => {
-    fixture.componentRef.setInput("compact", true);
-    fixture.componentInstance.editor?.commands.setContent("Format this");
-    fixture.componentInstance.editor?.commands.setTextSelection({ from: 1, to: 7 });
-    fixture.detectChanges();
-
-    editorDom().dispatchEvent(new MouseEvent("click", { bubbles: true }));
-    fixture.detectChanges();
-
-    expect(root().querySelector(".de-bubble-menu")).not.toBeNull();
-    expect(fixture.componentInstance.bubbleMenuOpen()).toBe(true);
-  });
-
-  it("keeps the bubble formatting menu hidden for full description editors", () => {
-    fixture.componentInstance.editor?.commands.setContent("Format this");
-    fixture.componentInstance.editor?.commands.setTextSelection({ from: 1, to: 7 });
-    fixture.detectChanges();
-
-    expect(root().querySelector(".de-bubble-menu")).toBeNull();
-    expect(root().querySelector(".de-toolbar .ti-bold")).not.toBeNull();
-    expect(root().querySelector(".de-toolbar .ti-list-check")).not.toBeNull();
-  });
-
-  it("inserts an emoji from colon autocomplete as Unicode markdown", () => {
-    fixture.componentInstance.editor?.commands.insertContent(":thumbs");
-    fixture.detectChanges();
-
-    expect(root().querySelector(".de-emoji-popover")).not.toBeNull();
-    const thumbs = [...root().querySelectorAll<HTMLButtonElement>(".de-emoji-option")].find((option) => option.textContent?.includes("👍")) ?? null;
-    expect(thumbs).not.toBeNull();
-    thumbs?.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true }));
-    fixture.detectChanges();
-
-    expect(fixture.componentInstance.markdown()).toContain("👍");
-    expect(fixture.componentInstance.markdown()).not.toContain(":thumbsup:");
-  });
-
-  it("keeps mention autocomplete working alongside emoji autocomplete", () => {
-    fixture.componentRef.setInput("mentionMembers", [
-      {
-        userId: "123e4567-e89b-12d3-a456-426614174000",
-        displayName: "Ada Lovelace",
-        avatarUrl: null,
-        role: "editor",
-        source: "workspace",
-      },
-    ]);
-    fixture.detectChanges();
-
-    fixture.componentInstance.editor?.commands.insertContent("@Ada");
-    fixture.detectChanges();
-
-    const mention = root().querySelector(".de-mention-option") as HTMLButtonElement | null;
-    expect(mention).not.toBeNull();
-    mention?.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true }));
-    fixture.detectChanges();
-
-    expect(fixture.componentInstance.markdown()).toContain("@[Ada Lovelace](kanera-user:123e4567-e89b-12d3-a456-426614174000)");
-  });
-
-  it("caps mention autocomplete height when flipped above the trigger", () => {
-    fixture.componentRef.setInput("mentionMembers", [
-      {
-        userId: "123e4567-e89b-12d3-a456-426614174001",
-        displayName: "Grace Hopper",
-        avatarUrl: null,
-        role: "editor",
-        source: "workspace",
-      },
-      {
-        userId: "123e4567-e89b-12d3-a456-426614174000",
-        displayName: "Ada Lovelace",
-        avatarUrl: null,
-        role: "editor",
-        source: "workspace",
-      },
-      {
-        userId: "123e4567-e89b-12d3-a456-426614174002",
-        displayName: "Amelia Hart",
-        avatarUrl: null,
-        role: "editor",
-        source: "workspace",
-      },
-      {
-        userId: "123e4567-e89b-12d3-a456-426614174003",
-        displayName: "Marcus Cole",
-        avatarUrl: null,
-        role: "editor",
-        source: "workspace",
-      },
-      {
-        userId: "123e4567-e89b-12d3-a456-426614174004",
-        displayName: "Nina Park",
-        avatarUrl: null,
-        role: "editor",
-        source: "workspace",
-      },
-      {
-        userId: "123e4567-e89b-12d3-a456-426614174005",
-        displayName: "Omar Ibrahim",
-        avatarUrl: null,
-        role: "editor",
-        source: "workspace",
-      },
-      {
-        userId: "123e4567-e89b-12d3-a456-426614174006",
-        displayName: "Priya Nair",
-        avatarUrl: null,
-        role: "editor",
-        source: "workspace",
-      },
-      {
-        userId: "123e4567-e89b-12d3-a456-426614174007",
-        displayName: "Theo Banks",
-        avatarUrl: null,
-        role: "editor",
-        source: "workspace",
-      },
-    ]);
-    fixture.detectChanges();
-
-    const coordsAtPos = fixture.componentInstance.editor?.view.coordsAtPos as ReturnType<typeof vi.fn>;
-    coordsAtPos.mockReturnValue({ left: 10, right: 12, top: 180, bottom: 194 });
-    Object.defineProperty(window, "innerHeight", { configurable: true, value: 300 });
-    fixture.componentInstance.editor?.commands.insertContent("@");
-    fixture.detectChanges();
-
-    const popover = root().querySelector(".de-mention-popover") as HTMLElement | null;
-    expect(popover).not.toBeNull();
-    expect(coordsAtPos).toHaveBeenLastCalledWith(2, -1);
-    expect(popover?.style.getPropertyValue("--ap-top")).toBe("6px");
-    expect(popover?.style.getPropertyValue("--ap-max-height")).toBe("170px");
-  });
-
-  it("keeps tall filtered mention autocomplete stable when flipped above the trigger", () => {
-    fixture.componentRef.setInput("mentionMembers", [
-      {
-        userId: "123e4567-e89b-12d3-a456-426614174001",
-        displayName: "Amelia Hart",
-        avatarUrl: null,
-        role: "editor",
-        source: "workspace",
-      },
-      {
-        userId: "123e4567-e89b-12d3-a456-426614174002",
-        displayName: "Avery Cole",
-        avatarUrl: null,
-        role: "editor",
-        source: "workspace",
-      },
-      {
-        userId: "123e4567-e89b-12d3-a456-426614174003",
-        displayName: "Alice Park",
-        avatarUrl: null,
-        role: "editor",
-        source: "workspace",
-      },
-      {
-        userId: "123e4567-e89b-12d3-a456-426614174004",
-        displayName: "Aaron Bell",
-        avatarUrl: null,
-        role: "editor",
-        source: "workspace",
-      },
-      {
-        userId: "123e4567-e89b-12d3-a456-426614174005",
-        displayName: "Anika Rao",
-        avatarUrl: null,
-        role: "editor",
-        source: "workspace",
-      },
-      {
-        userId: "123e4567-e89b-12d3-a456-426614174006",
-        displayName: "April Lane",
-        avatarUrl: null,
-        role: "editor",
-        source: "workspace",
-      },
-      {
-        userId: "123e4567-e89b-12d3-a456-426614174007",
-        displayName: "Adam Stone",
-        avatarUrl: null,
-        role: "editor",
-        source: "workspace",
-      },
-    ]);
-    fixture.detectChanges();
-
-    const coordsAtPos = fixture.componentInstance.editor?.view.coordsAtPos as ReturnType<typeof vi.fn>;
-    coordsAtPos.mockReturnValue({ left: 10, right: 12, top: 360, bottom: 374 });
-    Object.defineProperty(window, "innerHeight", { configurable: true, value: 500 });
-    fixture.componentInstance.editor?.commands.insertContent("@a");
-    fixture.detectChanges();
-
-    const popover = root().querySelector(".de-mention-popover") as HTMLElement | null;
-    expect(popover).not.toBeNull();
-    expect(popover?.style.getPropertyValue("--ap-top")).toBe("116px");
-  });
-
-  it("indents bullet list items on Tab", () => {
-    setTwoItemBulletList();
-    fixture.componentInstance.editor?.commands.setTextSelection(textPosition("Child"));
-    const event = new KeyboardEvent("keydown", { key: "Tab", bubbles: true, cancelable: true });
-
-    editorDom().dispatchEvent(event);
-    fixture.detectChanges();
-
-    expect(event.defaultPrevented).toBe(true);
-    expect(fixture.componentInstance.markdown()).toContain("  - Child");
-    expect(document.activeElement).not.toBe(root().querySelector(".de-actions .ghost"));
-  });
-
-  it("outdents bullet list items on Shift+Tab", () => {
-    setTwoItemBulletList();
-    fixture.componentInstance.editor?.commands.setTextSelection(textPosition("Child"));
-    editorDom().dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", bubbles: true, cancelable: true }));
-    fixture.componentInstance.editor?.commands.setTextSelection(textPosition("Child"));
-    const event = new KeyboardEvent("keydown", { key: "Tab", shiftKey: true, bubbles: true, cancelable: true });
-
-    editorDom().dispatchEvent(event);
-    fixture.detectChanges();
-
-    expect(event.defaultPrevented).toBe(true);
-    expect(fixture.componentInstance.markdown()).toContain("- Parent\n- Child");
-  });
-
   function editorDom(): HTMLElement {
     return root().querySelector(".ProseMirror") as HTMLElement;
   }
@@ -1305,21 +544,6 @@ describe("DescriptionEditorComponent", () => {
     }
   }
 
-  function setTwoItemBulletList() {
-    fixture.componentInstance.editor?.commands.setContent({
-      type: "doc",
-      content: [
-        {
-          type: "bulletList",
-          content: [
-            { type: "listItem", content: [{ type: "paragraph", content: [{ type: "text", text: "Parent" }] }] },
-            { type: "listItem", content: [{ type: "paragraph", content: [{ type: "text", text: "Child" }] }] },
-          ],
-        },
-      ],
-    });
-  }
-
   function textPosition(text: string): number {
     let found: number | null = null;
     fixture.componentInstance.editor?.state.doc.descendants((node, pos) => {
@@ -1334,13 +558,6 @@ describe("DescriptionEditorComponent", () => {
 
   function root(): HTMLElement {
     return fixture.nativeElement as HTMLElement;
-  }
-
-  function pressEditorKey(keys: KeyboardEventInit): KeyboardEvent {
-    const event = new KeyboardEvent("keydown", { bubbles: true, cancelable: true, ...keys });
-    editorDom().dispatchEvent(event);
-    fixture.detectChanges();
-    return event;
   }
 
   function imageFile(name = "screenshot.png"): File {

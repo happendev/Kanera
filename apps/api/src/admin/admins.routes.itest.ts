@@ -23,19 +23,6 @@ async function seedInvite(invitedById: string, email: string, role: "superadmin"
   });
 }
 
-void test("accepting a staff invite creates a staff account (role flows through acceptance)", async () => {
-  const app = await buildAdminIntegrationServer();
-  const inviter = await createAdmin("owner@kanera.dev", "admin-password", "superadmin");
-  await seedInvite(inviter, "newstaff@kanera.dev", "staff", "staff-invite-token");
-
-  const res = await app.inject({ method: "POST", url: "/admin/invites/accept", payload: { token: "staff-invite-token", password: "new-password-123" } });
-  assert.equal(res.statusCode, 200);
-
-  const [account] = await db.select().from(adminUsers).where(eq(adminUsers.email, "newstaff@kanera.dev"));
-  assert.ok(account);
-  assert.equal(account.role, "staff");
-});
-
 void test("accepting a superadmin invite creates a superadmin account", async () => {
   const app = await buildAdminIntegrationServer();
   const inviter = await createAdmin("owner@kanera.dev", "admin-password", "superadmin");

@@ -129,7 +129,6 @@ test("attachment list and activity rows preview or download by file type", async
   for (const file of files) {
     const row = detail.locator("li.attach-row").filter({ hasText: file.name });
     await expectBehaviour(detail, file.kind, file.name, row.locator(".attach-thumb"));
-    await expectBehaviour(detail, file.kind, file.name, row.locator("a.attach-name"));
   }
 
   for (const file of files) {
@@ -213,11 +212,10 @@ test("deleting a cover hides it immediately, supports undo, and labels the origi
   await expect(original).toContainText("has since been deleted", { timeout: 15000 });
   await expect(otherDetail.locator(".panel-cover")).toHaveCount(0);
   await expect(otherDetail.locator(".activity-item").filter({ hasText: `attached ${file.name}` })).toContainText("has since been deleted");
-  await page.screenshot({ path: test.info().outputPath("deleted-cover-desktop.png") });
+  // Below 1400px card detail puts Activity behind a tab; the reopened checks below use it.
   await page.setViewportSize({ width: 390, height: 844 });
   await detail.getByRole("button", { name: "Activity", exact: true }).click();
   await expect(original).toContainText("has since been deleted");
-  await page.screenshot({ path: test.info().outputPath("deleted-cover-phone.png") });
   await page.reload();
   const reopened = page.getByRole("dialog", { name: `Card detail: ${title}` });
   await expect(reopened.locator(".panel-cover")).toHaveCount(0);

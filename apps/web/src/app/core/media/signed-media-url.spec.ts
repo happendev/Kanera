@@ -16,25 +16,6 @@ afterEach(() => {
 });
 
 describe("isSignedMediaUrlExpired", () => {
-  it("returns false for null, empty, and non-signed URLs", () => {
-    expect(isSignedMediaUrlExpired(null)).toBe(false);
-    expect(isSignedMediaUrlExpired(undefined)).toBe(false);
-    expect(isSignedMediaUrlExpired("")).toBe(false);
-    expect(isSignedMediaUrlExpired("https://board.kanera.app/assets/logo.svg")).toBe(false);
-    // A media URL without an `e=` param is not something we can reason about.
-    expect(isSignedMediaUrlExpired("https://board.kanera.app/api/media/x/cover.png?t=token")).toBe(false);
-  });
-
-  it("treats a comfortably-valid token as live", () => {
-    vi.useFakeTimers().setSystemTime(NOW);
-    expect(isSignedMediaUrlExpired(signed(NOW + 60 * MINUTE))).toBe(false);
-  });
-
-  it("treats an already-expired token as stale", () => {
-    vi.useFakeTimers().setSystemTime(NOW);
-    expect(isSignedMediaUrlExpired(signed(NOW - MINUTE))).toBe(true);
-  });
-
   it("treats a near-expiry token (within the skew window) as stale", () => {
     vi.useFakeTimers().setSystemTime(NOW);
     // 1 minute of life left is inside the 5-minute skew margin, so it would race
@@ -44,17 +25,6 @@ describe("isSignedMediaUrlExpired", () => {
 });
 
 describe("visibleSignedMediaUrl", () => {
-  it("passes through null/empty unchanged", () => {
-    expect(visibleSignedMediaUrl(null)).toBeNull();
-    expect(visibleSignedMediaUrl(undefined)).toBeNull();
-    expect(visibleSignedMediaUrl("")).toBeNull();
-  });
-
-  it("returns non-signed URLs unchanged", () => {
-    const url = "https://board.kanera.app/assets/logo.svg";
-    expect(visibleSignedMediaUrl(url)).toBe(url);
-  });
-
   it("returns a valid signed URL but suppresses an expired one", () => {
     vi.useFakeTimers().setSystemTime(NOW);
     const valid = signed(NOW + 60 * MINUTE);

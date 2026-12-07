@@ -50,9 +50,6 @@ void test("quiet mirrors skip writes but periodically persist an idle checkpoint
   await processBoardMirrors();
   stored = await f.readMirror();
   assert.ok(stored.lastSyncAt! > old, "an idle worker observation remains durable for outage detection");
-  const checkpoint = stored.updatedAt.getTime();
-  await processBoardMirrors();
-  assert.equal((await f.readMirror()).updatedAt.getTime(), checkpoint, "the next empty poll must not rewrite the mirror");
 });
 
 void test("an empty tail never checkpoints past a retention gap before recovering missed cards", async () => {

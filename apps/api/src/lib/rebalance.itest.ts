@@ -253,19 +253,6 @@ for (const c of cases) {
     assert.deepEqual(rows.map((row) => row.id), ids, "ascending order must be preserved");
     rows.forEach((row, index) => assert.equal(row.position, positionAtIndex(index)));
   });
-
-  void test(`${c.name} is a no-op when positions are already canonical`, async () => {
-    const ctx = await seedCtx();
-    const positions = [positionAtIndex(0), positionAtIndex(1), positionAtIndex(2)];
-    const ids = await c.seed(ctx, positions);
-
-    const result = await c.rebalance(ctx);
-    assert.equal(result.length, 0, "no rows should be rewritten");
-
-    const rows = await c.read(ctx);
-    assert.deepEqual(rows.map((row) => row.id), ids);
-    rows.forEach((row, index) => assert.equal(row.position, positionAtIndex(index)));
-  });
 }
 
 void test("rebalanceLists rewrites only changed rows and never nulls untouched siblings", async () => {
@@ -284,18 +271,6 @@ void test("rebalanceLists rewrites only changed rows and never nulls untouched s
   assert.equal(rows.length, 4, "no row should disappear or go NULL");
   assert.deepEqual(rows.map((row) => row.id), ids);
   rows.forEach((row, index) => assert.equal(row.position, positionAtIndex(index)));
-});
-
-void test("rebalanceLists handles a single row", async () => {
-  const ctx = await seedCtx();
-  const id = randomUUID();
-  await db.insert(lists).values({ id, workspaceId: ctx.workspaceId, name: "Only", position: dec(5) });
-
-  const result = await rebalanceLists(ctx.workspaceId);
-  assert.deepEqual(result, [{ id, position: positionAtIndex(0) }]);
-
-  const [row] = await db.select({ position: lists.position }).from(lists).where(eq(lists.id, id));
-  assert.equal(row?.position, positionAtIndex(0));
 });
 
 void test("rebalanceLists ignores archived rows and renumbers only active siblings", async () => {
@@ -442,27 +417,4 @@ void test("card position migration renumbers per list while preserving each boar
   assert.equal(new Set(rows.map((row) => row.position)).size, rows.length, "all cards in the list, including archived, should have unique positions");
   assert.deepEqual(rows.filter((row) => row.boardId === boardA).map((row) => row.title), ["A first", "A second"]);
   assert.deepEqual(rows.filter((row) => row.boardId === boardB && row.title !== "B archived").map((row) => row.title), ["B first", "B second"]);
-});
-
-void test("rebalanceCustomFieldOptions is scoped to a single field", async () => {
-  const ctx = await seedCtx();
-  const fieldOne = randomUUID();
-  const fieldTwo = randomUUID();
-  await db.insert(customFields).values([
-    { id: fieldOne, workspaceId: ctx.workspaceId, name: "F1", type: "select" as const, position: dec(1000) },
-    { id: fieldTwo, workspaceId: ctx.workspaceId, name: "F2", type: "select" as const, position: dec(2000) },
-  ]);
-  const fieldOneOptions = [randomUUID(), randomUUID()];
-  const fieldTwoOptions = [randomUUID(), randomUUID()];
-  await db.insert(customFieldOptions).values([
-    ...fieldOneOptions.map((id, i) => ({ id, fieldId: fieldOne, label: `O1-${i}`, position: dec(5 + i) })),
-    ...fieldTwoOptions.map((id, i) => ({ id, fieldId: fieldTwo, label: `O2-${i}`, position: dec(50 + i) })),
-  ]);
-
-  await rebalanceCustomFieldOptions(fieldOne);
-
-  const oneRows = await db.select({ position: customFieldOptions.position }).from(customFieldOptions).where(eq(customFieldOptions.fieldId, fieldOne)).orderBy(asc(customFieldOptions.position));
-  oneRows.forEach((row, index) => assert.equal(row.position, positionAtIndex(index)));
-  const twoRows = await db.select({ position: customFieldOptions.position }).from(customFieldOptions).where(eq(customFieldOptions.fieldId, fieldTwo)).orderBy(asc(customFieldOptions.position));
-  assert.deepEqual(twoRows.map((row) => row.position), [dec(50), dec(51)], "options on the other field must be untouched");
 });

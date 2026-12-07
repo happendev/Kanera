@@ -329,7 +329,7 @@ const TEMPLATE_TEXT: Record<string, string> = {
 };
 
 /** True when the text has a catalog entry; used by the spec that keeps this file in sync. */
-export function hasTemplateText(text: string): boolean {
+function hasTemplateText(text: string): boolean {
   return Object.hasOwn(TEMPLATE_TEXT, text);
 }
 

@@ -128,21 +128,6 @@ export interface CardGroup {
 /** Visibility map keyed by column id. Custom fields use `cf:<fieldId>`. */
 export type ColumnVisibility = Record<string, boolean>;
 
-export const BUILTIN_COLUMN_IDS = [
-  "priority",
-  "status",
-  "board",
-  "assignees",
-  "start",
-  "due",
-  "inProgress",
-  "labels",
-  "checklist",
-  "updated",
-  "created",
-] as const;
-
-
 export const GROUP_BY_OPTIONS: { value: BuiltinGroupBy; label: string; icon: string }[] = [
   { value: "list", label: $localize`:Group-by option - group cards by list:List`, icon: "layout-list" },
   { value: "assignee", label: $localize`:Group-by option - group cards by assignee:Assignee`, icon: "user" },

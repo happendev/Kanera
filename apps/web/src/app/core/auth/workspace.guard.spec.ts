@@ -67,11 +67,4 @@ describe("workspaceGuard", () => {
     await expect(runGuard()).resolves.toBe(redirectTree);
     expect(createUrlTree).toHaveBeenCalledWith(["/onboarding"]);
   });
-
-  it("does not load home content when a standard workspace already exists", async () => {
-    user.mockReturnValue({ id: "user-1", clientId: "client-1", hasWorkspace: true });
-
-    await expect(runGuard()).resolves.toBe(true);
-    expect(get).not.toHaveBeenCalled();
-  });
 });

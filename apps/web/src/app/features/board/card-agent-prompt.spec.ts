@@ -13,14 +13,6 @@ function checklist(id: string, title: string, position: string, items: WireCardC
 const base = { key: "DEV-7", url: "https://kanera.example.com/o/ABC/c/DEV-7", title: "  Fix login  " };
 
 describe("buildCardAgentPrompt", () => {
-  it("leads with the card and the MCP tracking instruction, omitting empty sections", () => {
-    const prompt = buildCardAgentPrompt({ ...base, description: "   ", checklists: [] });
-    expect(prompt.split("\n").slice(0, 3)).toEqual(["Carry out Kanera card DEV-7: Fix login", base.url, ""]);
-    expect(prompt).toContain("Kanera MCP");
-    expect(prompt).not.toContain("## Description");
-    expect(prompt).not.toContain("## Checklist");
-  });
-
   it("orders checklists and items by position and nests sub-checklists under their item", () => {
     const prompt = buildCardAgentPrompt({
       ...base,

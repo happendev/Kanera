@@ -35,7 +35,7 @@ export interface TileContent {
   fields: TileField[];
 }
 
-export const SLIM_TILE_HEIGHT = 56;
+const SLIM_TILE_HEIGHT = 56;
 /** The label row (18px) and the gap above it. */
 const LABEL_ROW = 22;
 /** One field line (16px) and the gap between lines. */

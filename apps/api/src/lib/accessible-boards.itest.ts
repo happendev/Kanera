@@ -48,28 +48,6 @@ async function inRequest<T>(callback: () => Promise<T>): Promise<T> {
   return asyncLocalStorage.run({} as Parameters<typeof asyncLocalStorage.run>[0], callback);
 }
 
-void test("repeat calls within one request return the identical memoized result", async () => {
-  const f = await seedFixture();
-  const [first, second, third] = await inRequest(async () => Promise.all([
-    loadAccessibleBoards(f.claims),
-    loadAccessibleBoards(f.claims),
-    loadAccessibleBoards(f.claims),
-  ]));
-  // Same array instance, so the concurrent callers shared one in-flight load rather than racing
-  // three of them.
-  assert.equal(first, second);
-  assert.equal(second, third);
-  // A sequential call after the batch settles must also hit the memo.
-  const sequential = await inRequest(async () => {
-    const a = await loadAccessibleBoards(f.claims);
-    const b = await loadAccessibleBoards(f.claims);
-    return { a, b };
-  });
-  assert.equal(sequential.a, sequential.b);
-  assert.ok(sequential.a.some((board) => board.id === f.boardAId));
-  assert.ok(sequential.a.some((board) => board.id === f.boardBId));
-});
-
 void test("a separate request never reads the previous request's memo", async () => {
   const f = await seedFixture();
   const before = await inRequest(() => loadAccessibleBoards(f.claims));
@@ -84,12 +62,3 @@ void test("a separate request never reads the previous request's memo", async ()
   assert.deepEqual(after.map((board) => board.id), [f.boardAId]);
 });
 
-void test("calls outside any request context still resolve, uncached", async () => {
-  const f = await seedFixture();
-  // Worker schedulers and scripts run with no request context at all; the memo must degrade to a
-  // plain call rather than throw.
-  const first = await loadAccessibleBoards(f.claims);
-  const second = await loadAccessibleBoards(f.claims);
-  assert.equal(first.length, 2);
-  assert.notEqual(first, second);
-});

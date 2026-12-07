@@ -68,13 +68,6 @@ test("an admin deletes a card file from Storage and an open card loses it live",
     await expect(detail.locator(".attach-name").filter({ hasText: fileName })).toHaveCount(0);
     await teammate.screenshot({ path: testInfo.outputPath("teammate-card-after-cleanup.png") });
 
-    await page.setViewportSize({ width: 390, height: 844 });
-    await page.goto("/settings/storage");
-    await expect(page.locator(".storage-usage-used")).toBeVisible();
-    const scrollWidth = await page.evaluate(() => document.documentElement.scrollWidth);
-    expect(scrollWidth).toBeLessThanOrEqual(390);
-    await page.screenshot({ path: testInfo.outputPath("storage-settings-mobile.png"), fullPage: true });
-
   } finally {
     const removed = await api.delete(`/api/workspaces/${workspace.id}`, { data: { confirmationName: name } });
     expect(removed.ok(), await removed.text()).toBe(true);

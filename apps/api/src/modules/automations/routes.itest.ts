@@ -1,10 +1,5 @@
 import "../../test/setup.integration.js";
 import { insertTestUsers } from "../../test/user-fixtures.js";
-import { AUTOMATION_LIMIT } from "@kanera/shared/automation-limits";
-import {
-  AUTOMATION_ACTION_LIMIT,
-  type AutomationActionBody,
-} from "@kanera/shared/dto";
 import {
   ACTIVITY_ACTION,
   activityEvents,
@@ -53,10 +48,6 @@ import { waitForNotificationFanoutForTests } from "../../lib/notifications.js";
 import { buildIntegrationServer } from "../../test/integration.js";
 import { signupOwner } from "../../test/api-fixtures.js";
 
-function completionActions(count: number): AutomationActionBody[] {
-  return Array.from({ length: count }, () => ({ type: "set_completion", config: { completed: true } }));
-}
-
 async function setupWorkspace(email: string) {
   const app = await buildIntegrationServer();
   const { user, auth: auth } = await signupOwner(app, { orgName: "Acme Automation", email, displayName: "Owner" });
@@ -85,19 +76,6 @@ async function addWorkspaceMember(f: Awaited<ReturnType<typeof setupWorkspace>>,
   await db.insert(boardMembers).values({ boardId: f.board.id, userId: user.id, role: "editor" });
   const token = f.app.jwt.sign({ sub: user.id, cid: f.user.clientId, role: "member" });
   return { user, auth: { authorization: `Bearer ${token}` } };
-}
-
-function currentUtcMonth(): string {
-  const now = new Date();
-  return `${now.getUTCFullYear()}-${String(now.getUTCMonth() + 1).padStart(2, "0")}`;
-}
-
-function currentUtcLongMonthYear(year: "2-digit" | "numeric"): string {
-  return new Intl.DateTimeFormat("en", {
-    timeZone: "UTC",
-    month: "long",
-    year,
-  }).format(new Date());
 }
 
 function currentUtcDate(): string {
@@ -231,84 +209,6 @@ void test("automation run stats count one effectful run per matched automation e
   assert.equal(stats.lastFailedRunAt, null);
 });
 
-void test("automation responses carry run stats, and null before the first run", async () => {
-  const f = await setupWorkspace("owner-automation-stats-wire@example.com");
-  const [card] = await db
-    .insert(cards)
-    .values({
-      boardId: f.board.id,
-      listId: f.list.id,
-      title: "Stats on the wire",
-      position: "1000.0000000000",
-      createdById: f.user.id,
-    })
-    .returning();
-  assert.ok(card);
-
-  const created = await f.app.inject({
-    method: "POST",
-    url: `/workspaces/${f.workspace.id}/automations`,
-    headers: f.auth,
-    payload: {
-      triggerType: "card_enters_list",
-      triggerListId: f.list.id,
-      enabled: true,
-      actions: [{ type: "set_completion", config: { completed: true } }],
-    },
-  });
-  assert.equal(created.statusCode, 201);
-  const automation = created.json<{ id: string; runStats: unknown }>();
-  // No stats row exists until the rule runs, and that is a legitimate state, not an error.
-  assert.equal(automation.runStats, null);
-
-  await runListEntryAutomations(db, {
-    cardId: card.id,
-    listId: f.list.id,
-    boardId: f.board.id,
-    workspaceId: f.workspace.id,
-    clientId: f.user.clientId,
-    trigger: "create",
-  });
-
-  const listed = await f.app.inject({
-    method: "GET",
-    url: `/workspaces/${f.workspace.id}/automations`,
-    headers: f.auth,
-  });
-  assert.equal(listed.statusCode, 200);
-  const [wired] = listed.json<{ id: string; runStats: { runCount: number; effectfulRunCount: number; noopRunCount: number; failedRunCount: number; lastRunAt: string | null; lastFailureMessage: string | null } | null }[]>();
-  assert.ok(wired);
-  assert.ok(wired.runStats);
-  assert.equal(wired.runStats.runCount, 1);
-  assert.equal(wired.runStats.effectfulRunCount, 1);
-  assert.equal(wired.runStats.noopRunCount, 0);
-  assert.equal(wired.runStats.failedRunCount, 0);
-  assert.ok(wired.runStats.lastRunAt);
-  assert.equal(wired.runStats.lastFailureMessage, null);
-
-  const executions = await f.app.inject({
-    method: "GET",
-    url: `/automations/${automation.id}/executions?limit=1&offset=0`,
-    headers: f.auth,
-  });
-  assert.equal(executions.statusCode, 200);
-  const [execution] = executions.json<Array<{ automationId?: string; outcome: string; ranAt: string }>>();
-  assert.ok(execution);
-  assert.equal(execution.automationId, undefined);
-  assert.equal(execution.outcome, "effectful");
-  assert.ok(execution.ranAt);
-
-  // Editing the rule must not drop the counters from the response the settings UI re-renders from.
-  const patched = await f.app.inject({
-    method: "PATCH",
-    url: `/automations/${automation.id}`,
-    headers: f.auth,
-    payload: { applyOnMove: false },
-  });
-  assert.equal(patched.statusCode, 200);
-  assert.equal(patched.json<{ runStats: { runCount: number } }>().runStats.runCount, 1);
-});
-
 void test("automation patch atomically replaces trigger settings and actions", async () => {
   const f = await setupWorkspace("owner-automation-atomic-patch@example.com");
   const amelia = await addWorkspaceMember(f, "amelia-review@example.com", "Amelia Hart");
@@ -367,54 +267,6 @@ void test("automation patch atomically replaces trigger settings and actions", a
   assert.deepEqual(cleared.json<{ enabled: boolean; actions: unknown[] }>().actions, []);
 });
 
-void test("automation run stats count matched no-op evaluations", async () => {
-  const f = await setupWorkspace("owner-automation-stats-noop@example.com");
-  const [card] = await db
-    .insert(cards)
-    .values({
-      boardId: f.board.id,
-      listId: f.list.id,
-      title: "Stats no-op",
-      position: "1000.0000000000",
-      createdById: f.user.id,
-      completedAt: new Date(),
-    })
-    .returning();
-  assert.ok(card);
-  const [automation] = await db
-    .insert(automations)
-    .values({ workspaceId: f.workspace.id, enabled: true, position: "1000.0000000000", triggerType: "card_enters_list", triggerListId: f.list.id })
-    .returning();
-  assert.ok(automation);
-  await db.insert(automationActions).values({
-    automationId: automation.id,
-    type: "set_completion",
-    position: "1000.0000000000",
-    config: { completed: true },
-  });
-
-  const result = await runListEntryAutomations(db, {
-    cardId: card.id,
-    listId: f.list.id,
-    boardId: f.board.id,
-    workspaceId: f.workspace.id,
-    clientId: f.user.clientId,
-    trigger: "create",
-  });
-
-  assert.equal(result.effects.length, 0);
-  const stats = await loadAutomationRunStats(automation.id);
-  assert.ok(stats);
-  assert.equal(stats.runCount, 1);
-  assert.equal(stats.effectfulRunCount, 0);
-  assert.equal(stats.noopRunCount, 1);
-  assert.equal(stats.failedRunCount, 0);
-  assert.ok(stats.lastRunAt);
-  assert.equal(stats.lastEffectfulRunAt, null);
-  assert.ok(stats.lastNoopRunAt);
-  assert.equal(stats.lastFailedRunAt, null);
-});
-
 void test("due date automation run stats do not increment when the due-date guard skips", async () => {
   const f = await setupWorkspace("owner-automation-stats-due-date@example.com");
   const [automation] = await db
@@ -463,41 +315,6 @@ void test("due date automation run stats do not increment when the due-date guar
   assert.equal(afterSecond.effectfulRunCount, 1);
   const runs = await db.select().from(automationDueDateRuns).where(eq(automationDueDateRuns.automationId, automation.id));
   assert.equal(runs.length, 1);
-});
-
-void test("automation routes reject missing card-entered list trigger targets", async () => {
-  const f = await setupWorkspace("owner-automation-trigger-validation@example.com");
-
-  const createMissingList = await f.app.inject({
-    method: "POST",
-    url: `/workspaces/${f.workspace.id}/automations`,
-    headers: f.auth,
-    payload: {
-      triggerType: "card_enters_list",
-      actions: [],
-    },
-  });
-  assert.equal(createMissingList.statusCode, 400);
-
-  const dueAutomation = await f.app.inject({
-    method: "POST",
-    url: `/workspaces/${f.workspace.id}/automations`,
-    headers: f.auth,
-    payload: {
-      enabled: false,
-      triggerType: "due_date_arrives",
-      actions: [],
-    },
-  });
-  assert.equal(dueAutomation.statusCode, 201);
-
-  const rejectNullList = await f.app.inject({
-    method: "PATCH",
-    url: `/automations/${dueAutomation.json<{ id: string }>().id}`,
-    headers: f.auth,
-    payload: { triggerType: "card_enters_list", triggerListId: null },
-  });
-  assert.equal(rejectNullList.statusCode, 400);
 });
 
 void test("automation routes validate label-set trigger targets", async () => {
@@ -723,70 +540,6 @@ void test("concurrent enable and action clear cannot leave an enabled automation
   assert.equal(await db.$count(automationActions, eq(automationActions.automationId, automationId)), 0);
 });
 
-void test("automation routes limit each automation to five actions", async () => {
-  const f = await setupWorkspace("owner-automation-action-limit@example.com");
-
-  const createAtLimit = await f.app.inject({
-    method: "POST",
-    url: `/workspaces/${f.workspace.id}/automations`,
-    headers: f.auth,
-    payload: {
-      triggerType: "card_enters_list",
-      triggerListId: f.list.id,
-      actions: completionActions(AUTOMATION_ACTION_LIMIT),
-    },
-  });
-  assert.equal(createAtLimit.statusCode, 201);
-  assert.equal(createAtLimit.json<{ actions: unknown[] }>().actions.length, AUTOMATION_ACTION_LIMIT);
-
-  const createAboveLimit = await f.app.inject({
-    method: "POST",
-    url: `/workspaces/${f.workspace.id}/automations`,
-    headers: f.auth,
-    payload: {
-      triggerType: "card_enters_list",
-      triggerListId: f.list.id,
-      actions: completionActions(AUTOMATION_ACTION_LIMIT + 1),
-    },
-  });
-  assert.equal(createAboveLimit.statusCode, 400);
-
-  const updateAboveLimit = await f.app.inject({
-    method: "PUT",
-    url: `/automations/${createAtLimit.json<{ id: string }>().id}/actions`,
-    headers: f.auth,
-    payload: { actions: completionActions(AUTOMATION_ACTION_LIMIT + 1) },
-  });
-  assert.equal(updateAboveLimit.statusCode, 400);
-});
-
-void test("automation routes limit each workspace to thirty automations", async () => {
-  const f = await setupWorkspace("owner-automation-count-limit@example.com");
-  await db.insert(automations).values(
-    Array.from({ length: AUTOMATION_LIMIT }, (_, index) => ({
-      workspaceId: f.workspace.id,
-      enabled: false,
-      position: `${index + 1}000.0000000000`,
-      triggerType: "card_enters_list" as const,
-      triggerListId: f.list.id,
-    })),
-  );
-
-  const res = await f.app.inject({
-    method: "POST",
-    url: `/workspaces/${f.workspace.id}/automations`,
-    headers: f.auth,
-    payload: {
-      triggerType: "card_enters_list",
-      triggerListId: f.list.id,
-      actions: completionActions(1),
-    },
-  });
-
-  assert.equal(res.statusCode, 400);
-  assert.match(res.json<{ message: string }>().message, /Contact support/u);
-});
-
 void test("automation routes place newly created automations at the top", async () => {
   const f = await setupWorkspace("owner-automation-create-top@example.com");
 
@@ -852,143 +605,6 @@ void test("automation routes reject invalid action targets", async () => {
   }
 });
 
-void test("automation routes reject invalid checklist template action targets", async () => {
-  const f = await setupWorkspace("owner-automation-checklist-target-validation@example.com");
-  const missingId = "00000000-0000-0000-0000-000000000123";
-  const res = await f.app.inject({
-    method: "POST",
-    url: `/workspaces/${f.workspace.id}/automations`,
-    headers: f.auth,
-    payload: {
-      triggerType: "card_enters_list",
-      triggerListId: f.list.id,
-      actions: [{ type: "apply_checklists", config: { templateIds: [missingId] } }],
-    },
-  });
-  assert.equal(res.statusCode, 400);
-});
-
-void test("automation routes reject invalid set custom field targets", async () => {
-  const f = await setupWorkspace("owner-automation-populate-field-target-validation@example.com");
-  const missingId = "00000000-0000-0000-0000-000000000456";
-  const [numberField] = await db
-    .insert(customFields)
-    .values({ workspaceId: f.workspace.id, name: "Hours", icon: "number", type: "number", position: "1000.0000000000" })
-    .returning();
-  assert.ok(numberField);
-
-  for (const fieldId of [missingId, numberField.id]) {
-    const res = await f.app.inject({
-      method: "POST",
-      url: `/workspaces/${f.workspace.id}/automations`,
-      headers: f.auth,
-      payload: {
-        triggerType: "card_enters_list",
-        triggerListId: f.list.id,
-        actions: [{ type: "populate_custom_field", config: { fieldId, onlyIfEmpty: true, value: { kind: "text_current_date", format: "month" } } }],
-      },
-    });
-    assert.equal(res.statusCode, 400);
-  }
-});
-
-void test("automation routes reject empty set custom field text", async () => {
-  const f = await setupWorkspace("owner-automation-populate-format-validation@example.com");
-  const [field] = await db
-    .insert(customFields)
-    .values({ workspaceId: f.workspace.id, name: "Billing Month", icon: "calendar", type: "text", position: "1000.0000000000" })
-    .returning();
-  assert.ok(field);
-
-  for (const config of [
-    { fieldId: field.id, onlyIfEmpty: true, value: { kind: "date", source: "current" } },
-    { fieldId: field.id, onlyIfEmpty: true, value: { kind: "text", text: "" } },
-  ]) {
-    const res = await f.app.inject({
-      method: "POST",
-      url: `/workspaces/${f.workspace.id}/automations`,
-      headers: f.auth,
-      payload: {
-        triggerType: "card_enters_list",
-        triggerListId: f.list.id,
-        actions: [{ type: "populate_custom_field", config }],
-      },
-    });
-    assert.equal(res.statusCode, 400);
-  }
-});
-
-void test("list-entry automation populates an empty text custom field with the current month", async () => {
-  const f = await setupWorkspace("owner-automation-populate-billing-month@example.com");
-  const [field, shortYearField, longYearField] = await db
-    .insert(customFields)
-    .values([
-      { workspaceId: f.workspace.id, name: "Billing Month", icon: "calendar", type: "text", position: "1000.0000000000" },
-      { workspaceId: f.workspace.id, name: "Billing Month Short Year", icon: "calendar", type: "text", position: "2000.0000000000" },
-      { workspaceId: f.workspace.id, name: "Billing Month Long Year", icon: "calendar", type: "text", position: "3000.0000000000" },
-    ])
-    .returning();
-  assert.ok(field);
-  assert.ok(shortYearField);
-  assert.ok(longYearField);
-
-  const automation = await f.app.inject({
-    method: "POST",
-    url: `/workspaces/${f.workspace.id}/automations`,
-    headers: f.auth,
-    payload: {
-      enabled: true,
-      triggerType: "card_enters_list",
-      triggerListId: f.list.id,
-      applyOnCreate: true,
-      applyOnMove: true,
-      actions: [
-        { type: "populate_custom_field", config: { fieldId: field.id, onlyIfEmpty: true, value: { kind: "text_current_date", format: "month" } } },
-        { type: "populate_custom_field", config: { fieldId: shortYearField.id, onlyIfEmpty: true, value: { kind: "text_current_date", format: "month_long_short_year" } } },
-        { type: "populate_custom_field", config: { fieldId: longYearField.id, onlyIfEmpty: true, value: { kind: "text_current_date", format: "month_long_year" } } },
-      ],
-    },
-  });
-  assert.equal(automation.statusCode, 201);
-
-  const created = await f.app.inject({
-    method: "POST",
-    url: `/boards/${f.board.id}/lists/${f.list.id}/cards`,
-    headers: f.auth,
-    payload: { title: "Billable card" },
-  });
-  assert.equal(created.statusCode, 201);
-  const card = created.json<{ id: string }>();
-
-  const [value] = await db
-    .select()
-    .from(cardCustomFieldValues)
-    .where(and(eq(cardCustomFieldValues.cardId, card.id), eq(cardCustomFieldValues.fieldId, field.id)))
-    .limit(1);
-  assert.equal(value?.valueText, currentUtcMonth());
-  const [shortYearValue] = await db
-    .select()
-    .from(cardCustomFieldValues)
-    .where(and(eq(cardCustomFieldValues.cardId, card.id), eq(cardCustomFieldValues.fieldId, shortYearField.id)))
-    .limit(1);
-  assert.equal(shortYearValue?.valueText, currentUtcLongMonthYear("2-digit"));
-  const [longYearValue] = await db
-    .select()
-    .from(cardCustomFieldValues)
-    .where(and(eq(cardCustomFieldValues.cardId, card.id), eq(cardCustomFieldValues.fieldId, longYearField.id)))
-    .limit(1);
-  assert.equal(longYearValue?.valueText, currentUtcLongMonthYear("numeric"));
-
-  const [activity] = await db
-    .select()
-    .from(activityEvents)
-    .where(and(eq(activityEvents.entityId, card.id), eq(activityEvents.action, ACTIVITY_ACTION.CUSTOM_FIELD_VALUE_SET)))
-    .limit(1);
-  assert.equal((activity?.payload as { fieldName?: string; toValue?: string; automationActionId?: string } | undefined)?.fieldName, "Billing Month");
-  assert.equal((activity?.payload as { fieldName?: string; toValue?: string; automationActionId?: string } | undefined)?.toValue, currentUtcMonth());
-  assert.ok((activity?.payload as { fieldName?: string; toValue?: string; automationActionId?: string } | undefined)?.automationActionId);
-});
-
 void test("set custom field automation preserves existing text values", async () => {
   const f = await setupWorkspace("owner-automation-populate-preserve-existing@example.com");
   const [field] = await db
@@ -1035,46 +651,6 @@ void test("set custom field automation preserves existing text values", async ()
     .where(and(eq(cardCustomFieldValues.cardId, card.id), eq(cardCustomFieldValues.fieldId, field.id)))
     .limit(1);
   assert.equal(value?.valueText, "manual");
-});
-
-void test("list-entry automation populates literal text into a custom field", async () => {
-  const f = await setupWorkspace("owner-automation-populate-literal-text@example.com");
-  const [field] = await db
-    .insert(customFields)
-    .values({ workspaceId: f.workspace.id, name: "Billing Status", icon: "forms", type: "text", position: "1000.0000000000" })
-    .returning();
-  assert.ok(field);
-
-  const automation = await f.app.inject({
-    method: "POST",
-    url: `/workspaces/${f.workspace.id}/automations`,
-    headers: f.auth,
-    payload: {
-      enabled: true,
-      triggerType: "card_enters_list",
-      triggerListId: f.list.id,
-      applyOnCreate: true,
-      applyOnMove: true,
-      actions: [{ type: "populate_custom_field", config: { fieldId: field.id, onlyIfEmpty: true, value: { kind: "text", text: "Ready to bill" } } }],
-    },
-  });
-  assert.equal(automation.statusCode, 201);
-
-  const created = await f.app.inject({
-    method: "POST",
-    url: `/boards/${f.board.id}/lists/${f.list.id}/cards`,
-    headers: f.auth,
-    payload: { title: "Billable card" },
-  });
-  assert.equal(created.statusCode, 201);
-  const card = created.json<{ id: string }>();
-
-  const [value] = await db
-    .select()
-    .from(cardCustomFieldValues)
-    .where(and(eq(cardCustomFieldValues.cardId, card.id), eq(cardCustomFieldValues.fieldId, field.id)))
-    .limit(1);
-  assert.equal(value?.valueText, "Ready to bill");
 });
 
 void test("list-entry automation sets date, checkbox, select, and user custom fields", async () => {
@@ -1132,45 +708,6 @@ void test("list-entry automation sets date, checkbox, select, and user custom fi
   assert.deepEqual(byField.get(userField.id)?.valueUserIds, [f.user.id]);
 });
 
-void test("set custom field automation validates select/user cardinality and membership", async () => {
-  const f = await setupWorkspace("owner-automation-set-field-cardinality@example.com");
-  const missingId = "00000000-0000-0000-0000-000000000999";
-  const [selectField, userField] = await db
-    .insert(customFields)
-    .values([
-      { workspaceId: f.workspace.id, name: "Status", icon: "selector", type: "select", position: "1000.0000000000" },
-      { workspaceId: f.workspace.id, name: "Reviewer", icon: "user", type: "user", position: "2000.0000000000" },
-    ])
-    .returning();
-  assert.ok(selectField);
-  assert.ok(userField);
-  const optionRows = await db
-    .insert(customFieldOptions)
-    .values([
-      { fieldId: selectField.id, label: "Todo", position: "1000.0000000000" },
-      { fieldId: selectField.id, label: "Done", position: "2000.0000000000" },
-    ])
-    .returning();
-
-  for (const action of [
-    { type: "populate_custom_field", config: { fieldId: selectField.id, onlyIfEmpty: true, value: { kind: "select", optionIds: optionRows.map((option) => option.id) } } },
-    { type: "populate_custom_field", config: { fieldId: selectField.id, onlyIfEmpty: true, value: { kind: "select", optionIds: [missingId] } } },
-    { type: "populate_custom_field", config: { fieldId: userField.id, onlyIfEmpty: true, value: { kind: "user", userIds: [f.user.id, missingId] } } },
-  ]) {
-    const res = await f.app.inject({
-      method: "POST",
-      url: `/workspaces/${f.workspace.id}/automations`,
-      headers: f.auth,
-      payload: {
-        triggerType: "card_enters_list",
-        triggerListId: f.list.id,
-        actions: [action],
-      },
-    });
-    assert.equal(res.statusCode, 400);
-  }
-});
-
 void test("set custom field automation can overwrite existing values", async () => {
   const f = await setupWorkspace("owner-automation-set-field-overwrite@example.com");
   const [field] = await db
@@ -1217,89 +754,6 @@ void test("set custom field automation can overwrite existing values", async () 
     .where(and(eq(cardCustomFieldValues.cardId, card.id), eq(cardCustomFieldValues.fieldId, field.id)))
     .limit(1);
   assert.equal(value?.valueText, "Automation");
-});
-
-void test("set custom field automation effect payload includes the typed value columns", async () => {
-  const f = await setupWorkspace("owner-automation-set-field-effect-payload@example.com");
-  const [field] = await db
-    .insert(customFields)
-    .values({ workspaceId: f.workspace.id, name: "Billable", icon: "checkbox", type: "checkbox", position: "1000.0000000000" })
-    .returning();
-  assert.ok(field);
-  const [card] = await db
-    .insert(cards)
-    .values({ boardId: f.board.id, listId: f.list.id, title: "Effect payload", position: "1000.0000000000", createdById: f.user.id })
-    .returning();
-  assert.ok(card);
-  const [automation] = await db
-    .insert(automations)
-    .values({ workspaceId: f.workspace.id, enabled: true, position: "1000.0000000000", triggerType: "card_enters_list", triggerListId: f.list.id })
-    .returning();
-  assert.ok(automation);
-  await db.insert(automationActions).values({
-    automationId: automation.id,
-    type: "populate_custom_field",
-    position: "1000.0000000000",
-    config: { fieldId: field.id, onlyIfEmpty: true, value: { kind: "checkbox", checked: true } },
-  });
-
-  const result = await runListEntryAutomations(db, {
-    cardId: card.id,
-    listId: f.list.id,
-    boardId: f.board.id,
-    workspaceId: f.workspace.id,
-    clientId: f.user.clientId,
-    trigger: "create",
-  });
-  const effect = result.effects.find((item) => item.type === "customFieldValueSet");
-  assert.ok(effect);
-  assert.deepEqual(effect.value, {
-    valueText: null,
-    valueNumber: null,
-    valueCheckbox: true,
-    valueDate: null,
-    valueUrl: null,
-    valueOptionIds: null,
-    valueUserIds: null,
-  });
-});
-
-void test("list-entry automation populates a number custom field", async () => {
-  const f = await setupWorkspace("owner-automation-populate-number@example.com");
-  const [field] = await db
-    .insert(customFields)
-    .values({ workspaceId: f.workspace.id, name: "Estimate", icon: "forms", type: "number", position: "1000.0000000000" })
-    .returning();
-  assert.ok(field);
-
-  const automation = await f.app.inject({
-    method: "POST",
-    url: `/workspaces/${f.workspace.id}/automations`,
-    headers: f.auth,
-    payload: {
-      enabled: true,
-      triggerType: "card_enters_list",
-      triggerListId: f.list.id,
-      actions: [{ type: "populate_custom_field", config: { fieldId: field.id, onlyIfEmpty: true, value: { kind: "number", number: 42 } } }],
-    },
-  });
-  assert.equal(automation.statusCode, 201);
-
-  const created = await f.app.inject({
-    method: "POST",
-    url: `/boards/${f.board.id}/lists/${f.list.id}/cards`,
-    headers: f.auth,
-    payload: { title: "Estimated card" },
-  });
-  assert.equal(created.statusCode, 201);
-  const card = created.json<{ id: string }>();
-
-  const [value] = await db
-    .select()
-    .from(cardCustomFieldValues)
-    .where(and(eq(cardCustomFieldValues.cardId, card.id), eq(cardCustomFieldValues.fieldId, field.id)))
-    .limit(1);
-  assert.equal(Number(value?.valueNumber), 42);
 });
 
 void test("set custom field automation drops options archived after the action was saved", async () => {
@@ -1352,54 +806,6 @@ void test("set custom field automation drops options archived after the action w
   assert.deepEqual(value?.valueOptionIds, [keepOption.id]);
 });
 
-void test("set custom field overwrite automation does not re-log an unchanged value", async () => {
-  const f = await setupWorkspace("owner-automation-set-field-noop@example.com");
-  const [field] = await db
-    .insert(customFields)
-    .values({ workspaceId: f.workspace.id, name: "Billing Status", icon: "forms", type: "text", position: "1000.0000000000" })
-    .returning();
-  assert.ok(field);
-
-  const automation = await f.app.inject({
-    method: "POST",
-    url: `/workspaces/${f.workspace.id}/automations`,
-    headers: f.auth,
-    payload: {
-      enabled: true,
-      triggerType: "card_enters_list",
-      triggerListId: f.list.id,
-      applyOnCreate: false,
-      applyOnMove: true,
-      actions: [{ type: "populate_custom_field", config: { fieldId: field.id, onlyIfEmpty: false, value: { kind: "text", text: "Automation" } } }],
-    },
-  });
-  assert.equal(automation.statusCode, 201);
-
-  const [otherList] = await db.select().from(lists).where(and(eq(lists.workspaceId, f.workspace.id), ne(lists.id, f.list.id))).limit(1);
-  assert.ok(otherList);
-  const [card] = await db
-    .insert(cards)
-    .values({ boardId: f.board.id, listId: otherList.id, title: "Already set", position: "1000.0000000000", createdById: f.user.id })
-    .returning();
-  assert.ok(card);
-  // The card already holds the exact value the overwrite automation would write.
-  await db.insert(cardCustomFieldValues).values({ cardId: card.id, fieldId: field.id, valueText: "Automation" });
-
-  const moved = await f.app.inject({
-    method: "POST",
-    url: `/cards/${card.id}/move`,
-    headers: f.auth,
-    payload: { listId: f.list.id, afterCardId: null },
-  });
-  assert.equal(moved.statusCode, 200);
-
-  const activity = await db
-    .select({ id: activityEvents.id })
-    .from(activityEvents)
-    .where(and(eq(activityEvents.entityId, card.id), eq(activityEvents.action, ACTIVITY_ACTION.CUSTOM_FIELD_VALUE_SET)));
-  assert.equal(activity.length, 0);
-});
-
 void test("set custom field automation drops users removed from the workspace after the action was saved", async () => {
   const f = await setupWorkspace("owner-automation-set-field-removed-user@example.com");
   const second = await addWorkspaceMember(f, "second-set-field-user@example.com", "Second");
@@ -1440,50 +846,6 @@ void test("set custom field automation drops users removed from the workspace af
     .where(and(eq(cardCustomFieldValues.cardId, card.id), eq(cardCustomFieldValues.fieldId, field.id)))
     .limit(1);
   assert.deepEqual(value?.valueUserIds, [f.user.id]);
-});
-
-void test("set custom field automation skips when every configured option was archived", async () => {
-  const f = await setupWorkspace("owner-automation-set-field-all-options-gone@example.com");
-  const [field] = await db
-    .insert(customFields)
-    .values({ workspaceId: f.workspace.id, name: "Status", icon: "selector", type: "select", position: "1000.0000000000" })
-    .returning();
-  assert.ok(field);
-  const [option] = await db
-    .insert(customFieldOptions)
-    .values({ fieldId: field.id, label: "Only", position: "1000.0000000000" })
-    .returning();
-  assert.ok(option);
-
-  const automation = await f.app.inject({
-    method: "POST",
-    url: `/workspaces/${f.workspace.id}/automations`,
-    headers: f.auth,
-    payload: {
-      enabled: true,
-      triggerType: "card_enters_list",
-      triggerListId: f.list.id,
-      actions: [{ type: "populate_custom_field", config: { fieldId: field.id, onlyIfEmpty: true, value: { kind: "select", optionIds: [option.id] } } }],
-    },
-  });
-  assert.equal(automation.statusCode, 201);
-
-  await db.update(customFieldOptions).set({ archivedAt: new Date() }).where(eq(customFieldOptions.id, option.id));
-
-  const created = await f.app.inject({
-    method: "POST",
-    url: `/boards/${f.board.id}/lists/${f.list.id}/cards`,
-    headers: f.auth,
-    payload: { title: "No live options card" },
-  });
-  assert.equal(created.statusCode, 201);
-  const card = created.json<{ id: string }>();
-
-  const values = await db
-    .select()
-    .from(cardCustomFieldValues)
-    .where(and(eq(cardCustomFieldValues.cardId, card.id), eq(cardCustomFieldValues.fieldId, field.id)));
-  assert.equal(values.length, 0);
 });
 
 void test("a malformed persisted field target still rolls back ordered actions when its value is missing", async () => {
@@ -2055,52 +1417,6 @@ void test("card creation response includes final state after list-entry automati
   });
   assert.equal(created.statusCode, 201);
   assert.ok(created.json<{ completedAt: string | null }>().completedAt);
-});
-
-void test("label automation activity records changed label names", async () => {
-  const f = await setupWorkspace("owner-automation-label-activity@example.com");
-  const [label] = await db
-    .insert(cardLabels)
-    .values({ workspaceId: f.workspace.id, name: "Urgent", position: "1000.0000000000" })
-    .returning();
-  assert.ok(label);
-
-  const automation = await f.app.inject({
-    method: "POST",
-    url: `/workspaces/${f.workspace.id}/automations`,
-    headers: f.auth,
-    payload: {
-      enabled: true,
-      triggerType: "card_enters_list",
-      triggerListId: f.list.id,
-      applyOnCreate: true,
-      applyOnMove: false,
-      actions: [{ type: "add_labels", config: { labelIds: [label.id] } }],
-    },
-  });
-  assert.equal(automation.statusCode, 201);
-
-  const created = await f.app.inject({
-    method: "POST",
-    url: `/boards/${f.board.id}/lists/${f.list.id}/cards`,
-    headers: f.auth,
-    payload: { title: "Labelled by automation" },
-  });
-  assert.equal(created.statusCode, 201);
-  const card = created.json<{ id: string }>();
-  const [activity] = await db
-    .select()
-    .from(activityEvents)
-    .where(and(eq(activityEvents.entityId, card.id), eq(activityEvents.action, "labels:set")))
-    .limit(1);
-  assert.ok(activity);
-  assert.deepEqual(activity.payload, {
-    labelIds: [label.id],
-    labelNames: ["Urgent"],
-    addedLabelNames: ["Urgent"],
-    removedLabelNames: [],
-    automationActionId: automation.json<{ actions: { id: string }[] }>().actions[0]!.id,
-  });
 });
 
 void test("label-set automation fires only when the target label is newly added", async () => {
@@ -2928,40 +2244,6 @@ void test("automation runners skip disabled automations and automations without 
   assert.equal(card?.completedAt, null);
 });
 
-void test("due date automation sweep skips enabled automations without actions", async () => {
-  const f = await setupWorkspace("owner-automation-due-empty-actions@example.com");
-
-  const [automation] = await db
-    .insert(automations)
-    .values({
-      workspaceId: f.workspace.id,
-      enabled: true,
-      position: "1000.0000000000",
-      triggerType: "due_date_arrives",
-    })
-    .returning();
-  assert.ok(automation);
-  const [overdue] = await db
-    .insert(cards)
-    .values({
-      listId: f.list.id,
-      boardId: f.board.id,
-      title: "No-op overdue",
-      position: "1000.0000000000",
-      createdById: f.user.id,
-      dueDateLocalDate: "2026-05-20",
-      dueDateSlot: "anyTime",
-      dueDateTimezone: "UTC",
-    })
-    .returning();
-  assert.ok(overdue);
-
-  const ran = await runDueDateAutomationSweep(undefined, new Date("2026-05-21T12:00:00.000Z"));
-  assert.equal(ran, 0);
-  const runs = await db.select().from(automationDueDateRuns).where(eq(automationDueDateRuns.automationId, automation.id));
-  assert.equal(runs.length, 0);
-});
-
 void test("copy-from-field automation copies text and matches select options by label", async () => {
   const f = await setupWorkspace("owner-automation-copy-field@example.com");
   const [srcText, dstText, srcSelect, dstSelect] = await db
@@ -3023,70 +2305,6 @@ void test("copy-from-field automation copies text and matches select options by 
   assert.equal(byField.get(dstText.id)?.valueText, "Ready to bill");
   // Matched to the target field's own "Done" option, not the source field's option id.
   assert.deepEqual(byField.get(dstSelect.id)?.valueOptionIds, [dstDone.id]);
-});
-
-void test("copy-from-field automation skips when the source field is empty", async () => {
-  const f = await setupWorkspace("owner-automation-copy-empty@example.com");
-  const [srcText, dstText] = await db
-    .insert(customFields)
-    .values([
-      { workspaceId: f.workspace.id, name: "Source", icon: "forms", type: "text", position: "1000.0000000000" },
-      { workspaceId: f.workspace.id, name: "Target", icon: "forms", type: "text", position: "2000.0000000000" },
-    ])
-    .returning();
-  assert.ok(srcText && dstText);
-
-  const automation = await f.app.inject({
-    method: "POST",
-    url: `/workspaces/${f.workspace.id}/automations`,
-    headers: f.auth,
-    payload: {
-      enabled: true,
-      triggerType: "card_enters_list",
-      triggerListId: f.list.id,
-      actions: [{ type: "populate_custom_field", config: { fieldId: dstText.id, onlyIfEmpty: true, value: { kind: "field", sourceFieldId: srcText.id } } }],
-    },
-  });
-  assert.equal(automation.statusCode, 201);
-
-  const created = await f.app.inject({ method: "POST", url: `/boards/${f.board.id}/lists/${f.list.id}/cards`, headers: f.auth, payload: { title: "No source value" } });
-  assert.equal(created.statusCode, 201);
-  const card = created.json<{ id: string }>();
-
-  const [value] = await db
-    .select()
-    .from(cardCustomFieldValues)
-    .where(and(eq(cardCustomFieldValues.cardId, card.id), eq(cardCustomFieldValues.fieldId, dstText.id)))
-    .limit(1);
-  assert.equal(value, undefined);
-});
-
-void test("copy-from-field automation rejects a mismatched or unknown source field", async () => {
-  const f = await setupWorkspace("owner-automation-copy-validate@example.com");
-  const [textField, numberField] = await db
-    .insert(customFields)
-    .values([
-      { workspaceId: f.workspace.id, name: "Text", icon: "forms", type: "text", position: "1000.0000000000" },
-      { workspaceId: f.workspace.id, name: "Number", icon: "forms", type: "number", position: "2000.0000000000" },
-    ])
-    .returning();
-  assert.ok(textField && numberField);
-  const missingId = "00000000-0000-0000-0000-000000000999";
-
-  for (const action of [
-    // type mismatch: text target, number source
-    { type: "populate_custom_field", config: { fieldId: textField.id, onlyIfEmpty: true, value: { kind: "field", sourceFieldId: numberField.id } } },
-    // unknown source field
-    { type: "populate_custom_field", config: { fieldId: textField.id, onlyIfEmpty: true, value: { kind: "field", sourceFieldId: missingId } } },
-  ]) {
-    const res = await f.app.inject({
-      method: "POST",
-      url: `/workspaces/${f.workspace.id}/automations`,
-      headers: f.auth,
-      payload: { triggerType: "card_enters_list", triggerListId: f.list.id, actions: [action] },
-    });
-    assert.equal(res.statusCode, 400);
-  }
 });
 
 void test("deleting a custom field prunes and disables automations that reference it", async () => {

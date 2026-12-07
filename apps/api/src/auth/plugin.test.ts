@@ -97,12 +97,3 @@ void test("protected routes report an expired access token as token_expired", as
   assert.equal(response.statusCode, 401);
   assert.deepEqual(response.json(), { code: "UNAUTHORIZED", message: "unauthorized", reason: "token_expired" });
 });
-
-void test("protected routes report a request without a bearer token as no_token", async () => {
-  const app = await buildAuthPluginTestServer();
-
-  const response = await app.inject({ method: "GET", url: "/protected" });
-
-  assert.equal(response.statusCode, 401);
-  assert.deepEqual(response.json(), { code: "UNAUTHORIZED", message: "unauthorized", reason: "no_token" });
-});

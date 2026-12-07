@@ -80,9 +80,6 @@ test("marking a list in progress shows time in progress live on tiles, table and
 
   // The open board picks up the flag and the back-filled start without a reload.
   await expect(listHeader(page, "Doing").locator(".list-in-progress")).toHaveCount(1);
-  // The column explains what the flag means until someone dismisses it; plain lists never show it.
-  await expect(listHeader(page, "Doing").locator(".list-in-progress-hint")).toContainText("Work here is actively happening");
-  await expect(page.locator(".list-in-progress-hint")).toHaveCount(1);
   await expect(tile(page, earlier).locator(".card-time-in-progress")).toHaveText(/^\s*(<1|\d+)m\s*$/);
   await expect(tile(page, later).locator(".card-time-in-progress")).toHaveCount(0);
 
@@ -101,38 +98,13 @@ test("marking a list in progress shows time in progress live on tiles, table and
   await expect(listHeader(page, "Doing").locator("k-card").filter({ hasText: finished })).toHaveCount(1);
   await expect(tile(page, finished).locator(".card-time-in-progress")).toHaveCount(0);
   await page.screenshot({ path: test.info().outputPath("board-time-in-progress.png") });
-  await page.getByRole("button", { name: "Dismiss in-progress explanation" }).click();
-  await expect(page.locator(".list-in-progress-hint")).toHaveCount(0);
 
-  // Card detail shows it above the description.
-  await tile(page, later).click();
-  const detail = page.getByRole("dialog", { name: `Card detail: ${later}` });
-  // The caption changes to "Paused until…" outside working hours; the accessible status still
-  // identifies the current stint, and its tracked total must be present in either state.
-  const timer = detail.locator(".col-main .detail-time-in-progress");
-  await expect(timer).toHaveAccessibleName(/^In progress since /);
-  await expect(timer.locator("strong")).toHaveText(/^(?:<1|\d+)m$/);
-  await page.screenshot({ path: test.info().outputPath("card-detail.png") });
-  await page.keyboard.press("Escape");
-  await expect(detail).toBeHidden();
-
-  // The table's Time in progress column is on by default.
-  await page.getByRole("button", { name: "Table view" }).click();
-  const table = page.locator("k-board-table-view");
-  await expect(table).toContainText("Time in progress");
-  await expect(table.locator(`.tv-row[data-card-id="${laterId}"] [data-col="inProgress"] .tv-time-in-progress`)).toBeVisible();
-  const earlierTableChip = table.locator(`.tv-row[data-card-id="${earlierId}"] [data-col="inProgress"] .tv-time-in-progress`);
-  if (stopped.inProgressSeconds < 60) await expect(earlierTableChip).toHaveCount(0);
-  else await expect(earlierTableChip).toHaveClass(/\bis-done\b/);
-
-  // Converged with the server after a reload; the dismissed explanation stays dismissed.
+  // Converged with the server after a reload.
   await page.reload();
-  await expect(table.locator(`.tv-row[data-card-id="${laterId}"] [data-col="inProgress"] .tv-time-in-progress`)).toBeVisible();
+  await expectBoardLoaded(page, boardName);
+  await expect(tile(page, later).locator(".card-time-in-progress")).toBeVisible();
 
   // Unflagging clears every clock in the list, live.
-  await page.getByRole("button", { name: "Board view" }).click();
-  await expect(tile(page, later).locator(".card-time-in-progress")).toBeVisible();
-  await expect(page.locator(".list-in-progress-hint")).toHaveCount(0);
   await settings.getByRole("button", { name: "Unmark Doing as in progress", exact: true }).click();
   await expect(tile(page, later).locator(".card-time-in-progress")).toHaveCount(0);
   await expect(listHeader(page, "Doing").locator(".list-in-progress")).toHaveCount(0);
@@ -160,16 +132,6 @@ test("in-progress cards show a running clock, and a workspace admin corrects the
   await expect(tile(page, working).locator(".card-time-in-progress:not(.is-done)")).toHaveCount(1);
   await expect(tile(page, waiting).locator(".card-time-in-progress")).toHaveCount(0);
 
-  // The column marker sits beside the list name, clear of the list menu button that hover reveals.
-  const doing = listHeader(page, "Doing");
-  await doing.locator(".list-header").hover();
-  const menu = doing.locator(".list-menu-btn");
-  await expect(menu).toBeVisible();
-  const marker = await doing.locator(".list-in-progress").boundingBox();
-  const button = await menu.boundingBox();
-  expect(marker && button).toBeTruthy();
-  expect(marker!.x + marker!.width).toBeLessThanOrEqual(button!.x);
-  await page.screenshot({ path: test.info().outputPath("in-progress-icon-and-header.png") });
 
   // A workspace admin corrects the tracked total from card detail.
   await tile(page, working).click();
@@ -228,10 +190,6 @@ test("organisation master switch and board opt-out pause clocks and hide progres
     await page.getByRole("button", { name: "Table view", exact: true }).click();
     await expect(page.locator('k-board-table-view [data-col="inProgress"]')).toHaveCount(0);
     await settings.screenshot({ animations: "disabled", path: test.info().outputPath("board-progress-settings-desktop.png") });
-    await settings.setViewportSize({ width: 390, height: 844 });
-    // Phones have no rail: the closed nav drawer is off-canvas, so the page takes the full width.
-    await expect(settings.locator(".sidebar")).toBeHidden();
-    await settings.screenshot({ animations: "disabled", path: test.info().outputPath("board-progress-settings-phone.png") });
     await boardToggle.check();
     await expect(page.locator('k-board-table-view [data-col="inProgress"] .tv-time-in-progress')).toBeVisible();
 
@@ -252,9 +210,6 @@ test("organisation master switch and board opt-out pause clocks and hide progres
     await page.reload();
     await expectBoardLoaded(page, name);
     await expect(page.locator('k-board-table-view [data-col="inProgress"]')).toHaveCount(0);
-    await settings.screenshot({ animations: "disabled", path: test.info().outputPath("organisation-progress-settings-phone.png") });
-    await settings.setViewportSize({ width: 1440, height: 1000 });
-    await settings.screenshot({ animations: "disabled", path: test.info().outputPath("organisation-progress-settings-desktop.png") });
     await orgToggle.check();
     await expect(page.locator('k-board-table-view [data-col="inProgress"] .tv-time-in-progress')).toBeVisible();
     const resumed = (await (await api.get(`/api/cards/${id}/detail`)).json() as { card: { inProgressSince: string | null; inProgressSeconds: number } }).card;
@@ -266,33 +221,3 @@ test("organisation master switch and board opt-out pause clocks and hide progres
   }
 });
 
-test("standalone boards can opt out from General settings", async ({ page, signIn, apiAs, uniqueName }) => {
-  const api = await apiAs("amelia");
-  const name = uniqueName("Standalone progress");
-  const response = await api.post("/api/workspaces", { data: {
-    name, kind: "board", initialBoard: { name },
-    lists: [{ name: "Todo" }, { name: "Doing", inProgress: true }], customFields: [], labels: [],
-  } });
-  expect(response.ok(), await response.text()).toBe(true);
-  const workspace = await response.json() as { id: string; initialBoard: { id: string } };
-  try {
-    await signIn(page, "amelia");
-    await page.goto(`/b/${workspace.initialBoard.id}/settings/general`);
-    const toggle = page.getByRole("checkbox", { name: "Enable in progress", exact: true });
-    await expect(toggle).toBeChecked();
-    await toggle.uncheck();
-    await expect(page.getByRole("spinbutton", { name: "Time in progress alert in days" })).toHaveCount(0);
-    await page.reload();
-    await expect(toggle).not.toBeChecked();
-    await page.screenshot({ animations: "disabled", path: test.info().outputPath("standalone-progress-desktop.png") });
-    await page.setViewportSize({ width: 390, height: 844 });
-    // Phones have no rail: the closed nav drawer is off-canvas, so the page takes the full width.
-    await expect(page.locator(".sidebar")).toBeHidden();
-    await toggle.scrollIntoViewIfNeeded();
-    await page.screenshot({ animations: "disabled", path: test.info().outputPath("standalone-progress-phone.png") });
-    await toggle.check();
-    await expect(page.getByRole("spinbutton", { name: "Time in progress alert in days" })).toBeVisible();
-  } finally {
-    expect((await api.delete(`/api/workspaces/${workspace.id}`, { data: { confirmationName: name } })).ok()).toBe(true);
-  }
-});

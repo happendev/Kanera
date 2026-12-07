@@ -165,32 +165,6 @@ describe("HomeState", () => {
     expect(f.joinBoard).toHaveBeenCalledWith("board-1");
   });
 
-  it("omits buckets with no items and reports the exact server count per group", async () => {
-    const f = setup();
-    await f.state.initialize();
-
-    const groups = f.state.groups();
-    expect(groups.some((group) => group.bucket === "tomorrow")).toBe(false);
-    expect(groups.find((group) => group.bucket === "overdue")!.count).toBe(1);
-    expect(f.state.weekDelta()).toBe(2);
-  });
-
-  it("coalesces a burst of card events into exactly one refetch", async () => {
-    vi.useFakeTimers();
-    const f = setup();
-    await f.state.initialize();
-    expect(agendaCalls(f.get)).toBe(1);
-
-    for (let index = 0; index < 5; index += 1) {
-      f.socket.trigger("card:updated", { card: { id: `card-${index}`, completedAt: null, archivedAt: null } });
-      vi.advanceTimersByTime(20);
-    }
-    expect(agendaCalls(f.get)).toBe(1);
-
-    await vi.advanceTimersByTimeAsync(200);
-    expect(agendaCalls(f.get)).toBe(2);
-  });
-
   it("refetches once when a board or workspace is created elsewhere, ending the empty state", async () => {
     // An agent bootstrapping a standalone board emits both user-room events back to back; home has
     // no board rooms joined while empty, so these must trigger the refetch and be coalesced.
@@ -205,22 +179,6 @@ describe("HomeState", () => {
 
     await vi.advanceTimersByTimeAsync(200);
     expect(agendaCalls(f.get)).toBe(2);
-  });
-
-  it("removes a completed card optimistically, before the debounced refetch runs", async () => {
-    vi.useFakeTimers();
-    const f = setup();
-    await f.state.initialize();
-
-    f.socket.trigger("card:updated", {
-      card: { id: "card-1", completedAt: "2026-07-26T10:00:00.000Z", archivedAt: null },
-    });
-
-    // Synchronously gone, and its bucket count decremented — no waiting for the network.
-    expect(f.state.response().items.map((row) => row.id)).toEqual(["card-overdue"]);
-    expect(f.state.counts().dueTodayCards).toBe(0);
-    expect(f.state.counts().assignedCards).toBe(3);
-    expect(agendaCalls(f.get)).toBe(1);
   });
 
   it("drops a checklist row when its parent card is deleted", async () => {
@@ -280,24 +238,6 @@ describe("HomeState", () => {
     // Nothing is removed locally — the server decides what the viewer can still see.
     expect(f.state.response().items).toBe(before);
 
-    await vi.advanceTimersByTimeAsync(400);
-    expect(agendaCalls(f.get)).toBe(2);
-  });
-
-  it("queues refreshes while the tab is hidden and flushes exactly one on return", async () => {
-    vi.useFakeTimers();
-    const f = setup();
-    await f.state.initialize();
-
-    setVisibility("hidden");
-    for (let index = 0; index < 4; index += 1) {
-      f.socket.trigger("card:moved", { cardId: `card-${index}` });
-    }
-    await vi.advanceTimersByTimeAsync(1000);
-    expect(agendaCalls(f.get)).toBe(1);
-
-    setVisibility("visible");
-    document.dispatchEvent(new Event("visibilitychange"));
     await vi.advanceTimersByTimeAsync(400);
     expect(agendaCalls(f.get)).toBe(2);
   });

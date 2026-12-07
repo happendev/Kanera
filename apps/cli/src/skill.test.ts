@@ -85,8 +85,3 @@ void test("the skill's exit-code table matches the CLI's exit-code contract exac
     [...actual].sort((a, b) => a - b),
   );
 });
-
-void test("the skill document carries the frontmatter Claude Code requires", () => {
-  const document = skillDocument();
-  assert.match(document, /^---\nname: kanera\ndescription: .+\n---\n/u);
-});

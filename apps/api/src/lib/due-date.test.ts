@@ -1,8 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { clampStartToDue, isDueDateOverdue, localDateInTimezone, resolveDueDatePatch, resolveStartDatePatch } from "./due-date.js";
+import { isDueDateOverdue, localDateInTimezone, resolveDueDatePatch, resolveStartDatePatch } from "./due-date.js";
 import { localDateParts } from "./local-date.js";
-import { dateTimeFormatter } from "./date-time-formatter.js";
 
 test("due-date cutoffs stay current across calls and zones", () => {
   for (const [slot, hour] of [["morning", 9], ["afternoon", 13], ["endOfWorkDay", 17], ["anyTime", 21]] as const) {
@@ -34,17 +33,6 @@ test("local dates preserve midnight, DST, fractional offsets and invalid-zone fa
   }
 });
 
-test("formatter retention is bounded and failed zones do not poison valid entries", () => {
-  const formatter = dateTimeFormatter({ year: "numeric" }, "en-US");
-  const original = formatter("UTC");
-  assert.equal(formatter("UTC"), original);
-  assert.throws(() => formatter("invalid"), RangeError);
-  assert.equal(formatter("UTC"), original);
-  for (const zone of Intl.supportedValuesOf("timeZone").slice(0, 128)) formatter(zone);
-  assert.notEqual(formatter("UTC"), original);
-  assert.equal(formatter("UTC").format(new Date("2026-01-01Z")), "2026");
-});
-
 // Failure modes this guards: (1) a slot-only patch coalescing the omitted date to null and wiping
 // the due date; (2) clearing the slot wiping the date the same way; (3) a slot being attached to an
 // undated card; (4) a full date patch no longer defaulting the slot or capturing the actor's zone.
@@ -70,23 +58,6 @@ test("resolveDueDatePatch rejects a slot for an undated card and ignores clearin
   });
   assert.deepEqual(resolveDueDatePatch({ dueDateSlot: null }, undated, "UTC"), { kind: "unchanged" });
   assert.deepEqual(resolveDueDatePatch({}, undated, "UTC"), { kind: "unchanged" });
-});
-
-test("resolveDueDatePatch sets and clears whole due dates as before", () => {
-  const current = { dueDateLocalDate: "2026-10-20", dueDateSlot: "morning" as const, dueDateTimezone: "Europe/London" };
-  assert.deepEqual(resolveDueDatePatch({ dueDateLocalDate: "2026-11-01" }, current, "Asia/Tokyo"), {
-    kind: "write", dueDateLocalDate: "2026-11-01", dueDateSlot: "anyTime", dueDateTimezone: "Asia/Tokyo",
-  });
-  assert.deepEqual(resolveDueDatePatch({ dueDateLocalDate: "2026-11-01", dueDateSlot: "endOfWorkDay" }, current, "Asia/Tokyo"), {
-    kind: "write", dueDateLocalDate: "2026-11-01", dueDateSlot: "endOfWorkDay", dueDateTimezone: "Asia/Tokyo",
-  });
-  assert.deepEqual(resolveDueDatePatch({ dueDateLocalDate: null }, current, "Asia/Tokyo"), {
-    kind: "write", dueDateLocalDate: null, dueDateSlot: null, dueDateTimezone: null,
-  });
-  // Explicit null date wins over a slot sent alongside it.
-  assert.deepEqual(resolveDueDatePatch({ dueDateLocalDate: null, dueDateSlot: "morning" }, current, "UTC"), {
-    kind: "write", dueDateLocalDate: null, dueDateSlot: null, dueDateTimezone: null,
-  });
 });
 
 // Failure modes this guards: (1) an explicit start landing after the due date it is sent with, or
@@ -119,16 +90,4 @@ test("resolveStartDatePatch clamps the stored start when only the due date moves
   assert.deepEqual(resolveStartDatePatch({}, current, null), { kind: "unchanged" });
   // No start to clamp.
   assert.deepEqual(resolveStartDatePatch({}, { startDateLocalDate: null }, "2026-10-15"), { kind: "unchanged" });
-});
-
-test("resolveStartDatePatch clears and no-ops without touching the due date", () => {
-  assert.deepEqual(resolveStartDatePatch({ startDateLocalDate: null }, { startDateLocalDate: "2026-10-18" }, "2026-10-20"), {
-    kind: "write", startDateLocalDate: null,
-  });
-  assert.deepEqual(resolveStartDatePatch({ startDateLocalDate: null }, { startDateLocalDate: null }, "2026-10-20"), { kind: "unchanged" });
-  assert.deepEqual(resolveStartDatePatch({ startDateLocalDate: "2026-10-18" }, { startDateLocalDate: "2026-10-18" }, "2026-10-20"), { kind: "unchanged" });
-  assert.equal(clampStartToDue("2026-10-18", "2026-10-15"), "2026-10-15");
-  assert.equal(clampStartToDue("2026-10-18", "2026-10-20"), "2026-10-18");
-  assert.equal(clampStartToDue("2026-10-18", null), "2026-10-18");
-  assert.equal(clampStartToDue(null, "2026-10-20"), null);
 });

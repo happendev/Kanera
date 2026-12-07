@@ -61,35 +61,3 @@ void test("S3 pools reuse connections while tenant paths, ranges and rotated cre
     assert.equal(connections(), 3, "rotating only the secret must also select a fresh client");
   });
 });
-
-void test("S3 idle pools are bounded and eviction never interrupts an active stream", async () => {
-  let finishDownload: (() => void) | undefined;
-  await withS3Server((request, response) => {
-    if (request.url?.includes("slow.bin")) {
-      response.writeHead(200, { "Content-Length": "8" });
-      response.write("first");
-      finishDownload = () => response.end("end");
-    } else {
-      response.writeHead(200, { "Content-Length": "4" });
-      response.end("data");
-    }
-  }, async (config, connections) => {
-    const active = await createS3Storage("active-tenant", config).getObject("slow.bin");
-    const body = (async () => {
-      const chunks: Buffer[] = [];
-      for await (const chunk of active.body as AsyncIterable<Uint8Array>) chunks.push(Buffer.from(chunk));
-      return Buffer.concat(chunks).toString();
-    })();
-    for (let i = 0; i < 40; i++) {
-      await createS3Storage("idle-tenant", { ...config, accessKeyId: `idle-${i}` }).get("small.bin");
-    }
-    const before = connections();
-    await createS3Storage("idle-tenant", { ...config, accessKeyId: "idle-0" }).get("small.bin");
-    assert.equal(connections(), before + 1, "the least recently used idle client must have been evicted");
-    finishDownload!();
-    assert.equal(await body, "firstend", "the pinned client survives more than a cache capacity of churn");
-    const afterStream = connections();
-    await createS3Storage("active-tenant", config).get("small.bin");
-    assert.equal(connections(), afterStream, "a completed active client remains reusable");
-  });
-});

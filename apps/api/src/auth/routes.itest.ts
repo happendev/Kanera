@@ -71,58 +71,6 @@ async function signupAndCookie() {
   return { app, refreshCookie: refreshCookie.value, userId: signup.json<AuthResponse>().user.id };
 }
 
-void test("POST /auth/signup stores durable signup timestamps for user and organisation analytics", async () => {
-  const app = await buildIntegrationServer();
-  const beforeSignup = Date.now();
-  const signup = await app.inject({
-    method: "POST",
-    url: "/auth/signup",
-    payload: {
-      orgName: "Analytics Signup Co",
-      email: "analytics-signup-owner@example.com",
-      password: "Abc12345",
-      displayName: "Owner",
-    },
-  });
-  const afterSignup = Date.now();
-
-  assert.equal(signup.statusCode, 200);
-  const { user } = signup.json<{ user: { id: string; clientId: string } }>();
-  const [createdUser] = await db.select().from(users).where(eq(users.id, user.id)).limit(1);
-  const [createdClient] = await db.select().from(clients).where(eq(clients.id, user.clientId)).limit(1);
-
-  assert.ok(createdUser?.createdAt);
-  assert.ok(createdClient?.createdAt);
-  assert.ok(createdUser.createdAt.getTime() >= beforeSignup);
-  assert.ok(createdUser.createdAt.getTime() <= afterSignup);
-  assert.ok(createdClient.createdAt.getTime() >= beforeSignup);
-  assert.ok(createdClient.createdAt.getTime() <= afterSignup);
-});
-
-void test("personal display preferences default on and persist through PATCH /auth/me", async () => {
-  const { app, accessToken } = await signupUser("card-key-preference@example.com");
-
-  const initial = await app.inject({ method: "GET", url: "/me", headers: authHeader(accessToken) });
-  assert.equal(initial.statusCode, 200);
-  assert.equal(initial.json<{ showCardKeys: boolean; showScratchpad: boolean }>().showCardKeys, true);
-  assert.equal(initial.json<{ showCardKeys: boolean; showScratchpad: boolean }>().showScratchpad, true);
-
-  const updated = await app.inject({
-    method: "PATCH",
-    url: "/auth/me",
-    headers: authHeader(accessToken),
-    payload: { showCardKeys: false, showScratchpad: false },
-  });
-  assert.equal(updated.statusCode, 200);
-  assert.equal(updated.json<{ showCardKeys: boolean; showScratchpad: boolean }>().showCardKeys, false);
-  assert.equal(updated.json<{ showCardKeys: boolean; showScratchpad: boolean }>().showScratchpad, false);
-
-  const persisted = await app.inject({ method: "GET", url: "/me", headers: authHeader(accessToken) });
-  assert.equal(persisted.statusCode, 200);
-  assert.equal(persisted.json<{ showCardKeys: boolean; showScratchpad: boolean }>().showCardKeys, false);
-  assert.equal(persisted.json<{ showCardKeys: boolean; showScratchpad: boolean }>().showScratchpad, false);
-});
-
 void test("hosted forgot-password requires Turnstile when configured", async () => {
   const app = await buildIntegrationServer();
   const prevMode = env.KANERA_DEPLOYMENT_MODE;

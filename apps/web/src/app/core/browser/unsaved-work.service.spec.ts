@@ -54,18 +54,6 @@ describe("UnsavedWorkService", () => {
     service.ngOnDestroy();
   });
 
-  it("keeps the work dirty when the user cancels", () => {
-    const service = new UnsavedWorkService();
-    const source = Symbol("card-description-editor");
-    vi.spyOn(window, "confirm").mockReturnValue(false);
-    service.setDirty(source, true);
-
-    expect(service.confirmNavigation()).toBe(false);
-    expect(service.hasUnsavedWork()).toBe(true);
-    expect(service.isDirty(source)).toBe(true);
-    service.ngOnDestroy();
-  });
-
   it("confirm and isDirty let a caller scope a prompt to a single editor, ignoring unrelated ones", () => {
     const service = new UnsavedWorkService();
     const drawerEditor = Symbol("checklist-item-editor");

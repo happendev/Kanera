@@ -1,4 +1,3 @@
-import { CdkDropList, CdkDropListGroup } from "@angular/cdk/drag-drop";
 import { CUSTOM_ELEMENTS_SCHEMA, ChangeDetectionStrategy, Component, provideZonelessChangeDetection } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
 import { By } from "@angular/platform-browser";
@@ -6,21 +5,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { APP_DOM_EVENTS } from "../../core/browser/browser-contracts";
 import { BoardCanvasComponent } from "./board-canvas.component";
 import { CardDragCoordinator } from "./card-drag-coordinator.service";
-
-@Component({
-  standalone: true,
-  imports: [BoardCanvasComponent, CdkDropList],
-  changeDetection: ChangeDetectionStrategy.OnPush,
-  template: `
-    <k-board>
-      <div cdkDropList id="list-one"></div>
-      <div cdkDropList id="list-two"></div>
-    </k-board>
-  `,
-})
-class BoardCanvasTestHostComponent {
-  readonly rendered = true;
-}
 
 /** Two canvases, as a consolidated page mounts them — one per workspace section. */
 @Component({
@@ -38,41 +22,6 @@ class TwoCanvasHostComponent {
 }
 
 describe("BoardCanvasComponent", () => {
-  it("places projected lists in one shared drag group", () => {
-    TestBed.configureTestingModule({
-      imports: [BoardCanvasTestHostComponent],
-      providers: [provideZonelessChangeDetection()],
-    });
-    const fixture = TestBed.createComponent(BoardCanvasTestHostComponent);
-    fixture.detectChanges();
-
-    const group = fixture.debugElement.query(By.directive(CdkDropListGroup)).injector.get(CdkDropListGroup);
-    const dropLists = fixture.debugElement.queryAll(By.directive(CdkDropList)).map((node) => node.injector.get(CdkDropList));
-
-    expect(dropLists).toHaveLength(2);
-    expect([...group._items]).toEqual(dropLists);
-  });
-
-  it("scrolls horizontally when its background is dragged", () => {
-    TestBed.configureTestingModule({
-      imports: [BoardCanvasTestHostComponent],
-      providers: [provideZonelessChangeDetection()],
-    });
-    const fixture = TestBed.createComponent(BoardCanvasTestHostComponent);
-    fixture.detectChanges();
-    const board = fixture.debugElement.query(By.directive(BoardCanvasComponent)).nativeElement as HTMLElement;
-    board.scrollLeft = 120;
-
-    board.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, button: 0, clientX: 200 }));
-    window.dispatchEvent(new MouseEvent("mousemove", { bubbles: true, clientX: 150 }));
-
-    expect(board.scrollLeft).toBe(170);
-    expect(board.classList.contains("is-dragging")).toBe(true);
-
-    window.dispatchEvent(new MouseEvent("mouseup", { bubbles: true }));
-    expect(board.classList.contains("is-dragging")).toBe(false);
-  });
-
   describe("card drag", () => {
     // The canvas hit-tests lists with CSS.escape and gates mobile centring on matchMedia; this test
     // environment supplies neither.

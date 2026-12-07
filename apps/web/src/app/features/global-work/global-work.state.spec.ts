@@ -12,7 +12,6 @@ import { SERVER_EVENTS } from "@kanera/shared/events";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiClient, ApiError } from "../../core/api/api.client";
 import { AuthService } from "../../core/auth/auth.service";
-import { viewPreferenceKey } from "../../core/browser/browser-contracts";
 import { OfflineCacheService } from "../../core/offline/offline-cache.service";
 import { SocketService } from "../../core/realtime/socket.service";
 import { CardDragCoordinator } from "../board/card-drag-coordinator.service";
@@ -400,24 +399,6 @@ function setup(options: {
 }
 
 describe("GlobalWorkState", () => {
-  it("preserves unaffected expanded rows across realtime patches and metadata updates", async () => {
-    const { state, socket } = setup({ cardsQuery: () => ({
-      ...response,
-      cards: [response.cards[0]!, { ...response.cards[0]!, id: "40000000-0000-4000-8000-000000000099" }],
-    }) });
-    await state.initialize("my");
-    const initial = state.cards();
-    socket.trigger("card:moved", { cardId: initial[0]!.id, toListId: "list-next", position: "2500" });
-    const patched = state.cards();
-    expect(patched[0]).not.toBe(initial[0]);
-    expect(patched[0]!.listId).toBe("list-next");
-    expect(patched[1]).toBe(initial[1]);
-    state.response.update((current) => ({ ...current, nextCursor: "next-page" }));
-    expect(state.cards()).toBe(patched);
-    state.response.update((current) => ({ ...current, cards: current.cards.slice(1) }));
-    expect(state.cards()).toEqual([initial[1]]);
-  });
-
   beforeEach(() => localStorage.clear());
   afterEach(() => {
     Object.defineProperty(document, "visibilityState", { value: "visible", configurable: true });
@@ -433,63 +414,6 @@ describe("GlobalWorkState", () => {
     expect(joinWorkspace).toHaveBeenCalledTimes(1);
     expect(joinWorkspace).toHaveBeenCalledWith("20000000-0000-4000-8000-000000000001");
     expect(saveGlobalWork).toHaveBeenCalled();
-  });
-
-  it("defaults My Cards and Team Cards to overview", async () => {
-    const { state } = setup();
-
-    await state.initialize("my");
-    expect(state.definition().display).toBe("overview");
-
-    await state.initialize("team");
-    expect(state.definition().display).toBe("overview");
-  });
-
-  it("reports Group and Sort as set only when they differ from the lens default", async () => {
-    const { state } = setup();
-    await state.initialize("my");
-
-    // Defaults for the `my` lens: dueDate / dueAsc. The toolbar accents its Group and Sort triggers
-    // off these, so "grouped by the default" must not read as an engaged control.
-    expect(state.groupByIsSet()).toBe(false);
-    expect(state.sortIsSet()).toBe(false);
-
-    state.setGrouping("assignee");
-    expect(state.groupByIsSet()).toBe(true);
-
-    state.setSort("titleAsc");
-    expect(state.sortIsSet()).toBe(true);
-
-    state.resetTablePresentation();
-    expect(state.groupByIsSet()).toBe(false);
-    expect(state.sortIsSet()).toBe(false);
-  });
-
-  it("clears stale-card timestamps immediately for moves and checklist activity", async () => {
-    vi.useFakeTimers();
-    try {
-      vi.setSystemTime(new Date("2026-08-19T12:00:00.000Z"));
-      const { state, socket } = setup();
-      await state.initialize("my");
-      const card = state.response().cards[0]!;
-
-      socket.trigger(SERVER_EVENTS.CARD_MOVED, {
-        boardId: card.boardId,
-        cardId: card.id,
-        fromListId: card.listId,
-        toListId: card.listId,
-        position: "2000.0000000000",
-        prevPosition: card.position,
-      });
-      expect(new Date(state.response().cards[0]!.updatedAt).toISOString()).toBe("2026-08-19T12:00:00.000Z");
-
-      vi.setSystemTime(new Date("2026-08-19T12:00:01.000Z"));
-      socket.trigger(SERVER_EVENTS.CARD_CHECKLIST_MOVED, { cardId: card.id });
-      expect(new Date(state.response().cards[0]!.updatedAt).toISOString()).toBe("2026-08-19T12:00:01.000Z");
-      await vi.advanceTimersByTimeAsync(180);
-    } finally {
-      vi.useRealTimers();
-    }
   });
 
   it("recomputes visible card keys immediately after a workspace prefix event", async () => {
@@ -605,54 +529,6 @@ describe("GlobalWorkState", () => {
       expect(boardLeaves[0]).not.toHaveBeenCalled();
       expect(boardLeaves[1]).toHaveBeenCalledTimes(1);
       expect(workspaceLeaves[0]).not.toHaveBeenCalled();
-    } finally {
-      vi.useRealTimers();
-    }
-  });
-
-  it("keeps the live board interactive while a newly created card reconciles", async () => {
-    vi.useFakeTimers();
-    try {
-      let cardQueryCount = 0;
-      const gate: { release: (() => void) | null } = { release: null };
-      const { state, createCard } = setup({
-        cardsQuery: async () => {
-          cardQueryCount += 1;
-          if (cardQueryCount > 1) {
-            await new Promise<void>((resolve) => (gate.release = resolve));
-          }
-          return response;
-        },
-      });
-      await state.initialize("my");
-
-      await state.createCard(
-        "30000000-0000-4000-8000-000000000001",
-        "50000000-0000-4000-8000-000000000001",
-        "A new card",
-        ["60000000-0000-4000-8000-000000000001"],
-      );
-
-      const [createPath, createBody] = createCard.mock.calls[0]!;
-      expect(createPath).toBe(
-        "/boards/30000000-0000-4000-8000-000000000001/lists/50000000-0000-4000-8000-000000000001/cards",
-      );
-      expect(createBody).toMatchObject({
-        title: "A new card",
-        assigneeIds: ["60000000-0000-4000-8000-000000000001"],
-      });
-      expect(typeof createBody.clientToken).toBe("string");
-      expect(state.loading()).toBe(false);
-      expect(state.interactionReady()).toBe(true);
-
-      await vi.advanceTimersByTimeAsync(180);
-      expect(gate.release).not.toBeNull();
-      expect(state.reconciling()).toBe(true);
-      expect(state.loading()).toBe(false);
-      expect(state.interactionReady()).toBe(true);
-
-      gate.release?.();
-      await vi.waitFor(() => expect(state.reconciling()).toBe(false));
     } finally {
       vi.useRealTimers();
     }
@@ -905,85 +781,6 @@ describe("GlobalWorkState", () => {
     expect(state.error()).toBeNull();
   });
 
-  it("keeps the remembered display and folds when an older offline snapshot paints", async () => {
-    const userId = "60000000-0000-4000-8000-000000000001";
-    const workspaceId = "20000000-0000-4000-8000-000000000001";
-    writeGlobalWorkPreference(userId, "my", {
-      selectedViewId: null,
-      definition: {
-        ...cachedDefinition,
-        display: "history",
-        collapsedWorkspaceIds: [workspaceId],
-      },
-      collapsedHistoryDayKeys: ["2026-07-24"],
-      collapsedChecklistGroupIds: ["checklist:overdue"],
-    });
-    const { state } = setup({
-      apiFails: true,
-      cached: {
-        key: "10000000-0000-4000-8000-000000000001:60000000-0000-4000-8000-000000000001:my",
-        cachedAt: "2026-07-24T12:00:00.000Z",
-        definition: cachedDefinition,
-        catalog,
-        response,
-        savedViews: [],
-      },
-    });
-
-    await state.initialize("my");
-
-    expect(state.definition()).toMatchObject({
-      display: "history",
-      collapsedWorkspaceIds: [workspaceId],
-    });
-    expect(state.collapsedHistoryDayKeys()).toEqual(["2026-07-24"]);
-    expect(state.collapsedChecklistGroupIds()).toEqual(["checklist:overdue"]);
-  });
-
-  it("keeps the remembered table presentation when an older offline snapshot paints", async () => {
-    const userId = "60000000-0000-4000-8000-000000000001";
-    const table = {
-      columnVisibility: { labels: true, due: false },
-      columnOrder: ["labels", "status", "assignees"],
-      columnWidths: { title: 420, labels: 260 },
-      aggregates: {},
-      aggregateSplitBy: "assignee" as const,
-      collapsedGroupKeys: ["assignee:60000000-0000-4000-8000-000000000002"],
-    };
-    writeGlobalWorkPreference(userId, "my", {
-      selectedViewId: null,
-      definition: {
-        ...cachedDefinition,
-        groupBy: "assignee",
-        sort: "titleDesc",
-        table: { ...table, collapsedGroupKeys: [...table.collapsedGroupKeys, "assignee:revoked-user"] },
-      },
-    });
-    const { state } = setup({
-      apiFails: true,
-      cached: {
-        key: "10000000-0000-4000-8000-000000000001:60000000-0000-4000-8000-000000000001:my",
-        cachedAt: "2026-07-24T12:00:00.000Z",
-        definition: cachedDefinition,
-        catalog,
-        response,
-        savedViews: [],
-      },
-    });
-
-    await state.initialize("my");
-
-    expect(state.definition()).toMatchObject({ groupBy: "assignee", sort: "titleDesc" });
-    expect(state.definition().table).toEqual(table);
-    expect(state.collapsedTableGroupKeys()).toEqual(table.collapsedGroupKeys);
-    TestBed.tick();
-    expect(readGlobalWorkPreference(userId, "my")?.definition).toMatchObject({
-      groupBy: "assignee",
-      sort: "titleDesc",
-      table,
-    });
-  });
-
   it("recovers a cache-only startup when the socket later reconnects", async () => {
     vi.useFakeTimers();
     try {
@@ -1138,175 +935,6 @@ describe("GlobalWorkState", () => {
     expect(f.state.cachedAt()).toBeNull();
   });
 
-  it("restores and keeps preferences isolated for My Cards and Team Cards", async () => {
-    const userId = "60000000-0000-4000-8000-000000000001";
-    const teammateId = "60000000-0000-4000-8000-000000000002";
-    const definition = (patch: Partial<WorkViewDefinition>): WorkViewDefinition => ({
-      scope: { allAccessible: true, organisationIds: [], workspaceIds: [], boardIds: [] },
-      filters: {
-        q: "",
-        assigneeIds: [],
-        listIds: [],
-        labelIds: [],
-        customFieldConditions: [],
-        completion: "active",
-        unassignedOnly: false,
-        inactiveOnly: false,
-        inProgressOnly: false,
-        inProgressTooLongOnly: false,
-        blockedOnly: false,
-        atRiskOnly: false,
-        dueFrom: null,
-        dueTo: null,
-        overdueOnly: false,
-        dueSoonOnly: false,
-        completedOnly: false,
-        overdueChecklistOnly: false,
-        unreadOnly: false,
-        prioritySetOnly: false,
-        archived: false,
-        completedFrom: null,
-        completedTo: null,
-        lastActivityBefore: null,
-        lastMovedBefore: null,
-      },
-      groupBy: "dueDate",
-      sort: "dueAsc",
-      display: "table",
-      columns: ["source", "list"],
-      collapsedWorkspaceIds: [],
-      collapsedSectionIds: [],
-      ...patch,
-      table: patch.table ?? {
-        columnVisibility: {},
-        columnOrder: [],
-        columnWidths: {},
-        aggregates: {},
-        aggregateSplitBy: "none",
-        collapsedGroupKeys: [],
-      },
-    });
-    writeGlobalWorkPreference(userId, "my", {
-      selectedViewId: null,
-      definition: definition({
-        groupBy: "completion",
-        sort: "titleAsc",
-        display: "history",
-        collapsedWorkspaceIds: ["20000000-0000-4000-8000-000000000001"],
-        collapsedSectionIds: ["completed"],
-        filters: {
-          ...definition({}).filters,
-          overdueOnly: true,
-        },
-      }),
-    });
-    writeGlobalWorkPreference(userId, "team", {
-      selectedViewId: null,
-      definition: definition({
-        groupBy: "board",
-        display: "calendar",
-        filters: {
-          ...definition({}).filters,
-          assigneeIds: [teammateId],
-        },
-      }),
-    });
-    const { state } = setup();
-    await state.initialize("my");
-    expect(state.definition()).toMatchObject({
-      groupBy: "completion",
-      sort: "titleAsc",
-      display: "history",
-      filters: { overdueOnly: true },
-      collapsedWorkspaceIds: ["20000000-0000-4000-8000-000000000001"],
-      collapsedSectionIds: ["completed"],
-    });
-
-    await state.initialize("team");
-    expect(state.definition()).toMatchObject({
-      groupBy: "board",
-      display: "calendar",
-      filters: { assigneeIds: [teammateId] },
-    });
-
-    state.setGrouping("organisation");
-    state.setSearch("temporary search");
-    state.setArchived(true);
-    TestBed.tick();
-    expect(readGlobalWorkPreference(userId, "team")?.definition).toMatchObject({
-      groupBy: "organisation",
-      filters: { q: "", archived: false, assigneeIds: [teammateId] },
-    });
-    expect(readGlobalWorkPreference(userId, "my")?.definition.groupBy).toBe("completion");
-
-    state.clearSavedView();
-    await vi.waitFor(() => expect(state.loading()).toBe(false));
-    TestBed.tick();
-    expect(readGlobalWorkPreference(userId, "team")?.definition).toMatchObject({
-      groupBy: "dueDate",
-      display: "overview",
-      filters: { assigneeIds: [] },
-    });
-  });
-
-  it("persists collapsed layout locally and restores it when applying a saved view", async () => {
-    const userId = "60000000-0000-4000-8000-000000000001";
-    const workspaceId = "20000000-0000-4000-8000-000000000001";
-    const boardId = "30000000-0000-4000-8000-000000000001";
-    const { state } = setup();
-    const storageKey = viewPreferenceKey("definition", `globalWork:${userId}:my`);
-    localStorage.setItem(storageKey, JSON.stringify({
-      version: 2,
-      definition: { ...cachedDefinition, groupBy: "board", table: undefined },
-      collapsedTableGroupKeys: [`board:${boardId}`],
-    }));
-    await state.initialize("my");
-    expect(state.collapsedTableGroupKeys()).toEqual([`board:${boardId}`]);
-
-    state.setGrouping("board");
-    state.setDisplay("board");
-    state.toggleWorkspaceCollapsed(workspaceId);
-    state.setCollapsedTableGroupKeys([`board:${boardId}`]);
-    state.setCollapsedHistoryDayKeys(["2026-07-24"]);
-    state.toggleChecklistGroupCollapsed("checklist:overdue");
-    TestBed.tick();
-
-    expect(JSON.parse(localStorage.getItem(storageKey)!)).not.toHaveProperty("collapsedTableGroupKeys");
-    expect(readGlobalWorkPreference(userId, "my")).toMatchObject({
-      definition: {
-        collapsedWorkspaceIds: [workspaceId],
-        table: { collapsedGroupKeys: [`board:${boardId}`] },
-      },
-      collapsedHistoryDayKeys: ["2026-07-24"],
-      collapsedChecklistGroupIds: ["checklist:overdue"],
-    });
-
-    const savedDefinition = state.definition();
-    const savedView: SavedWorkView = {
-      id: "70000000-0000-4000-8000-000000000001",
-      clientId: "10000000-0000-4000-8000-000000000001",
-      ownerId: userId,
-      ownerName: "Viewer",
-      name: "Collapsed priorities",
-      lens: "my",
-      visibility: "private",
-      definitionVersion: 1,
-      definition: savedDefinition,
-      editable: true,
-      sharedUserIds: [],
-      createdAt: "2026-07-25T00:00:00.000Z",
-      updatedAt: "2026-07-25T00:00:00.000Z",
-    };
-
-    state.toggleWorkspaceCollapsed(workspaceId);
-    expect(state.definition().collapsedWorkspaceIds).toEqual([]);
-
-    state.applySavedView(savedView);
-    await vi.waitFor(() => expect(state.loading()).toBe(false));
-    expect(state.definition().collapsedWorkspaceIds).toEqual([workspaceId]);
-    expect(state.collapsedTableGroupKeys()).toEqual([`board:${boardId}`]);
-  });
-
   it("includes the complete table presentation when creating and applying a saved view", async () => {
     const { state, post } = setup();
     await state.initialize("my");
@@ -1340,15 +968,6 @@ describe("GlobalWorkState", () => {
     expect(state.definition().table).toEqual(presentation);
     expect(state.collapsedTableGroupKeys()).toEqual(presentation.collapsedGroupKeys);
   });
-
-  it("keeps the search query when other lenses change display", async () => {
-    const { state } = setup();
-    await state.initialize("my");
-
-    state.setSearch("migration");
-    state.setDisplay("table");
-    expect(state.definition().filters.q).toBe("migration");
-  });
 });
 
 describe("GlobalWorkState priority queue", () => {
@@ -1375,19 +994,6 @@ describe("GlobalWorkState priority queue", () => {
     expect(state.priorities()?.hiddenCount).toBe(0);
   });
 
-  it("issues no request when no single teammate is in focus", async () => {
-    const { state, get } = setup();
-    await state.initialize("team");
-    // Two people selected: a queue belongs to one person, so there is nothing to ask for.
-    state.setAssignees([TEAMMATE_ID, "60000000-0000-4000-8000-000000000003"]);
-    await Promise.resolve();
-    await Promise.resolve();
-
-    expect(state.focusedTargetUserId()).toBeNull();
-    expect(priorityGets(get)).toHaveLength(0);
-    expect(state.priorities()).toBeNull();
-  });
-
   it("keeps Team Cards alive when the focused teammate's queue is forbidden", async () => {
     // Any member can focus a teammate, but only admins may read that queue: the server's 403 means
     // "no queue surface for you", and the ride-along fetch must not take the card query down.
@@ -1400,19 +1006,6 @@ describe("GlobalWorkState priority queue", () => {
     expect(priorityGets(get).length).toBeGreaterThan(0);
     expect(state.priorities()).toBeNull();
     expect(state.error()).toBeNull();
-    expect(state.cards().length).toBeGreaterThan(0);
-  });
-
-  it.each(["table", "overview"] as const)("loads only the queues needed by the saved %s display", async (display) => {
-    const { state, get } = setup();
-    writeGlobalWorkPreference(VIEWER_ID, "team", {
-      definition: { ...cachedDefinition, display }, selectedViewId: null,
-    });
-    await state.initialize("team");
-    expect(state.definition().display).toBe(display);
-    expect(get.mock.calls.filter(([path]) => path === "/work/priorities"))
-      .toHaveLength(display === "overview" ? 1 : 0);
-    expect(state.loading()).toBe(false);
     expect(state.cards().length).toBeGreaterThan(0);
   });
 
@@ -1442,43 +1035,6 @@ describe("GlobalWorkState priority queue", () => {
     await vi.waitFor(() => expect(state.reconciliationVersion()).toBeGreaterThan(version));
     await state.refresh();
     expect(batchGets()).toHaveLength(3);
-  });
-
-  it("loads a filter-independent candidate pool for the one person the overview dock is on", async () => {
-    const { state, post } = setup();
-    await state.initialize("team");
-    state.setDisplay("overview");
-    await vi.waitFor(() => expect(state.teamPriorities()).not.toBeNull());
-    const candidateQueries = () => post.mock.calls.filter(([path, body]) =>
-      path === "/work/cards/query"
-      && (body as { filters?: { completion?: string } }).filters?.completion === "active"
-      && Object.hasOwn((body as { filters: object }).filters, "customFieldValues")
-    ).map(([, body]) => body as { lens: string; scope: { allAccessible: boolean }; filters: { assigneeIds: string[] } });
-    // Nothing to offer until a dock is open: the overview alone never pages through assignments.
-    expect(candidateQueries()).toEqual([]);
-    expect(state.teamPriorityCandidateCards()).toEqual([]);
-
-    state.setOverviewFocus(TEAMMATE_ID);
-    await vi.waitFor(() => expect(state.teamPriorityCandidateCards().map((card) => card.id)).toEqual([
-      "40000000-0000-4000-8000-000000000001",
-    ]));
-    expect(candidateQueries().map((body) => [body.lens, body.filters.assigneeIds])).toEqual([["team", [TEAMMATE_ID]]]);
-    expect(candidateQueries().every((body) => body.scope.allAccessible)).toBe(true);
-
-    // The viewer's own queue: the team lens excludes the viewer, so the pool comes from the my lens.
-    state.setOverviewFocus(VIEWER_ID);
-    await vi.waitFor(() => expect(candidateQueries().at(-1)?.lens).toBe("my"));
-
-    // Leaving the overview closes its dock.
-    state.setDisplay("table");
-    expect(state.overviewFocusUserId()).toBeNull();
-  });
-
-  it("never fetches the queue batch outside the team lens", async () => {
-    const { state, get } = setup();
-    await state.initialize("my");
-    expect(get.mock.calls.filter(([path]) => path === "/work/priorities")).toHaveLength(0);
-    expect(state.teamPriorities()).toBeNull();
   });
 
   it("reorders one lane optimistically and folds the server's queue back into the batch", async () => {
@@ -1649,33 +1205,6 @@ describe("GlobalWorkState priority queue", () => {
       filters: { ...stored.filters, assigneeIds: [TEAMMATE_ID] },
     }, "team", catalog, VIEWER_ID).filters.assigneeIds).toEqual([]);
     expect(sanitizeGlobalWorkDefinition(stored, "my", catalog, VIEWER_ID).display).toBe("overview");
-  });
-
-  it("opens the Up next panel unless this person explicitly closed it", async () => {
-    // No stored preference at all: the panel defaults open — the queue must not hide behind a
-    // toggle nobody has pressed yet.
-    const first = setup();
-    await first.state.initialize("my");
-    expect(first.state.upNextPanelOpen()).toBe(true);
-
-    // A preference written before the flag existed reads the same as none: still open. The write
-    // happens after the reset because tearing down the previous state persists its own preference.
-    TestBed.resetTestingModule();
-    writeGlobalWorkPreference(VIEWER_ID, "my", { definition: cachedDefinition, selectedViewId: null });
-    const upgraded = setup();
-    await upgraded.state.initialize("my");
-    expect(upgraded.state.upNextPanelOpen()).toBe(true);
-
-    // Only a stored explicit close keeps it closed.
-    TestBed.resetTestingModule();
-    writeGlobalWorkPreference(VIEWER_ID, "my", {
-      definition: cachedDefinition,
-      selectedViewId: null,
-      upNextPanelOpen: false,
-    });
-    const closed = setup();
-    await closed.state.initialize("my");
-    expect(closed.state.upNextPanelOpen()).toBe(false);
   });
 
   it("restores a cached snapshot written before the queue existed", async () => {

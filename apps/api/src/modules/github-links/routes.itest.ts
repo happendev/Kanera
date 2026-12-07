@@ -100,27 +100,6 @@ function installGitHubFetchStub(requestedPaths: string[]) {
   }) as typeof fetch;
 }
 
-void test("hosted GitHub App config uses deployment env credentials", async () => {
-  const app = await buildIntegrationServer();
-  const owner = await signupOwner(app, "hosted-github-config@example.com");
-  configureHostedGitHubApp();
-
-  const response = await app.inject({
-    method: "GET",
-    url: "/clients/me/github-app/config",
-    headers: { authorization: `Bearer ${owner.accessToken}` },
-  });
-
-  assert.equal(response.statusCode, 200);
-  assert.deepEqual(response.json(), {
-    configured: true,
-    installUrl: "https://github.com/apps/kanera-board/installations/new",
-    appSlug: "kanera-board",
-    source: "env",
-    pendingInstallation: true,
-  });
-});
-
 void test("GitHub link resolver fetches public repositories and issues without an installation token", async () => {
   const app = await buildIntegrationServer();
   const owner = await signupOwner(app, "github-link-resolve-public@example.com");

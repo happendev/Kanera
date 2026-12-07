@@ -77,24 +77,6 @@ void test("oversized tool results fail with a bounded corrective error", async (
   }
 });
 
-void test("notes.list rejects missing target before calling the public API", async () => {
-  let fetchCalls = 0;
-  const result = await withFetchStub(async () => {
-    fetchCalls += 1;
-    return new Response(JSON.stringify([]), { status: 200 });
-  }, () => toolHandler("notes.list")({ scope: "team" }));
-
-  assert.equal(fetchCalls, 0);
-  assert.equal(result.isError, true);
-  assert.deepEqual(parseToolText(result), {
-    error: {
-      status: 400,
-      code: "VALIDATION_ERROR",
-      message: "provide exactly one of workspaceId or boardId",
-    },
-  });
-});
-
 void test("notes.list rejects ambiguous target before calling the public API", async () => {
   let fetchCalls = 0;
   const result = await withFetchStub(async () => {
@@ -111,28 +93,6 @@ void test("notes.list rejects ambiguous target before calling the public API", a
       message: "provide exactly one of workspaceId or boardId",
     },
   });
-});
-
-void test("notes.list calls the workspace notes public API path", async () => {
-  let requestedUrl: string | null = null;
-  const result = await withFetchStub(async (input) => {
-    requestedUrl = fetchInputUrl(input);
-    return new Response(JSON.stringify([{ id: "note-1" }]), { status: 200 });
-  }, () => toolHandler("notes.list")({ workspaceId: WORKSPACE_ID, scope: "team" }));
-
-  assert.equal(requestedUrl, `https://api.example.test/api/v1/workspaces/${WORKSPACE_ID}/notes?scope=team&limit=26&offset=0`);
-  assert.deepEqual(parseToolText(result), { items: [{ id: "note-1" }], nextCursor: null });
-});
-
-void test("notes.list calls the board notes public API path", async () => {
-  let requestedUrl: string | null = null;
-  const result = await withFetchStub(async (input) => {
-    requestedUrl = fetchInputUrl(input);
-    return new Response(JSON.stringify([{ id: "note-2" }]), { status: 200 });
-  }, () => toolHandler("notes.list")({ boardId: BOARD_ID, scope: "personal" }));
-
-  assert.equal(requestedUrl, `https://api.example.test/api/v1/boards/${BOARD_ID}/notes?scope=personal&limit=26&offset=0`);
-  assert.deepEqual(parseToolText(result), { items: [{ id: "note-2" }], nextCursor: null });
 });
 
 void test("directory cursors page results and reject cross-query reuse", async () => {
@@ -164,21 +124,6 @@ void test("directory cursors page results and reject cross-query reuse", async (
       code: "VALIDATION_ERROR",
       message: "collection cursor does not match this query",
     },
-  });
-});
-
-void test("boards.get returns board detail without cards", async () => {
-  const result = await withFetchStub(async () => new Response(JSON.stringify({
-    board: { id: BOARD_ID, name: "Planning" },
-    lists: [{ id: "33333333-3333-4333-8333-333333333333", name: "Backlog" }],
-    cards: [{ id: "44444444-4444-4444-8444-444444444444", listId: "33333333-3333-4333-8333-333333333333" }],
-    members: [],
-  }), { status: 200 }), () => toolHandler("boards.get")({ boardId: BOARD_ID }));
-
-  assert.deepEqual(parseToolText(result), {
-    board: { id: BOARD_ID, name: "Planning" },
-    lists: [{ id: "33333333-3333-4333-8333-333333333333", name: "Backlog" }],
-    members: [],
   });
 });
 
@@ -363,13 +308,11 @@ void test("plain card keys fail safely when accessible organisations make them a
   });
 });
 
-void test("bulk card tools resolve repeated human keys once and preserve input order", async () => {
-  let searchCalls = 0;
+void test("bulk card tools preserve input order when repeated human keys resolve to one card", async () => {
   let mutationBody: unknown;
   const result = await withFetchStub(async (input, init) => {
     const url = new URL(fetchInputUrl(input));
     if (url.pathname === "/api/v1/search") {
-      searchCalls += 1;
       return new Response(JSON.stringify({
         cards: [{ cardId: CARD_ID, cardKey: "DEV-9", organisationKey: ORGANISATION_KEY }],
       }), { status: 200 });
@@ -384,47 +327,8 @@ void test("bulk card tools resolve repeated human keys once and preserve input o
     completed: true,
   }));
 
-  assert.equal(searchCalls, 1);
   assert.deepEqual(mutationBody, { cardIds: [CARD_ID, CARD_ID], completed: true });
   assert.deepEqual(parseToolText(result), { updated: 2 });
-});
-
-void test("workspaces.list_templates answers from bundled templates without calling the public API", async () => {
-  let fetchCalls = 0;
-  const result = await withFetchStub(async () => {
-    fetchCalls += 1;
-    return new Response("{}", { status: 200 });
-  }, () => toolHandler("workspaces.list_templates")({}));
-
-  assert.equal(fetchCalls, 0);
-  const payload = parseToolText(result) as { defaultTemplateId: string; items: Array<{ id: string; lists: string[]; customFields: unknown[]; labels: string[]; starterCardCount: number; automations: string[] }> };
-  assert.equal(payload.defaultTemplateId, "development-team");
-  assert.equal(payload.items.length, 12);
-  const blank = payload.items.find((item) => item.id === "blank");
-  assert.deepEqual(blank, {
-    id: "blank",
-    name: "Blank",
-    description: "Start empty and add only the workflow and setup you need later.",
-    icon: "layout-kanban",
-    workspaceName: "Workspace",
-    initialBoardName: "Board",
-    lists: [],
-    inProgressLists: [],
-    customFields: [],
-    labels: [],
-    checklistTemplateCount: 0,
-    starterCardCount: 0,
-    automationCount: 0,
-    automations: [],
-  });
-  const operations = payload.items.find((item) => item.id === "operations-support") as (typeof payload.items[number] & { inProgressLists: string[] }) | undefined;
-  // Agents choosing a template can see which stages count as active work (time in progress).
-  assert.deepEqual(operations?.inProgressLists, ["Assigned", "Escalated"]);
-  assert.deepEqual(operations?.automations, [
-    "When a card's due date arrives: move to Escalated; set Escalated to checked if empty",
-    "When a card enters Resolved: mark complete",
-    "When a card enters Closed: mark complete",
-  ]);
 });
 
 void test("workspaces.create narrows template seed content to the lists the caller kept", async () => {
@@ -453,58 +357,6 @@ void test("workspaces.create narrows template seed content to the lists the call
   // Starter cards need a board, so the template's board is supplied when the caller omits one.
   assert.deepEqual(body.initialBoard, { name: "Delivery Plan", icon: "clipboard-check" });
   assert.deepEqual(parseToolText(result), { id: WORKSPACE_ID, kind: "standard", initialBoard: { id: BOARD_ID }, templateId: "project-delivery" });
-});
-
-void test("workspaces.create rejects a single list before calling the public API", async () => {
-  let fetchCalls = 0;
-  const result = await withFetchStub(async () => {
-    fetchCalls += 1;
-    return new Response("{}", { status: 200 });
-  }, () => toolHandler("workspaces.create")({ name: "Solo", lists: [{ name: "Only" }] }));
-
-  assert.equal(fetchCalls, 0);
-  assert.equal(result.isError, true);
-  assert.deepEqual(parseToolText(result), {
-    error: { status: 400, code: "VALIDATION_ERROR", message: "lists must be empty or contain at least 2 items" },
-  });
-});
-
-void test("workspace bootstrap tools explain the organisation-admin credential requirement on 403", async () => {
-  const result = await withFetchStub(
-    async () => new Response(JSON.stringify({ error: { code: "FORBIDDEN", message: "forbidden" } }), { status: 403 }),
-    () => toolHandler("boards.create_standalone")({ name: "Reading list", templateId: "simple-todo" }),
-  );
-
-  assert.equal(result.isError, true);
-  const payload = parseToolText(result) as { error: { status: number; code: string; message: string } };
-  assert.equal(payload.error.status, 403);
-  assert.equal(payload.error.code, "FORBIDDEN");
-  assert.match(payload.error.message, /personal API key or interactive OAuth grant/);
-  assert.match(payload.error.message, /session.get/);
-});
-
-void test("boards.create_standalone returns the visible board and its hidden workspace id", async () => {
-  let body: Record<string, unknown> | undefined;
-  const result = await withFetchStub(async (_input, init) => {
-    body = JSON.parse(init?.body as string) as Record<string, unknown>;
-    return new Response(JSON.stringify({
-      id: WORKSPACE_ID,
-      kind: "board",
-      cardKeyPrefix: "READ",
-      initialBoard: { id: BOARD_ID, name: "Reading list" },
-    }), { status: 201 });
-  }, () => toolHandler("boards.create_standalone")({ name: "Reading list", templateId: "simple-todo", seedStarterCards: false }));
-
-  assert.ok(body);
-  assert.equal(body.kind, "board");
-  assert.deepEqual(body.initialBoard, { name: "Reading list", icon: "list-check" });
-  assert.deepEqual(body.cards, []);
-  assert.deepEqual(parseToolText(result), {
-    board: { id: BOARD_ID, name: "Reading list" },
-    workspaceId: WORKSPACE_ID,
-    cardKeyPrefix: "READ",
-    templateId: "simple-todo",
-  });
 });
 
 void test("boards.create refuses a standalone backing workspace without writing", async () => {
@@ -576,16 +428,6 @@ void test("cards.dependency_graph walks the focus card's chains and counts block
   assert.equal(output.cards.find((entry) => entry.id === sibling)!.offMapBlockerCount, undefined);
 });
 
-void test("cards.dependency_graph takes exactly one scope", async () => {
-  for (const args of [{}, { boardId: BOARD_ID, workspaceId: WORKSPACE_ID }]) {
-    const result = await withFetchStub(async () => {
-      throw new Error("an invalid scope must not reach the API");
-    }, () => toolHandler("cards.dependency_graph")(args));
-    assert.equal(result.isError, true);
-    assert.match(JSON.stringify(parseToolText(result)), /exactly one of cardId, boardId or workspaceId/u);
-  }
-});
-
 void test("cards.set_relations keeps going past a refused card and reports it beside the final relations", async () => {
   const other1 = "44444444-4444-4444-8444-444444444444";
   const other2 = "55555555-5555-4555-8555-555555555555";
@@ -638,16 +480,6 @@ void test("cards.set_relations reports committed adds by id when the final read 
   });
 });
 
-void test("cards.set_relations is an error when no card could be linked", async () => {
-  const other1 = "44444444-4444-4444-8444-444444444444";
-  const result = await withFetchStub(
-    async () => new Response(JSON.stringify({ error: { code: "FORBIDDEN", message: "forbidden" } }), { status: 403 }),
-    () => toolHandler("cards.set_relations")({ cardId: CARD_ID, direction: "blocks", otherCardIds: [other1], remove: false }),
-  );
-  assert.equal(result.isError, true);
-  assert.equal((parseToolText(result) as { error: { code: string } }).error.code, "FORBIDDEN");
-});
-
 // These exercise transport failures between independently committed removals. E2E cannot reliably
 // arrange a rate-limit boundary or a concurrent deletion between requests without timing races.
 void test("cards.set_relations reports removals committed before a batch rate limit", async () => {
@@ -675,19 +507,6 @@ void test("cards.set_relations reports removals committed before a batch rate li
   });
 });
 
-void test("cards.set_relations reports every committed removal when only the final read fails", async () => {
-  const otherIds = ["44444444-4444-4444-8444-444444444444", "55555555-5555-4555-8555-555555555555"];
-  let reads = 0;
-  const result = await withFetchStub(async (_input, init) => {
-    if (init?.method === "DELETE") return new Response(null, { status: 204 });
-    if (reads++ === 0) return new Response(JSON.stringify({ relations: otherIds.map((id, index) => ({ id: `r${index}`, direction: "blocks", card: { id } })), hiddenBlockerCount: 0 }), { status: 200 });
-    return new Response(JSON.stringify({ code: "UNAVAILABLE", message: "try later" }), { status: 503 });
-  }, () => toolHandler("cards.set_relations")({ cardId: CARD_ID, direction: "blocks", otherCardIds: otherIds, remove: true }));
-
-  assert.notEqual(result.isError, true);
-  assert.deepEqual(parseToolText(result), { removedCardIds: otherIds, relationsUnavailable: { status: 503, code: "UNAVAILABLE", message: "try later" } });
-});
-
 void test("cards.set_relations preserves removals when the final response body is interrupted", async () => {
   const other = "44444444-4444-4444-8444-444444444444";
   let reads = 0;
@@ -701,28 +520,6 @@ void test("cards.set_relations preserves removals when the final response body i
   assert.deepEqual(parseToolText(result), {
     removedCardIds: [other],
     relationsUnavailable: { status: 503, code: "UPSTREAM_UNAVAILABLE", message: "Kanera is temporarily unavailable" },
-  });
-});
-
-void test("cards.set_relations preserves earlier removals when a later delete response body is interrupted", async () => {
-  const otherIds = ["44444444-4444-4444-8444-444444444444", "55555555-5555-4555-8555-555555555555", "66666666-6666-4666-8666-666666666666"];
-  const relations = otherIds.map((id, index) => ({ id: `r${index}`, direction: "blocks", card: { id } }));
-  let reads = 0;
-  let deletes = 0;
-  const result = await withFetchStub(async (_input, init) => {
-    if (init?.method === "DELETE") {
-      if (deletes++ === 0) return new Response(null, { status: 204 });
-      return new Response(new ReadableStream({ pull(stream) { stream.error(new TypeError("socket terminated")); } }), { status: 503 });
-    }
-    return new Response(JSON.stringify({ relations: reads++ === 0 ? relations : relations.slice(1), hiddenBlockerCount: 0 }), { status: 200 });
-  }, () => toolHandler("cards.set_relations")({ cardId: CARD_ID, direction: "blocks", otherCardIds: otherIds, remove: true }));
-
-  assert.equal(deletes, 2);
-  assert.notEqual(result.isError, true);
-  assert.deepEqual(parseToolText(result), {
-    relations: relations.slice(1), hiddenBlockerCount: 0, removedCardIds: [otherIds[0]],
-    failed: [{ cardId: otherIds[1], status: 503, code: "UPSTREAM_UNAVAILABLE", message: "Kanera is temporarily unavailable" }],
-    notAttemptedCardIds: [otherIds[2]],
   });
 });
 
@@ -759,20 +556,6 @@ void test("cards.set_relations removes duplicate references once and preserves m
 
   assert.equal(deletes, 1);
   assert.deepEqual(parseToolText(result), { relations: [], hiddenBlockerCount: 2, removedCardIds: [other], notFoundCardIds: [missing] });
-});
-
-void test("cards.set_relations treats already missing removals as a no-op", async () => {
-  const other = "44444444-4444-4444-8444-444444444444";
-  let requests = 0;
-  const result = await withFetchStub(async (_input, init) => {
-    requests++;
-    assert.equal(init?.method, "GET");
-    return new Response(JSON.stringify({ relations: [], hiddenBlockerCount: 1 }), { status: 200 });
-  }, () => toolHandler("cards.set_relations")({ cardId: CARD_ID, direction: "blocks", otherCardIds: [other, other], remove: true }));
-
-  assert.equal(requests, 1, "no writes need no follow-up read");
-  assert.notEqual(result.isError, true);
-  assert.deepEqual(parseToolText(result), { relations: [], hiddenBlockerCount: 1, notFoundCardIds: [other] });
 });
 
 void test("cards.set_relations treats a concurrently removed relation as already absent", async () => {

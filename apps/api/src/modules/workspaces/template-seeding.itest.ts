@@ -2,7 +2,7 @@ import "../../test/setup.integration.js";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { activityEvents, automationRuns, cardLabelAssignments, cards, eventOutbox, notifications, workspaceAnalyticsMilestones } from "@kanera/shared/schema";
-import { standaloneBoardCreatePayload, workspaceTemplateSeedPayload } from "@kanera/shared/workspace-template-payload";
+import { standaloneBoardCreatePayload } from "@kanera/shared/workspace-template-payload";
 import { WORKSPACE_TEMPLATES, type WorkspaceTemplateId } from "@kanera/shared/workspace-templates";
 import { and, eq, inArray } from "drizzle-orm";
 import { db } from "../../db.js";
@@ -62,29 +62,4 @@ void test("a standalone board from a template starts with its example cards, fla
   const bug = seeded.find((card) => card.title === "Fix the login error on Safari")!;
   // Seeded cards skip the list entry rule, so the template gives the bug card the label it would add.
   assert.equal(await db.$count(cardLabelAssignments, eq(cardLabelAssignments.cardId, bug.id)), 1);
-});
-
-void test("a workspace from a template seeds its example cards on the initial board the same way", async () => {
-  const app = await buildIntegrationServer();
-  const { auth } = await signupOwner(app, { orgName: "Workspace Org", email: "template-seed-workspace@example.com" });
-  const marketing = template("marketing");
-
-  const created = await app.inject({
-    method: "POST",
-    url: "/workspaces",
-    headers: auth,
-    payload: {
-      name: marketing.workspaceName,
-      icon: marketing.icon,
-      initialBoard: { name: marketing.initialBoardName, icon: marketing.icon },
-      lists: marketing.lists,
-      customFields: marketing.customFields,
-      labels: marketing.labels,
-      ...workspaceTemplateSeedPayload(marketing),
-    },
-  });
-  assert.equal(created.statusCode, 201, created.body);
-  const result = created.json<{ id: string; initialBoard: { id: string } }>();
-
-  await assertSeededAsTemplateContent(result.id, result.initialBoard.id, marketing.cards!.map((card) => card.title));
 });

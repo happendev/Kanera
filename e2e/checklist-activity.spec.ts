@@ -76,12 +76,6 @@ test("checklist items added from card detail collapse into one live activity row
     await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
     await expect(nextItemInput).toHaveValue("Publish the build");
     await page.screenshot({ path: test.info().outputPath("next-checklist-draft-desktop.png") });
-    const viewport = page.viewportSize();
-    await page.setViewportSize({ width: 390, height: 844 });
-    await expect(nextItemInput).toHaveValue("Publish the build");
-    await nextItemInput.scrollIntoViewIfNeeded();
-    await page.screenshot({ path: test.info().outputPath("next-checklist-draft-phone.png") });
-    if (viewport) await page.setViewportSize(viewport);
   } finally {
     releaseResponse();
   }

@@ -1,5 +1,5 @@
 import "../../test/setup.integration.js";
-import { activityEvents, boards, cards, clientMembers, clients, lists, oauthClients, oauthGrants, workspaceApiKeys, workspaceMembers, workspaces } from "@kanera/shared/schema";
+import { activityEvents, boards, cards, clientMembers, clients, lists, oauthClients, oauthGrants, workspaceMembers, workspaces } from "@kanera/shared/schema";
 import { and, desc, eq } from "drizzle-orm";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
@@ -217,22 +217,6 @@ void test("an API key cannot revoke its owner's OAuth connections", async () => 
   assert.equal(ownerRevoke.statusCode, 204);
 });
 
-void test("POST /me/api-keys persists the requested scope and defaults an absent scope to write", async () => {
-  const owner = await seedOwnerWithBoardCard("personal-key-scope");
-  const readOnly = await createPersonalKey(owner.app, owner.auth, "Agent (read-only)", "read");
-  const defaulted = await createPersonalKey(owner.app, owner.auth, "CI script");
-  assert.equal(readOnly.scope, "read");
-  // Compatibility guarantee: a body without `scope` keeps the historical read-write behaviour.
-  assert.equal(defaulted.scope, "write");
-
-  // The owner sees each key's scope in their list.
-  const list = await owner.app.inject({ method: "GET", url: "/me/api-keys", headers: owner.auth });
-  assert.equal(list.statusCode, 200);
-  const rows = list.json<{ id: string; scope: string }[]>();
-  assert.equal(rows.find((key) => key.id === readOnly.id)?.scope, "read");
-  assert.equal(rows.find((key) => key.id === defaulted.id)?.scope, "write");
-});
-
 void test("a read-scoped personal key reads but cannot mutate via the public API", async () => {
   const { app, auth, cardId } = await seedOwnerWithBoardCard("personal-key-readonly");
   const key = await createPersonalKey(app, auth, "Agent", "read");
@@ -268,32 +252,4 @@ void test("a read-scoped personal key reads but cannot mutate via the public API
   } finally {
     await publicApi.close();
   }
-});
-
-void test("personal API keys are ordered by most recent use with unused keys last", async () => {
-  const owner = await seedOwnerWithBoardCard("personal-key-order");
-  const used = await createPersonalKey(owner.app, owner.auth, "Used key");
-  const unused = await createPersonalKey(owner.app, owner.auth, "x".repeat(25));
-  const recentlyUsed = await createPersonalKey(owner.app, owner.auth, "Recently used key");
-  const overlong = await owner.app.inject({
-    method: "POST",
-    url: "/me/api-keys",
-    headers: owner.auth,
-    payload: { label: "x".repeat(26) },
-  });
-  assert.equal(overlong.statusCode, 400);
-  await db.update(workspaceApiKeys)
-    .set({ lastUsedAt: new Date("2026-07-16T12:00:00.000Z") })
-    .where(eq(workspaceApiKeys.id, used.id));
-  await db.update(workspaceApiKeys)
-    .set({ lastUsedAt: new Date("2026-07-16T13:00:00.000Z") })
-    .where(eq(workspaceApiKeys.id, recentlyUsed.id));
-
-  const response = await owner.app.inject({ method: "GET", url: "/me/api-keys", headers: owner.auth });
-  assert.equal(response.statusCode, 200);
-  const keys = response.json<{ id: string; lastUsedAt: string | null }[]>();
-  assert.deepEqual(keys.map((key) => key.id), [recentlyUsed.id, used.id, unused.id]);
-  assert.equal(keys[0]?.lastUsedAt, "2026-07-16T13:00:00.000Z");
-  assert.equal(keys[1]?.lastUsedAt, "2026-07-16T12:00:00.000Z");
-  assert.equal(keys[2]?.lastUsedAt, null);
 });

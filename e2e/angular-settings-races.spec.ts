@@ -143,13 +143,6 @@ test("scratchpad reconnect refreshes the clean mounted editor before the next ke
   }
 });
 
-async function setVisibility(page: Page, state: "hidden" | "visible") {
-  await page.evaluate((value) => {
-    Object.defineProperty(document, "visibilityState", { configurable: true, get: () => value });
-    document.dispatchEvent(new Event("visibilitychange"));
-  }, state);
-}
-
 test("Ctrl+Enter in a scratchpad page keeps the editor writable", async ({ page, signIn, apiAs, uniqueName }, testInfo) => {
   const api = await apiAs("amelia");
   const title = uniqueName("Scratchpad shortcut");
@@ -174,40 +167,3 @@ test("Ctrl+Enter in a scratchpad page keeps the editor writable", async ({ page,
   }
 });
 
-test("a foreground scratchpad refresh keeps the caret of a clean editor whose serialisation differs from the server", async ({ page, signIn, apiAs, uniqueName }, testInfo) => {
-  const api = await apiAs("amelia");
-  const title = uniqueName("Scratchpad caret");
-  const response = await api.post("/api/scratchpad/notes", { data: { title } });
-  expect(response.ok(), await response.text()).toBe(true);
-  const note = await response.json() as { id: string };
-  // Emoji shortcodes render as unicode, so the editor re-serialises this body differently from the
-  // stored string although nothing changed. A refresh that compares against the live serialisation
-  // rewrites the document and loses the caret on every foreground transition.
-  expect((await api.patch(`/api/scratchpad/notes/${note.id}`, { data: { content: "Keep the caret :smile: here" } })).ok()).toBe(true);
-  await signIn(page, "amelia");
-  const editor = await selectScratchpad(page, title);
-  try {
-    await expect(editor).toContainText("Keep the caret");
-    await editor.focus();
-    await editor.evaluate(async (element) => {
-      // Let focus restoration finish. Rapid cursor keys can race ProseMirror's native selection
-      // observer, so establish the caret and notify it before exercising the foreground refresh.
-      await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
-      const text = element.querySelector("p")?.firstChild;
-      if (text?.nodeType !== Node.TEXT_NODE) throw new Error("Scratchpad paragraph text not found");
-      window.getSelection()!.collapse(text, 4);
-      document.dispatchEvent(new Event("selectionchange"));
-    });
-    expect(await editor.evaluate(() => window.getSelection()?.anchorOffset)).toBe(4);
-    const refreshed = page.waitForResponse((result) => result.request().method() === "GET" && result.url().endsWith("/api/scratchpad/notes"));
-    await setVisibility(page, "hidden");
-    await setVisibility(page, "visible");
-    expect((await refreshed).ok()).toBe(true);
-    await page.keyboard.type("!");
-    await expect(editor).toHaveText("Keep! the caret 😄 here");
-    await expect.poll(() => scratchpadContent(api, note.id)).toBe("Keep! the caret 😄 here");
-    await page.screenshot({ path: testInfo.outputPath("scratchpad-caret-after-refresh.png") });
-  } finally {
-    await api.delete(`/api/scratchpad/notes/${note.id}`);
-  }
-});

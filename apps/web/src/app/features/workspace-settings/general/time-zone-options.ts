@@ -44,7 +44,7 @@ const CURRENT_ZONE_NAMES: Record<string, string> = {
  * "UTC+05:30", "UTC-03:00", "UTC+00:00". An ASCII hyphen rather than a typographic minus, so typing
  * "-03" in the picker's search finds it.
  */
-export function formatUtcOffset(minutes: number): string {
+function formatUtcOffset(minutes: number): string {
   const sign = minutes < 0 ? "-" : "+";
   const absolute = Math.abs(minutes);
   return `UTC${sign}${String(Math.floor(absolute / 60)).padStart(2, "0")}:${String(absolute % 60).padStart(2, "0")}`;

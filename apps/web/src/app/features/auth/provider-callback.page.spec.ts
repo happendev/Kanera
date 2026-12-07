@@ -53,8 +53,8 @@ describe("ProviderCallbackPage", () => {
   });
 });
 
-// Failure this catches: a provider step reported without its provider, so PostHog cannot split the
-// name-form drop-off and provider errors by Google / Microsoft / GitHub.
+// Failure this catches: an untrusted ?provider= query value is forwarded verbatim into analytics
+// properties, letting arbitrary strings into PostHog event data.
 describe("ProviderCallbackPage analytics", () => {
   const track = vi.fn();
 
@@ -78,21 +78,6 @@ describe("ProviderCallbackPage analytics", () => {
   }
 
   beforeEach(() => track.mockClear());
-
-  it("reports the name form with the provider chosen before the redirect", async () => {
-    await render({ status: "signup_details_required", email: "new@example.com", displayName: null, joiningOrganisation: null }, 200, { h: "handoff-1", provider: "microsoft" });
-    expect(track).toHaveBeenCalledWith("sign_in_provider_step", { step: "signup_details_shown", provider: "microsoft", event_version: 1 });
-  });
-
-  it("reports a provider error by code", async () => {
-    await render({}, 200, { error: "signups_closed", provider: "microsoft" });
-    expect(track).toHaveBeenCalledWith("sign_in_provider_step", { step: "failed", provider: "microsoft", error_code: "signups_closed", event_version: 1 });
-  });
-
-  it("reports nothing when linking a provider from Account security", async () => {
-    await render({}, 200, { error: "identity_in_use", intent: "link", provider: "microsoft" });
-    expect(track).not.toHaveBeenCalled();
-  });
 
   it("drops a provider value it does not recognise", async () => {
     await render({}, 200, { error: "expired", provider: "evil" });

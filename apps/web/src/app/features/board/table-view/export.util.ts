@@ -444,7 +444,7 @@ function overallReportRows(
   return rows;
 }
 
-export function buildWorkbookRows(payload: BoardExportPayload): WorkbookRows {
+function buildWorkbookRows(payload: BoardExportPayload): WorkbookRows {
   const headers = [
     GROUP_HEADER,
     KEY_HEADER,

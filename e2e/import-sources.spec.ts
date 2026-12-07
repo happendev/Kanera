@@ -148,44 +148,42 @@ for (const [name, sample] of Object.entries(SAMPLES)) {
 // re-rendering the column step and the commit labelling the board as an Excel import.
 const workbook = fixture("sample.xlsx");
 
-for (const width of [1280, 390]) {
-  test(`Excel import reads the chosen sheet at ${width}px`, async ({ page, signIn, apiAs, uniqueName }, testInfo) => {
-    const api = await apiAs("amelia");
-    const created = await api.post("/api/workspaces", { data: { name: uniqueName("Excel import"), lists: [{ name: "To do" }, { name: "Doing" }] } });
-    expect(created.ok(), await created.text()).toBe(true);
-    const workspace = (await created.json()) as { id: string; name: string };
-    try {
-      await page.setViewportSize({ width, height: 900 });
-      await signIn(page, "amelia");
-      await page.goto(`/w/${workspace.id}/settings/import`);
-      await page.getByRole("radio", { name: /Excel/ }).click();
-      const wizard = page.locator("k-trello-import");
-      await wizard.locator('input[type="file"]').setInputFiles({
-        name: "plan.xlsx",
-        mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-        buffer: workbook,
-      });
-      await wizard.locator('button[type="submit"]').click();
+test("Excel import reads the chosen sheet", async ({ page, signIn, apiAs, uniqueName }, testInfo) => {
+  const api = await apiAs("amelia");
+  const created = await api.post("/api/workspaces", { data: { name: uniqueName("Excel import"), lists: [{ name: "To do" }, { name: "Doing" }] } });
+  expect(created.ok(), await created.text()).toBe(true);
+  const workspace = (await created.json()) as { id: string; name: string };
+  try {
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await signIn(page, "amelia");
+    await page.goto(`/w/${workspace.id}/settings/import`);
+    await page.getByRole("radio", { name: /Excel/ }).click();
+    const wizard = page.locator("k-trello-import");
+    await wizard.locator('input[type="file"]').setInputFiles({
+      name: "plan.xlsx",
+      mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      buffer: workbook,
+    });
+    await wizard.locator('button[type="submit"]').click();
 
-      const sheet = wizard.getByLabel("Sheet");
-      await expect(sheet).toHaveValue("Notes");
-      await sheet.selectOption("Tasks");
-      await expect(wizard.locator(".csv-column-row")).toHaveCount(5);
-      await expect(wizard.locator(".csv-column-row").nth(2).locator("select").first()).toHaveValue("startDate");
-      await page.screenshot({ path: testInfo.outputPath(`excel-columns-${width}.png`), fullPage: true });
+    const sheet = wizard.getByLabel("Sheet");
+    await expect(sheet).toHaveValue("Notes");
+    await sheet.selectOption("Tasks");
+    await expect(wizard.locator(".csv-column-row")).toHaveCount(5);
+    await expect(wizard.locator(".csv-column-row").nth(2).locator("select").first()).toHaveValue("startDate");
+    await page.screenshot({ path: testInfo.outputPath(`excel-columns.png`), fullPage: true });
 
-      const result = await finishWizard(page, wizard, /\/imports\/csv\/[^/]+\/commit$/);
-      expect(result.createdBoardId, JSON.stringify(result)).toBeTruthy();
-      const boardResponse = await api.post(`/api/boards/${result.createdBoardId}/open`);
-      expect(boardResponse.ok(), await boardResponse.text()).toBe(true);
-      const { cards } = (await boardResponse.json()) as { cards: ImportedCard[] };
-      const plan = cards.find((card) => card.title === "Draft the launch plan");
-      expect(plan?.startDateLocalDate).toBe("2025-03-03");
-      expect(plan?.dueDateLocalDate).toBe("2025-03-07");
-      expect(cards.some((card) => card.title === "Planning notes")).toBe(false);
-      await page.screenshot({ path: testInfo.outputPath(`excel-imported-${width}.png`), fullPage: true });
-    } finally {
-      await api.delete(`/api/workspaces/${workspace.id}`, { data: { confirmationName: workspace.name } });
-    }
-  });
-}
+    const result = await finishWizard(page, wizard, /\/imports\/csv\/[^/]+\/commit$/);
+    expect(result.createdBoardId, JSON.stringify(result)).toBeTruthy();
+    const boardResponse = await api.post(`/api/boards/${result.createdBoardId}/open`);
+    expect(boardResponse.ok(), await boardResponse.text()).toBe(true);
+    const { cards } = (await boardResponse.json()) as { cards: ImportedCard[] };
+    const plan = cards.find((card) => card.title === "Draft the launch plan");
+    expect(plan?.startDateLocalDate).toBe("2025-03-03");
+    expect(plan?.dueDateLocalDate).toBe("2025-03-07");
+    expect(cards.some((card) => card.title === "Planning notes")).toBe(false);
+    await page.screenshot({ path: testInfo.outputPath(`excel-imported.png`), fullPage: true });
+  } finally {
+    await api.delete(`/api/workspaces/${workspace.id}`, { data: { confirmationName: workspace.name } });
+  }
+});

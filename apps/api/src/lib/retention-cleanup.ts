@@ -40,7 +40,7 @@ const cutoffFrom = (now: Date, days: number) => new Date(now.getTime() - daysMs(
  * sweep normally runs notification cleanup first with a shorter window. Configurable retention
  * windows still require explicit notification cleanup before cascading the activity rows.
  */
-export async function runActivityRetentionCleanup({ db, log }: RetentionCleanupDeps, now = new Date()): Promise<number> {
+async function runActivityRetentionCleanup({ db, log }: RetentionCleanupDeps, now = new Date()): Promise<number> {
   const cutoff = cutoffFrom(now, env.ACTIVITY_EVENT_RETENTION_DAYS);
   const deleted = await db.transaction(async (tx) => {
     // Purged history is not a change anyone is shown: nothing is published, and a feed re-read

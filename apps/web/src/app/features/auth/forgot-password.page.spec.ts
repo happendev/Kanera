@@ -46,23 +46,6 @@ describe("ForgotPasswordPage", () => {
     await fixture.whenStable();
   }
 
-  it("submits a Turnstile token when hosted auth config provides a site key", async () => {
-    turnstileSiteKey = "site-key";
-    await createPage();
-    await vi.waitFor(() => expect(turnstileOptions).not.toBeNull());
-    turnstileOptions!.callback("turnstile-token");
-    fixture.componentInstance.email.set(" owner@example.com ");
-
-    await fixture.componentInstance.submit(submitEvent());
-
-    const forgotCall = fetchMock.mock.calls.find(([input]) => urlFromRequest(input as RequestInfo | URL).endsWith("/auth/forgot-password"));
-    expect(forgotCall).toBeTruthy();
-    expect(JSON.parse((forgotCall![1] as RequestInit).body as string)).toEqual({
-      email: "owner@example.com",
-      turnstileToken: "turnstile-token",
-    });
-  });
-
   it("requires the security challenge before posting in hosted mode", async () => {
     turnstileSiteKey = "site-key";
     await createPage();

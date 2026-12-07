@@ -53,7 +53,7 @@ function columnsFor(rows: Record<string, unknown>[]): string[] {
   return [...preferred, ...rest].slice(0, MAX_COLUMNS);
 }
 
-export function renderTable(rows: Record<string, unknown>[]): string {
+function renderTable(rows: Record<string, unknown>[]): string {
   if (rows.length === 0) return "No results.";
   const columns = columnsFor(rows);
   if (columns.length === 0) return JSON.stringify(rows, null, 2);

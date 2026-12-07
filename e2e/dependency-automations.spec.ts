@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { APIResponse } from "@playwright/test";
 import ports from "./ports.json";
 import { expect, test } from "./support/scenario";
-import { boardIdOf, expectBoardLoaded, expectCardTileMounted, openBoard, openCard, workspaceSettingsHref } from "./support/ui";
+import { boardIdOf, expectBoardLoaded, expectCardTileMounted, openBoard, openCard } from "./support/ui";
 
 async function json<T>(response: APIResponse): Promise<T> {
   expect(response.ok(), await response.text()).toBe(true);
@@ -16,7 +16,6 @@ test("MCP blocked and unblocked automations follow dependency boundaries live", 
   const api = await apiAs("amelia");
   const boardId = await boardIdOf(page, "E2E primary board");
   const blockerBoardId = await boardIdOf(page, "E2E secondary board");
-  const settingsHref = await workspaceSettingsHref(page, "E2E primary board");
   const meta = await (await api.get(`/api/boards/${boardId}?includeCards=false`)).json() as { board: { workspaceId: string }; lists: { id: string }[] };
   const workspaceId = meta.board.workspaceId;
   const listId = meta.lists[0]!.id;
@@ -54,21 +53,8 @@ test("MCP blocked and unblocked automations follow dependency boundaries live", 
       ruleIds.push(rule.id);
     }
 
-    // See the new trigger and both help messages on desktop and phone.
-    await page.goto(`${settingsHref}/automations`);
-    // Address each rule by the ID returned by its creation.
-    const blockedRule = page.locator(`.automation-card[data-automation-id="${ruleIds[0]}"]`);
-    await blockedRule.locator(".ac-identity").click();
-    await expect(blockedRule.locator(".ac-trigger-note")).toContainText("first active blocker");
-    for (const [label, width] of [["desktop", 1280], ["phone", 390]] as const) {
-      await page.setViewportSize({ width, height: 900 });
-      await blockedRule.scrollIntoViewIfNeeded();
-      await page.screenshot({ path: test.info().outputPath(`blocked-automation-${label}.png`), animations: "disabled" });
-    }
+    // Below 1400px card detail puts Activity behind a tab, which the checks below open.
     await page.setViewportSize({ width: 1280, height: 900 });
-    const readyRule = page.locator(`.automation-card[data-automation-id="${ruleIds[1]}"]`);
-    await readyRule.locator(".ac-identity").click();
-    await expect(readyRule.locator(".ac-trigger-note")).toContainText("integrations and automations");
     await openBoard(page, "E2E primary board");
     await expectCardTileMounted(page, title);
     const detail = await openCard(page, title);

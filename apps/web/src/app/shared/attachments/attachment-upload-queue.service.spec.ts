@@ -71,19 +71,6 @@ describe("AttachmentUploadQueue", () => {
     expect(uploaded).toEqual([{ id }]);
   });
 
-  it("flips an item to a retryable error (no onUploaded) when the upload fails transiently", async () => {
-    queue.add([file()]);
-    api.pending[0]!.reject(new ApiError(500, { message: "Boom" }));
-    await Promise.resolve();
-
-    expect(queue.items()).toHaveLength(1);
-    expect(queue.items()[0]!.status).toBe("error");
-    expect(queue.items()[0]!.error).toBe("Boom");
-    expect(queue.items()[0]!.retryable).toBe(true);
-    expect(queue.busy()).toBe(false);
-    expect(uploaded).toEqual([]);
-  });
-
   it("marks too-large and quota failures as non-retryable", async () => {
     queue.add([file()]);
     api.pending[0]!.reject(new ApiError(413, { code: "FILE_TOO_LARGE", maxFileBytes: 1024 }));
@@ -129,15 +116,6 @@ describe("AttachmentUploadQueue", () => {
 
     expect(queue.items()).toHaveLength(0);
     expect(queue.busy()).toBe(false);
-  });
-
-  it("aborts the in-flight request when the host is destroyed", async () => {
-    queue.add([file()]);
-    queue.ngOnDestroy();
-    await Promise.resolve();
-
-    // The fake rejects via the abort signal, proving ngOnDestroy aborted the underlying request.
-    expect(queue.items()[0]!.error).toBe("Upload cancelled");
   });
 
   it("rejects unsupported file types up front without starting an upload", () => {

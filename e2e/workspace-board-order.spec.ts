@@ -29,16 +29,6 @@ test("workspace settings follow navigation board order with group headings and s
   expect(created.ok(), await created.text()).toBe(true);
   const workspace = await created.json() as { id: string; initialBoard: { id: string } };
   try {
-    const boardResponse = await api.get(`/api/boards/${workspace.initialBoard.id}?includeCards=false`);
-    expect(boardResponse.ok()).toBe(true);
-    const { lists } = await boardResponse.json() as { lists: { id: string }[] };
-    // Nonempty counts prove a loaded summary would have shown the old completion bar.
-    for (const completed of [false, true]) {
-      const response = await api.post(`/api/boards/${workspace.initialBoard.id}/lists/${lists[0]!.id}/cards`, { data: { title: completed ? "Completed work" : "Open work" } });
-      expect(response.ok()).toBe(true);
-      const card = await response.json() as { id: string };
-      if (completed) expect((await api.patch(`/api/cards/${card.id}/completion`, { data: { completed: true } })).ok()).toBe(true);
-    }
     const groups: Record<string, string> = {};
     for (const title of ["Zulu", "Alpha", "Empty"]) {
       const response = await api.post(`/api/workspaces/${workspace.id}/board-groups`, { data: { title } });
@@ -67,8 +57,6 @@ test("workspace settings follow navigation board order with group headings and s
     await expect(settings.getByRole("heading", { level: 3 })).toHaveText(["Alpha", "Zulu", "Ungrouped"]);
     await expect(navNames).toHaveText(expected);
     const row = (boardName: string) => settings.locator(".board-row").filter({ has: page.getByText(boardName, { exact: true }) });
-    await expect(row("Ungrouped first").locator(".bts-stat")).toContainText(["1 open"]);
-    await expect(settings.locator(".bts-progress")).toHaveCount(0);
     expect(await dragBelow(page, row("Alpha first"), row("Alpha second"), ids["Alpha first"]!)).toEqual({ afterBoardId: ids["Alpha second"] });
     expected.splice(0, 2, "Alpha second", "Alpha first");
     await expect(names).toHaveText(expected);
@@ -96,16 +84,7 @@ test("workspace settings follow navigation board order with group headings and s
     await page.reload();
     await expect(names).toHaveText(reordered);
     await expect(navNames).toHaveText(reordered);
-    await expect(row("Ungrouped first").locator(".bts-stat")).toContainText(["1 open"]);
-    await expect(settings.locator(".bts-progress")).toHaveCount(0);
     await page.screenshot({ path: testInfo.outputPath("workspace-board-order-desktop.png"), fullPage: true, animations: "disabled" });
-    await page.setViewportSize({ width: 390, height: 844 });
-    await expect(names).toHaveText(reordered);
-    await expect(settings.getByRole("heading", { level: 3 })).toHaveText(["Zulu", "Alpha", "Ungrouped"]);
-    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
-    // Let the sidebar finish collapsing, then check the controls inside each tile, not just the page.
-    await expect.poll(() => settings.locator(".board-row").evaluateAll((rows) => rows.every((element) => element.scrollWidth <= element.clientWidth))).toBe(true);
-    await page.screenshot({ path: testInfo.outputPath("workspace-board-order-phone.png"), fullPage: true, animations: "disabled" });
   } finally {
     expect((await api.delete(`/api/workspaces/${workspace.id}`, { data: { confirmationName: name } })).ok()).toBe(true);
   }

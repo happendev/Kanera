@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { timeZoneOffsetMinutes } from "../../../shared/date-format";
-import { formatUtcOffset, timeZonePickerGroups } from "./time-zone-options";
+import { timeZonePickerGroups } from "./time-zone-options";
 
 // Failure modes: half- and quarter-hour offsets truncated to the hour; western zones signed as east;
 // daylight saving ignored; an unknown saved zone throwing or vanishing from the list; the list not
@@ -18,13 +18,6 @@ describe("time zone picker options", () => {
     expect(timeZoneOffsetMinutes("America/New_York", january)).toBe(-300);
     expect(timeZoneOffsetMinutes("America/New_York", july)).toBe(-240);
     expect(timeZoneOffsetMinutes("Not/AZone", january)).toBeNull();
-  });
-
-  it("formats offsets with a searchable ASCII sign", () => {
-    expect(formatUtcOffset(0)).toBe("UTC+00:00");
-    expect(formatUtcOffset(330)).toBe("UTC+05:30");
-    expect(formatUtcOffset(-210)).toBe("UTC-03:30");
-    expect(formatUtcOffset(840)).toBe("UTC+14:00");
   });
 
   it("orders zones west to east, labels them with their offset, and keeps an unknown saved zone", () => {

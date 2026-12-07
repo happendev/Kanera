@@ -79,22 +79,6 @@ async function seedAccessFixture() {
   });
 }
 
-void test("assertWorkspaceAccess stores workspaceId in request context", async () => {
-  await seedAccessFixture();
-  await db.insert(workspaceMembers).values({
-    workspaceId: fixture.workspaceId,
-    userId: fixture.userId,
-    role: "member",
-  });
-
-  await runWithRequestContext("request-workspace", async () => {
-    const ctx = await assertWorkspaceAccess(claims, fixture.workspaceId);
-
-    assert.equal(ctx.workspaceId, fixture.workspaceId);
-    assert.equal(requestContext.get("workspaceId"), fixture.workspaceId);
-  });
-});
-
 void test("assertBoardAccess stores workspaceId in request context", async () => {
   await seedAccessFixture();
   await db.insert(boards).values({

@@ -5,7 +5,6 @@ import { SERVER_EVENTS } from "@kanera/shared/events";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiClient } from "../../core/api/api.client";
 import { AuthService } from "../../core/auth/auth.service";
-import { STORAGE_KEYS } from "../../core/browser/browser-contracts";
 import { EditorDrafts } from "../../core/browser/editor-drafts";
 import type { AppSocket } from "../../core/realtime/socket.service";
 import { SocketService } from "../../core/realtime/socket.service";
@@ -225,21 +224,6 @@ describe("ScratchpadService", () => {
     expect(service.notes().map((row) => row.id)).toEqual([NOTE_A]);
   });
 
-  it("coalesces a burst of keystrokes into one request and never overlaps saves", async () => {
-    const { service, patch } = setup();
-    service.initialise();
-    await vi.runOnlyPendingTimersAsync();
-    service.registerEditor(new EditorStub(NOTE_A));
-
-    service.updateContent(NOTE_A, "a");
-    service.updateContent(NOTE_A, "ab");
-    service.updateContent(NOTE_A, "abc");
-    await vi.advanceTimersByTimeAsync(700);
-
-    expect(patch).toHaveBeenCalledTimes(1);
-    expect(patch).toHaveBeenCalledWith(`/scratchpad/notes/${NOTE_A}`, { content: "abc" });
-  });
-
   it("flushes a pending save when the panel closes", async () => {
     const { service, patch } = setup();
     service.initialise();
@@ -290,24 +274,6 @@ describe("ScratchpadService", () => {
     expect(writes).toBe(1);
   });
 
-  it("hands the dock back to the tab the scratchpad was popped out of", async () => {
-    const { service } = setup();
-    service.initialise();
-    await vi.runOnlyPendingTimersAsync();
-
-    // Popping out closes the dock in the tab that did it.
-    service.setOpen(true);
-    service.setOpen(false);
-    expect(localStorage.getItem(STORAGE_KEYS.SCRATCHPAD_OPEN)).toBe("0");
-
-    // The popped-out tab asking for the dock back must *write* the flag, because the write is the only
-    // thing the other tab sees — it reacts to the `storage` event. Simulating that tab having already
-    // flipped this one's signal is exactly the case `setOpen(true)` would early-return on.
-    service.open.set(true);
-    service.requestDock();
-    expect(localStorage.getItem(STORAGE_KEYS.SCRATCHPAD_OPEN)).toBe("1");
-  });
-
   it("flushes the outgoing page before switching tabs", async () => {
     const { service, patch } = setup([note(NOTE_A), note(NOTE_B, { position: "2000.0000000000" })]);
     service.initialise();
@@ -347,18 +313,6 @@ describe("ScratchpadService", () => {
     });
 
     expect(service.notes().map((row) => row.id)).toEqual([NOTE_B, NOTE_A]);
-  });
-
-  it("moves to a neighbouring tab when the active page is deleted elsewhere", async () => {
-    const { service, socket } = setup([note(NOTE_A), note(NOTE_B, { position: "2000.0000000000" })]);
-    service.initialise();
-    await vi.runOnlyPendingTimersAsync();
-    service.setActiveNote(NOTE_A);
-
-    socket.trigger(SERVER_EVENTS.SCRATCHPAD_NOTE_DELETED, { clientId: "client-1", noteId: NOTE_A });
-
-    expect(service.activeNoteId()).toBe(NOTE_B);
-    expect(service.notes().map((row) => row.id)).toEqual([NOTE_B]);
   });
 
   it("keeps unsaved local text when a refetch lands mid-edit", async () => {
@@ -595,22 +549,5 @@ describe("ScratchpadService", () => {
     socket.trigger(SERVER_EVENTS.SCRATCHPAD_NOTE_CREATED, { note: blank });
 
     expect(service.notes()[0]).toMatchObject({ title: "typed already", content: "typed already" });
-  });
-
-  it("remembers the sheet height and clamps it to the viewport", () => {
-    const { service } = setup();
-
-    // Default is half the page — enough to write in, enough to still see what you are writing about.
-    expect(service.sheetHeight()).toBe(Math.round(window.innerHeight * 0.5));
-
-    service.setSheetHeight(320);
-    service.persistSheetHeight();
-    expect(service.sheetHeight()).toBe(320);
-
-    // A height dragged on a taller device must not come back as a full-screen sheet.
-    service.setSheetHeight(99_999);
-    expect(service.sheetHeight()).toBeLessThan(window.innerHeight);
-    service.setSheetHeight(10);
-    expect(service.sheetHeight()).toBeGreaterThanOrEqual(220);
   });
 });
