@@ -2,9 +2,9 @@
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "app.kanera/mcp",
   "title": "Kanera",
-  "description": "Manage Kanera workspaces, boards, cards, checklists, comments, notes, automations, and reports.",
+  "description": "Manage Kanera workspaces, boards, cards, checklists, dependencies, and more. Send feedback on Kanera Cloud.",
   "websiteUrl": "https://www.kanera.app",
-  "version": "4.3.0",
+  "version": "4.4.0",
   "icons": [
     {
       "src": "https://www.kanera.app/assets/favicon/android-chrome-512x512.png",
