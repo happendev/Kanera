@@ -175,9 +175,10 @@ async function addChecklistItem(cardId: string, fields: {
 async function addCompletionActivity(fields: {
   boardId: string;
   cardId: string;
-  actorId: string;
+  actorId: string | null;
   clientId: string;
   createdAt: Date;
+  actorKind?: "user" | "system";
   action?: string;
   payload?: Record<string, unknown>;
   feedVisible?: boolean;
@@ -190,7 +191,7 @@ async function addCompletionActivity(fields: {
     entityId: fields.cardId,
     action: fields.action ?? ACTIVITY_ACTION.COMPLETED,
     actorId: fields.actorId,
-    actorKind: "user",
+    actorKind: fields.actorKind ?? "user",
     payload: fields.payload ?? {},
     feedVisible: fields.feedVisible ?? true,
     coalescedCount: fields.coalescedCount ?? 1,
@@ -543,6 +544,21 @@ void test("the trend counts both completion encodings and ignores un-completions
   const body = await today(f);
   const total = body.trend.byDay.reduce((sum, day) => sum + day.completedCards, 0);
   assert.equal(total, 2);
+});
+
+void test("an automation's completion counts for the card's assignees, not for other teammates", async () => {
+  const f = await seed();
+  // The common "entering Done completes the card" automation records the completion with no actor.
+  // It is still the assignee's delivery, as on My Cards history; a teammate's card stays theirs.
+  const at = new Date(Date.now() - 86_400_000);
+  const mine = await addCard({ boardId: f.sharedBoard.id, listId: f.homeList.id, title: "Shipped by automation", createdById: f.viewer.id, assigneeId: f.viewer.id });
+  const theirs = await addCard({ boardId: f.sharedBoard.id, listId: f.homeList.id, title: "Teammate shipped by automation", createdById: f.viewer.id, assigneeId: f.teammate.id });
+  const base = { boardId: f.sharedBoard.id, actorId: null, actorKind: "system" as const, clientId: f.homeClient.id, createdAt: at };
+  await addCompletionActivity({ ...base, cardId: mine.id });
+  await addCompletionActivity({ ...base, cardId: theirs.id });
+
+  const body = await today(f);
+  assert.equal(body.trend.byDay.reduce((sum, day) => sum + day.completedCards, 0), 1);
 });
 
 void test("a coalesced completion row contributes one, not its coalesced count", async () => {

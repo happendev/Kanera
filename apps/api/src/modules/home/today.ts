@@ -318,7 +318,20 @@ export async function loadHomeToday({ auth, query: rawQuery, log }: { auth: Auth
           eq(activityEvents.entityType, "card"),
           // My Cards history includes suppressed/coalesced rows and performs its own event
           // interpretation, so Home must use the same source boundary to keep the strips aligned.
-          eq(activityEvents.actorId, userId),
+          // A "move to Done" automation records its completion with no person behind it; like My
+          // Cards history, credit it to the card's assignees, or Home reads 0 on boards that complete
+          // cards that way.
+          or(
+            eq(activityEvents.actorId, userId),
+            and(
+              eq(activityEvents.actorKind, "system"),
+              sql`exists (
+                select 1 from card_assignee home_trend_assignee
+                where home_trend_assignee.card_id = ${cardSummaryView.id}
+                  and home_trend_assignee.user_id = ${userId}
+              )`,
+            ),
+          ),
           activityCompletedPredicate(),
           eqAnyUuid(activityEvents.boardId, boardIds),
           gte(activityEvents.createdAt, windowStart),
