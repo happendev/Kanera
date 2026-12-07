@@ -6,6 +6,7 @@ import type { AuthClaims } from "../../auth/plugin.js";
 import { db } from "../../db.js";
 import { applyWorkScope, loadAccessibleBoards, type AccessibleBoard } from "../../lib/accessible-boards.js";
 import { signedAvatarUrl } from "../../lib/media-keys.js";
+import { eqAnyUuid } from "../../lib/sql-arrays.js";
 
 type SavedViewSanitizationCatalog = {
   listIds: Set<string>;
@@ -37,7 +38,7 @@ async function loadSavedViewSanitizationCatalog(
     boardIds.length
       ? db.select({ boardId: boardMembers.boardId, userId: boardMembers.userId })
           .from(boardMembers)
-          .where(inArray(boardMembers.boardId, boardIds))
+          .where(eqAnyUuid(boardMembers.boardId, boardIds))
       : Promise.resolve([]),
   ]);
   return {

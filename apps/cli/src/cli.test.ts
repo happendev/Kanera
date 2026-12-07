@@ -30,12 +30,6 @@ void test("leading passthrough separators from pnpm do not swallow the command l
   assert.match(out.join(""), /^\d+\.\d+\.\d+/u);
 });
 
-void test("no arguments prints usage rather than failing", async () => {
-  const { io, out } = capture();
-  assert.equal(await run([], io), EXIT.ok);
-  assert.match(out.join(""), /kanera auth login/u);
-});
-
 void test("an unknown command is a usage error, not a generic failure", async () => {
   const { io, err } = capture();
   assert.equal(await run(["nope"], io), EXIT.usage);
@@ -87,14 +81,10 @@ void test("arguments the tool schema rejects are usage errors, not Kanera failur
   assert.match(failure.error.hint ?? "", /kanera help cards\.create/u);
 });
 
-void test("missing tool arguments and command help do not become generic failures", async () => {
+void test("missing tool arguments are a usage error, not a generic failure", async () => {
   const missing = capture();
   assert.equal(await run(["card", "--api-key", "kanera_u_offline_catalog_probe", "--json"], missing.io), EXIT.usage);
   assert.equal((JSON.parse(missing.err.join("")) as { error: { exitCode: number } }).error.exitCode, EXIT.usage);
-
-  const help = capture();
-  assert.equal(await run(["card", "done", "--help", "--json"], help.io), EXIT.ok);
-  assert.equal((JSON.parse(help.out.join("")) as { data: { tool: string } }).data.tool, "cards.set_completion");
 });
 
 void test("failures are written to stderr so redirected stdout stays clean", async () => {

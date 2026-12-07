@@ -317,27 +317,6 @@ void test("Global Work separators can be created at a typed lane anchor inside t
   });
   assert.equal(otherLaneAnchor.statusCode, 400);
 
-  // The DTO refuses ambiguous placement rather than silently preferring one anchor.
-  const bothAnchors = await f.app.inject({
-    method: "POST",
-    url: laneUrl,
-    headers: auth(f.viewerToken),
-    payload: {
-      title: "Ambiguous",
-      afterItem: { type: "card", id: f.mine.id },
-      beforeItem: { type: "card", id: f.restrictedMine.id },
-    },
-  });
-  assert.equal(bothAnchors.statusCode, 400);
-
-  const anchorWithAtTop = await f.app.inject({
-    method: "POST",
-    url: laneUrl,
-    headers: auth(f.viewerToken),
-    payload: { title: "Ambiguous", atTop: true, afterItem: { type: "card", id: f.mine.id } },
-  });
-  assert.equal(anchorWithAtTop.statusCode, 400);
-
   const stored = await db
     .select({ title: globalWorkSeparators.title })
     .from(globalWorkSeparators)

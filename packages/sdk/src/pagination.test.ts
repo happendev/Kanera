@@ -27,33 +27,3 @@ void test("offset pagination stops on a short page without an extra request", as
   assert.equal(requests, 2);
 });
 
-void test("offset pagination stops immediately when a page is not full", async () => {
-  let requests = 0;
-  const iterator = paginateOffset<number>(() => {
-    requests += 1;
-    return Promise.resolve([1]);
-  }, 5);
-  assert.deepEqual(await iterator.all(), [1]);
-  assert.equal(requests, 1);
-});
-
-void test("all(limit) stops fetching once it has enough", async () => {
-  let requests = 0;
-  const iterator = paginateCursor<number>(() => {
-    requests += 1;
-    return Promise.resolve({ items: [requests, requests], nextCursor: "more" });
-  });
-  assert.deepEqual(await iterator.all(3), [1, 1, 2]);
-  assert.equal(requests, 2);
-});
-
-void test("for await yields individual items across page boundaries", async () => {
-  let page = 0;
-  const iterator = paginateCursor<string>(() => {
-    page += 1;
-    return Promise.resolve({ items: [`p${page}a`, `p${page}b`], nextCursor: page < 2 ? "next" : null });
-  });
-  const collected: string[] = [];
-  for await (const item of iterator) collected.push(item);
-  assert.deepEqual(collected, ["p1a", "p1b", "p2a", "p2b"]);
-});

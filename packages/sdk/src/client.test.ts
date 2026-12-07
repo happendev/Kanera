@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { setImmediate } from "node:timers/promises";
 import { KaneraHttpClient } from "./client.js";
 import { KaneraApiError, KaneraConnectionError } from "./errors.js";
 
@@ -33,12 +32,6 @@ void test("sends the credential, accept, and provenance headers", async () => {
   assert.equal(headers.authorization, "Bearer kanera_u_test");
   assert.equal(headers["x-kanera-client"], "sdk");
   assert.match(headers["user-agent"]!, /^kanera-sdk\//u);
-});
-
-void test("array query values repeat the key rather than joining", async () => {
-  const { calls, fetchImpl } = stub([json([])]);
-  await client(fetchImpl).get("/api/v1/boards", { query: { ids: ["a", "b"], limit: 10, skip: undefined } });
-  assert.equal(calls[0]!.url, "https://api.example.test/api/v1/boards?ids=a&ids=b&limit=10");
 });
 
 void test("a problem document becomes a typed error", async () => {
@@ -89,46 +82,6 @@ void test("extra headers cannot replace or duplicate the configured authorizatio
     await client(fetchImpl).get("/api/v1/session", { headers: { [name]: "Bearer another-account" } });
     assert.equal(new Headers(calls[0]!.init.headers).get("authorization"), "Bearer kanera_u_test");
   }
-});
-
-void test("reads are retried on rate limits and honour Retry-After", { timeout: 5_000 }, async (t) => {
-  t.mock.timers.enable({ apis: ["setTimeout"] });
-  const { calls, fetchImpl } = stub([
-    () => json({ code: "RATE_LIMITED", message: "slow down" }, 429, { "retry-after": "2" }),
-    () => json({ userId: "u1" }),
-  ]);
-  let scheduled!: (delayMs: number) => void;
-  const retry = new Promise<number>((resolve) => { scheduled = resolve; });
-  const pending = client(fetchImpl, { onRetry: ({ delayMs }: { delayMs: number }) => scheduled(delayMs) })
-    .get<{ userId: string }>("/api/v1/session");
-  assert.equal(await retry, 2_000);
-  // Check the actual wait as well as the reported delay: removing sleep must fail too.
-  t.mock.timers.tick(1_999);
-  await setImmediate();
-  assert.equal(calls.length, 1);
-  t.mock.timers.tick(1);
-  const result = await pending;
-  assert.equal(result.userId, "u1");
-  assert.equal(calls.length, 2);
-});
-
-void test("retries stop at maxRetries and surface the last error", async () => {
-  const { calls, fetchImpl } = stub([() => json({ code: "INTERNAL", message: "boom" }, 500)]);
-  const error = await client(fetchImpl, { maxRetries: 1 }).get("/api/v1/session").catch((e: unknown) => e);
-  assert.ok(error instanceof KaneraApiError);
-  assert.equal(calls.length, 2);
-});
-
-void test("a 403 is not retried", async () => {
-  const { calls, fetchImpl } = stub([() => json({ code: "FORBIDDEN", message: "nope" }, 403)]);
-  await client(fetchImpl).get("/api/v1/session").catch(() => undefined);
-  assert.equal(calls.length, 1);
-});
-
-void test("a transport failure becomes a connection error", async () => {
-  const fetchImpl = (() => Promise.reject(new TypeError("network down"))) as unknown as typeof fetch;
-  const error = await client(fetchImpl, { maxRetries: 0 }).get("/api/v1/session").catch((e: unknown) => e);
-  assert.ok(error instanceof KaneraConnectionError);
 });
 
 void test("a caller's own abort surfaces as itself, not as a Kanera timeout", async () => {

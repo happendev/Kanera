@@ -35,7 +35,7 @@ async function convert(clientId: string, paid: boolean, rollback = false) {
   await run("pnpm", ["--dir", "apps/api", "exec", "tsx", "--eval", code], { timeout: 30_000 });
 }
 
-test("billing conversions publish board changes only after commit and restore them across processes", async ({ page, uniqueName }, testInfo) => {
+test("billing conversions publish board changes only after commit and restore them across processes", async ({ page, uniqueName }) => {
   const name = uniqueName("Billing realtime");
   const signup = await page.request.post("/api/auth/signup", { data: { orgName: name, email: `${name.toLowerCase().replace(/[^a-z0-9]/g, "")}@example.test`, displayName: "Billing Owner", password: "Abc12345" } });
   expect(signup.status()).toBe(200);
@@ -71,9 +71,6 @@ test("billing conversions publish board changes only after commit and restore th
     await expect(link).not.toHaveAttribute("aria-disabled", "true");
     await link.click();
     await expectBoardLoaded(page, "Restored billing board");
-    await page.screenshot({ path: testInfo.outputPath("billing-restored-desktop.png"), fullPage: true });
-    await page.setViewportSize({ width: 390, height: 844 });
-    await page.screenshot({ path: testInfo.outputPath("billing-restored-phone.png"), fullPage: true });
   } finally {
     const removed = await page.request.delete("/api/clients/me", { headers, data: { confirmationName: name } });
     expect(removed.ok()).toBe(true);

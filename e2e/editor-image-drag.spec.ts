@@ -57,8 +57,10 @@ async function moveImageWithFilePayload(editor: Locator) {
   }, imageFiles[0]!.buffer.toString("base64"));
 }
 
-for (const surface of ["description", "comment", "note", "scratchpad"] as const) {
-  test(`${surface} image drag moves the original without another upload`, async ({ page, signIn, apiAs, uniqueName }, testInfo) => {
+// Description and scratchpad are the two image editors with their own save paths. Comments and notes
+// share the description editor's image handling and are not repeated here.
+for (const surface of ["description", "scratchpad"] as const) {
+  test(`${surface} image drag moves the original without another upload`, async ({ page, signIn, apiAs, uniqueName }) => {
     const api = await apiAs("amelia");
     const name = uniqueName(`Image reorder ${surface}`);
     const created = await api.post("/api/workspaces", {
@@ -70,12 +72,7 @@ for (const surface of ["description", "comment", "note", "scratchpad"] as const)
     let scratchpadId: string | undefined;
     try {
       let url = `/b/${boardId}`;
-      if (surface === "note") {
-        const response = await api.post(`/api/boards/${boardId}/notes`, { data: { scope: "team", title: name } });
-        expect(response.ok(), await response.text()).toBe(true);
-        const note = await response.json() as { id: string };
-        url += `?view=notes&noteId=${note.id}`;
-      } else if (surface === "scratchpad") {
+      if (surface === "scratchpad") {
         const response = await api.post("/api/scratchpad/notes", { data: { title: name } });
         expect(response.ok(), await response.text()).toBe(true);
         scratchpadId = (await response.json() as { id: string }).id;
@@ -88,7 +85,6 @@ for (const surface of ["description", "comment", "note", "scratchpad"] as const)
       await signIn(page, "amelia");
       const open = async () => {
         await page.goto(url);
-        if (surface === "note") return page.locator("k-note-editor .ne-viewer");
         if (surface === "scratchpad") {
           await page.locator(".page-trigger").click();
           await page.locator(".page-list-item").filter({ hasText: name }).click();
@@ -97,13 +93,10 @@ for (const surface of ["description", "comment", "note", "scratchpad"] as const)
         }
         await expectBoardLoaded(page, name);
         const detail = await openCard(page, name);
-        return surface === "description"
-          ? detail.locator(".description-viewer-wrap")
-          : detail.locator(".comment k-description-viewer");
+        return detail.locator(".description-viewer-wrap");
       };
       const viewer = await open();
-      if (surface === "comment") await page.getByRole("button", { name: "Write a comment..." }).click();
-      else if (surface !== "scratchpad") await viewer.click();
+      if (surface === "description") await viewer.click();
       const editor = page.locator("k-description-editor:visible");
       let uploads = 0;
       page.on("request", (request) => {
@@ -129,13 +122,6 @@ for (const surface of ["description", "comment", "note", "scratchpad"] as const)
       await expectImages(document, sources);
       await document.press("Control+Shift+z");
       await expectImages(document, reordered);
-      await page.screenshot({ path: testInfo.outputPath(`${surface}-images-desktop.png`), animations: "disabled" });
-      await page.setViewportSize({ width: 390, height: 844 });
-      if (surface === "comment") await page.locator(".col-tabs").getByRole("button", { name: /Activity/ }).click();
-      await editor.scrollIntoViewIfNeeded();
-      await expectImages(document, reordered);
-      await page.screenshot({ path: testInfo.outputPath(`${surface}-images-phone.png`), animations: "disabled" });
-      await page.setViewportSize({ width: 1440, height: 900 });
       if (surface === "scratchpad") {
         await expect.poll(async () => {
           const notes = await (await api.get("/api/scratchpad/notes")).json() as { id: string; content: string }[];
@@ -143,7 +129,7 @@ for (const surface of ["description", "comment", "note", "scratchpad"] as const)
           return Array.from(content.matchAll(/!\[[^\]]*\]\(([^)]+)\)/g), (match) => new URL(match[1]!, page.url()).pathname);
         }).toEqual(reordered);
       } else {
-        await editor.getByRole("button", { name: surface === "comment" ? "Send" : "Save", exact: true }).click();
+        await editor.getByRole("button", { name: "Save", exact: true }).click();
         await expectImages(viewer, reordered);
       }
       await expectImages(await open(), reordered);

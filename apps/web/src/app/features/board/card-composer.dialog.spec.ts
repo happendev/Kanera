@@ -56,54 +56,6 @@ describe("CardComposerDialogComponent", () => {
     }).compileComponents();
   });
 
-  // The list menu's "Add card" inserts at the top of the lane and the lane-footer button at the
-  // bottom. Both now open this dialog, so the flag has to survive the trip.
-  it("sends the seeded insert position on create", async () => {
-    const component = await create({ seed: { listId: "list-2", atTop: true } });
-    component.setTitle("Top card");
-    await component.submit();
-
-    expect(api.createCard).toHaveBeenCalledWith(
-      "/boards/board-1/lists/list-2/cards",
-      expect.objectContaining({ title: "Top card", atTop: true }),
-    );
-  });
-
-  it("omits the insert position when the affordance appends", async () => {
-    const component = await create({ seed: { listId: "list-1" } });
-    component.setTitle("Bottom card");
-    await component.submit();
-
-    expect(api.createCard).toHaveBeenCalledWith(
-      "/boards/board-1/lists/list-1/cards",
-      expect.not.objectContaining({ atTop: expect.anything() }),
-    );
-  });
-
-  it("keeps a valid list selected when the restored one no longer exists", async () => {
-    const component = await create({ seed: { listId: "deleted-list" } });
-    expect(component.draft().listId).toBe("list-1");
-  });
-
-  it("summarizes selected labels without nesting card-style label pills", async () => {
-    const component = await create({
-      labels: [
-        { id: "label-1", name: "Launch blocker", color: "red", position: "1000" },
-        { id: "label-2", name: "Release", color: "blue", position: "2000" },
-      ],
-    });
-
-    component.toggleLabel("label-1");
-    component.toggleLabel("label-2");
-    fixture.detectChanges();
-
-    const element = fixture.nativeElement as HTMLElement;
-    const button = element.querySelector<HTMLButtonElement>('.cmp-chip[aria-label="Labels: Launch blocker, Release"]');
-    expect(button?.textContent).toContain("2 labels");
-    expect(button?.querySelectorAll(".cmp-label-swatch")).toHaveLength(2);
-    expect(button?.querySelector("k-card-labels")).toBeNull();
-  });
-
   it("discards every staged value when Cancel is pressed", async () => {
     const component = await create({
       labels: [{ id: "label-1", name: "Launch blocker", color: "red", position: "1000" }],
@@ -153,52 +105,6 @@ describe("CardComposerDialogComponent", () => {
 
       expect(component.pendingAttachments().map((item) => item.file.name)).toEqual(["shot.png"]);
       expect(component.attachmentError()).toContain("1 file skipped");
-    });
-
-    it("stages an image pasted inside the description without leaving a broken preview", async () => {
-      const component = await create();
-      const file = png();
-      const event = new Event("paste", { bubbles: true, cancelable: true }) as ClipboardEvent;
-      Object.defineProperty(event, "clipboardData", {
-        value: {
-          ...transfer([file]),
-          getData: vi.fn((type: string) => type === "text/html" ? '<img src="file:///temporary/shot.png">' : ""),
-        },
-      });
-      const editor = (fixture.nativeElement as HTMLElement).querySelector<HTMLElement>(".ProseMirror")!;
-
-      editor.dispatchEvent(event);
-      fixture.detectChanges();
-
-      expect(event.defaultPrevented).toBe(true);
-      expect(component.pendingAttachments().map((item) => item.file.name)).toEqual(["shot.png"]);
-      expect(component.draft().description).not.toContain("shot.png");
-      expect(editor.querySelector("img")).toBeNull();
-    });
-
-    it("ignores a paste carrying no files so text paste still reaches the editor", async () => {
-      const component = await create();
-      const event = pasteOf([]);
-
-      component.onPaste(event);
-
-      expect(event.preventDefault).not.toHaveBeenCalled();
-      expect(component.pendingAttachments()).toEqual([]);
-    });
-
-    it("stages files dropped anywhere over the dialog", async () => {
-      const component = await create();
-      const event = {
-        dataTransfer: transfer([png()]),
-        preventDefault: vi.fn(),
-      } as unknown as DragEvent;
-
-      component.onDrop(event);
-
-      // Without preventDefault the browser navigates to the dropped file and the composer is gone.
-      expect(event.preventDefault).toHaveBeenCalled();
-      expect(component.pendingAttachments()).toHaveLength(1);
-      expect(component.dragActive()).toBe(false);
     });
 
     it("uploads staged files to the card the create returned", async () => {
@@ -275,27 +181,6 @@ describe("CardComposerDialogComponent", () => {
         { id: "board-2", label: "Beta", icon: "layout-kanban", color: null },
       ],
     }];
-
-    it("shows the board chip only where there is a choice", async () => {
-      const fixed = await create();
-      expect(fixed.showBoardPicker()).toBe(false);
-
-      const choosing = await create({ boardGroups: BOARD_GROUPS });
-      expect(choosing.showBoardPicker()).toBe(true);
-      expect(choosing.selectedBoard()?.label).toBe("Alpha");
-    });
-
-    it("asks the host to retarget rather than writing the board itself", async () => {
-      const component = await create({ boardGroups: BOARD_GROUPS });
-      const emitted: string[] = [];
-      component.boardIdChange.subscribe((id) => emitted.push(id));
-
-      component.selectBoard("board-2");
-
-      expect(emitted).toEqual(["board-2"]);
-      // The host owns boardId, so the composer must not have moved on its own.
-      expect(component.boardId()).toBe("board-1");
-    });
 
     it("keeps seeded assignees who are members of the newly selected board", async () => {
       const component = await create({

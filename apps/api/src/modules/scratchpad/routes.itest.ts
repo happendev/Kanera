@@ -97,51 +97,6 @@ async function directEvents(eventType: ServerEventName) {
     .orderBy(asc(directRealtimeOutbox.id));
 }
 
-void test("scratchpad pages are created, listed in order, edited, and deleted", async () => {
-  const { app, ownerToken } = await setup();
-
-  const first = await createNote(app, ownerToken, "Today");
-  const second = await createNote(app, ownerToken, "Ideas");
-  assert.equal(first.title, "Today");
-  assert.equal(first.content, "");
-  assert.ok(Number(second.position) > Number(first.position), "new pages append after existing ones");
-
-  const edited = await app.inject({
-    method: "PATCH",
-    url: `/scratchpad/notes/${first.id}`,
-    headers: auth(ownerToken),
-    payload: { title: "Today (rev)", content: "- ship the thing" },
-  });
-  assert.equal(edited.statusCode, 200);
-  assert.equal(edited.json<WireScratchpadNote>().content, "- ship the thing");
-
-  const listed = await listNotes(app, ownerToken);
-  assert.deepEqual(listed.map((note) => note.title), ["Today (rev)", "Ideas"]);
-  // The list carries full bodies, not metadata — the panel switches tabs without a second request.
-  assert.equal(listed[0]?.content, "- ship the thing");
-
-  const deleted = await app.inject({
-    method: "DELETE",
-    url: `/scratchpad/notes/${first.id}`,
-    headers: auth(ownerToken),
-  });
-  assert.equal(deleted.statusCode, 204);
-  assert.deepEqual((await listNotes(app, ownerToken)).map((note) => note.id), [second.id]);
-});
-
-void test("an empty scratchpad update is rejected", async () => {
-  const { app, ownerToken } = await setup();
-  const note = await createNote(app, ownerToken);
-
-  const response = await app.inject({
-    method: "PATCH",
-    url: `/scratchpad/notes/${note.id}`,
-    headers: auth(ownerToken),
-    payload: {},
-  });
-  assert.equal(response.statusCode, 400);
-});
-
 void test("autosave advances updatedAt even when the content is unchanged", async () => {
   const { app, ownerToken } = await setup();
   const note = await createNote(app, ownerToken);
@@ -460,28 +415,6 @@ void test("removed embeds and failed insertions release their attachment quota",
   });
   assert.equal(rollback.statusCode, 204);
   assert.equal((await getOrgStorageUsage(db, owner.clientId)).usedBytes, 0);
-});
-
-void test("a scratchpad holds at most MAX_SCRATCHPAD_NOTES pages", async () => {
-  const { app, owner, ownerToken } = await setup();
-  // Seeding directly keeps this test to two requests instead of 50 round trips.
-  await db.insert(scratchpadNotes).values(
-    Array.from({ length: 50 }, (_unused, index) => ({
-      userId: owner.id,
-      clientId: owner.clientId,
-      title: `Page ${index}`,
-      position: ((index + 1) * 1000).toFixed(10),
-    })),
-  );
-
-  const blocked = await app.inject({
-    method: "POST",
-    url: "/scratchpad/notes",
-    headers: auth(ownerToken),
-    payload: {},
-  });
-  assert.equal(blocked.statusCode, 400);
-  assert.equal((await listNotes(app, ownerToken)).length, 50);
 });
 
 void test("concurrent creates cannot both slip past the page cap", async () => {

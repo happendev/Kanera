@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import * as schema from "@kanera/shared/schema";
 import { drizzle } from "drizzle-orm/node-postgres";
 import pg from "pg";
@@ -132,6 +133,39 @@ connectTarget.connect = (...args: unknown[]) => {
 
 export const db = drizzle(pool, { schema });
 export type Db = typeof db;
+
+// Distinct statement shapes `planCachedDb` will name before it stops naming new ones. Real call
+// sites produce a few dozen; a cap keeps a caller with unstable SQL text (an inline id list) from
+// growing every pooled connection's server-side prepared-statement cache without bound.
+const MAX_NAMED_STATEMENTS = 500;
+const namedStatements = new Set<string>();
+
+/**
+ * The same pool and schema as `db`, but every query it runs is a named prepared statement keyed by
+ * a hash of its SQL text. Drizzle otherwise sends unnamed statements, which PostgreSQL re-plans on
+ * every call; on the heavy read paths that planning cost more than executing the query. Named, each
+ * pooled connection plans a given shape a few times and then reuses one generic plan, unless
+ * PostgreSQL judges that plan worse for the values, in which case it keeps planning as before.
+ *
+ * Use it only for reads whose SQL text has a bounded number of shapes: bind id lists as one array
+ * (`lib/sql-arrays.ts`), never `inArray` or an inline `sql.join`, or each list length is a new
+ * statement. Transactions opened from it are ordinary unnamed sessions.
+ */
+export const planCachedDb = drizzle(pool, { schema });
+{
+  const session = planCachedDb._.session;
+  const prepareQuery = session.prepareQuery.bind(session);
+  session.prepareQuery = (query, fields, name, ...rest) => {
+    if (name === undefined) {
+      const hashed = `pc_${createHash("sha256").update(query.sql).digest("base64url").slice(0, 32)}`;
+      if (namedStatements.has(hashed) || namedStatements.size < MAX_NAMED_STATEMENTS) {
+        namedStatements.add(hashed);
+        name = hashed;
+      }
+    }
+    return prepareQuery(query, fields, name, ...rest);
+  };
+}
 /** A database handle or the transaction handle Drizzle passes to `db.transaction` callbacks. */
 export type Tx = Db | TxOnly;
 /** Only the transaction handle: for helpers that must run inside an open transaction. */

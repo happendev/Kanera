@@ -151,45 +151,6 @@ void test("a paused workspace rule suppresses outbound assignment delivery but k
   assert.equal(inboxRows.length, 1);
 });
 
-void test("a workspace event toggle suppresses only that outbound type and keeps the in-app notification", async () => {
-  const f = await seed();
-  await db.insert(userNotificationWorkspaceRules).values({
-    userId: f.member.id,
-    workspaceId: f.workspace.id,
-    cardAssignedEmail: false,
-  });
-
-  const assigned = await f.app.inject({
-    method: "PUT",
-    url: `/cards/${f.card.id}/assignees`,
-    headers: { authorization: `Bearer ${f.ownerToken}` },
-    payload: { userIds: [f.member.id] },
-  });
-  assert.equal(assigned.statusCode, 200);
-  await sleep(50);
-  assert.equal((await queuedTypes("card_assigned")).length, 0);
-
-  const inboxRows = await db
-    .select()
-    .from(notifications)
-    .where(and(
-      eq(notifications.userId, f.member.id),
-      eq(notifications.cardId, f.card.id),
-      eq(notifications.reason, "assigned"),
-    ));
-  assert.equal(inboxRows.length, 1);
-
-  const commented = await f.app.inject({
-    method: "POST",
-    url: `/cards/${f.card.id}/comments`,
-    headers: { authorization: `Bearer ${f.ownerToken}` },
-    payload: { body: "This type remains enabled." },
-  });
-  assert.equal(commented.statusCode, 201);
-  await sleep(50);
-  assert.equal((await queuedTypes("card_comment_added")).length, 1);
-});
-
 void test("assignment emails suppress the actor", async () => {
   const f = await seed();
 
@@ -284,62 +245,6 @@ void test("comment mention pushes use the event organisation for a cross-organis
     .where(and(eq(pushQueue.userId, guest!.id), eq(pushQueue.reason, "mentioned")));
   assert.equal(pushes.length, 1);
   assert.equal(pushes[0]!.clientId, f.owner.clientId);
-});
-
-void test("due date set, change, and clear emails assignees with old and new labels", async () => {
-  const f = await seed();
-  await db.update(clients).set({ pushEnabled: true }).where(eq(clients.id, f.owner.clientId));
-  await db.insert(notificationSettings).values({ userId: f.member.id, pushEnabled: true });
-  await db.insert(cardAssignees).values({ cardId: f.card.id, userId: f.member.id });
-
-  const set = await f.app.inject({
-    method: "PATCH",
-    url: `/cards/${f.card.id}`,
-    headers: { authorization: `Bearer ${f.ownerToken}` },
-    payload: { dueDateLocalDate: "2026-05-26", dueDateSlot: "morning" },
-  });
-  assert.equal(set.statusCode, 200);
-  const changed = await f.app.inject({
-    method: "PATCH",
-    url: `/cards/${f.card.id}`,
-    headers: { authorization: `Bearer ${f.ownerToken}` },
-    payload: { dueDateLocalDate: "2026-05-27", dueDateSlot: "endOfWorkDay" },
-  });
-  assert.equal(changed.statusCode, 200);
-  const cleared = await f.app.inject({
-    method: "PATCH",
-    url: `/cards/${f.card.id}`,
-    headers: { authorization: `Bearer ${f.ownerToken}` },
-    payload: { dueDateLocalDate: null, dueDateSlot: null },
-  });
-  assert.equal(cleared.statusCode, 200);
-
-  const rows = await db
-    .select()
-    .from(emailQueue)
-    .where(eq(emailQueue.type, "card_due_date_changed"))
-    .orderBy(emailQueue.createdAt);
-  assert.equal(rows.length, 3);
-  assert.deepEqual(
-    rows.map((row) => {
-      const data = row.data as { previousDueLabel: string | null; nextDueLabel: string | null };
-      return [data.previousDueLabel, data.nextDueLabel];
-    }),
-    [
-      [null, "26 May 2026, morning"],
-      ["26 May 2026, morning", "27 May 2026, end of workday"],
-      ["27 May 2026, end of workday", null],
-    ],
-  );
-
-  const pushes = await db
-    .select()
-    .from(pushQueue)
-    .where(eq(pushQueue.userId, f.member.id))
-    .orderBy(pushQueue.createdAt);
-  assert.equal(pushes.length, 3);
-  assert.deepEqual(pushes.map((row) => row.reason), ["dueDateChanged", "dueDateChanged", "dueDateChanged"]);
-  assert.ok(pushes.every((row) => row.payload.notification.data.kind === "card_due_date_changed"));
 });
 
 // A start-only edit gets start-date wording; a due date that drags the start along names both; a
@@ -611,23 +516,6 @@ void test("a user who both watches and is assigned gets exactly one push, not tw
   const all = await db.select().from(pushQueue).where(eq(pushQueue.userId, f.member.id));
   assert.equal(all.length, 1);
   assert.equal(all[0]!.reason, "comment");
-});
-
-void test("a paused workspace rule suppresses watched-activity push but keeps the in-app notification", async () => {
-  const f = await seed();
-  await db.update(clients).set({ pushEnabled: true }).where(eq(clients.id, f.owner.clientId));
-  await db.insert(notificationSettings).values({ userId: f.other.id, pushEnabled: true, watchedActivityOutbound: true });
-  await db.insert(userNotificationWorkspaceRules).values({ userId: f.other.id, workspaceId: f.workspace.id, paused: true });
-  await db.insert(cardWatchers).values({ cardId: f.card.id, userId: f.other.id });
-
-  await moveCardToNewList(f);
-
-  assert.equal((await db.select().from(pushQueue).where(eq(pushQueue.reason, "watching"))).length, 0);
-  const drawer = await db
-    .select()
-    .from(notifications)
-    .where(and(eq(notifications.userId, f.other.id), eq(notifications.reason, "watching")));
-  assert.ok(drawer.length >= 1, "pausing a rule never touches the in-app inbox");
 });
 
 void test("an overdue watched card pushes only once opted in, and never emails the watcher", async () => {

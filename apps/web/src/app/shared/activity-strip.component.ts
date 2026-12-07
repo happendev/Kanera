@@ -29,7 +29,7 @@ export interface ActivityStripCell {
 }
 
 /** Human label for the rendered history window. Whole-week windows should read as weeks. */
-export function activityWindowLabel(days: number): string {
+function activityWindowLabel(days: number): string {
   return days >= 28 && days % 7 === 0
     ? icu($localize`:Activity strip window, in whole weeks:{weeks, plural, one {Past # week} other {Past # weeks}}`, { weeks: days / 7 })
     : icu($localize`:Activity strip window, in days:{days, plural, one {Last # day} other {Last # days}}`, { days });

@@ -1,19 +1,12 @@
-import type { Page, TestInfo } from "@playwright/test";
+import type { Page } from "@playwright/test";
 import { expect, test } from "./support/fixtures";
 
 async function drafts(page: Page) {
   return page.evaluate(() => localStorage.getItem("kanera:editor-drafts") ?? "{}");
 }
 
-async function evidence(page: Page, info: TestInfo, comments = false) {
-  await page.screenshot({ path: info.outputPath("preserved-desktop.png"), animations: "disabled" });
-  await page.setViewportSize({ width: 390, height: 844 });
-  if (comments) await page.getByRole("button", { name: "Activity", exact: true }).click();
-  await page.screenshot({ path: info.outputPath("preserved-phone.png"), animations: "disabled" });
-}
-
 for (const surface of ["description", "comment-new", "comment-edit"] as const) {
-  test(`${surface}: saving in another tab cannot clear this tab's draft`, async ({ page, signIn, apiAs, testWorkspace }, info) => {
+  test(`${surface}: saving in another tab cannot clear this tab's draft`, async ({ page, signIn, apiAs, testWorkspace }) => {
     const api = await apiAs("amelia");
     const created = await api.post(`/api/boards/${testWorkspace.boardId}/lists/${testWorkspace.lists.get("Backlog")}/cards`, {
       data: { title: "Draft ownership", description: "Original text" },
@@ -48,11 +41,10 @@ for (const surface of ["description", "comment-new", "comment-edit"] as const) {
     page.once("dialog", (dialog) => void dialog.accept());
     await page.reload();
     await expect(host(page)).toContainText(text);
-    await evidence(page, info, surface !== "description");
   });
 }
 
-test("a checklist description save cannot clear a newer edit after reopening its drawer", async ({ page, signIn, apiAs, testWorkspace }, info) => {
+test("a checklist description save cannot clear a newer edit after reopening its drawer", async ({ page, signIn, apiAs, testWorkspace }) => {
   const api = await apiAs("amelia");
   const created = await api.post(`/api/boards/${testWorkspace.boardId}/lists/${testWorkspace.lists.get("Backlog")}/cards`, { data: { title: "Checklist recovery" } });
   expect(created.ok()).toBe(true);
@@ -103,7 +95,6 @@ test("a checklist description save cannot clear a newer edit after reopening its
     await page.reload();
     await open();
     await expect(panel.locator(".tiptap")).toHaveText(text);
-    await evidence(page, info);
     await panel.getByRole("button", { name: "Save", exact: true }).click();
     await expect(panel.locator(".tiptap")).toHaveCount(0);
     await expect(panel).toContainText(text);

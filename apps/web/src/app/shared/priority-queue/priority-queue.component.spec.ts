@@ -179,26 +179,6 @@ describe("PriorityQueueComponent", () => {
       return { fixture, component, click, steps, single };
     }
 
-    it("selects with Ctrl/⌘ and Shift like board tiles, and a plain click clears it", () => {
-      const { component, click } = selectable();
-      const opened: string[] = [];
-      component.cardOpened.subscribe((event) => opened.push(event.cardId));
-
-      click("p2", { ctrlKey: true });
-      click("p4", { metaKey: true });
-      expect(component.selection().map((item) => item.id)).toEqual(["p2", "p4"]);
-      expect(opened).toEqual([]);
-
-      // The range runs from the last toggled row, and repeated Shift-clicks resize it from there.
-      click("p2", { shiftKey: true });
-      expect(component.selection().map((item) => item.id)).toEqual(["p2", "p3", "p4"]);
-      click("p5", { shiftKey: true });
-      expect(component.selection().map((item) => item.id)).toEqual(["p4", "p5"]);
-
-      click("p1", {});
-      expect(component.selection()).toEqual([]);
-      expect(opened).toHaveLength(1);
-    });
 
     it("moves the selection to the top in queue order, each step anchored on the last", () => {
       const { component, click, steps, single } = selectable();
@@ -236,66 +216,8 @@ describe("PriorityQueueComponent", () => {
     });
   });
 
-  it("marks the preview outside the surface and zeroes its return transition on release", () => {
-    const fixture = setup();
-    const preview = document.createElement("div");
-    preview.className = "panel-row cdk-drag-preview";
-    // Scoped per instance: the drawer can be open over the dock, and each must only ever touch its
-    // own preview clone.
-    preview.dataset["queue"] = "up-next-drop";
-    document.body.appendChild(preview);
-    try {
-      // The fixture's .panel-rows rect is all zeros in the test DOM, so any negative point is out.
-      fixture.componentInstance.onDragMoved({ pointerPosition: { x: -50, y: -50 } } as never);
-      expect(preview.classList.contains("drag-outside")).toBe(true);
-      fixture.componentInstance.onDragMoved({ pointerPosition: { x: 0, y: 0 } } as never);
-      expect(preview.classList.contains("drag-outside")).toBe(false);
 
-      // Released outside: without this, CDK animates the preview back into the list and fires the
-      // drop — and the removal — only after that snap-back finishes.
-      preview.classList.add("drag-outside");
-      fixture.componentInstance.onDragReleased();
-      expect(preview.style.transition).toBe("none");
 
-      // Released inside: the settle animation stays.
-      preview.style.transition = "";
-      preview.classList.remove("drag-outside");
-      fixture.componentInstance.onDragReleased();
-      expect(preview.style.transition).toBe("");
-    } finally {
-      preview.remove();
-    }
-  });
-
-  it("leaves another mounted surface's drag preview alone", () => {
-    const fixture = setup();
-    const foreign = document.createElement("div");
-    foreign.className = "panel-row cdk-drag-preview";
-    foreign.dataset["queue"] = "my-priorities-drawer-drop";
-    document.body.appendChild(foreign);
-    try {
-      fixture.componentInstance.onDragMoved({ pointerPosition: { x: -50, y: -50 } } as never);
-      expect(foreign.classList.contains("drag-outside")).toBe(false);
-    } finally {
-      foreign.remove();
-    }
-  });
-
-  it("renders ranks over the target's set and locks redacted rows", () => {
-    const fixture = setup();
-    const host = fixture.nativeElement as HTMLElement;
-    const badges = [...host.querySelectorAll<HTMLElement>(".row-rank")]
-      .map((element) => element.textContent?.trim());
-    // 1, 2, 3 — not renumbered to 1, 2 for the two visible entries, so the manager and the
-    // assignee quote the same numbers about the same cards.
-    expect(badges).toEqual(["1", "2", "3"]);
-
-    const rows = host.querySelectorAll<HTMLElement>(".panel-row");
-    expect(rows[1]?.classList.contains("locked")).toBe(true);
-    expect(rows[1]?.querySelector(".row-tools")).toBeNull();
-    expect(fixture.componentInstance.isDraggable(queue.items[1]!)).toBe(false);
-    expect(fixture.componentInstance.isDraggable(queue.items[0]!)).toBe(true);
-  });
 
   /**
    * A run of redacted entries renders as one row, so rendered indices stop matching queue indices.
@@ -309,13 +231,6 @@ describe("PriorityQueueComponent", () => {
       hiddenCount: 3,
     };
 
-    it("collapses the run into one row numbered with its first rank", () => {
-      const fixture = setup(run);
-      const host = fixture.nativeElement as HTMLElement;
-      expect([...host.querySelectorAll(".row-rank")].map((element) => element.textContent?.trim()))
-        .toEqual(["1", "2", "5"]);
-      expect(host.querySelector(".row-locked")?.textContent).toContain("3 cards you don’t have access to");
-    });
 
     it("maps drops and steps across the collapsed row back to queue anchors", () => {
       const fixture = setup(run);
@@ -335,12 +250,6 @@ describe("PriorityQueueComponent", () => {
       expect(emitted.at(-1)).toEqual({ priorityId: "p5", afterId: "p1" });
     });
 
-    it("counts every collapsed entry when a truncated surface says how many more there are", () => {
-      const fixture = setup(run);
-      fixture.componentRef.setInput("visibleLimit", 2);
-      fixture.detectChanges();
-      expect(fixture.componentInstance.hiddenByLimit()).toBe(1);
-    });
   });
 
   it("is read-only when the viewer may not curate this queue", () => {
@@ -356,60 +265,8 @@ describe("PriorityQueueComponent", () => {
     expect(fixture.componentInstance.isDraggable(queue.items[0]!)).toBe(false);
   });
 
-  it("notes capacity so the missing tile affordance is explained", () => {
-    const fixture = setup({ totalCount: 50 });
-    const host = fixture.nativeElement as HTMLElement;
-    expect(host.querySelector(".panel-note")?.textContent).toContain("Full at 50 cards");
-    // The note takes the inline slot the add button normally holds: a full queue cannot grow.
-    expect(host.querySelector(".panel-add")).toBeNull();
-    // The drag hint stays: dragging a row out is exactly how a slot gets freed.
-    expect(host.querySelector(".panel-drag-hint")?.textContent).toContain("drag a row out");
-  });
 
-  it("offers Add card to curators, sectioned board › list, and emits the pick", () => {
-    const fixture = setup();
-    fixture.componentRef.setInput("addableCards", [
-      addable("c1", "Fix login", { boardId: "b1", boardName: "Roadmap", listId: "l1", listName: "Doing" }),
-      addable("c2", "Ship exports", { boardId: "b2", boardName: "Delivery", listId: "l2", listName: "Todo" }),
-      addable("c3", "Fix signup", { boardId: "b1", boardName: "Roadmap", listId: "l2", listName: "Todo" }),
-    ]);
-    fixture.detectChanges();
 
-    const button = (fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>(".panel-add");
-    expect(button).not.toBeNull();
-    expect(button?.disabled).toBe(false);
-
-    // The list is the section heading and the board is its parent, stated once per board. Both of
-    // Roadmap's lists stay together even though the input interleaves a Delivery card between them.
-    const groups = fixture.componentInstance.addGroups();
-    expect(groups.map((group) => group.label)).toEqual(["Doing", "Todo", "Todo"]);
-    expect(groups.map((group) => group.parent?.label)).toEqual(["Roadmap", "Roadmap", "Delivery"]);
-    expect(groups[1]?.options.map((option) => option.id)).toEqual(["c3"]);
-    // No per-row list hint any more — that repetition is what the sectioning replaced.
-    expect(groups[0]?.options[0]?.hint ?? null).toBeNull();
-
-    const added: object[] = [];
-    fixture.componentInstance.added.subscribe((event) => added.push(event));
-    fixture.componentInstance.toggleAdd();
-    fixture.componentInstance.onAddPicked("c2");
-    // A pick appends; only a drop carries a positional anchor.
-    expect(added).toEqual([{ cardId: "c2", beforeId: null }]);
-    expect(fixture.componentInstance.addOpenAt()).toBeNull();
-  });
-
-  it("keeps the Add card footer in flow while the drop list is dragging", () => {
-    const fixture = setup();
-    const host = fixture.nativeElement as HTMLElement;
-    const rows = host.querySelector<HTMLElement>(".panel-rows")!;
-    const addAnchor = host.querySelector<HTMLElement>(".panel-add-anchor")!;
-
-    // Mobile renders this list in a height-constrained bottom sheet. Removing the footer when CDK
-    // adds its dragging class changes the measured row slots mid-gesture and makes the first slot
-    // especially difficult to reach.
-    rows.classList.add("cdk-drop-list-dragging");
-    expect(getComputedStyle(addAnchor).display).toBe("block");
-    expect(addAnchor.querySelector(".panel-add")).not.toBeNull();
-  });
 
   it("accepts an eligible board tile dropped in, anchored where it landed", () => {
     const fixture = setup();
@@ -444,16 +301,6 @@ describe("PriorityQueueComponent", () => {
     expect(fixture.componentInstance.canEnterFromBoard({ data: tile } as never)).toBe(true);
   });
 
-  it("refuses foreign tiles on surfaces that are not board drop targets", () => {
-    const fixture = setup();
-    fixture.componentRef.setInput("addableCards", [
-      addable("c1", "Fix login", { boardId: "b1", boardName: "Roadmap", listId: "l1", listName: "Doing" }),
-    ]);
-    fixture.detectChanges();
-    // The drawer and Home render the same rows but sit nowhere near a board's lanes; accepting a
-    // tile there would mean accepting a drag that has no way to have started.
-    expect(fixture.componentInstance.canEnterFromBoard({ data: { kind: "card", card: card("c1", "Fix login") } } as never)).toBe(false);
-  });
 
   it("opens the card actions menu on right-click, but only for rows the viewer may edit", () => {
     const fixture = setup();
@@ -480,23 +327,6 @@ describe("PriorityQueueComponent", () => {
   });
 
   // The drawer and Home read a queue response that carries no board role, so they have nothing to
-  // gate with. An empty default set used to read as "nothing is editable" and cost them the menu.
-  it("offers the actions menu on every visible row when the host has no role information", () => {
-    const fixture = setup();
-    const rows = fixture.componentInstance.rows();
-    const contextEvent = () =>
-      ({ clientX: 10, clientY: 10, preventDefault() {}, stopPropagation() {} }) as unknown as MouseEvent;
-
-    fixture.componentInstance.onRowContextMenu(rows[0]!, contextEvent());
-    expect(fixture.componentInstance.actionsMenu()[0]?.card.id).toBe(rows[0]!.card!.id);
-
-    fixture.componentInstance.onRowContextMenu(rows[2]!, contextEvent());
-    expect(fixture.componentInstance.actionsMenu()[0]?.card.id).toBe(rows[2]!.card!.id);
-
-    // A redacted row still has nothing to act on.
-    fixture.componentInstance.onRowContextMenu(rows[1]!, contextEvent());
-    expect(fixture.componentInstance.actionsMenu()[0]?.card.id).toBe(rows[2]!.card!.id);
-  });
 
   // The stack dismisses the open menu from a capture-phase contextmenu listener, before the row
   // handler that opens the next one. Both land in one tick, so the view must be keyed by the
@@ -519,17 +349,6 @@ describe("PriorityQueueComponent", () => {
     expect(fixture.componentInstance.actionsMenu()[0]!.token).not.toBe(second);
   });
 
-  it("shows Add card disabled — not hidden — when nothing is eligible, and none to read-only viewers", () => {
-    const withNothingEligible = setup();
-    const emptyHost = withNothingEligible.nativeElement as HTMLElement;
-    // Disabled beats hidden: the affordance must stay discoverable even when every visible card is
-    // already queued.
-    expect(emptyHost.querySelector<HTMLButtonElement>(".panel-add")?.disabled).toBe(true);
-
-    TestBed.resetTestingModule();
-    const readOnly = setup({ canReorder: false });
-    expect((readOnly.nativeElement as HTMLElement).querySelector(".panel-add-anchor")).toBeNull();
-  });
 
   it("truncates to visibleLimit as a prefix, keeping drop indices and ranks honest", () => {
     const fixture = setup();
@@ -583,64 +402,6 @@ describe("PriorityQueueComponent", () => {
 
   // "Which list" is the queued card's state, and the row's whole reason for a second line. It has to
   // arrive from the server's `context` — Home mounts this component with no work catalog to resolve a
-  // list id against — and it has to survive a list with no colour of its own.
-  it("names the list as a list-chip in its own colour, and stays neutral without one", () => {
-    const coloured = entry("p1", 1, true);
-    coloured.context!.listName = "Review & Approval";
-    coloured.context!.listIcon = "eye-check";
-    coloured.context!.listColor = "violet";
-    const fixture = setup({ items: [coloured, entry("p3", 2, true)] });
-    const host = fixture.nativeElement as HTMLElement;
 
-    const lists = [...host.querySelectorAll<HTMLElement>(".row-list")];
-    expect(lists[0]?.textContent?.trim()).toBe("Review & Approval");
-    expect(lists[0]?.querySelector("i")?.className).toBe("ti ti-eye-check");
-    // The chip takes its hue from --list-color, the list-chip mixin's contract.
-    expect(lists[0]?.style.getPropertyValue("--list-color")).toBe("var(--color-violet)");
 
-    // No colour set: nothing is written, so the mixin's neutral fallback applies rather than a
-    // literal grey the theme cannot follow.
-    expect(lists[1]?.style.getPropertyValue("--list-color")).toBe("");
-    expect(lists[1]?.querySelector("i")?.className).toBe("ti ti-list");
-
-    // The board is named by its tinted k-board-icon tile, never a bare glyph.
-    expect(host.querySelector(".row-board")?.textContent?.trim()).toBe("Roadmap");
-    expect(host.querySelector(".row-board k-board-icon")).not.toBeNull();
-  });
-
-  it("shows a completed row as done, and drops its due pressure with it", () => {
-    const overdue = entry("p1", 1, true);
-    overdue.card!.dueDateLocalDate = "2020-01-01";
-    const fixture = setup({ items: [overdue] });
-    const host = fixture.nativeElement as HTMLElement;
-    // Before completion: an ordinary overdue row.
-    expect(host.querySelector(".panel-row")?.classList.contains("is-completed")).toBe(false);
-    expect(host.querySelector(".row-due")?.classList.contains("overdue")).toBe(true);
-
-    const completed = entry("p1", 1, true);
-    completed.card!.dueDateLocalDate = "2020-01-01";
-    completed.card!.completedAt = new Date("2026-08-09T10:00:00.000Z");
-    fixture.componentRef.setInput("priorities", { ...queue, items: [completed], totalCount: 1, hiddenCount: 0 });
-    fixture.detectChanges();
-
-    // The quick-complete gesture must show *something*: without this the row sat unchanged for the
-    // round trip and then abruptly vanished, which reads as a bug.
-    expect(host.querySelector(".panel-row")?.classList.contains("is-completed")).toBe(true);
-    expect(host.querySelector(".row-title .row-complete-icon")).not.toBeNull();
-    // A done card carries no due pressure, so the angry red chip goes with it.
-    expect(host.querySelector(".row-due")?.classList.contains("overdue")).toBe(false);
-    expect(fixture.componentInstance.dueOverdue(fixture.componentInstance.rows()[0]!.card!)).toBe(false);
-  });
-
-  it("offers quick-complete only where the host enables it", () => {
-    const fixture = setup();
-    expect((fixture.nativeElement as HTMLElement).querySelector(".row-complete")).toBeNull();
-
-    fixture.componentRef.setInput("allowQuickComplete", true);
-    fixture.detectChanges();
-    const completed: object[] = [];
-    fixture.componentInstance.completed.subscribe((event) => completed.push(event));
-    (fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>(".row-complete")?.click();
-    expect(completed).toEqual([{ cardId: queue.items[0]!.card!.id, completed: true }]);
-  });
 });

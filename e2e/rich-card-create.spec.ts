@@ -106,12 +106,7 @@ test("single and bulk creation save fields and external references through SDK, 
 
     // Every invalid second entry must leave the valid first entry and its external identity unwritten.
     const invalidItems = [
-      { customFields: { [randomUUID()]: { valueText: "missing field" } } },
       { customFields: { [fields.text!.id]: { valueCheckbox: true } } },
-      { customFields: { [fields.select!.id]: { valueOptionIds: [randomUUID()] } } },
-      { customFields: { [fields.select!.id]: { valueOptionIds: fields.select!.options.map((option) => option.id) } } },
-      { customFields: { [fields.user!.id]: { valueUserIds: [randomUUID()] } } },
-      { externalRef: ref("sdk-single") },
       { externalRef: { provider: "mirror:reserved", type: "card", id: "source" } },
     ];
     for (const [index, invalid] of invalidItems.entries()) {

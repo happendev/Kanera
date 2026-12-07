@@ -46,6 +46,31 @@ type ContentQueryCommentRow = {
  * The card drawer's detail payload for a card the caller may already read. The caller passes the
  * access context from `assertCardAccess` so the linked-note and feature reads stay workspace-scoped.
  */
+// Card detail opens on every card click, so its fixed-shape per-card reads are prepared once rather
+// than rebuilt by drizzle on each request.
+const cardIdParam = sql.placeholder("cardId");
+const cardDetailAttachmentsQuery = db
+  .select(attachmentRowBaseColumns)
+  .from(cardAttachments)
+  .innerJoin(users, eq(users.id, cardAttachments.uploadedById))
+  .where(eq(cardAttachments.cardId, cardIdParam))
+  .orderBy(desc(cardAttachments.createdAt))
+  .prepare("cardDetailAttachments");
+const cardDetailCustomFieldValuesQuery = db.select().from(cardCustomFieldValues)
+  .where(eq(cardCustomFieldValues.cardId, cardIdParam))
+  .prepare("cardDetailCustomFieldValues");
+const cardDetailLabelsQuery = db.select({ labelId: cardLabelAssignments.labelId }).from(cardLabelAssignments)
+  .where(eq(cardLabelAssignments.cardId, cardIdParam))
+  .prepare("cardDetailLabels");
+const cardDetailAssigneesQuery = db.select({ userId: cardAssignees.userId }).from(cardAssignees)
+  .where(eq(cardAssignees.cardId, cardIdParam))
+  .prepare("cardDetailAssignees");
+const cardDetailTemplateApplicationsQuery = db
+  .select({ templateId: cardChecklistTemplateApplications.templateId })
+  .from(cardChecklistTemplateApplications)
+  .where(eq(cardChecklistTemplateApplications.cardId, cardIdParam))
+  .prepare("cardDetailTemplateApplications");
+
 export async function loadCardDetail({
   auth,
   card,
@@ -56,30 +81,16 @@ export async function loadCardDetail({
   ctx: Awaited<ReturnType<typeof assertCardAccess>>;
 }): Promise<WireCardDetail> {
   const id = card.id;
-  const attachmentsQuery = db
-    .select(attachmentRowBaseColumns)
-    .from(cardAttachments)
-    .innerJoin(users, eq(users.id, cardAttachments.uploadedById))
-    .where(eq(cardAttachments.cardId, id))
-    .orderBy(desc(cardAttachments.createdAt));
+  const attachmentsQuery = cardDetailAttachmentsQuery.execute({ cardId: id });
   const [customFieldValues, labelAssignments, assignees, [attachments, attachmentReactions], checklists, appliedTemplateRows, linkedNotes, relations, features] = await Promise.all([
-    db.select().from(cardCustomFieldValues).where(eq(cardCustomFieldValues.cardId, id)),
-    db
-      .select({ labelId: cardLabelAssignments.labelId })
-      .from(cardLabelAssignments)
-      .where(eq(cardLabelAssignments.cardId, id)),
-    db
-      .select({ userId: cardAssignees.userId })
-      .from(cardAssignees)
-      .where(eq(cardAssignees.cardId, id)),
+    cardDetailCustomFieldValuesQuery.execute({ cardId: id }),
+    cardDetailLabelsQuery.execute({ cardId: id }),
+    cardDetailAssigneesQuery.execute({ cardId: id }),
     // Reactions need only the attachment ids, so they chain off that query instead of waiting for
     // the slowest of the other reads.
     attachmentsQuery.then(async (rows) => [rows, await fetchReactionsByAttachment(rows.map((attachment) => attachment.id))] as const),
     loadChecklistsForCard(id),
-    db
-      .select({ templateId: cardChecklistTemplateApplications.templateId })
-      .from(cardChecklistTemplateApplications)
-      .where(eq(cardChecklistTemplateApplications.cardId, id)),
+    cardDetailTemplateApplicationsQuery.execute({ cardId: id }),
     loadLinkedNotesForCard(auth, id, ctx.workspaceId),
     loadCardRelations(auth, id),
     loadWorkspaceFeatures(ctx.workspaceId),

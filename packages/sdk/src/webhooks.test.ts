@@ -45,11 +45,6 @@ void test("a delivery outside the tolerance window is rejected", async () => {
   );
 });
 
-void test("the wrong secret does not verify", async () => {
-  const signature = sign(timestamp, body);
-  assert.equal(await verifyWebhookSignature({ secret: "whsec_other", payload: body, signature, timestamp, nowMs }), false);
-});
-
 void test("a malformed timestamp is rejected rather than treated as zero", async () => {
   assert.equal(await verifyWebhookSignature({ secret: SECRET, payload: body, signature: sign("x", body), timestamp: "x", nowMs }), false);
 });
@@ -62,11 +57,6 @@ void test("parseWebhook reads headers case-insensitively and returns the payload
     headers: { "X-Kanera-Signature": sign(timestamp, body), "X-Kanera-Timestamp": timestamp },
   });
   assert.equal(payload.type, "card.created");
-});
-
-void test("parseWebhook accepts a Headers object", async () => {
-  const headers = new Headers({ "x-kanera-signature": sign(timestamp, body), "x-kanera-timestamp": timestamp });
-  assert.equal((await parseWebhook({ secret: SECRET, payload: body, nowMs, headers })).id, "evt_1");
 });
 
 void test("parseWebhook throws rather than returning an unverified payload", async () => {

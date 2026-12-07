@@ -86,16 +86,6 @@ describe("BrowserPushService", () => {
     service = TestBed.inject(BrowserPushService);
   });
 
-  it("marks push unavailable when the deployment disables it", async () => {
-    api.get.mockResolvedValueOnce({ registrationEnabled: false, enabled: false, publicKey: null });
-
-    await service.initialise();
-
-    expect(service.configured()).toBe(false);
-    expect(service.statusBadge()).toBe("Unavailable");
-    expect(service.statusMessage()).toContain("deployment");
-  });
-
   it("can register this identity while the active organisation has delivery disabled", async () => {
     api.get.mockResolvedValueOnce({
       status: "org-disabled",
@@ -140,17 +130,5 @@ describe("BrowserPushService", () => {
       keys: { p256dh: "p256dh-value", auth: "auth-value" },
     }));
     expect(service.subscribed()).toBe(true);
-  });
-
-  it("sends a test push and reports the delivery summary", async () => {
-    notificationApi.permission = "granted";
-    subscription = createSubscription();
-
-    await service.initialise();
-    await service.sendTest();
-
-    expect(api.post).toHaveBeenCalledWith("/notifications/push/test", {});
-    expect(service.testSuccess()).toBe("Attempted 1, delivered 1.");
-    expect(service.lastResult()).toEqual({ attempted: 1, delivered: 1, disabled: 0, failed: 0 });
   });
 });

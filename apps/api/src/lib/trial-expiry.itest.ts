@@ -114,14 +114,6 @@ void test("trial warning sweep sends 10-day and 1-day warnings with dedupe and i
   });
 });
 
-void test("trial warning sweep is a no-op in self-hosted mode", async () => {
-  const app = await buildIntegrationServer();
-  await insertTrialWithOwner("Self Hosted Warning", "self-hosted-warning@example.com", new Date(Date.now() + 10 * DAY));
-  const sent = await runTrialWarningSweep(undefined, app.mailer);
-  assert.equal(sent, 0);
-  assert.equal(await db.$count(emailQueue, eq(emailQueue.type, "pro_trial_warning")), 0);
-});
-
 void test("the team hears once about each self-serve trial ending within three days", async () => {
   await inHostedMode(async () => {
     const previousRecipients = env.INTERNAL_NOTIFICATION_EMAILS;

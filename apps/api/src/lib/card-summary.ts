@@ -1,7 +1,8 @@
 import type { CompactCardCustomFieldValue, WireCardSummary } from "@kanera/shared/events";
 import type { cardSummaryView } from "@kanera/shared/schema";
 import { sql, type SQL } from "drizzle-orm";
-import { db } from "../db.js";
+import { planCachedDb } from "../db.js";
+import { eqAnyUuid } from "./sql-arrays.js";
 import { signedAttachmentMediaUrl } from "./attachment-media.js";
 
 // Summary consumers use signed URLs and geometry, never storage keys or MIME. Keep the row
@@ -43,7 +44,10 @@ async function loadCardSummariesFromFilteredCards<Compact extends boolean>(
 ): Promise<CardSummaryRow<Compact extends true ? CompactCardCustomFieldValue : WireCardSummary["customFieldValues"][number]>[]> {
   // Compact consumers can omit null value properties before transfer and decoding. Full
   // summaries retain every property, including nulls, rather than widening their contract.
-  const result = await db.execute<CardSummaryRow<Compact extends true ? CompactCardCustomFieldValue : WireCardSummary["customFieldValues"][number]>>(sql`
+  // Planning this CTE costs PostgreSQL more than running it on a typical board, and it is behind
+  // every board open and Global Work page, so it runs as a cached prepared statement. Its text has
+  // a handful of shapes (the option flags below); id lists are bound as one array.
+  const result = await planCachedDb.execute<CardSummaryRow<Compact extends true ? CompactCardCustomFieldValue : WireCardSummary["customFieldValues"][number]>>(sql`
     with filtered_cards as materialized (
       -- Explicit column list, not c.*: this CTE is materialized, so every listed column is copied
       -- into a tuplestore for the whole matched set. c.* dragged the full description text and the
@@ -249,7 +253,7 @@ export function loadBoardCardSummaries(options: BoardSummaryOptions & { projecti
 export async function loadWorkCardSummaries(cardIds: string[]): Promise<CardSummaryRow<CompactCardCustomFieldValue>[]> {
   if (cardIds.length === 0) return [];
   const rows = await loadCardSummariesFromFilteredCards(
-    sql`c.id in (${sql.join(cardIds.map((id) => sql`${id}`), sql`, `)})`,
+    eqAnyUuid(sql`c.id`, cardIds),
     undefined, false, true, true,
   );
   // The view query used Drizzle's timestamp mapping. Raw SQL preserves PG timestamp text, so

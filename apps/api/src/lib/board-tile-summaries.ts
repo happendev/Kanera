@@ -1,11 +1,12 @@
 import { BOARD_TILE_MEMBER_LIMIT, type BoardTileSummary } from "@kanera/shared/dto";
 import { boardMembers, cardChecklistItems, cardChecklists, cards, users } from "@kanera/shared/schema";
-import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, asc, eq, isNull, sql } from "drizzle-orm";
 import { db } from "../db.js";
 import type { AuthClaims } from "../auth/plugin.js";
 import { loadAccessibleBoards } from "./accessible-boards.js";
 import { cardAccessCondition, cardDueColumns, overdueSql } from "./card-due-sql.js";
 import { withSignedMedia } from "./media-keys.js";
+import { eqAnyUuid } from "./sql-arrays.js";
 
 /**
  * The counts row for a set of board tiles.
@@ -64,7 +65,7 @@ export async function loadBoardTileSummaries(auth: AuthClaims, boardIds: string[
       })
       .from(boardMembers)
       .innerJoin(users, eq(users.id, boardMembers.userId))
-      .where(inArray(boardMembers.boardId, scopeIds))
+      .where(eqAnyUuid(boardMembers.boardId, scopeIds))
       .orderBy(asc(boardMembers.addedAt), asc(boardMembers.userId)),
   ]);
 

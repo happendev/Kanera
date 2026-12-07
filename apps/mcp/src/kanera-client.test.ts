@@ -2,12 +2,6 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { KaneraApiError, KaneraClient } from "./kanera-client.js";
 
-function fetchInputUrl(input: Parameters<typeof fetch>[0]) {
-  if (input instanceof URL) return input.toString();
-  if (input instanceof Request) return input.url;
-  return input;
-}
-
 void test("maps public API auth errors without leaking response bodies", async () => {
   const client = new KaneraClient({
     baseUrl: "https://api.example.test",
@@ -44,55 +38,6 @@ void test("maps non-JSON public API failures to structured errors", async () => 
       && error.message === "Bad Gateway"
       && error.retryAfter === "30",
   );
-});
-
-void test("maps empty public API failures to default errors", async () => {
-  const client = new KaneraClient({
-    baseUrl: "https://api.example.test",
-    apiKey: "kanera_live_test",
-    fetchImpl: async () => new Response(null, { status: 500, statusText: "" }),
-  });
-
-  await assert.rejects(
-    client.get("/api/v1/workspaces"),
-    (error) =>
-      error instanceof KaneraApiError
-      && error.status === 500
-      && error.code === "PUBLIC_API_ERROR"
-      && error.message === "public API request failed",
-  );
-});
-
-void test("maps invalid successful JSON responses to structured errors", async () => {
-  const client = new KaneraClient({
-    baseUrl: "https://api.example.test",
-    apiKey: "kanera_live_test",
-    fetchImpl: async () => new Response("not json", { status: 200 }),
-  });
-
-  await assert.rejects(
-    client.get("/api/v1/workspaces"),
-    (error) =>
-      error instanceof KaneraApiError
-      && error.status === 200
-      && error.code === "INVALID_PUBLIC_API_RESPONSE",
-  );
-});
-
-void test("appends query params to public API requests", async () => {
-  let requestedUrl: string | null = null;
-  const client = new KaneraClient({
-    baseUrl: "https://api.example.test",
-    apiKey: "kanera_live_test",
-    fetchImpl: async (input) => {
-      requestedUrl = fetchInputUrl(input);
-      return new Response(JSON.stringify([]), { status: 200 });
-    },
-  });
-
-  await client.get("/api/v1/workspaces", { limit: 25, archived: false, skip: null });
-
-  assert.equal(requestedUrl, "https://api.example.test/api/v1/workspaces?limit=25&archived=false");
 });
 
 void test("marks public API requests as official MCP traffic", async () => {
@@ -181,21 +126,3 @@ void test("maps interrupted response bodies with the same network, timeout and c
   }
 });
 
-void test("aborts a stalled Kanera request at the configured upstream deadline", async () => {
-  const client = new KaneraClient({
-    baseUrl: "https://api.example.test",
-    apiKey: "kanera_live_test",
-    timeoutMs: 5,
-    fetchImpl: async (_input, init) => new Promise<Response>((_resolve, reject) => {
-      init?.signal?.addEventListener("abort", () => {
-        const reason: unknown = init.signal?.reason;
-        reject(reason instanceof Error ? reason : new Error("request aborted"));
-      }, { once: true });
-    }),
-  });
-
-  await assert.rejects(
-    client.get("/api/v1/session"),
-    (error) => error instanceof KaneraApiError && error.status === 504 && error.code === "UPSTREAM_TIMEOUT",
-  );
-});

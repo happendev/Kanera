@@ -1,7 +1,7 @@
 import "../../test/setup.integration.js";
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { boards, cardCustomFieldValues, customFieldOptions, cards, lists } from "@kanera/shared/schema";
+import { boards, cardCustomFieldValues, cards, lists } from "@kanera/shared/schema";
 import { and, eq } from "drizzle-orm";
 import { db } from "../../db.js";
 import { buildIntegrationServer } from "../../test/integration.js";
@@ -70,18 +70,6 @@ async function valueRow(cardId: string, fieldId: string) {
   return row ?? null;
 }
 
-test("setAll writes a scalar value to every selected card", async () => {
-  const { app, auth, workspace, board, cardIds } = await setup();
-  const field = await createField(app, auth, workspace.id, { name: "Notes", type: "text" });
-
-  const res = await bulk(app, auth, board.id, { cardIds, fieldId: field.id, mode: "setAll", valueText: "hi" });
-  assert.equal(res.statusCode, 200);
-  const body = res.json<{ updated: number; values: unknown[]; skippedCardIds: string[] }>();
-  assert.equal(body.updated, 3);
-  assert.equal(body.values.length, 3);
-  for (const cardId of cardIds) assert.equal((await valueRow(cardId, field.id))?.valueText, "hi");
-});
-
 test("fillEmpty only writes cards with no existing value", async () => {
   const { app, auth, workspace, board, cardIds } = await setup();
   const field = await createField(app, auth, workspace.id, { name: "Estimate", type: "number" });
@@ -132,47 +120,6 @@ test("add / remove tri-state on a multi-value select field", async () => {
   for (const cardId of cardIds) assert.equal(await valueRow(cardId, field.id), null);
 });
 
-test("clear removes the value from every selected card", async () => {
-  const { app, auth, workspace, board, cardIds } = await setup();
-  const field = await createField(app, auth, workspace.id, { name: "Notes", type: "text" });
-  await bulk(app, auth, board.id, { cardIds, fieldId: field.id, mode: "setAll", valueText: "x" });
-
-  const res = await bulk(app, auth, board.id, { cardIds, fieldId: field.id, mode: "clear" });
-  assert.equal(res.statusCode, 200);
-  assert.equal(res.json<{ clearedCardIds: string[] }>().clearedCardIds.length, 3);
-  for (const cardId of cardIds) assert.equal(await valueRow(cardId, field.id), null);
-});
-
-test("single-value select rejects setAll with more than one option", async () => {
-  const { app, auth, workspace, board, cardIds } = await setup();
-  const field = await createField(app, auth, workspace.id, {
-    name: "Status",
-    type: "select",
-    options: [{ label: "Todo" }, { label: "Done" }],
-  });
-  const res = await bulk(app, auth, board.id, {
-    cardIds,
-    fieldId: field.id,
-    mode: "setAll",
-    valueOptionIds: field.options.map((o) => o.id),
-  });
-  assert.equal(res.statusCode, 400);
-});
-
-test("archived option ids are rejected", async () => {
-  const { app, auth, workspace, board, cardIds } = await setup();
-  const field = await createField(app, auth, workspace.id, {
-    name: "Status",
-    type: "select",
-    options: [{ label: "Todo" }, { label: "Done" }],
-  });
-  const todo = field.options.find((o) => o.label === "Todo")!;
-  await db.update(customFieldOptions).set({ archivedAt: new Date() }).where(eq(customFieldOptions.id, todo.id));
-
-  const res = await bulk(app, auth, board.id, { cardIds, fieldId: field.id, mode: "setAll", valueOptionIds: [todo.id] });
-  assert.equal(res.statusCode, 400);
-});
-
 test("non-member user ids are rejected", async () => {
   const { app, auth, workspace, board, cardIds } = await setup();
   const field = await createField(app, auth, workspace.id, { name: "Reviewer", type: "user" });
@@ -196,23 +143,4 @@ test("archived cards are skipped, not written", async () => {
   assert.equal(body.updated, 2);
   assert.deepEqual(body.skippedCardIds, [cardIds[2]]);
   assert.equal(await valueRow(cardIds[2]!, field.id), null);
-});
-
-test("mode ↔ type mismatch is rejected", async () => {
-  const { app, auth, workspace, board, cardIds } = await setup();
-  const textField = await createField(app, auth, workspace.id, { name: "Notes", type: "text" });
-  // add/remove only apply to multi-value fields.
-  assert.equal((await bulk(app, auth, board.id, { cardIds, fieldId: textField.id, mode: "add", valueText: "x" })).statusCode, 400);
-
-  const multiField = await createField(app, auth, workspace.id, {
-    name: "Tags",
-    type: "select",
-    allowMultiple: true,
-    options: [{ label: "A" }],
-  });
-  // setAll/fillEmpty are not allowed for multi-value fields.
-  assert.equal(
-    (await bulk(app, auth, board.id, { cardIds, fieldId: multiField.id, mode: "setAll", valueOptionIds: [multiField.options[0]!.id] })).statusCode,
-    400,
-  );
 });

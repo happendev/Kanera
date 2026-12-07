@@ -20,15 +20,16 @@ import {
   workspaceMembers,
   workspaces,
 } from "@kanera/shared/schema";
-import { and, eq, inArray, isNull, or, sql, type SQL } from "drizzle-orm";
+import { and, eq, isNull, or, sql, type SQL } from "drizzle-orm";
 import type { FastifyInstance } from "fastify";
 import type { AuthClaims } from "../../auth/plugin.js";
-import { db } from "../../db.js";
+import { db, planCachedDb } from "../../db.js";
 import { env } from "../../env.js";
 import { assertCardAccess, assignedCardVisibility, isOrgAdmin } from "../../lib/access.js";
 import { applyWorkScope, loadAccessibleBoards } from "../../lib/accessible-boards.js";
 import { notFound } from "../../lib/errors.js";
 import { escapedSearchPattern } from "../../lib/search-pattern.js";
+import { eqAnyUuid } from "../../lib/sql-arrays.js";
 import { absoluteCardUrl } from "../../lib/wire-card.js";
 
 const DEFAULT_LIMIT = 8;
@@ -90,11 +91,11 @@ async function buildAccessScope(claims: AuthClaims, requestedScope?: WorkScope):
 }
 
 function workspaceVisiblePredicate(scope: AccessScope, workspaceId: typeof workspaces.id | typeof notes.workspaceId | typeof boards.workspaceId): SQL {
-  return scope.workspaceIds.length ? inArray(workspaceId, scope.workspaceIds) : sql`false`;
+  return scope.workspaceIds.length ? eqAnyUuid(workspaceId, scope.workspaceIds) : sql`false`;
 }
 
 function explicitBoardPredicate(scope: AccessScope, boardId: typeof boards.id | typeof notes.boardId): SQL {
-  return scope.boardIds.length ? inArray(boardId, scope.boardIds) : sql`false`;
+  return scope.boardIds.length ? eqAnyUuid(boardId, scope.boardIds) : sql`false`;
 }
 
 // Board ids come from the shared resolver, which has already expanded org-admin access and removed
@@ -173,8 +174,11 @@ async function searchData(
   )`)!;
   const notePredicate = noteVisiblePredicate(scope);
 
+  // Planning the card and comment searches costs PostgreSQL more than running them, so they run as
+  // cached prepared statements. Scope lists are bound as arrays; the remaining variations (exact
+  // key, relation picker, empty scope) give each a few shapes.
   const [cardRows, noteRows, commentRows, attachmentRows] = await Promise.all([
-    types.has("card") ? db
+    types.has("card") ? planCachedDb
       .select({
         id: cards.id,
         organisationKey: cards.organisationKey,
@@ -246,7 +250,7 @@ async function searchData(
       .orderBy(sql`ts_rank(${notes.searchVector}, ${tsq}) desc`)
       .limit(take) : Promise.resolve([]),
 
-    types.has("comment") ? db
+    types.has("comment") ? planCachedDb
       .select({
         id: comments.id,
         organisationKey: cards.organisationKey,

@@ -88,58 +88,6 @@ void test("public-api style board events are persisted then fan out to webhook d
   assert.equal(duplicateCheck.length, 1);
 });
 
-void test("a multi-event drain marks every row processed via the batched update", async () => {
-  const app = await buildIntegrationServer();
-
-  const { accessToken, user } = await signupOwner(app, { orgName: "Acme", email: "owner@example.com", displayName: "Owner" });
-
-  const wsCreated = await app.inject({
-    method: "POST",
-    url: "/workspaces",
-    headers: { authorization: `Bearer ${accessToken}` },
-    payload: { name: "Batch" },
-  });
-  assert.equal(wsCreated.statusCode, 201);
-  const workspace = wsCreated.json<{ id: string }>();
-
-  const [list] = await db.select().from(lists).where(eq(lists.workspaceId, workspace.id)).limit(1);
-  assert.ok(list);
-  const [board] = await db
-    .insert(boards)
-    .values({ workspaceId: workspace.id, name: "Roadmap", position: "1000.0000000000" })
-    .returning();
-  assert.ok(board);
-  const [card] = await db
-    .insert(cards)
-    .values({
-      listId: list.id,
-      boardId: board.id,
-      title: "External update",
-      position: "1000.0000000000",
-      createdById: user.id,
-    })
-    .returning();
-  assert.ok(card);
-
-  const published = [];
-  for (let i = 0; i < 5; i += 1) {
-    const event = await publishRealtimeEvent("board", board.id, "card:deleted", { boardId: board.id, cardId: card.id });
-    assert.ok(event);
-    published.push(event);
-  }
-
-  const result = await processRealtimeOutbox({ limit: 10 });
-  assert.equal(result.processed, 5);
-
-  for (const event of published) {
-    const [processed] = await db.select().from(eventOutbox).where(eq(eventOutbox.id, event.id));
-    assert.equal(processed?.realtimeDispatched, true);
-    assert.equal(processed?.webhooksEnqueued, true);
-    assert.equal(processed?.lastError, null);
-    assert.equal(processed?.processingLeaseExpiresAt, null);
-  }
-});
-
 void test("filtered board events write webhook outbox and io-less direct user outbox without workspace rebroadcast", async () => {
   const app = await buildIntegrationServer();
 

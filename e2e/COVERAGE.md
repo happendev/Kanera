@@ -16,7 +16,6 @@ concurrent request bursts do not replace deterministic database race tests.
 | [outbound-input-validation](outbound-input-validation.spec.ts) | Direct push destination/crypto validation, endpoint ownership proof and rotation conflicts without rejected-write mutation. |
 | [content-sanitization](content-sanitization.spec.ts) | Direct API content cannot inject app-overlay classes, active controls or scripts; legacy stored icon classes fall back safely, and supported formatting remains visible at desktop and phone widths. |
 | [shutdown](shutdown.spec.ts) | All four services exiting after SIGTERM with real Valkey, Valkey connection loss, API presence cleanup, and worker recovery after an idle PostgreSQL session is terminated. |
-| [account-settings-pages](account-settings-pages.spec.ts) | Security and Preferences navigation, direct reloads, Profile section boundaries, and phone layout. |
 | [agent-files](agent-files.spec.ts) | Agent scratchpad capture and uploaded files reaching an open browser through realtime. |
 | [angular-editor-races](angular-editor-races.spec.ts) | Pending or rejected saves preserving newer drafts, selections, uploads, note locks, and editor usability across navigation and backgrounding. |
 | [angular-session-races](angular-session-races.spec.ts) | Logout isolating queues, late identity responses, offline identity, and appearance subscriptions between accounts. |
@@ -27,12 +26,10 @@ concurrent request bursts do not replace deterministic database race tests.
 | [attachments](attachments.spec.ts) | Preview/download behavior across four surfaces, decoded media and original file bytes, cover deletion/undo, and live activity. |
 | [auth](auth.spec.ts) | Password login, invalid credentials, refresh-cookie proxying, reload persistence, private storage cleanup on explicit/rejected/cross-tab logout, silent cleanup failure recovery without blocking sign-in, incoming PWA shares, and durable logout when server revocation fails. |
 | [billing-realtime](billing-realtime.spec.ts) | Committed plan conversions updating live navigation through separate processes; rolled-back conversions emitting nothing. |
-| [planning-mounting](planning-mounting.spec.ts) | Calendar panel measurement, crowded-day expansion and drag/drop; dependency chain windowing, scroll restoration, keyboard focus and phone Steps. |
 | [board](board.spec.ts) | Card persistence, board and workspace-list fanout, reload convergence, and late cards beyond the lane render cap. |
 | [board-invite-link](board-invite-link.spec.ts) | A board-only owner creating an invite link from the board members menu (phone and desktop), the newcomer signing up onto the board, and the open roster updating live. |
 | [board-overview](board-overview.spec.ts) | Exact counts, inactivity preferences, completed-card exclusion, filter drill-downs and phone access. |
 | [card-dependencies](card-dependencies.spec.ts) | Dependency editing, blocked completion, cross-board fanout, archive/restore, notifications, ready automations, and relationship search. |
-| [card-detail-layout](card-detail-layout.spec.ts) | Reachable drawer/editor controls, overflow, title/close separation and picker placement in desktop panel/modal and phone layouts. |
 | [card-detail-performance](card-detail-performance.spec.ts) | Large-card request/cache budgets, checklist drag indices, collapse/expand state and responsiveness, 304 revisions, and first-open outbox reconciliation. |
 | [card-follow](card-follow.spec.ts) | Reminder creation, scheduling, firing, clearing, watching, filters, and live drawer, tile, Home, and inbox updates. |
 | [card-lifecycle](card-lifecycle.spec.ts) | Whole-list archive writing each card's translated history, and its Undo restoring the cards live for another member. |
@@ -60,7 +57,6 @@ concurrent request bursts do not replace deterministic database race tests.
 | [invite-board-access](invite-board-access.spec.ts) | A standalone-board owner with no workspace creating an invite that grants the board, the newcomer signing up onto it, and the owner's open roster updating live. |
 | [keyboard-shortcuts](keyboard-shortcuts.spec.ts) | Dialog focus containment, title focus, input-safe navigation sequences, and drawer-scoped shortcuts. |
 | [lane-insert](lane-insert.spec.ts) | Card/separator insertion anchors, precise live ordering, reload persistence, and tied positions across boards in My Cards. |
-| [lightbox-touch](lightbox-touch.spec.ts) | Real multi-touch pinch and double-tap zoom without backdrop dismissal. |
 | [live-card-edits](live-card-edits.spec.ts) | Another member’s edits converging across mounted detail, Kanban, table, Work done, My Cards, and Team Cards. |
 | [mcp-checklists](mcp-checklists.spec.ts) | Nested checklist plans and updates through MCP/CLI: realtime ordering, idempotency, atomic rejection, ambiguous targets, and audit activity. |
 | [mcp-events](mcp-events.spec.ts) | Event discovery/schema/filter validation, callback security, live tool writes, and revoked-credential rejection. |
@@ -71,7 +67,6 @@ concurrent request bursts do not replace deterministic database race tests.
 | [mobile-navigation](mobile-navigation.spec.ts) | Notification taps/swipes, navigation open/dismiss behavior, reduced-motion usability, hidden personal tools and desktop sidebar access. |
 | [notes-save-recovery](notes-save-recovery.spec.ts) | Recovered drafts retaining their baseline and newer text across remote edits, delayed responses, locks, and navigation. |
 | [notes-toggle](notes-toggle.spec.ts) | Workspace/standalone Notes switches updating navigation, API access, search, and linked items live while retaining stored notes. |
-| [offline-navigation](offline-navigation.spec.ts) | Offline navigation and shortcut restrictions, retained local actions, phone controls, and recovery on reconnect. |
 | [offline-team-overview](offline-team-overview.spec.ts) | Cold reload preserving overview activity, unowned work, focused-person queues, read-only behavior, and reconnect freshness. |
 | [offline-up-next](offline-up-next.spec.ts) | Persisted personal queues, offline reloads, disabled edits across hosts, and reconnect convergence. |
 | [offline-notes](offline-notes.spec.ts) | Workspace note selection and cached body after an offline reload, read-only controls, and reconnect convergence. |
@@ -96,10 +91,8 @@ concurrent request bursts do not replace deterministic database race tests.
 | [time-tracking](time-tracking.spec.ts) | Working-hour totals, overnight/weekend pauses and resumption, banked stints, short-total suppression, table aggregates, and Work done. |
 | [timeline](timeline.spec.ts) | Date/dependency editing, cross-board updates, filters, conflicts/critical paths, observer/touch access, and bounded rendering for large boards with focused rows pinned across scrolling. |
 | [timeline-notifications](timeline-notifications.spec.ts) | Progress-limit settings syncing live and worker-generated scheduling conflicts notifying the right person once. |
-| [unchanged-edits](unchanged-edits.spec.ts) | Unchanged single/bulk card and checklist edits preserving activity counts and timestamps. |
 | [up-next-changed](up-next-changed.spec.ts) | A queue changed by someone else flagging its owner's Up next button and phone menu live, ignoring the owner's own changes, and clearing for good once opened. |
 | [user-profile](user-profile.spec.ts) | Popover lifecycle/focus, exact work counts and completion grid, assignee actions, person deep links, and guest privacy/revocation. |
-| [work-table-folds](work-table-folds.spec.ts) | Saved-view folds and expanded rows surviving reload and realtime reconciliation without stale data. |
 | [workspace-board-order](workspace-board-order.spec.ts) | Grouped board ordering matching navigation through drag, realtime changes, and reload without phone overflow. |
 
 ## Retained isolated coverage

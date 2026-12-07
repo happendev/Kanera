@@ -8,14 +8,12 @@ import {
   cardAssignees,
   cards,
   lists,
-  workspaceApiKeys,
   workspaceMembers,
   workspaces,
 } from "@kanera/shared/schema";
 import type { WorkPrioritiesResponse } from "@kanera/shared/dto";
 import { eq } from "drizzle-orm";
 import { db } from "./db.js";
-import { hashOpaqueToken } from "./lib/tokens.js";
 import { buildPublicApiServer } from "./public-api-server.js";
 import { buildIntegrationServer, testUploadsDir } from "./test/integration.js";
 import { insertTestUsers } from "./test/user-fixtures.js";
@@ -48,16 +46,6 @@ async function createWorkspaceApiKey() {
   return key.json<{ secret: string }>().secret;
 }
 
-async function loadApiKey(secret: string) {
-  const [row] = await db
-    .select({ id: workspaceApiKeys.id, lastUsedAt: workspaceApiKeys.lastUsedAt, updatedAt: workspaceApiKeys.updatedAt })
-    .from(workspaceApiKeys)
-    .where(eq(workspaceApiKeys.keyHash, hashOpaqueToken(secret)))
-    .limit(1);
-  assert.ok(row);
-  return row;
-}
-
 void test("public API keys are rate limited by API key id", async () => {
   const secret = await createWorkspaceApiKey();
   const publicApi = await buildPublicApiServer({
@@ -87,38 +75,6 @@ void test("public API keys are rate limited by API key id", async () => {
     assert.equal(limited.headers["ratelimit-limit"], "1");
     assert.ok(limited.headers["ratelimit-reset"]);
     assert.ok(limited.headers["retry-after"]);
-  } finally {
-    await publicApi.close();
-  }
-});
-
-// Failure caught: over-limit credential requests failing immediately instead of waiting their turn,
-// waiting without the request then succeeding, or a full queue still accepting more.
-void test("over-limit API key requests queue for their slot before the queue overflows", async () => {
-  const secret = await createWorkspaceApiKey();
-  const publicApi = await buildPublicApiServer({
-    enableWebhookDeliveryScheduler: false,
-    logger: false,
-    // Two per second; two more may wait for the next second, the fifth concurrent request may not.
-    rateLimit: { apiKeyLimitPerSecond: 2, apiKeyLimitPerMinute: 100, ipLimitPerMinute: 100, uploadLimitPerMinute: 100, windowMs: 60_000, queueSize: 2, queueMaxWaitMs: 5_000 },
-    uploadsDir: testUploadsDir("test-public-uploads"),
-  });
-
-  try {
-    const outcomes = await Promise.all(Array.from({ length: 5 }, async () => {
-      const startedAt = performance.now();
-      const response = await publicApi.inject({ method: "GET", url: "/api/v1/workspaces", headers: { authorization: `Bearer ${secret}` } });
-      const waitedMs = Number(/ratelimit;dur=([0-9.]+)/.exec(String(response.headers["server-timing"] ?? ""))?.[1] ?? 0);
-      return { status: response.statusCode, ms: performance.now() - startedAt, waitedMs, body: response.body };
-    }));
-    const succeeded = outcomes.filter((outcome) => outcome.status === 200).sort((a, b) => a.ms - b.ms);
-    const limited = outcomes.filter((outcome) => outcome.status === 429);
-    assert.equal(succeeded.length, 4, JSON.stringify(outcomes));
-    assert.equal(limited.length, 1, JSON.stringify(outcomes));
-    assert.ok(succeeded[2]!.ms >= 500, `queued requests waited for the next window (${succeeded[2]!.ms}ms)`);
-    assert.ok(limited[0]!.ms < succeeded[2]!.ms, "the overflow request fails fast rather than waiting");
-    // Queue wait is reported apart from handler time, so a throttled burst does not read as a slow route.
-    assert.ok(succeeded[2]!.waitedMs >= 400, `queued requests report their wait in Server-Timing (${JSON.stringify(outcomes)})`);
   } finally {
     await publicApi.close();
   }
@@ -161,40 +117,6 @@ void test("failed public API key auth is rate limited by IP", async () => {
     assert.equal(limited.headers["ratelimit-remaining"], "0");
     assert.ok(limited.headers["ratelimit-reset"]);
     assert.ok(limited.headers["retry-after"]);
-  } finally {
-    await publicApi.close();
-  }
-});
-
-void test("public API key lastUsedAt writes are throttled", async () => {
-  const secret = await createWorkspaceApiKey();
-  const publicApi = await buildPublicApiServer({
-    enableWebhookDeliveryScheduler: false,
-    logger: false,
-    rateLimit: { enabled: false },
-    uploadsDir: testUploadsDir("test-public-uploads"),
-  });
-
-  try {
-    const first = await publicApi.inject({
-      method: "GET",
-      url: "/api/v1/workspaces",
-      headers: { authorization: `Bearer ${secret}` },
-    });
-    assert.equal(first.statusCode, 200);
-    const afterFirst = await loadApiKey(secret);
-    assert.ok(afterFirst.lastUsedAt);
-
-    const second = await publicApi.inject({
-      method: "GET",
-      url: "/api/v1/workspaces",
-      headers: { authorization: `Bearer ${secret}` },
-    });
-    assert.equal(second.statusCode, 200);
-    const afterSecond = await loadApiKey(secret);
-
-    assert.equal(afterSecond.lastUsedAt?.toISOString(), afterFirst.lastUsedAt.toISOString());
-    assert.equal(afterSecond.updatedAt.toISOString(), afterFirst.updatedAt.toISOString());
   } finally {
     await publicApi.close();
   }

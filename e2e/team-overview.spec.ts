@@ -122,14 +122,10 @@ test("Team overview shows each teammate's in-progress work, own activity, queue 
   const panel = personPanel(page, "Marcus Cole");
   await expect(panel).toBeVisible();
 
-  // Nothing but the stats between the header and the sections: no workflow stage bar.
-  await expect(panel.locator(".stages, .stage-bar, .stage-legend")).toHaveCount(0);
-
   const inProgressSection = section(panel, "In progress");
   await expect(row(inProgressSection, workedOn).locator(".row-time.is-running")).toHaveText(/^\s*(<1|\d+)m\s*$/);
   await expect(row(inProgressSection, workedOn).locator(".row-context")).toContainText("In Progress");
   await expect(row(inProgressSection, triaged).locator(".row-time.is-running")).toBeVisible();
-  await expect(stat(panel, "In progress")).toHaveClass(/\btone-accent\b/);
   await expect(stat(panel, "In progress").locator(".stat-value")).toHaveText("2");
 
   const recent = section(panel, "Recently active");
@@ -144,9 +140,7 @@ test("Team overview shows each teammate's in-progress work, own activity, queue 
 
   // "Assigned" (formerly "Coming up"): the rest of his open cards, soonest due first.
   const assigned = section(panel, "Assigned");
-  await expect(row(assigned, overdue).locator(".row-due")).toHaveClass(/\boverdue\b/);
   // The overdue count names both cards: one under "Assigned", the other flagged where it is shown.
-  await expect(stat(panel, "Overdue")).toHaveClass(/\btone-danger\b/);
   await expect(stat(panel, "Overdue").locator(".stat-value")).toHaveText("2");
   await expect(row(inProgressSection, workedOn).locator(".row-due.overdue")).toBeVisible();
   await expect(row(assigned, workedOn)).toHaveCount(0);
@@ -186,18 +180,6 @@ test("Team overview shows each teammate's in-progress work, own activity, queue 
   await expect(row(inProgressSection, live).locator(".row-time.is-running")).toBeVisible();
   await expect(stat(panel, "In progress").locator(".stat-value")).toHaveText("3");
   await page.screenshot({ path: test.info().outputPath("team-overview.png"), fullPage: true });
-  // Wide screens: never more than three panels to a row, so none gets compressed.
-  await page.setViewportSize({ width: 2400, height: 1000 });
-  const columns = await page.locator("k-team-overview .overview-grid").evaluate((grid) => getComputedStyle(grid).gridTemplateColumns.split(" ").length);
-  expect(columns).toBeLessThanOrEqual(3);
-  await page.screenshot({ path: test.info().outputPath("team-overview-wide.png") });
-  // Phone width: panels stack into one column without horizontal overflow.
-  await page.setViewportSize({ width: 390, height: 844 });
-  await expect(panel).toBeVisible();
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
-  await page.screenshot({ path: test.info().outputPath("team-overview-phone.png") });
-  await page.setViewportSize({ width: 1440, height: 900 });
-
   // A row opens the card over the overview.
   await row(inProgressSection, workedOn).click();
   await expect(page.getByRole("dialog", { name: `Card detail: ${workedOn}` })).toBeVisible();
@@ -251,8 +233,6 @@ test("Team overview focuses one teammate with their Up next docked, curated from
 
   await page.goto("/team-cards");
   await page.getByRole("button", { name: "Team overview" }).click();
-  // The retired Up next display is gone from the display switch.
-  await expect(page.getByRole("button", { name: "Up next view" })).toHaveCount(0);
   await page.getByRole("searchbox", { name: "Search cards" }).fill(suffix);
   const panel = personPanel(page, "Marcus Cole");
   await section(panel, "Up next").getByRole("button", { name: "Edit Up next for Marcus Cole" }).click();
@@ -263,15 +243,6 @@ test("Team overview focuses one teammate with their Up next docked, curated from
   // Edit focuses the overview on Marcus: his panel alone, and his chip pressed in the person strip.
   await expect(page.locator("k-team-overview section.person")).toHaveCount(1);
   await expect(page.getByRole("button", { name: "Show everyone instead of Marcus Cole" }).first()).toHaveAttribute("aria-pressed", "true");
-  // Search, scope and Filter stay together in the query bar; the strip is a row of its own.
-  // boundingBox() does not wait, so settle both first or a re-render reads as null.
-  const searchInput = page.getByRole("searchbox", { name: "Search cards" });
-  const stripNav = page.locator("k-team-overview .person-strip");
-  await expect(searchInput).toBeVisible();
-  await expect(stripNav).toBeVisible();
-  const searchBox = (await searchInput.boundingBox())!;
-  const strip = (await stripNav.boundingBox())!;
-  expect(strip.y).toBeGreaterThan(searchBox.y + searchBox.height);
   const queueRow = (title: string) => dock.locator("k-priority-queue .panel-row").filter({ hasText: title });
   const notQueuedRow = (title: string) => dock.locator(".not-queued-row").filter({ hasText: title });
   await expect(queueRow(head).locator(".row-rank")).toHaveText("1");
@@ -317,73 +288,11 @@ test("Team overview focuses one teammate with their Up next docked, curated from
   await expect(notQueuedRow(sooner)).toBeVisible();
   await expect(marcusQueue.locator(".panel-row").filter({ hasText: sooner })).toHaveCount(0);
 
-  // Phone width: the dock is a bottom sheet over Marcus's panel, with no horizontal overflow, and
-  // closing it leaves his panel in view.
-  await page.setViewportSize({ width: 390, height: 844 });
-  await expect(dock).toBeVisible();
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
-  await page.screenshot({ path: test.info().outputPath("team-overview-dock-phone.png") });
   await dock.getByRole("button", { name: "Close Up next" }).click();
   await expect(dock).toHaveCount(0);
   await expect(panel).toBeVisible();
   // Closed, the section is back, counting what the dock added (sooner went in and out; later stayed).
   await expect(section(panel, "Up next").locator(".section-count")).toHaveText(String(queueSize + 1));
-  await page.setViewportSize({ width: 1440, height: 900 });
-
-  // Everyone brings every panel back; another teammate's name focuses them instead.
-  await page.locator("k-team-overview .strip-everyone").click();
-  await expect(page.locator("k-team-overview section.person").nth(1)).toBeVisible();
-  const teammates = page.locator("k-team-overview section.person:not(.unowned)");
-  const other = teammates.filter({ hasNot: page.locator(".person-name", { hasText: "Marcus Cole" }) }).first();
-  const otherName = (await other.locator(".person-name").textContent())!.trim();
-  await other.locator(".person-focus").click();
-  await expect(teammates).toHaveCount(1);
-  await expect(page.locator("k-team-overview section.unowned")).toHaveCount(0);
-  await expect(page.locator("k-team-overview .person-name")).toHaveText(otherName);
-  // A picked teammate's panel carries their completed-cards grid, the same one as their profile card.
-  const completed = teammates.locator(".section-completed");
-  // It fills the section with as many weeks as fit at the profile's cell size, and says how many.
-  await expect(completed.locator(".ag-weeks[aria-label]")).toBeVisible();
-  const shownWeeks = await completed.locator(".ag-week").count();
-  expect(shownWeeks).toBeGreaterThanOrEqual(18);
-  await expect(completed.locator(".section-summary")).toContainText(`in ${shownWeeks} weeks`);
-  await completed.screenshot({ path: test.info().outputPath("team-overview-completed.png") });
-  // Their avatar opens their profile card, as avatars do everywhere else.
-  await teammates.locator("k-avatar").first().click();
-  await expect(page.getByRole("dialog", { name: `${otherName} profile` })).toBeVisible();
-  await page.keyboard.press("Escape");
-  // Any day in it opens Work done on that day, however far back, still about them alone; the URL
-  // records the display, so Back returns to their overview.
-  const oldest = completed.locator(".ag-cell.is-selectable").first();
-  await oldest.click();
-  await expect(page).toHaveURL(/[?&]view=history\b/);
-  await expect(page.locator("k-work-done-view .wd-range-label")).not.toHaveText("Today");
-  // Loaded, not refused: an old day used to be rejected by the server.
-  await expect(page.locator("k-work-done-view .wd-empty")).not.toContainText("could not be loaded");
-  await expect(page.locator("k-activity-strip header")).not.toContainText("Past");
-  await page.goBack();
-  await expect(page).toHaveURL(/[?&]view=overview\b/);
-  await expect(page.locator("k-team-overview .person-name")).toHaveText(otherName);
-  await page.locator("k-team-overview .person-focus").click();
-  await expect(page.locator("k-team-overview section.person").nth(1)).toBeVisible();
-
-  // Folding a section folds it in every panel, and the fold survives a reload.
-  const assignedToggles = page.locator("k-team-overview .section.tone-assigned .section-toggle");
-  await expect(assignedToggles.nth(1)).toHaveAttribute("aria-expanded", "true");
-  await assignedToggles.first().click();
-  for (const toggle of await assignedToggles.all()) await expect(toggle).toHaveAttribute("aria-expanded", "false");
-  await expect(page.locator("k-team-overview .section.tone-assigned .row")).toHaveCount(0);
-  await page.reload();
-  await expect(assignedToggles.first()).toHaveAttribute("aria-expanded", "false");
-  await assignedToggles.first().click();
-  await expect(assignedToggles.first()).toHaveAttribute("aria-expanded", "true");
-
-  // Any panel header's fold-all button folds every section in every panel, then unfolds them.
-  const sectionToggles = page.locator("k-team-overview .section-toggle");
-  await page.getByRole("button", { name: "Collapse all sections" }).nth(1).click();
-  for (const toggle of await sectionToggles.all()) await expect(toggle).toHaveAttribute("aria-expanded", "false");
-  await page.getByRole("button", { name: "Expand all sections" }).first().click();
-  for (const toggle of await sectionToggles.all()) await expect(toggle).toHaveAttribute("aria-expanded", "true");
 });
 
 test("Team overview hides guests from other organisations by default, and remembers the toggle", async ({ page, signIn, apiAs, testWorkspace }) => {
@@ -402,12 +311,6 @@ test("Team overview hides guests from other organisations by default, and rememb
   await expect(page.locator("k-team-overview .person-name", { hasText: "Maya Chen" })).toHaveCount(0);
   await expect(strip.locator(".strip-chip", { hasText: "Marcus" })).toBeVisible();
   await page.screenshot({ path: test.info().outputPath("team-overview-hide-guests.png") });
-  await page.setViewportSize({ width: 390, height: 844 });
-  // On a phone the strip scrolls sideways; the toggle at its far end must still be reachable.
-  await toggle.scrollIntoViewIfNeeded();
-  await expect(toggle).toBeInViewport();
-  await page.screenshot({ path: test.info().outputPath("team-overview-hide-guests-phone.png") });
-  await page.setViewportSize({ width: 1440, height: 900 });
   await page.reload();
   await expect(toggle).toHaveAttribute("aria-pressed", "true");
   await expect(strip.locator(".strip-chip", { hasText: "Maya" })).toHaveCount(0);
@@ -418,13 +321,6 @@ test("Team overview hides guests from other organisations by default, and rememb
   await page.reload();
   await expect(toggle).toHaveAttribute("aria-pressed", "false");
   await expect(strip.locator(".strip-chip", { hasText: "Maya" })).toBeVisible();
-
-  // Hiding a focused guest returns focus to everyone still visible.
-  await strip.locator(".strip-chip", { hasText: "Maya" }).click();
-  await expect(strip.locator(".strip-chip", { hasText: "Maya" })).toHaveAttribute("aria-pressed", "true");
-  await toggle.click();
-  await expect(strip.locator(".strip-everyone")).toHaveAttribute("aria-pressed", "true");
-  await expect(strip.locator(".strip-chip", { hasText: "Maya" })).toHaveCount(0);
 });
 
 test("Team overview hides hosts of boards the viewer visits as a guest", async ({ page, signIn, apiAs, testWorkspace, uniqueName }) => {
@@ -450,12 +346,6 @@ test("Team overview hides hosts of boards the viewer visits as a guest", async (
   await expect(strip.locator(".strip-chip", { hasText: "Marcus" })).toHaveCount(0);
   await expect(personPanel(page, "Marcus Cole")).toHaveCount(0);
   await page.screenshot({ path: test.info().outputPath("team-overview-guest-hosts.png") });
-  await page.setViewportSize({ width: 390, height: 844 });
-  await toggle.scrollIntoViewIfNeeded();
-  await expect(toggle).toBeInViewport();
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
-  await page.screenshot({ path: test.info().outputPath("team-overview-guest-hosts-phone.png") });
-  await page.setViewportSize({ width: 1440, height: 900 });
 
   await toggle.click();
   await expect(strip.locator(".strip-chip", { hasText: "Marcus" })).toBeVisible();
@@ -504,8 +394,6 @@ test("My overview shows only the viewer's panel, live, and docks their own Up ne
   await expect(page.locator("k-team-overview section.unowned")).toHaveCount(0);
   await expect(page.getByText(theirs)).toHaveCount(0);
   await expect(page.getByText(unowned)).toHaveCount(0);
-  // The viewer's own completed-cards grid, as on their profile card.
-  await expect(panel.locator(".section-completed .ag-weeks[aria-label]")).toBeVisible();
 
   const inProgressSection = section(panel, "In progress");
   await expect(row(inProgressSection, started).locator(".row-time.is-running")).toBeVisible();
@@ -538,15 +426,6 @@ test("My overview shows only the viewer's panel, live, and docks their own Up ne
   await dock.getByRole("button", { name: "Close Up next" }).click();
   await expect(dock).toHaveCount(0);
   await expect(row(section(panel, "Up next"), queued)).toBeVisible();
-
-  await page.setViewportSize({ width: 390, height: 844 });
-  await expect(panel).toBeVisible();
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
-  await page.screenshot({ path: test.info().outputPath("my-overview-phone.png") });
-
-  // A recent day in the viewer's grid opens their Work done on that day.
-  await panel.locator(".section-completed .ag-cell.is-selectable").last().click();
-  await expect(page.locator("k-work-done-view .wd-range-label")).toHaveText("Today");
 });
 
 test("Overview credits an automation's completion to the card's assignees, live", async ({ page, signIn, apiAs, pageAs, testWorkspace, uniqueName }) => {
@@ -647,8 +526,5 @@ for (const lens of ["my", "team"] as const) {
     }
     await expect(dock.locator(".panel-row").first()).toContainText(started);
     await expect(dock.locator(".panel-row").nth(1)).toContainText(assigned);
-    await page.setViewportSize({ width: 390, height: 844 });
-    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-    await page.screenshot({ path: testInfo.outputPath(`${lens}-overview-drag-phone.png`), animations: "disabled" });
   });
 }

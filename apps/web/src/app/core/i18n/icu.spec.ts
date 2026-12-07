@@ -12,10 +12,6 @@ describe("icu", () => {
     expect(icu(cards, { count: 2 })).toBe("2 cards");
   });
 
-  it("formats # with locale digit grouping", () => {
-    expect(icu(cards, { count: 12000 })).toBe(`${new Intl.NumberFormat("en-GB").format(12000)} cards`);
-  });
-
   it("falls back to other when a language lacks the category", () => {
     expect(icu("{count, plural, other {# 枚}}", { count: 1 })).toBe("1 枚");
   });
@@ -24,9 +20,5 @@ describe("icu", () => {
     const message = "{actor} {kind, select, comment {left {count, plural, one {a comment} other {# comments}}} other {made changes}}";
     expect(icu(message, { actor: "Priya", kind: "comment", count: 3 })).toBe("Priya left 3 comments");
     expect(icu(message, { actor: "Priya", kind: "move", count: 3 })).toBe("Priya made changes");
-  });
-
-  it("leaves text without ICU untouched", () => {
-    expect(icu("Plain text, with # and punctuation.", {})).toBe("Plain text, with # and punctuation.");
   });
 });

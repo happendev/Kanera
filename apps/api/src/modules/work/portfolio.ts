@@ -1,7 +1,7 @@
 import { dto } from "@kanera/shared";
 import type { PortfolioActivityDay, PortfolioBucket, PortfolioListCount, PortfolioSummary, ScheduleHealth } from "@kanera/shared/dto";
 import { ACTIVITY_ACTION, activityEvents, boards, cards, cardChecklistItems, cardChecklists, lists, workspaces } from "@kanera/shared/schema";
-import { and, eq, gte, inArray, isNotNull, isNull, notInArray, or, sql, type SQL } from "drizzle-orm";
+import { and, eq, gte, isNotNull, isNull, or, sql, type SQL } from "drizzle-orm";
 import type { AuthClaims } from "../../auth/plugin.js";
 import { db } from "../../db.js";
 import { applyWorkScope, loadAccessibleBoards, type AccessibleBoard } from "../../lib/accessible-boards.js";
@@ -9,6 +9,7 @@ import { cardDueColumns, dependencyAtRiskSql, dueSoonSql, overdueChecklistItemSq
 import { loadViewerBoardSchedules, scheduleHealthOf, summarizeSchedule } from "../../lib/schedule-graph.js";
 import { activityCompletedPredicate, activityDayExpr } from "../../lib/work-done.js";
 import { baseCardConditions, hasOpenBlockerSql, inProgressTooLongSql } from "./work-cards-query.js";
+import { eqAnyUuid, neAllUuid } from "../../lib/sql-arrays.js";
 
 /**
  * The cross-board rollup behind `work.portfolio_summary` (MCP), `kanera portfolio` and the SDK. It
@@ -73,7 +74,7 @@ export async function portfolio(auth: AuthClaims, allBoards: AccessibleBoard[], 
         overdueChecklistItemSql(),
         restrictedBoardIds.length
           ? or(
-              notInArray(cards.boardId, restrictedBoardIds),
+              neAllUuid(cards.boardId, restrictedBoardIds),
               eq(cardChecklistItems.assigneeId, authUserId),
             )
           : undefined,
@@ -251,7 +252,7 @@ async function portfolioActivity(
       or(eq(activityEvents.action, ACTIVITY_ACTION.MOVED), completedSql),
       // Redundant with the card conditions' board filter, but it lets Postgres use the
       // (board_id, created_at) activity index instead of scanning the window across every board.
-      inArray(activityEvents.boardId, boardIds),
+      eqAnyUuid(activityEvents.boardId, boardIds),
       gte(activityEvents.createdAt, from),
       ...cardConditions,
     ))

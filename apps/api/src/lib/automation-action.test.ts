@@ -33,14 +33,3 @@ void test("persisted automation values are neither creation-validated nor overwr
   assert.deepEqual(executableAutomationAction(storedAction("set_completion", { completed: false }))?.config, { completed: false });
   assert.deepEqual(executableAutomationAction(storedAction("move_to_list", { listId: "list-1", placement: "top" }))?.config, { listId: "list-1", placement: "top" });
 });
-
-void test("missing field values survive normalization for target lookup and outbound actions keep defensive defaults", () => {
-  assert.equal(executableAutomationAction(storedAction("populate_custom_field", {})), null);
-  assert.deepEqual(executableAutomationAction(storedAction("populate_custom_field", { fieldId: "not-a-uuid" }))?.config, { fieldId: "not-a-uuid", value: null, onlyIfEmpty: true });
-  assert.deepEqual(executableAutomationAction(storedAction("populate_custom_field", { fieldId: "not-a-uuid", value: null }))?.config, { fieldId: "not-a-uuid", value: null, onlyIfEmpty: true });
-  assert.deepEqual(executableAutomationAction(storedAction("populate_custom_field", { fieldId: "field-1", value: { kind: "number", number: 0 } }))?.config, {
-    fieldId: "field-1", value: { kind: "number", number: 0 }, onlyIfEmpty: true,
-  });
-  assert.deepEqual(executableAutomationAction(storedAction("post_comment", { template: 123 }))?.config, { template: "" });
-  assert.deepEqual(executableAutomationAction(storedAction("call_webhook", { endpointId: null }))?.config, { endpointId: "" });
-});

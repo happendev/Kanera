@@ -2,7 +2,7 @@ import "../../test/integration.js";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { test } from "node:test";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { boardMirrorDirtyCards, boardMirrorLists, boardMirrors, boards, cards, clients, eventOutbox, externalLinks, lists, workspaceMembers, workspaces } from "@kanera/shared/schema";
 import { SERVER_EVENTS } from "@kanera/shared/events";
 import { db } from "../../db.js";
@@ -50,9 +50,6 @@ void test("quiet mirrors skip writes but periodically persist an idle checkpoint
   await processBoardMirrors();
   stored = await f.readMirror();
   assert.ok(stored.lastSyncAt! > old, "an idle worker observation remains durable for outage detection");
-  const checkpoint = stored.updatedAt.getTime();
-  await processBoardMirrors();
-  assert.equal((await f.readMirror()).updatedAt.getTime(), checkpoint, "the next empty poll must not rewrite the mirror");
 });
 
 void test("an empty tail never checkpoints past a retention gap before recovering missed cards", async () => {
@@ -106,4 +103,24 @@ void test("idle checkpointing does not advance paused or plan-blocked mirrors", 
   } finally {
     env.KANERA_DEPLOYMENT_MODE = mode;
   }
+});
+
+void test("the tail cursor keeps microsecond precision so the last event is read once", async () => {
+  // Postgres timestamps keep microseconds and JS Dates keep milliseconds. A cursor saved through a
+  // Date sorted just before the event it named, so production re-read and re-synced its last event
+  // on every poll. Pin a sub-millisecond timestamp so the truncation would be observable.
+  const f = await fixture();
+  const sourceCard = await f.card();
+  const [event] = await db.insert(eventOutbox).values({
+    scope: "board", scopeId: f.mirror.sourceBoardId, workspaceId: f.mirror.sourceWorkspaceId, boardId: f.mirror.sourceBoardId,
+    eventType: SERVER_EVENTS.CARD_REBALANCED, payload: sql`jsonb_build_object('cardId', ${sourceCard.id}::text)`,
+    createdAt: sql`date_trunc('second', now()) + interval '1 second' + interval '0.025927 second'`,
+  }).returning();
+  assert.equal((await processBoardMirrors()).tailedEvents, 1);
+  const [stored] = await db.select({ exact: sql<boolean>`${boardMirrors.cursorEventCreatedAt} = ${eventOutbox.createdAt}` })
+    .from(boardMirrors).innerJoin(eventOutbox, eq(eventOutbox.id, boardMirrors.cursorEventId)).where(eq(boardMirrors.id, f.mirror.id));
+  assert.equal(stored?.exact, true, `the cursor stores ${event!.id}'s exact timestamp`);
+  const settled = (await f.readMirror()).updatedAt.getTime();
+  assert.equal((await processBoardMirrors()).tailedEvents, 0, "the next poll must not re-read the cursor's event");
+  assert.equal((await f.readMirror()).updatedAt.getTime(), settled, "and must not rewrite the mirror");
 });

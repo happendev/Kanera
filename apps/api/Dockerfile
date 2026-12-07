@@ -1,6 +1,6 @@
 # Node LTS only. Even-numbered majors (22, 24, 26) are the LTS line; odd majors are "Current"
 # and never become LTS. Keep this on an even major, in step with .nvmrc and engines.node.
-FROM node:24.22.3-alpine AS base
+FROM node:24.23.0-alpine AS base
 # Install the repository-pinned package manager in the shared base layer. `corepack enable`
 # only creates shims, which otherwise makes every parallel dependency stage fetch pnpm itself.
 ENV COREPACK_DEFAULT_TO_LATEST=0
@@ -30,7 +30,7 @@ COPY apps/admin-web apps/admin-web
 COPY apps/web/src/styles.scss apps/web/src/styles.scss
 RUN pnpm --filter @kanera/admin-web build
 
-FROM node:24.22.3-alpine AS runtime
+FROM node:24.23.0-alpine AS runtime
 # Entrypoints use node directly; package managers and their dependency trees are build-only.
 RUN apk upgrade --no-cache \
     && rm -rf /usr/local/lib/node_modules /opt/yarn-* \

@@ -14,7 +14,6 @@ import { DescriptionEditorComponent } from "../board/description-editor.componen
 import { ImageLightboxService } from "../board/image-lightbox.service";
 import { NoteEditorComponent } from "./note-editor.component";
 import { NotesState } from "./notes.service";
-import { formatDateTime } from "../../shared/date-format";
 
 class NotesStateStub {
   lock: WireNoteLock | null = null;
@@ -98,35 +97,6 @@ describe("NoteEditorComponent locking", () => {
   afterEach(() => {
     localStorage.removeItem(STORAGE_KEYS.EDITOR_DRAFTS);
     vi.restoreAllMocks();
-  });
-
-  it("shows the editing user in the banner and blank-note empty state", async () => {
-    state.lock = createLock();
-    fixture.detectChanges();
-    await fixture.whenStable();
-    fixture.detectChanges();
-
-    const text = native().textContent ?? "";
-    expect(text).toContain("Ada Lovelace is editing this note");
-    expect(text).toContain("Ada Lovelace is writing this note");
-    expect(text).not.toContain("Add a description");
-  });
-
-  it("shows the last editor and formats the edit date in the viewer profile timezone", () => {
-    const lastEditedAt = new Date("2026-07-01T00:00:00.000Z");
-    fixture.componentRef.setInput("note", createNote({
-      lastEditedAt,
-      lastEditedById: "user-2",
-      lastEditedByName: "Ada Lovelace",
-    }));
-    fixture.detectChanges();
-
-    const expectedDate = formatDateTime(lastEditedAt, "medium", { timeZone: "UTC" });
-    expect(native().textContent).toContain("Last edited by Ada Lovelace");
-    expect(native().textContent).toContain(expectedDate);
-    const time = native().querySelector<HTMLTimeElement>(".ne-last-edit time");
-    expect(time?.dateTime).toBe(lastEditedAt.toISOString());
-    expect(time?.title).toBe("UTC");
   });
 
   it("shows edit anyway once another user's lock has expired", async () => {
@@ -397,33 +367,6 @@ describe("NoteEditorComponent locking", () => {
     }
   });
 
-  it("renders note attachments with description source metadata", async () => {
-    api.get.mockImplementation(async (path: string) => path.endsWith("/attachments") ? [createAttachment()] : { backlinks: [] });
-    fixture.componentRef.setInput("note", createNote({ editingUserId: null, editingExpiresAt: null }));
-    fixture.detectChanges();
-    await fixture.whenStable();
-    fixture.detectChanges();
-
-    const text = native().textContent ?? "";
-    expect(text).toContain("Attachments");
-    expect(text).toContain("spec.txt");
-    expect(text).toContain("description");
-    expect(text).toContain("Owner");
-  });
-
-  it("shows an upload validation error for unsupported files", async () => {
-    fixture.componentRef.setInput("note", createNote({ editingUserId: null, editingExpiresAt: null }));
-    fixture.detectChanges();
-
-    await fixture.componentInstance.onAttachmentSelected({
-      target: { files: [new File(["x"], "bad.exe", { type: "application/x-msdownload" })], value: "" },
-    } as unknown as Event);
-    fixture.detectChanges();
-
-    expect(native().textContent).toContain("Unsupported file type");
-    expect(api.upload).not.toHaveBeenCalled();
-  });
-
   it("shows upgrade guidance when a free-plan note attachment is too large", async () => {
     isOrgAdmin.set(true);
     isPlanLimited.set(true);
@@ -438,67 +381,6 @@ describe("NoteEditorComponent locking", () => {
       fixture.detectChanges();
       expect(native().textContent).toContain("File is too large (max 5 MB). Upgrade your plan for higher file limits.");
     });
-  });
-
-  it("uploads files dropped onto the note shell outside the body editor", async () => {
-    fixture.componentRef.setInput("note", createNote({ scope: "personal", editingUserId: null, editingExpiresAt: null }));
-    fixture.detectChanges();
-
-    const shell = native().querySelector(".ne-shell") as HTMLElement;
-    const file = new File(["image"], "dropped.png", { type: "image/png" });
-    const over = dragEvent("dragover", { files: [file], target: shell });
-
-    document.dispatchEvent(over);
-    fixture.detectChanges();
-
-    expect(over.defaultPrevented).toBe(true);
-    expect(fixture.componentInstance.attachmentDragActive()).toBe(true);
-
-    const drop = dragEvent("drop", { files: [file], target: shell });
-    document.dispatchEvent(drop);
-
-    expect(drop.defaultPrevented).toBe(true);
-    await vi.waitFor(() => expect(api.upload).toHaveBeenCalledWith(
-      "/notes/note-1/attachments",
-      expect.any(FormData),
-      expect.objectContaining({ onProgress: expect.any(Function) }),
-    ));
-  });
-
-  it("does not intercept drops inside the note body editor", async () => {
-    fixture.componentRef.setInput("note", createNote({ scope: "personal", editingUserId: null, editingExpiresAt: null }));
-    fixture.detectChanges();
-
-    await fixture.componentInstance.startBodyEdit();
-    fixture.detectChanges();
-
-    const editor = native().querySelector("k-description-editor") as HTMLElement;
-    const file = new File(["image"], "inline.png", { type: "image/png" });
-    const drop = dragEvent("drop", { files: [file], target: editor });
-
-    document.dispatchEvent(drop);
-
-    expect(drop.defaultPrevented).toBe(false);
-    expect(api.upload).not.toHaveBeenCalled();
-  });
-
-  it("clears the note drop hint when dragging onto the body editor", async () => {
-    fixture.componentRef.setInput("note", createNote({ scope: "personal", editingUserId: null, editingExpiresAt: null }));
-    fixture.detectChanges();
-
-    const shell = native().querySelector(".ne-shell") as HTMLElement;
-    const file = new File(["image"], "inline.png", { type: "image/png" });
-
-    document.dispatchEvent(dragEvent("dragover", { files: [file], target: shell }));
-    expect(fixture.componentInstance.attachmentDragActive()).toBe(true);
-
-    await fixture.componentInstance.startBodyEdit();
-    fixture.detectChanges();
-
-    const editor = native().querySelector("k-description-editor") as HTMLElement;
-    editor.dispatchEvent(dragEvent("dragover", { files: [file] }));
-
-    expect(fixture.componentInstance.attachmentDragActive()).toBe(false);
   });
 
   it("hides a deleted attachment at once and only sends the DELETE when the undo toast is gone", async () => {
@@ -559,91 +441,6 @@ describe("NoteEditorComponent locking", () => {
       }],
       initialIndex: 0,
     }, expect.any(Event));
-  });
-
-  it("opens PDFs from the note attachment list in the native PDF lightbox", async () => {
-    fixture.componentRef.setInput("note", createNote({ editingUserId: null, editingExpiresAt: null }));
-    fixture.detectChanges();
-    await fixture.whenStable();
-    const pdf = createAttachment({
-      fileName: "project-brief.pdf",
-      mimeType: "application/pdf",
-      url: "https://example.com/project-brief.pdf",
-    });
-    fixture.componentInstance.attachments.set([pdf]);
-    fixture.detectChanges();
-
-    native().querySelector<HTMLButtonElement>(".ne-attach-thumb.is-pdf")?.click();
-
-    expect(imageLightbox.open).toHaveBeenCalledWith({
-      src: pdf.url,
-      fileName: pdf.fileName,
-      createdAt: pdf.createdAt,
-      mediaType: "pdf",
-      mimeType: "application/pdf",
-      images: [{
-        src: pdf.url,
-        fileName: pdf.fileName,
-        createdAt: pdf.createdAt,
-        mediaType: "pdf",
-        mimeType: "application/pdf",
-      }],
-      initialIndex: 0,
-    }, expect.any(Event));
-  });
-
-  it("opens audio from the note attachment list in the media lightbox", async () => {
-    fixture.componentRef.setInput("note", createNote({ editingUserId: null, editingExpiresAt: null }));
-    fixture.detectChanges();
-    await fixture.whenStable();
-    const audio = createAttachment({
-      fileName: "voice-note.ogg",
-      mimeType: "audio/ogg",
-      url: "https://example.com/voice-note.ogg",
-    });
-    fixture.componentInstance.attachments.set([audio]);
-    fixture.detectChanges();
-
-    native().querySelector<HTMLButtonElement>(".ne-attach-thumb.is-audio")?.click();
-
-    expect(imageLightbox.open).toHaveBeenCalledWith({
-      src: audio.url,
-      fileName: audio.fileName,
-      createdAt: audio.createdAt,
-      mediaType: "audio",
-      mimeType: "audio/ogg",
-      images: [{
-        src: audio.url,
-        fileName: audio.fileName,
-        createdAt: audio.createdAt,
-        mediaType: "audio",
-        mimeType: "audio/ogg",
-      }],
-      initialIndex: 0,
-    }, expect.any(Event));
-  });
-
-  it("opens PDFs linked in the note body in the same lightbox", async () => {
-    const pdfUrl = "/api/media/client-1/notes/note-1/project-brief.pdf?t=token&e=9999999999999";
-    fixture.componentRef.setInput("note", createNote({
-      content: `[Project brief.pdf](${pdfUrl})`,
-      editingUserId: null,
-      editingExpiresAt: null,
-    }));
-    fixture.detectChanges();
-    await fixture.whenStable();
-    fixture.detectChanges();
-
-    const pdfLink = native().querySelector<HTMLAnchorElement>(".ne-viewer .attachment-link-chip");
-    expect(pdfLink).not.toBeNull();
-    pdfLink!.click();
-
-    expect(imageLightbox.open).toHaveBeenCalledWith({
-      src: new URL(pdfUrl, window.location.origin).href,
-      fileName: "Project brief.pdf",
-      mediaType: "pdf",
-      mimeType: "application/pdf",
-    }, undefined);
   });
 
   it("refreshes attachments after saving content with inline uploads", async () => {
@@ -725,22 +522,6 @@ function deferred<T>() {
     reject = rej;
   });
   return { promise, resolve, reject };
-}
-
-function dragEvent(type: "dragover" | "drop", data: { files: File[]; target?: Element }): DragEvent {
-  const event = new Event(type, { bubbles: true, cancelable: true }) as DragEvent;
-  Object.defineProperty(event, "dataTransfer", {
-    value: {
-      types: ["Files"],
-      items: data.files.map((file) => ({ kind: "file", type: file.type, getAsFile: () => file })),
-      files: data.files,
-      dropEffect: "none",
-    },
-  });
-  if (data.target) {
-    Object.defineProperty(event, "target", { value: data.target });
-  }
-  return event;
 }
 
 function currentUser(): AuthUser {

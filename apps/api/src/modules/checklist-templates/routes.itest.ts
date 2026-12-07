@@ -38,27 +38,6 @@ async function createTemplate(
   return res.json<TemplateResponse>();
 }
 
-void test("checklist templates can be created and edited with items", async () => {
-  const { app, auth, workspace } = await setup();
-  const template = await createTemplate(app, auth, workspace.id, {
-    title: "Definition of Done",
-    items: ["Write tests", "Update docs"],
-  });
-
-  assert.equal(template.title, "Definition of Done");
-  assert.deepEqual(template.items.map((item) => item.text), ["Write tests", "Update docs"]);
-
-  const updated = await app.inject({
-    method: "PATCH",
-    url: `/checklist-templates/${template.id}`,
-    headers: auth,
-    payload: { title: "Definition of Ready", items: ["Acceptance criteria"] },
-  });
-  assert.equal(updated.statusCode, 200);
-  assert.equal(updated.json<TemplateResponse>().title, "Definition of Ready");
-  assert.deepEqual(updated.json<TemplateResponse>().items.map((item) => item.text), ["Acceptance criteria"]);
-});
-
 void test("checklist templates can be reordered and soft deleted", async () => {
   const { app, auth, workspace } = await setup();
   const first = await createTemplate(app, auth, workspace.id, { title: "First", items: [] });

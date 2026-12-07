@@ -9,7 +9,7 @@ interface CachedDropTargetGeometry {
   bottom: number;
 }
 
-export function extendDropTargetRect(
+function extendDropTargetRect(
   element: HTMLElement,
   rect: DOMRect,
   viewportBottom: () => number,
@@ -26,14 +26,14 @@ export function extendDropTargetRect(
   return new DOMRect(left, rect.top, right - left, bottom - rect.top);
 }
 
-export function dropTargetBoundaryBottom(element: HTMLElement, viewportBottom: () => number): number {
+function dropTargetBoundaryBottom(element: HTMLElement, viewportBottom: () => number): number {
   const lane = element.closest<HTMLElement>(".lists");
   // Prefer the kanban scroller bottom over the browser viewport so a short column's drop area
   // matches the board lane, not unrelated page chrome below it.
   return lane?.getBoundingClientRect().bottom ?? viewportBottom();
 }
 
-export function patchViewportDropTargetRect(
+function patchViewportDropTargetRect(
   element: HTMLElement,
   viewportBottom: () => number,
   extendRect: (element: HTMLElement, rect: DOMRect, viewportBottom: () => number) => DOMRect = extendDropTargetRect,

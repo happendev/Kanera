@@ -113,6 +113,10 @@ services:
   postgres:
     image: postgres:18.7-alpine
     restart: unless-stopped
+    # Parallel queries exchange data through /dev/shm. Docker's 64 MB default fails such a query
+    # outright ("could not resize shared memory segment") once a parallel hash join outgrows it,
+    # rather than slowing it down. It is a ceiling, not a reservation.
+    shm_size: 256mb
     # pg_stat_statements must be loaded at server start via shared_preload_libraries; CREATE EXTENSION
     # alone is not enough. track=top records top-level statements (not every nested statement) to keep
     # overhead low. The extension itself is created in docker/postgres/init.sql.
@@ -125,6 +129,11 @@ services:
       # Large board-summary sorts otherwise spill to disk at Postgres's stock 4 MB limit.
       - "-c"
       - "work_mem=${POSTGRES_WORK_MEM:-16MB}"
+      # JIT pays off on long analytical scans, not on Kanera's millisecond queries over small
+      # tables: the join/OR-heavy notification and activity queries cross the cost threshold and
+      # spent 8-26 ms compiling for work that ran in about 1 ms.
+      - "-c"
+      - "jit=off"
     environment:
       POSTGRES_USER: kanera
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
@@ -143,7 +152,7 @@ services:
       retries: 10
 
   valkey:
-    image: valkey/valkey:9.1.3-alpine
+    image: valkey/valkey:9.2.1-alpine
     restart: unless-stopped
     healthcheck:
       test: ["CMD", "valkey-cli", "ping"]

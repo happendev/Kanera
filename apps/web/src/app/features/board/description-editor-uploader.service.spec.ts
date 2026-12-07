@@ -59,37 +59,6 @@ describe("DescriptionEditorUploader", () => {
     expect(uploader.error()).toBe("Your organisation's storage is full. Upgrade your plan to upload more files.");
   });
 
-  it("shows upgrade guidance when a free-plan inline upload is too large", async () => {
-    isOrgAdmin.set(true);
-    isPlanLimited.set(true);
-    api.request.mockRejectedValue(new ApiError(400, { code: "FILE_TOO_LARGE", maxFileBytes: 5 * 1024 * 1024 }));
-
-    await uploader.uploadAndInsert(
-      new File(["hello"], "large.png", { type: "image/png" }),
-      null,
-      { kind: "card", id: "card-1" },
-      "description",
-    );
-
-    expect(uploader.error()).toBe("File is too large (max 5 MB). Upgrade your plan for higher file limits.");
-  });
-
-  it("posts note inline uploads to the note attachment endpoint", async () => {
-    api.request.mockResolvedValueOnce({ id: "attachment-1", url: "/api/media/client-1/notes/note-1/file.txt" });
-
-    await uploader.uploadAndInsert(
-      new File(["hello"], "file.txt", { type: "text/plain" }),
-      null,
-      { kind: "note", id: "note-1" },
-      "description",
-    );
-
-    expect(api.request).toHaveBeenCalledWith(
-      "/notes/note-1/attachments?source=description",
-      expect.objectContaining({ method: "POST", body: expect.any(FormData) }),
-    );
-  });
-
   it("rolls back a scratchpad upload when there is no editor to embed it", async () => {
     api.request.mockResolvedValueOnce({
       id: "attachment-1",

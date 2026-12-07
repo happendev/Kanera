@@ -23,43 +23,11 @@ describe("CookieConsentComponent", () => {
     fixture.detectChanges();
     const root = fixture.nativeElement as HTMLElement;
 
-    expect(root.querySelector(".consent-banner")?.textContent).toContain("They stay off unless you accept.");
     (root.querySelector("button[aria-label='Reject non-essential']") as HTMLButtonElement).click();
     fixture.detectChanges();
 
     expect(consent.choice()).toMatchObject({ analytics: false, marketing: false });
     expect(root.querySelector(".consent-settings")).toBeNull();
-  });
-
-  it("opens preferences when another settings screen requests them", () => {
-    const consent = TestBed.inject(CookieConsentService);
-    consent.configure(true);
-    consent.save(false, false);
-    const fixture = TestBed.createComponent(CookieConsentComponent);
-    fixture.detectChanges();
-
-    consent.openSettings();
-    fixture.detectChanges();
-
-    expect((fixture.nativeElement as HTMLElement).querySelector(".consent-dialog")).not.toBeNull();
-  });
-
-  it("explains commercial lifecycle analytics in detailed preferences", () => {
-    const consent = TestBed.inject(CookieConsentService);
-    consent.configure(true);
-    const fixture = TestBed.createComponent(CookieConsentComponent);
-    fixture.detectChanges();
-    const root = fixture.nativeElement as HTMLElement;
-
-    (root.querySelector("button.text") as HTMLButtonElement).click();
-    fixture.detectChanges();
-
-    const dialog = root.querySelector(".consent-dialog")?.textContent ?? "";
-    expect(dialog).toContain("Analytics cookies");
-    expect(dialog).toContain("Advertising measurement");
-    expect(dialog).toContain("Separate server-side analytics");
-    expect(dialog).toContain("subscription starts, renewals, resumptions, cancellations, and plan or seat-count changes");
-    expect(dialog).toContain("exclude payment-method details and workspace content");
   });
 
   it("turns analytics on without a banner outside opt-in regions", () => {

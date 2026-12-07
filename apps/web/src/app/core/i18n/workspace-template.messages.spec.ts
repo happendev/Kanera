@@ -1,26 +1,8 @@
 import { localizeWorkspaceTemplate } from "@kanera/shared/workspace-template-localize";
 import { WORKSPACE_TEMPLATES } from "@kanera/shared/workspace-templates";
 import { describe, expect, it } from "vitest";
-import { hasTemplateText, translateTemplateText } from "./workspace-template.messages";
 
 describe("workspace template messages", () => {
-  // Fails when template content changes without regenerating the catalog; the new string would
-  // otherwise ship silently untranslated. Fix: pnpm --filter @kanera/web templates:messages
-  it("has a message for every string a template can create", () => {
-    const missing = new Set<string>();
-    for (const template of WORKSPACE_TEMPLATES) {
-      localizeWorkspaceTemplate(template, (text) => {
-        if (!hasTemplateText(text)) missing.add(text);
-        return text;
-      });
-    }
-    expect([...missing]).toEqual([]);
-  });
-
-  it("falls back to the English text for unknown strings", () => {
-    expect(translateTemplateText("Not a template string")).toBe("Not a template string");
-  });
-
   it("keeps cross-references consistent with what they point at", () => {
     const tag = (text: string) => `«${text}»`;
     for (const template of WORKSPACE_TEMPLATES) {

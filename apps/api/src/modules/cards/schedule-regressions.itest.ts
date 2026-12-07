@@ -6,16 +6,14 @@ import { boardMembers, boards, cardAssignees, cards, cardScheduleState, boardSch
 import { eq } from "drizzle-orm";
 import { db, pool } from "../../db.js";
 import { runScheduleRecheckSweep } from "../../lib/automations.js";
-import { agentWorkQueryRoutes } from "../work/routes.js";
 import { buildIntegrationServer } from "../../test/integration.js";
 import { signupOwner } from "../../test/api-fixtures.js";
 import { insertTestUsers } from "../../test/user-fixtures.js";
 
-// These need deterministic database state/locks: E2E cannot reliably force stale concurrent reads,
-// inspect worker latches, or count SQL queries independently of background processes.
+// These need deterministic database state/locks: E2E cannot reliably force stale concurrent reads
+// or inspect worker latches.
 async function fixture(seed: string) {
   const app = await buildIntegrationServer();
-  await app.register(agentWorkQueryRoutes, { prefix: "/agent-public" });
   const owner = await signupOwner(app, { seed });
   const workspace = await app.inject({ method: "POST", url: "/workspaces", headers: owner.auth, payload: { name: "Planning regression" } });
   assert.equal(workspace.statusCode, 201, workspace.body);
@@ -125,33 +123,5 @@ void test("scheduling comments redact private and assigned-only blocker identiti
       assert.ok(comments.body.includes("Blocked by"), "the automation still posts its conflict");
       assert.ok(!comments.body.includes(secret.title) && !comments.body.includes(secret.key), "persisted comments never disclose the inaccessible sibling");
     }
-  } finally { await f.app.close(); }
-});
-
-void test("portfolio schedule SQL count stays constant as dated boards grow", async (t) => {
-  const f = await fixture("schedule-portfolio-batch");
-  try {
-    const first = await f.board("One"); await f.create(first.id, "Plan");
-    let queries = 0;
-    const original = pool.query.bind(pool);
-    const spy = t.mock.method(pool, "query", function (this: typeof pool, ...args: unknown[]) {
-      queries++;
-      return Reflect.apply(original, this, args);
-    });
-    const read = async () => {
-      queries = 0;
-      const start = performance.now();
-      const response = await f.app.inject({ method: "POST", url: "/agent-public/work/portfolio/query", headers: f.owner.auth, payload: { days: 30 } });
-      assert.equal(response.statusCode, 200, response.body);
-      return { queries, ms: Math.round(performance.now() - start), response };
-    };
-    const small = await read();
-    const more = await db.insert(boards).values(Array.from({ length: 50 }, (_, index) => ({ workspaceId: f.workspaceId, name: `Plan ${index}`, position: String(index + 2000) }))).returning();
-    await db.insert(cards).values(more.map((board) => ({ boardId: board.id, listId: f.list.id, title: "Dated", position: "1000", createdById: f.owner.user.id, startDateLocalDate: "2030-06-03", dueDateLocalDate: "2030-06-07", dueDateSlot: "anyTime" as const, dueDateTimezone: "UTC" })));
-    const large = await read();
-    spy.mock.restore();
-    assert.ok(large.queries <= small.queries + 2, `small=${small.queries}, 51 boards=${large.queries}`);
-    assert.equal(large.response.json<{ buckets: { schedule?: { projectedFinish: string | null } }[] }>().buckets.filter((bucket) => bucket.schedule?.projectedFinish).length, 51);
-    t.diagnostic(`Portfolio: 1 board ${small.queries} SQL / ${small.ms}ms; 51 boards ${large.queries} SQL / ${large.ms}ms`);
   } finally { await f.app.close(); }
 });

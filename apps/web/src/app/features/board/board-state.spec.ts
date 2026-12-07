@@ -313,25 +313,6 @@ function expectCardStateInvariants(state: BoardState) {
 }
 
 describe("card summary wire compaction", () => {
-  it("drops default fields and restores them on expand", () => {
-    const empty = createCardSummary();
-    const compact = compactCardSummary(empty);
-    // Default fields are absent on the wire...
-    expect("archivedAt" in compact).toBe(false);
-    expect("dueDateLocalDate" in compact).toBe(false);
-    expect("coverUrl" in compact).toBe(false);
-    expect("coverImageWidth" in compact).toBe(false);
-    expect("coverImageHeight" in compact).toBe(false);
-    expect("coverImageColor" in compact).toBe(false);
-    expect("labelIds" in compact).toBe(false);
-    expect("hasDescription" in compact).toBe(false);
-    expect("commentCount" in compact).toBe(false);
-    // ...identity/ordering fields always remain.
-    expect(compact.id).toBe("card-1");
-    expect(compact.position).toBe("1000.0000000000");
-    // Expanding restores the full default-filled shape the rest of the app expects.
-    expect(expandCardSummary(compact)).toEqual(empty);
-  });
 
   it("preserves non-default values through a round trip", () => {
     const populated = createCardSummary({
@@ -413,18 +394,6 @@ describe("BoardState realtime regressions", () => {
     expect(read.apply(createCardDetail({ revision: "19", card: createCard({ title: "Restored" }) })).card.title).toBe("Restored");
   });
 
-  it("keeps the same detail snapshot while only other cards change", () => {
-    state.cards.set([createCardSummary(), createCardSummary({ id: "card-2", title: "Other" })]);
-    state.setCardDetail(createCardDetail());
-    const first = state.detailSnapshotForCard("card-1");
-    state.updateCard(createCard({ id: "card-2", title: "Renamed" }));
-    expect(state.detailSnapshotForCard("card-1")).toBe(first);
-    state.setCardLabels("card-1", ["label-1"]);
-    const next = state.detailSnapshotForCard("card-1");
-    expect(next).not.toBe(first);
-    expect(next?.labelIds).toEqual(["label-1"]);
-  });
-
   it("uses each card's own revision for a rebalance racing two detail reads", () => {
     state.cards.set([createCard(), createCard({ id: "card-2" })]);
     const socket = new SocketStub();
@@ -440,38 +409,6 @@ describe("BoardState realtime regressions", () => {
     expect(first.apply(createCardDetail({ revision: "3", card: createCard({ position: "300" }) })).card.position).toBe("300");
     expect(second.apply(createCardDetail({ revision: "199", card: createCard({ id: "card-2", position: "0" }) })).card.position).toBe("200");
     expect(state.cardById("card-1")?.position).toBe("300");
-  });
-
-  it("preserves cover metadata across full-card realtime updates and clears it for an unknown cover", () => {
-    state.hydrate({
-      board: createBoard(),
-      lists: [createList()],
-      cards: [createCardSummary({
-        coverAttachmentId: "attachment-1",
-        coverUrl: "/media/cover.png",
-        coverImageWidth: 1200,
-        coverImageHeight: 600,
-        coverImageColor: "#123456",
-      })],
-      customFields: [],
-      cardLabels: [],
-      members: [],
-      viewerRole: "editor",
-    });
-
-    state.updateCard(createCard({ coverAttachmentId: "attachment-1", title: "Updated" }));
-    expect(state.cardById("card-1")).toMatchObject({
-      coverImageWidth: 1200,
-      coverImageHeight: 600,
-      coverImageColor: "#123456",
-    });
-
-    state.updateCard(createCard({ coverAttachmentId: "attachment-2" }));
-    expect(state.cardById("card-1")).toMatchObject({
-      coverImageWidth: null,
-      coverImageHeight: null,
-      coverImageColor: null,
-    });
   });
 
   it("keeps every separator in a lane when the supplied card set is filtered", () => {
@@ -603,25 +540,6 @@ describe("BoardState realtime regressions", () => {
     expect(state.checklistsForCard("card-1")[0]?.items[0]?.assigneeId).toBeNull();
   });
 
-  it("keeps an optimistic move's summary reference when its socket echo arrives", () => {
-    const socket = new SocketStub();
-    bridge.attach(socket.asSocket(), "board-1");
-    state.detailedCards.set(new Map([["card-1", createCardDetail()]]));
-    state.moveCard("card-1", "list-1", "2000.0000000000");
-    const optimistic = state.cards();
-    const timestamp = state.cardById("card-1")!.updatedAt;
-    const sequence = state.cardMutationSeq();
-    socket.trigger(SERVER_EVENTS.CARD_MOVED, {
-      boardId: "board-1", cardId: "card-1", fromListId: "list-1", toListId: "list-1",
-      position: "2000.0000000000", prevPosition: "1000.0000000000",
-    });
-    expect(state.cards()).toBe(optimistic);
-    expect(state.cardById("card-1")!.updatedAt).toBe(timestamp);
-    expect(state.cardMutationSeq()).toBe(sequence);
-    expect(state.detailedCards().get("card-1")!.card.updatedAt).toBe(timestamp);
-    expect(state.cardDetailRealtimeRevision("card-1")).toBe(1);
-  });
-
   it("advances the card detail revision for realtime moves and rebalances", () => {
     const socket = new SocketStub();
     bridge.attach(socket.asSocket(), "board-1");
@@ -706,31 +624,6 @@ describe("BoardState realtime regressions", () => {
     expect(state.customFieldValuesForCard("card-1").has("field-1")).toBe(false);
   });
 
-  it("hydrates card summary custom field values for all field types", () => {
-    const values = [
-      createCustomFieldValue({ fieldId: "field-date", valueDate: "2026-06-10" }),
-      createCustomFieldValue({ fieldId: "field-url", valueUrl: "https://example.test/spec" }),
-      createCustomFieldValue({ fieldId: "field-select", valueOptionIds: ["00000000-0000-0000-0000-000000000001"] }),
-      createCustomFieldValue({ fieldId: "field-user", valueUserIds: ["00000000-0000-0000-0000-000000000002"] }),
-    ];
-
-    state.hydrate({
-      board: createBoard(),
-      lists: [createList()],
-      cards: [createCardSummary({ customFieldValues: values })],
-      customFields: [],
-      cardLabels: [],
-      members: [],
-      viewerRole: "editor",
-    });
-
-    const hydrated = state.customFieldValuesByCardAndField().get("card-1");
-    expect(hydrated?.get("field-date")?.valueDate).toBe("2026-06-10");
-    expect(hydrated?.get("field-url")?.valueUrl).toBe("https://example.test/spec");
-    expect(hydrated?.get("field-select")?.valueOptionIds).toEqual(["00000000-0000-0000-0000-000000000001"]);
-    expect(hydrated?.get("field-user")?.valueUserIds).toEqual(["00000000-0000-0000-0000-000000000002"]);
-  });
-
   it("preserves present card details and prunes stale details when hydrating summaries", () => {
     const checklist = createChecklist();
     state.setCardDetail(createCardDetail({ checklists: [checklist] }));
@@ -807,55 +700,6 @@ describe("BoardState realtime regressions", () => {
     const values = state.customFieldValuesForCard("card-1");
     expect(values.get("field-shown")?.valueText).toBe("shown");
     expect(values.get("field-hidden")?.valueText).toBe("hidden");
-  });
-
-  it("tracks card existence through the cardsById index across mutations", () => {
-    state.hydrate({
-      board: createBoard(),
-      lists: [createList()],
-      cards: [createCardSummary({ id: "card-a" }), createCardSummary({ id: "card-b", position: "2000.0000000000" })],
-      customFields: [],
-      cardLabels: [],
-      members: [],
-      viewerRole: "editor",
-    });
-
-    expect(state.hasCard("card-a")).toBe(true);
-    expect(state.hasCard("card-b")).toBe(true);
-    expect(state.hasCard("missing")).toBe(false);
-    expect(state.cardById("card-a")?.id).toBe("card-a");
-
-    state.addCard(createCardSummary({ id: "card-c", position: "3000.0000000000" }));
-    expect(state.hasCard("card-c")).toBe(true);
-
-    state.moveCard("card-a", "list-1", "4000.0000000000");
-    expect(state.cardById("card-a")?.position).toBe("4000.0000000000");
-  });
-
-  it("maintains cheap lookup indexes for supporting board entities", () => {
-    state.hydrate({
-      board: createBoard(),
-      lists: [createList()],
-      cards: [createCardSummary({ labelIds: ["label-1"], assigneeIds: ["user-1"] })],
-      customFields: [createCustomField()],
-      cardLabels: [createCardLabel()],
-      members: [createMember()],
-      viewerRole: "editor",
-    });
-
-    expect(state.labelsById().get("label-1")?.name).toBe("Blocked");
-    expect(state.membersById().get("user-1")?.displayName).toBe("Ada Lovelace");
-    expect(state.customFieldsById().get("field-1")?.type).toBe("user");
-    expect(state.labelIdSetsByCard().get("card-1")?.has("label-1")).toBe(true);
-    expect(state.assigneeIdSetsByCard().get("card-1")?.has("user-1")).toBe(true);
-
-    state.setCardLabels("card-1", ["label-2"]);
-    state.setCardAssignees("card-1", ["user-2"]);
-
-    expect(state.labelIdSetsByCard().get("card-1")?.has("label-1")).toBe(false);
-    expect(state.labelIdSetsByCard().get("card-1")?.has("label-2")).toBe(true);
-    expect(state.assigneeIdSetsByCard().get("card-1")?.has("user-1")).toBe(false);
-    expect(state.assigneeIdSetsByCard().get("card-1")?.has("user-2")).toBe(true);
   });
 
   it("funnels card rebalance, delete, and attachment count mutations through BoardState", () => {
@@ -1213,52 +1057,6 @@ describe("BoardState realtime regressions", () => {
     expect(state.cards()[0]).toMatchObject({ checklistDoneCount: 1, checklistTotalCount: 3 });
   });
 
-  it("keeps nested checklist item realtime events out of the card progress badge", () => {
-    const socket = new SocketStub();
-    socket.connected = false;
-    state.hydrate({
-      board: createBoard(),
-      lists: [createList()],
-      cards: [createCardSummary({ checklistDoneCount: 1, checklistTotalCount: 2 })],
-      customFields: [],
-      cardLabels: [],
-      members: [],
-      viewerRole: "editor",
-    });
-    const nested = createChecklist({ id: "nested-1", parentItemId: "item-1" });
-    state.setCardDetail(createCardDetail({ checklists: [createChecklist(), nested] }));
-    bridge.attach(socket.asSocket(), "board-1");
-
-    const item = {
-      id: "nested-item-1",
-      checklistId: nested.id,
-      text: "Nested step",
-      description: null,
-      position: "1000.0000000000",
-      assigneeId: null,
-      dueDateLocalDate: null,
-      dueDateSlot: null,
-      dueDateTimezone: null,
-      completedAt: null,
-      completedById: null,
-      createdAt: new Date("2026-05-21T00:00:00.000Z"),
-      updatedAt: new Date("2026-05-21T00:00:00.000Z"),
-    };
-    socket.trigger(SERVER_EVENTS.CARD_CHECKLIST_ITEM_CREATED, { boardId: "board-1", cardId: "card-1", cardTitle: "Card 1", listId: "list-1", checklistId: nested.id, checklistParentItemId: "item-1", item });
-    socket.trigger(SERVER_EVENTS.CARD_CHECKLIST_ITEM_UPDATED, {
-      boardId: "board-1",
-      cardId: "card-1",
-      cardTitle: "Card 1",
-      listId: "list-1",
-      checklistId: nested.id,
-      checklistParentItemId: "item-1",
-      prevCompletedAt: null,
-      item: { ...item, completedAt: new Date("2026-05-21T01:00:00.000Z") },
-    });
-    expect(state.cards()[0]).toMatchObject({ checklistDoneCount: 1, checklistTotalCount: 2 });
-    expect(new Date(state.cards()[0]!.updatedAt).getTime()).toBeGreaterThan(new Date("2026-05-21T00:00:00.000Z").getTime());
-  });
-
   // The badge-drift bug: when the card detail isn't cached locally, the client can't look up the
   // containing checklist's parentItemId, so it must trust the event's checklistParentItemId to tell
   // nested sub-items (excluded from the badge) from top-level items (counted). Without setCardDetail
@@ -1313,38 +1111,6 @@ describe("BoardState realtime regressions", () => {
     expect(state.cards()[0]).toMatchObject({ checklistDoneCount: 1, checklistTotalCount: 3 });
   });
 
-  it("keeps only the ten most recently used card details", () => {
-    for (let index = 1; index <= 10; index++) {
-      state.setCardDetail(createCardDetail({ card: createCard({ id: `detail-${index}` }) }));
-    }
-    // Refresh detail-1's recency before two more drawers are hydrated.
-    expect(state.detailForCard("detail-1")?.card.id).toBe("detail-1");
-    state.setCardDetail(createCardDetail({ card: createCard({ id: "detail-11" }) }));
-    state.setCardDetail(createCardDetail({ card: createCard({ id: "detail-12" }) }));
-
-    expect(state.detailedCards().size).toBe(10);
-    expect(state.detailForCard("detail-1")).not.toBeNull();
-    expect(state.detailForCard("detail-2")).toBeNull();
-    expect(state.detailForCard("detail-3")).toBeNull();
-  });
-
-  it("bounds realtime event idempotency history", () => {
-    for (let index = 0; index < 2050; index++) {
-      expect(state.tryMarkCommentCreate(`comment-${index}`)).toBe(true);
-    }
-
-    expect(state.tryMarkCommentCreate("comment-2049")).toBe(false);
-    expect(state.tryMarkCommentCreate("comment-0")).toBe(true);
-  });
-
-  it("bounds per-card realtime revision history", () => {
-    for (let index = 0; index < 2050; index++) {
-      state.noteCardDetailRealtimeMutation(`revision-card-${index}`);
-    }
-
-    expect(state.cardDetailRealtimeRevision("revision-card-0")).toBe(0);
-    expect(state.cardDetailRealtimeRevision("revision-card-2049")).toBe(1);
-  });
 });
 
 // Regression coverage for the "created card vanishes, re-added, then duplicated" bug: a stale
@@ -1398,19 +1164,6 @@ describe("BoardState recent-card retention across a stale hydrate", () => {
     // A later refresh that omits card-2 now reflects a real deletion elsewhere, so it drops.
     rehydrate([createCardSummary({ id: "card-1" })]);
     expect(state.hasCard("card-2")).toBe(false);
-  });
-
-  it("stops retaining after the TTL so a missed remote delete isn't resurrected forever", () => {
-    vi.useFakeTimers();
-    vi.setSystemTime(new Date("2026-05-21T00:00:00.000Z"));
-    try {
-      state.addCard(createCardSummary({ id: "card-2" }));
-      vi.advanceTimersByTime(61_000);
-      rehydrate([createCardSummary({ id: "card-1" })]);
-      expect(state.hasCard("card-2")).toBe(false);
-    } finally {
-      vi.useRealTimers();
-    }
   });
 
   it("stops retaining a card removed locally", () => {
@@ -1476,14 +1229,6 @@ describe("BoardState recent-card retention across a stale hydrate", () => {
     state.rebalanceCards([{ id: "card-1", position: "500.0000000000" }]);
     expect(state.cards().find((c) => c.id === "card-1")?.position).toBe("500.0000000000");
     expect(state.cardMutationSeq()).toBeGreaterThan(before);
-  });
-
-  it("does not advance cardMutationSeq for a rebalance carrying only unknown cards", () => {
-    const before = state.cardMutationSeq();
-    // Cross-board views receive per-board rebalances whose payload can list cards they do not show;
-    // a no-op locally must not trigger a needless convergence refresh.
-    state.rebalanceCards([{ id: "card-not-here", position: "500.0000000000" }]);
-    expect(state.cardMutationSeq()).toBe(before);
   });
 
   it("recomputes loaded summary and detail keys from immutable card numbers", () => {

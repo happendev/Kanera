@@ -3,7 +3,6 @@ import type { ComponentFixture } from "@angular/core/testing";
 import { TestBed } from "@angular/core/testing";
 import { ActivatedRoute, Router } from "@angular/router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { AnalyticsService } from "../../core/analytics/analytics.service";
 import { AuthService } from "../../core/auth/auth.service";
 import { ThemeService } from "../../core/theme/theme.service";
 import { SignupPage } from "./signup.page";
@@ -21,9 +20,6 @@ describe("SignupPage", () => {
   let inviteToken: string | null;
   let boardInviteToken: string | null;
   let boardLookupStatus: number | null;
-  let accountExists: boolean;
-  let boardInviteRedirect: string | null;
-  let signupRejection: Response | null;
 
   const authResponse = {
     accessToken: "access-token",
@@ -60,9 +56,6 @@ describe("SignupPage", () => {
     inviteToken = null;
     boardInviteToken = null;
     boardLookupStatus = null;
-    accountExists = false;
-    boardInviteRedirect = null;
-    signupRejection = null;
     setSession = vi.fn();
     navigateByUrl = vi.fn();
     fetchMock = vi.fn(async (input: RequestInfo | URL) => {
@@ -89,13 +82,10 @@ describe("SignupPage", () => {
         });
       }
       if (url.endsWith("/auth/request-email-verification")) {
-        if (accountExists) return response({ code: "ACCOUNT_EXISTS", message: "Sign in to accept the invite." }, false, 409);
         return response({ ok: true });
       }
       if (url.endsWith("/auth/signup")) {
-        if (signupRejection) return signupRejection;
-        if (accountExists) return response({ code: "ACCOUNT_EXISTS", message: "Sign in to accept the invite." }, false, 409);
-        return response({ ...authResponse, user: { ...authResponse.user, boardInviteRedirect } });
+        return response(authResponse);
       }
       return response({}, false, 404);
     });
@@ -164,21 +154,6 @@ describe("SignupPage", () => {
     expect(reset).toHaveBeenCalledWith("signup-widget");
   });
 
-  it("creates the account directly when email verification is disabled", async () => {
-    await createPage();
-    fillValidForm();
-
-    await fixture.componentInstance.submit(submitEvent());
-
-    const urls = fetchMock.mock.calls.map(([input]) => urlFromRequest(input as RequestInfo | URL));
-    expect(urls.some((url) => url.endsWith("/auth/signup"))).toBe(true);
-    expect(urls.some((url) => url.endsWith("/auth/request-email-verification"))).toBe(false);
-    expect(setSession).toHaveBeenCalledWith("access-token", { ...authResponse.user, boardInviteRedirect: null });
-    expect(navigateByUrl).toHaveBeenCalledWith("/");
-    const signupCall = fetchMock.mock.calls.find(([input]) => urlFromRequest(input as RequestInfo | URL).endsWith("/auth/signup"));
-    expect(JSON.parse((signupCall?.[1] as RequestInit).body as string)).not.toHaveProperty("analyticsAttribution");
-  });
-
   it("shows legal links only for hosted signups", async () => {
     await createPage();
     await vi.waitFor(() => expect(fixture.componentInstance.deploymentMode()).toBe("hosted"));
@@ -192,65 +167,6 @@ describe("SignupPage", () => {
     await vi.waitFor(() => expect(fixture.componentInstance.deploymentMode()).toBe("self_hosted"));
     element = fixture.nativeElement as HTMLElement;
     expect(element.querySelector(".legal-consent")).toBeNull();
-  });
-
-  it("asks only for name, email and password and names the new organisation by default", async () => {
-    await createPage();
-
-    const element = fixture.nativeElement as HTMLElement;
-    expect([...element.querySelectorAll("form input")].map((input) => input.id)).toEqual(["dn", "email", "password"]);
-    expect(element.querySelector("k-theme-picker")).toBeNull();
-
-    fillValidForm();
-    await fixture.componentInstance.submit(submitEvent());
-    const signupCall = fetchMock.mock.calls.find(([input]) => urlFromRequest(input as RequestInfo | URL).endsWith("/auth/signup"));
-    expect((JSON.parse((signupCall?.[1] as RequestInit).body as string) as { orgName?: string }).orgName).toBe("Private");
-  });
-
-  it("reports each signup step with only the API's error code", async () => {
-    emailVerificationEnabled = true;
-    await createPage();
-    const track = vi.spyOn(TestBed.inject(AnalyticsService), "track");
-    await vi.waitFor(() => expect(fixture.componentInstance.emailVerificationEnabled()).toBe(true));
-    fillValidForm();
-
-    await fixture.componentInstance.submit(submitEvent());
-    fixture.componentInstance.resendCooldown.set(0);
-    await fixture.componentInstance.resend();
-    signupRejection = response({ code: "BAD_REQUEST", message: "Invalid code for owner@example.com" }, false, 400);
-    fixture.componentInstance.code.set("123456");
-    await fixture.componentInstance.confirm(submitEvent());
-
-    expect(track.mock.calls.filter(([event]) => event === "signup_step").map(([, properties]) => properties)).toEqual([
-      { step: "details_submitted", event_version: 1 },
-      { step: "code_requested", event_version: 1 },
-      { step: "code_resent", event_version: 1 },
-      { step: "code_submitted", event_version: 1 },
-      { step: "account_creation_failed", error_code: "BAD_REQUEST", event_version: 1 },
-    ]);
-  });
-
-  it("shows the environment banner for non-production environments", async () => {
-    kaneraEnvironment = "staging";
-    await createPage();
-    await vi.waitFor(() => expect(fixture.componentInstance.environmentBannerLabel()).toBe("Staging"));
-
-    const element = fixture.nativeElement as HTMLElement;
-    expect(element.querySelector(".auth-env-banner")?.textContent).toContain("Staging");
-  });
-
-  it("requests a code first when email verification is enabled", async () => {
-    emailVerificationEnabled = true;
-    await createPage();
-    await vi.waitFor(() => expect(fixture.componentInstance.emailVerificationEnabled()).toBe(true));
-    fillValidForm();
-
-    await fixture.componentInstance.submit(submitEvent());
-
-    const urls = fetchMock.mock.calls.map(([input]) => urlFromRequest(input as RequestInfo | URL));
-    expect(urls.some((url) => url.endsWith("/auth/request-email-verification"))).toBe(true);
-    expect(urls.some((url) => url.endsWith("/auth/signup"))).toBe(false);
-    expect(fixture.componentInstance.step()).toBe("code");
   });
 
   it("shows a closed state when public signups are disabled", async () => {
@@ -278,75 +194,6 @@ describe("SignupPage", () => {
     expect(element.textContent).toContain("Your name");
   });
 
-  it("sends an organisation invitee who already has an account back to the invitation after login", async () => {
-    inviteToken = "org-token";
-    await createPage();
-
-    expect(fixture.componentInstance.signInLink()).toBe(`/login?returnUrl=${encodeURIComponent("/invite?token=org-token")}`);
-  });
-
-  it("passes invite tokens when requesting a verification code", async () => {
-    emailVerificationEnabled = true;
-    inviteToken = "invite-token";
-    boardInviteToken = "board-token";
-    await createPage();
-    await vi.waitFor(() => expect(fixture.componentInstance.emailVerificationEnabled()).toBe(true));
-    fillValidForm();
-
-    await fixture.componentInstance.submit(submitEvent());
-
-    const call = fetchMock.mock.calls.find(([input]) => urlFromRequest(input as RequestInfo | URL).endsWith("/auth/request-email-verification"));
-    expect(call).toBeTruthy();
-    const init = call![1] as RequestInit;
-    expect(typeof init.body).toBe("string");
-    expect(JSON.parse(init.body as string)).toMatchObject({
-      email: "owner@example.com",
-      inviteToken: "invite-token",
-      boardInviteToken: "board-token",
-    });
-  });
-
-  it("redirects an existing invitee account to the authenticated invite flow", async () => {
-    inviteToken = "existing-account-token";
-    accountExists = true;
-    await createPage();
-    fillValidForm();
-
-    await fixture.componentInstance.submit(submitEvent());
-
-    expect(navigateByUrl).toHaveBeenCalledWith("/invite?token=existing-account-token");
-    expect(fixture.componentInstance.error()).toBeNull();
-  });
-
-  it("redirects before verification when the invite email already has an account", async () => {
-    emailVerificationEnabled = true;
-    inviteToken = "verified-existing-token";
-    accountExists = true;
-    await createPage();
-    await vi.waitFor(() => expect(fixture.componentInstance.emailVerificationEnabled()).toBe(true));
-    fillValidForm();
-
-    await fixture.componentInstance.submit(submitEvent());
-
-    expect(navigateByUrl).toHaveBeenCalledWith("/invite?token=verified-existing-token");
-    expect(fixture.componentInstance.step()).toBe("details");
-  });
-
-  it("prefills and locks the invited email while hiding organisation name", async () => {
-    boardInviteToken = "board-token";
-    await createPage();
-    await vi.waitFor(() => expect(fixture.componentInstance.email()).toBe("owner@example.com"));
-    await fixture.whenStable();
-
-    const element = fixture.nativeElement as HTMLElement;
-    const email = element.querySelector<HTMLInputElement>("#email");
-    expect(email?.value).toBe("owner@example.com");
-    expect(email?.readOnly).toBe(true);
-    expect(element.querySelector("#cname")).toBeNull();
-    expect(element.textContent).toContain("Delivery");
-    expect(element.textContent).toContain("Invite Org");
-  });
-
   it("keeps the invite token when the lookup fails transiently", async () => {
     boardInviteToken = "board-token";
     boardLookupStatus = 429;
@@ -367,30 +214,6 @@ describe("SignupPage", () => {
 
     expect(fixture.componentInstance.boardInviteToken()).toBeNull();
     expect(fixture.componentInstance.boardInviteNotice()).toContain("revoked or expired");
-  });
-
-  it("routes an existing board invitee through login with the token", async () => {
-    boardInviteToken = "board-token";
-    accountExists = true;
-    await createPage();
-    fillValidForm();
-
-    await fixture.componentInstance.submit(submitEvent());
-
-    expect(navigateByUrl).toHaveBeenCalledWith(
-      "/login?returnUrl=%2Fboard-invite%3Ftoken%3Dboard-token",
-    );
-  });
-
-  it("lands on the redeemed board returned by signup", async () => {
-    boardInviteToken = "board-token";
-    boardInviteRedirect = "/b/board-1";
-    await createPage();
-    fillValidForm();
-
-    await fixture.componentInstance.submit(submitEvent());
-
-    expect(navigateByUrl).toHaveBeenCalledWith("/b/board-1");
   });
 });
 

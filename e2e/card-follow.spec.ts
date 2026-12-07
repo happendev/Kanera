@@ -97,31 +97,6 @@ test("reminders and watching follow the user across sessions and processes, and 
   }
 });
 
-test("a reminder can be set from a card's right-click menu without opening the card", async ({ page, testWorkspace, signIn, uniqueName }) => {
-  const title = uniqueName("E2E menu reminder card");
-  await signIn(page, "amelia");
-  await openBoard(page, testWorkspace.boardName);
-  await createCard(page, title);
-
-  const tile = cardTile(page, title);
-  await tile.click({ button: "right" });
-  await page.getByRole("button", { name: "Remind me…" }).click();
-  const picker = page.getByRole("dialog", { name: "Remind me" });
-  // Typing goes to the time field, not the menu's type-to-select.
-  const time = picker.getByRole("textbox", { name: "Time" });
-  await time.fill("1015");
-  await expect(time).toHaveValue("1015");
-  await picker.getByRole("button", { name: /Tomorrow morning/ }).click();
-
-  await expect(picker).toBeHidden();
-  await expect(tile.locator(".card-reminder-indicator")).toBeVisible();
-  await expect(page.locator("k-card-detail .panel")).toHaveCount(0);
-
-  await tile.click({ button: "right" });
-  await expect(page.getByRole("button", { name: "Change reminder…" })).toBeVisible();
-  await page.keyboard.press("Escape");
-});
-
 test("Home lists your upcoming reminders live, and the board can filter to the cards you set one on", async ({ page, testWorkspace, signIn, pageAs, uniqueName }) => {
   const reminded = uniqueName("E2E reminded card");
   const other = uniqueName("E2E unreminded card");

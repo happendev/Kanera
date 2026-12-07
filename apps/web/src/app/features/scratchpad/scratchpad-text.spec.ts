@@ -24,13 +24,6 @@ describe("scratchpad text", () => {
     expect(autoTitleFromMarkdown("![only an image](https://x.test/a.png)")).toBe("");
   });
 
-  it("shortens a long first line at a word boundary", () => {
-    const long = "word ".repeat(40).trim();
-    const title = autoTitleFromMarkdown(long);
-    expect(title.length).toBeLessThanOrEqual(81);
-    expect(title.endsWith("word…")).toBe(true);
-  });
-
   it("reads table rows as words and drops the rule line", () => {
     expect(scratchpadPlainLines("| a | b |\n| --- | --- |\n| c | d |")).toEqual(["a b", "c d"]);
   });

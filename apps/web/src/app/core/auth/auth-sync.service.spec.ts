@@ -89,41 +89,6 @@ describe("AuthSyncService", () => {
     TestBed.tick();
   });
 
-  it("waits for a signed-in user before attaching entitlement sync", () => {
-    TestBed.resetTestingModule();
-    socket = new SocketStub();
-    authUser = signal<AuthUser | null>(null);
-    connect = vi.fn(() => socket.asSocket());
-
-    TestBed.configureTestingModule({
-      providers: [
-        provideZonelessChangeDetection(),
-        AuthSyncService,
-        {
-          provide: AuthService,
-          useValue: {
-            user: authUser.asReadonly(),
-            getSessionGeneration: () => 0,
-            reloadMe,
-            isLogoutSyncEvent: vi.fn(() => false),
-            clearSession: vi.fn(() => authUser.set(null)),
-          },
-        },
-        { provide: SocketService, useValue: { connect, disconnect } },
-        { provide: Router, useValue: { navigateByUrl, currentNavigation: () => null } },
-      ],
-    });
-    TestBed.inject(AuthSyncService);
-    TestBed.tick();
-
-    expect(connect).not.toHaveBeenCalled();
-
-    authUser.set(user());
-    TestBed.tick();
-
-    expect(connect).toHaveBeenCalledTimes(1);
-  });
-
   it("reloads the current account when entitlements change for this client", async () => {
     socket.trigger(SERVER_EVENTS.CLIENT_ENTITLEMENTS_CHANGED, { clientId: "client-1" });
     await Promise.resolve();

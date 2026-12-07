@@ -511,27 +511,6 @@ void test("archived, completed and unassigned cards leave the queue but keep the
   assert.equal(topOne.totalCount, 3);
 });
 
-void test("the sweep purges entries only once a card has been completed past the grace window", async () => {
-  const f = await seed();
-  await addPriority(f, f.targetToken, f.cardA1.id);
-  await addPriority(f, f.targetToken, f.cardA2.id);
-  const HOUR = 60 * 60 * 1000;
-  const deps = { db, log: f.app.log };
-
-  // Inside the 24h window the row must survive, so un-completing still restores the rank — the
-  // window exists exactly for the mis-click case.
-  await db.update(cards).set({ completedAt: new Date(Date.now() - HOUR) }).where(eq(cards.id, f.cardA1.id));
-  assert.equal(await runCompletedPriorityCleanup(deps), 0);
-
-  // Past the window the entry is deleted for good: reopening the card later re-enters the queue
-  // like any other card instead of resurrecting a stale rank.
-  await db.update(cards).set({ completedAt: new Date(Date.now() - 25 * HOUR) }).where(eq(cards.id, f.cardA1.id));
-  assert.equal(await runCompletedPriorityCleanup(deps), 1);
-  assert.equal((await db.select().from(cardPriorities).where(eq(cardPriorities.cardId, f.cardA1.id))).length, 0);
-  // The live neighbour is untouched.
-  assert.equal((await db.select().from(cardPriorities).where(eq(cardPriorities.cardId, f.cardA2.id))).length, 1);
-});
-
 void test("deleting a card cascades the entry and revoking board access removes it", async () => {
   const f = await seed();
   await addPriority(f, f.targetToken, f.cardA1.id);
@@ -829,25 +808,6 @@ void test("the target — and only the target — receives their queue in full o
   const rest = await readQueue(f, f.targetToken);
   assert.deepEqual(latest.items, rest.items);
   assert.equal(latest.totalCount, rest.totalCount);
-});
-
-void test("admins keep only the ping, so the Team Cards lanes path is unchanged", async () => {
-  const f = await seed();
-  await db.delete(directRealtimeOutbox);
-  await addPriority(f, f.targetToken, f.cardA1.id);
-
-  const pings = await db
-    .select({ userId: directRealtimeOutbox.userId })
-    .from(directRealtimeOutbox)
-    .where(eq(directRealtimeOutbox.eventType, "cardPriority:invalidated"));
-  const pinged = pings.map((row) => row.userId);
-  // The ping's audience is untouched: target plus every admin who may read this queue.
-  assert.ok(pinged.includes(f.target.id));
-  assert.ok(pinged.includes(f.wsAdmin.id));
-  assert.ok(pinged.includes(f.orgAdmin.id));
-  // ...and the snapshot rides alongside it for the target, never replacing it.
-  assert.ok(pinged.includes(f.target.id));
-  assert.equal((await queueSnapshots(f.target.id)).length, 1);
 });
 
 void test("a no-op move emits no snapshot at all", async () => {

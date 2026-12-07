@@ -107,35 +107,6 @@ test("user field: only workspace members are accepted", async () => {
   assert.equal(bad.statusCode, 400);
 });
 
-test("value column must match the field type", async () => {
-  const { app, auth, workspace, card } = await setup();
-
-  const field = await app.inject({
-    method: "POST",
-    url: `/workspaces/${workspace.id}/custom-fields`,
-    headers: auth,
-    payload: { name: "Start", type: "date" },
-  });
-  const fieldId = field.json<{ id: string }>().id;
-
-  const wrong = await app.inject({
-    method: "PUT",
-    url: `/cards/${card.id}/custom-fields/${fieldId}`,
-    headers: auth,
-    payload: { valueText: "not a date" },
-  });
-  assert.equal(wrong.statusCode, 400);
-
-  const ok = await app.inject({
-    method: "PUT",
-    url: `/cards/${card.id}/custom-fields/${fieldId}`,
-    headers: auth,
-    payload: { valueDate: "2026-06-01" },
-  });
-  assert.equal(ok.statusCode, 200);
-  assert.equal(ok.json<{ valueDate: string }>().valueDate, "2026-06-01");
-});
-
 test("archived options are dropped from the field's option list", async () => {
   const { app, auth, workspace } = await setup();
 

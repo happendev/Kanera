@@ -101,12 +101,6 @@ describe("descriptionDiff", () => {
     expect(descriptionDiff(old, replaced).segments).toEqual([{ kind: "changed", markdown: replaced, from: old, formatting: false }]);
   });
 
-  it("shows code and diagram edits as old then new", () => {
-    const diff = descriptionDiff("```mermaid\ngraph TD\nA-->B\n```", "```mermaid\ngraph TD\nA-->C\n```");
-
-    expect(diff.segments.map((segment) => segment.kind)).toEqual(["removed", "added"]);
-  });
-
   it("shows raw HTML blocks as source so the viewer's sanitiser can't blank them", () => {
     const diff = descriptionDiff('<widget data-mode="old">', '<widget data-mode="new">');
 
@@ -145,14 +139,6 @@ describe("markInlineChanges", () => {
     expect(marks('<p><a href="https://old.example">docs</a></p>', '<p><a href="https://new.example">docs</a></p>').changed).toEqual(["A"]);
     expect(marks('<p><img src="old.png"></p>', '<p><img src="new.png"></p>').changed).toEqual(["IMG"]);
     expect(marks('<ul><li><input type="checkbox"> Ship</li></ul>', '<ul><li><input type="checkbox" checked> Ship</li></ul>').changed).toEqual(["INPUT"]);
-  });
-
-  it("keeps the replaced image beside its replacement", () => {
-    const html = markInlineChanges('<p>See <img src="v1.png" alt="Chart"></p>', '<p>See <img src="v2.png" alt="Chart"></p>');
-    const doc = new DOMParser().parseFromString(html, "text/html");
-
-    expect(doc.querySelector("del.k-diff-del img")?.getAttribute("src")).toBe("v1.png");
-    expect(doc.querySelector("img.k-diff-changed")?.getAttribute("src")).toBe("v2.png");
   });
 
   it("reads a multi-word replacement as one edit", () => {

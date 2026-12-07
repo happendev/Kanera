@@ -338,7 +338,7 @@ function durationWords(ms: number): string {
  * Gridline values for a column chart: at most four, on round numbers, the top one at or above the
  * peak so no column ever pokes out of the plot.
  */
-export function niceTicks(peak: number): number[] {
+function niceTicks(peak: number): number[] {
   if (peak <= 0) return [];
   if (peak <= 4) return Array.from({ length: peak }, (_unused, index) => index + 1);
   const rough = peak / 4;

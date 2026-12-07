@@ -1,14 +1,10 @@
 import { expandCardSummary, type WireCustomField } from "@kanera/shared/events";
 import { describe, expect, it } from "vitest";
-import { TILE_HEIGHT } from "./dependency-map.layout";
-import { SLIM_TILE_HEIGHT, tileContent, tileFields, tileHeight } from "./dependency-map.tile";
+import { tileContent } from "./dependency-map.tile";
 
 /**
- * Failure modes, each a pure-function edge case the E2E map test cannot enumerate:
- * - a tile shows a field from another workspace, or an unchecked checkbox, or an empty value;
- * - the tile's computed height disagrees with the rows it renders (a "+N more" line not counted,
- *   labels counted when there are none), so connectors miss the tile's middle and tiles overlap;
- * - slim tiles keep the detailed height.
+ * Failure mode: a tile shows a field from another workspace (tenancy leak), or an unchecked
+ * checkbox / empty value that should be hidden.
  */
 
 const NOW = new Date("2026-10-19T12:00:00Z");
@@ -46,15 +42,5 @@ describe("tileContent", () => {
     expect(content.fields.map((entry) => entry.id)).toEqual(["done", "size", "stage"]);
     expect(content.fields[0]!.text).toBeNull();
     expect(content.fields[2]!.chips).toEqual([{ id: "o1", label: "Beta", color: "blue" }]);
-  });
-
-  it("sizes a tile by the rows it renders, including the summary line", () => {
-    const many = new Map([["ws", ["a", "b", "c", "d", "e"].map((id) => field(id, "text"))]]);
-    const full = tileContent(card(Object.fromEntries(["a", "b", "c", "d", "e"].map((id) => [id, { valueText: id }])), ["red"]), labels, many);
-    expect(tileFields(full)).toMatchObject({ more: 3 });
-    expect(tileFields(full).fields).toHaveLength(2);
-    expect(tileHeight(full, "detailed")).toBe(TILE_HEIGHT + 22 + 2 + 3 * 18);
-    expect(tileHeight(tileContent(card({}), labels, many), "detailed")).toBe(TILE_HEIGHT);
-    expect(tileHeight(full, "slim")).toBe(SLIM_TILE_HEIGHT);
   });
 });

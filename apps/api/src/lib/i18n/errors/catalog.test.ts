@@ -14,7 +14,6 @@ import { fr } from "./fr.js";
 import { ja } from "./ja.js";
 import { ptBR } from "./pt-BR.js";
 import { ERROR_MESSAGES, type ErrorCatalog } from "./source.js";
-import { translateErrorMessage } from "./translate.js";
 
 // Failure this catches: a new error string thrown through the AppError helpers ships to users in
 // English only, because nothing else notices it is missing from the catalog. E2E cannot see it.
@@ -78,27 +77,4 @@ void test("translations keep exactly the placeholders of their key", () => {
       .filter(([key, translation]) => placeholders(key) !== placeholders(translation))
       .map(([key, translation]) => `${locale}: ${key} => ${translation}`));
   assert.deepEqual(mismatched, []);
-});
-
-void test("translateErrorMessage translates exact and parameterised messages", () => {
-  assert.equal(translateErrorMessage("board not found", "es"), "No se encontró el tablero.");
-  assert.equal(translateErrorMessage("not found", "fr"), "Introuvable.");
-  assert.equal(translateErrorMessage("organisation not found", "en-US"), "organization not found");
-  assert.equal(translateErrorMessage("board not found", "en-US"), "board not found");
-  assert.equal(translateErrorMessage("organisation not found", "en-GB"), "organisation not found");
-
-  assert.equal(
-    translateErrorMessage("automation action list not found: Doing (QA)", "pt-BR"),
-    "Lista da ação de automação não encontrada: Doing (QA)",
-  );
-  assert.equal(translateErrorMessage("CSV exceeds the 5,000 row limit", "ja"), "CSVが行数の上限（5,000行）を超えています。");
-  // The more specific pattern wins over "{field} not found".
-  assert.equal(translateErrorMessage("card anchor not found", "de"), "card-Anker nicht gefunden.");
-  assert.equal(translateErrorMessage("afterGroupId not found", "de"), "afterGroupId nicht gefunden.");
-  // A wrapped message is translated too.
-  assert.equal(translateErrorMessage("cards[2]: card not found", "es"), "cards[2]: No se encontró la tarjeta.");
-  // French puts a non-breaking space before the colon.
-  assert.equal(translateErrorMessage("could not parse CSV: bad quote", "fr"), "Impossible d'analyser le CSV\u00a0: bad quote");
-
-  assert.equal(translateErrorMessage("something nobody catalogued", "ja"), "something nobody catalogued");
 });

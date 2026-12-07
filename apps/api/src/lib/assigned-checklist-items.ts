@@ -1,6 +1,7 @@
 import { boards, cardChecklistItems, cardChecklists, cards, lists, workspaces, type CardDueDateSlot } from "@kanera/shared/schema";
 import { and, eq, inArray, isNull, sql, type SQL } from "drizzle-orm";
-import type { Tx } from "../db.js";
+import { db, planCachedDb, type Tx } from "../db.js";
+import { eqAnyUuid } from "./sql-arrays.js";
 
 // One canonical join for "assigned checklist items" across the surfaces that now treat
 // checklist items as first-class work items (overdue notifications, home due-soon, and
@@ -87,25 +88,28 @@ export async function loadAssignedChecklistItems(
 
   if (opts.assigneeIds) {
     if (opts.assigneeIds.length === 0) return [];
-    conditions.push(inArray(cardChecklistItems.assigneeId, opts.assigneeIds));
+    conditions.push(eqAnyUuid(cardChecklistItems.assigneeId, opts.assigneeIds));
   } else {
     conditions.push(sql`${cardChecklistItems.assigneeId} is not null`);
   }
   if (requireDueDate) conditions.push(sql`${cardChecklistItems.dueDateLocalDate} is not null`);
   if (opts.boardIds) {
     if (opts.boardIds.length === 0) return [];
-    conditions.push(inArray(cards.boardId, opts.boardIds));
+    conditions.push(eqAnyUuid(cards.boardId, opts.boardIds));
   }
   if (opts.itemIds) {
     if (opts.itemIds.length === 0) return [];
-    conditions.push(inArray(cardChecklistItems.id, opts.itemIds));
+    conditions.push(eqAnyUuid(cardChecklistItems.id, opts.itemIds));
   }
   if (opts.dueDateIn) {
     if (opts.dueDateIn.length === 0) return [];
     conditions.push(inArray(cardChecklistItems.dueDateLocalDate, opts.dueDateIn));
   }
 
-  const rows = await tx
+  // Home, My Cards and Team Cards all run this; planning it costs PostgreSQL more than running it,
+  // so outside a transaction it is a cached prepared statement (id lists are bound as arrays).
+  const database = tx === db ? planCachedDb : tx;
+  const rows = await database
     .select(selection)
     .from(cardChecklistItems)
     .innerJoin(cardChecklists, eq(cardChecklists.id, cardChecklistItems.checklistId))

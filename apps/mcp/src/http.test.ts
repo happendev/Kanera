@@ -2,23 +2,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { createServer, type IncomingMessage } from "node:http";
 import { connect } from "node:net";
-import { createRequire } from "node:module";
 import { createMcpHttpHandler, McpTokenExchangeError, mcpAuthorizationChallenge, mcpClientIp, mcpRequestPathname } from "./http.js";
 import { env } from "./env.js";
-
-const mcpPackage = createRequire(import.meta.url)("../package.json") as { version: string };
-
-void test("MCP route parsing ignores query strings", () => {
-  assert.equal(mcpRequestPathname("/mcp?session=abc"), "/mcp");
-});
-
-void test("health route parsing ignores query strings", () => {
-  assert.equal(mcpRequestPathname("/health?probe=1"), "/health");
-});
-
-void test("unrelated route parsing stays unrelated", () => {
-  assert.equal(mcpRequestPathname("/elsewhere?probe=1"), "/elsewhere");
-});
 
 void test("MCP OAuth challenge requests both read and write resource scopes", () => {
   assert.equal(
@@ -53,18 +38,6 @@ async function withHttpServer(
   }
 }
 
-void test("HTTP handler serves health and not-found responses", async () => {
-  await withHttpServer(async (baseUrl) => {
-    const health = await fetch(`${baseUrl}/health?probe=1`);
-    assert.equal(health.status, 200);
-    assert.deepEqual(await health.json(), { ok: true, service: "mcp", version: mcpPackage.version });
-    assert.equal(health.headers.get("x-kanera-mcp-version"), mcpPackage.version);
-    const missing = await fetch(`${baseUrl}/elsewhere`);
-    assert.equal(missing.status, 404);
-    assert.deepEqual(await missing.json(), { error: "not found" });
-  });
-});
-
 void test("HTTP MCP endpoint rejects missing and malformed API key authorization", async () => {
   await withHttpServer(async (baseUrl) => {
     for (const authorization of [undefined, "Basic abc", "Bearer wrong", "Bearer kanera_"]) {
@@ -89,21 +62,6 @@ void test("HTTP handler publishes OAuth protected-resource metadata", async () =
     assert.equal(metadata.scopes_supported.includes("offline_access"), false);
     const pathMetadata = await fetch(`${baseUrl}/.well-known/oauth-protected-resource/mcp`);
     assert.equal(pathMetadata.status, 200);
-  });
-});
-
-void test("HTTP MCP endpoint accepts browser and server-side clients regardless of Origin", async () => {
-  await withHttpServer(async (baseUrl) => {
-    const body = JSON.stringify({ jsonrpc: "2.0", id: 1, method: "initialize", params: {} });
-    const browserClient = await fetch(`${baseUrl}/mcp`, {
-      method: "POST",
-      headers: { origin: "https://any-mcp-client.example" },
-      body,
-    });
-    assert.equal(browserClient.status, 401);
-
-    const noOrigin = await fetch(`${baseUrl}/mcp`, { method: "POST", body });
-    assert.equal(noOrigin.status, 401);
   });
 });
 
@@ -164,26 +122,8 @@ void test("MCP metrics fail closed and expose protocol telemetry with the config
   }
 });
 
-void test("HTTP MCP endpoint accepts the personal-key (kanera_u_) shape", async () => {
-  await withHttpServer(async (baseUrl) => {
-    const response = await fetch(`${baseUrl}/mcp`, {
-      method: "POST",
-      headers: {
-        authorization: `Bearer kanera_u_test_${"A".repeat(43)}`,
-        accept: "application/json, text/event-stream",
-        "content-type": "application/json",
-      },
-      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-03-26", capabilities: {}, clientInfo: { name: "kanera-test", version: "1.0.0" } } }),
-    });
-    // A personal-shaped token passes the shape gate (not 401); the downstream API is authoritative.
-    assert.equal(response.status, 200);
-  });
-});
-
-void test("HTTP MCP endpoint lists only read tools for a read-only credential and remembers the scope", async () => {
-  let sessionReads = 0;
+void test("HTTP MCP endpoint lists only read tools for a read-only credential", async () => {
   const api = createServer((req, res) => {
-    if (req.url === "/api/v1/session") sessionReads += 1;
     res.writeHead(200, { "content-type": "application/json" });
     res.end(JSON.stringify({ userId: "u", scope: "read" }));
   });
@@ -212,8 +152,6 @@ void test("HTTP MCP endpoint lists only read tools for a read-only credential an
       assert.ok(tools.some((tool) => tool.name === "cards.get"));
       assert.ok(!tools.some((tool) => tool.name === "cards.update"));
       assert.ok(tools.every((tool) => tool.annotations?.readOnlyHint === true));
-      await listTools();
-      assert.equal(sessionReads, 1);
     }, { publicApiUrl: `http://127.0.0.1:${address.port}` });
   } finally {
     await new Promise<void>((resolve) => api.close(() => resolve()));

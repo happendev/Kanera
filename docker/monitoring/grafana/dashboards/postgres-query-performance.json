@@ -343,7 +343,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "topk(10, ((rate(pg_stat_statements_seconds_total[$__rate_interval]) / clamp_min(rate(pg_stat_statements_calls_total[$__rate_interval]), 0.000000001)) and rate(pg_stat_statements_calls_total[$__rate_interval]) > 0) + on(queryid) group_left(query) (pg_stat_statements_query_id{query!~\"(?is)[[:space:]]*(DO|COPY|CREATE|ALTER|DROP|TRUNCATE|COMMENT|GRANT|REVOKE|VACUUM|ANALYZE|REINDEX|CLUSTER|CHECKPOINT|SET|SHOW|RESET|DISCARD|BEGIN|START[[:space:]]+TRANSACTION|COMMIT|ROLLBACK).*\",query!~\"(?is).*__drizzle_migrations.*\"} * 0))",
+          "expr": "topk(10, ((rate(pg_stat_statements_seconds_total[5m]) / clamp_min(rate(pg_stat_statements_calls_total[5m]), 0.000000001)) and rate(pg_stat_statements_calls_total[5m]) > 0) + on(queryid) group_left(query) (pg_stat_statements_query_id{query!~\"(?is)[[:space:]]*(DO|COPY|CREATE|ALTER|DROP|TRUNCATE|COMMENT|GRANT|REVOKE|VACUUM|ANALYZE|REINDEX|CLUSTER|CHECKPOINT|SET|SHOW|RESET|DISCARD|BEGIN|START[[:space:]]+TRANSACTION|COMMIT|ROLLBACK).*\",query!~\"(?is).*__drizzle_migrations.*\"} * 0))",
           "legendFormat": "{{query}}"
         }
       ]
@@ -384,7 +384,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "topk(10, (rate(pg_stat_statements_calls_total[$__rate_interval]) > 0) + on(queryid) group_left(query) (pg_stat_statements_query_id{query!~\"(?is)[[:space:]]*(DO|COPY|CREATE|ALTER|DROP|TRUNCATE|COMMENT|GRANT|REVOKE|VACUUM|ANALYZE|REINDEX|CLUSTER|CHECKPOINT|SET|SHOW|RESET|DISCARD|BEGIN|START[[:space:]]+TRANSACTION|COMMIT|ROLLBACK).*\",query!~\"(?is).*__drizzle_migrations.*\"} * 0))",
+          "expr": "topk(10, (rate(pg_stat_statements_calls_total[5m]) > 0) + on(queryid) group_left(query) (pg_stat_statements_query_id{query!~\"(?is)[[:space:]]*(DO|COPY|CREATE|ALTER|DROP|TRUNCATE|COMMENT|GRANT|REVOKE|VACUUM|ANALYZE|REINDEX|CLUSTER|CHECKPOINT|SET|SHOW|RESET|DISCARD|BEGIN|START[[:space:]]+TRANSACTION|COMMIT|ROLLBACK).*\",query!~\"(?is).*__drizzle_migrations.*\"} * 0))",
           "legendFormat": "{{query}}"
         }
       ]

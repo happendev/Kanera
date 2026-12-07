@@ -1,4 +1,4 @@
-import type { BrowserContext, Locator } from "@playwright/test";
+import type { BrowserContext } from "@playwright/test";
 import { contextDefaults, TEST_PASSWORD } from "./support/env";
 import { expect, test } from "./support/fixtures";
 import { expectBoardLoaded, openBoard, signUp, skipOnboardingInvite } from "./support/ui";
@@ -7,18 +7,8 @@ import { expectBoardLoaded, openBoard, signUp, skipOnboardingInvite } from "./su
 // menu must offer the next step instead of a dead end: an invite link that grants this board, which
 // a newcomer can follow straight onto it.
 
-const phone = { width: 390, height: 844 };
-
 function emailFor(name: string) {
   return `${name.toLowerCase().replace(/[^a-z0-9]+/g, "-")}@kanera.test`;
-}
-
-async function expectInsideViewport(panel: Locator, viewport: { width: number; height: number }) {
-  const box = await panel.boundingBox();
-  expect(box, "members popover box").not.toBeNull();
-  expect(box!.x).toBeGreaterThanOrEqual(0);
-  expect(box!.x + box!.width).toBeLessThanOrEqual(viewport.width);
-  expect(box!.y + box!.height).toBeLessThanOrEqual(viewport.height);
 }
 
 test("a board-only owner invites someone by link from the board members menu", async ({ page, browser, runtimeGuard, uniqueName }, testInfo) => {
@@ -35,16 +25,6 @@ test("a board-only owner invites someone by link from the board members menu", a
   const menu = page.locator("k-board-members-menu");
   const invite = menu.locator(".bmp-invite");
 
-  // Phone first: the popover stays anchored and on screen, and the action is reachable.
-  await page.setViewportSize(phone);
-  await page.locator(".board-members-trigger").filter({ visible: true }).click();
-  await expect(invite.getByRole("button", { name: "Invite by link" })).toBeVisible();
-  await expectInsideViewport(menu.locator(".bmp-panel"), phone);
-  await menu.screenshot({ path: testInfo.outputPath("members-invite-phone.png") });
-  await page.keyboard.press("Escape");
-  await expect(menu).toHaveCount(0);
-
-  await page.setViewportSize(contextDefaults.viewport);
   await page.locator(".board-members-trigger").click();
   // The invite action defaults to Editor.
   await expect(invite.getByRole("combobox", { name: "Role for people who join with the link" })).toHaveValue("editor");
@@ -60,15 +40,6 @@ test("a board-only owner invites someone by link from the board members menu", a
   await expect(menu.locator(".bmp-invites")).toContainText("Invite link");
   await menu.screenshot({ path: testInfo.outputPath("members-invite-link-desktop.png") });
 
-  // The long link truncates inside the panel instead of widening it, and stays copyable at phone width.
-  await page.setViewportSize(phone);
-  await expect(linkField).toBeVisible();
-  await expectInsideViewport(menu.locator(".bmp-panel"), phone);
-  const fieldBox = await linkField.boundingBox();
-  const panelBox = await menu.locator(".bmp-panel").boundingBox();
-  expect(fieldBox!.x + fieldBox!.width).toBeLessThanOrEqual(panelBox!.x + panelBox!.width);
-  await menu.screenshot({ path: testInfo.outputPath("members-invite-link-phone.png") });
-  await page.setViewportSize(contextDefaults.viewport);
 
   const contexts: BrowserContext[] = [];
   try {

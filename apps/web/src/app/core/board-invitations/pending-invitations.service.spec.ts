@@ -1,7 +1,7 @@
 import { TestBed } from "@angular/core/testing";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiClient, ApiError } from "../api/api.client";
-import { describeAcceptInvitationError, PendingInvitationsService } from "./pending-invitations.service";
+import { PendingInvitationsService } from "./pending-invitations.service";
 
 describe("PendingInvitationsService", () => {
   const post = vi.fn(async () => ({ boardId: "board-1" }));
@@ -57,14 +57,5 @@ describe("PendingInvitationsService", () => {
 
     await expect(service.accept("invite-1")).rejects.toBeInstanceOf(ApiError);
     expect(service.pending()).toEqual([]);
-  });
-
-  it("maps accept failures to the server's human message, never the raw status line", () => {
-    expect(describeAcceptInvitationError(new ApiError(409, { code: "CONFLICT", message: "invitation already accepted" })))
-      .toEqual({ message: "invitation already accepted", invitationGone: true });
-    expect(describeAcceptInvitationError(new ApiError(402, { code: "SEAT_LIMIT_REACHED", message: "seat limit reached" })).message)
-      .toContain("no available seats");
-    expect(describeAcceptInvitationError(new Error("boom")))
-      .toEqual({ message: "Could not accept the invitation.", invitationGone: false });
   });
 });

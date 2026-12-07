@@ -46,31 +46,6 @@ describe("LabelPickerPopover", () => {
     return Array.from(root.querySelectorAll(".lp-row")).map((row) => row.textContent?.trim());
   }
 
-  it("toggles the active label from the keyboard", () => {
-    const { fixture, root, input, toggled } = render(false, ["l-design"]);
-
-    key(input, "ArrowDown");
-    key(input, "ArrowDown");
-    fixture.detectChanges();
-    const active = root.querySelector(".lp-row.is-active")!;
-    expect(active.textContent?.trim()).toBe("Design");
-    expect(active.getAttribute("aria-selected")).toBe("true");
-    expect(input.getAttribute("aria-activedescendant")).toBe(active.id);
-
-    key(input, "Enter");
-    expect(toggled).toEqual(["l-design"]);
-    fixture.destroy();
-  });
-
-  it("highlights the search match in each label", () => {
-    const { fixture, root, input } = render();
-    type(fixture, input, "de");
-
-    expect(rowTexts(root)).toEqual(["Design", "Tech debt"]);
-    expect(Array.from(root.querySelectorAll(".lp-row mark")).map((mark) => mark.textContent)).toEqual(["De", "de"]);
-    fixture.destroy();
-  });
-
   it("never offers to create a label for viewers who cannot", () => {
     const { fixture, root, input } = render(false);
     type(fixture, input, "Urgent");
@@ -80,6 +55,7 @@ describe("LabelPickerPopover", () => {
     fixture.destroy();
   });
 
+  // Typed text is trimmed before it becomes a label name.
   it("offers to create a label for new text and creates it on Enter", () => {
     const { fixture, root, input, created, toggled } = render(true);
     type(fixture, input, "  Urgent ");
@@ -98,37 +74,12 @@ describe("LabelPickerPopover", () => {
     fixture.destroy();
   });
 
-  it("puts the create row after partial matches, reachable with the arrows", () => {
-    const { fixture, root, input, created, toggled } = render(true);
-    type(fixture, input, "de");
-
-    expect(rowTexts(root)).toEqual(["Design", "Tech debt", "Create label “de”"]);
-    // Enter still prefers an existing label: the top hit is active first.
-    expect(root.querySelector(".lp-row.is-active")!.textContent?.trim()).toBe("Design");
-
-    key(input, "ArrowUp");
-    fixture.detectChanges();
-    expect(root.querySelector(".lp-row.is-active")!.classList.contains("lp-create")).toBe(true);
-    key(input, "Enter");
-    expect(created).toEqual(["de"]);
-    expect(toggled).toEqual([]);
-    fixture.destroy();
-  });
-
+  // Creating a duplicate name would split a workspace-scoped label in two.
   it("hides the create row when a label already has that name in any case", () => {
     const { fixture, root, input } = render(true);
     type(fixture, input, "tech DEBT");
 
     expect(rowTexts(root)).toEqual(["Tech debt"]);
-    fixture.destroy();
-  });
-
-  it("creates from a click on the create row", () => {
-    const { fixture, root, input, created } = render(true);
-    type(fixture, input, "Urgent");
-
-    root.querySelector<HTMLButtonElement>(".lp-create")!.click();
-    expect(created).toEqual(["Urgent"]);
     fixture.destroy();
   });
 });

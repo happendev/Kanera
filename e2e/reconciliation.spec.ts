@@ -70,7 +70,9 @@ const OUTCOMES = [
 ] as const;
 
 for (const surface of ["board", "global work"] as const) {
-  for (const outcome of OUTCOMES) {
+  // Global Work reaches the same optimistic move path as the board; its plain rollback case would
+  // repeat the board's, so it keeps only the races against a teammate's newer move.
+  for (const outcome of surface === "board" ? OUTCOMES : OUTCOMES.filter((candidate) => candidate.teammateMoves)) {
     test(`on the ${surface}, ${outcome.name}`, async ({ page, testWorkspace, signIn, apiAs, runtimeGuard, uniqueName }, testInfo) => {
       const api = await apiAs("amelia");
       const teammate = await apiAs("marcus");

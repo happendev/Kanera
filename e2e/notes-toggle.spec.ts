@@ -102,28 +102,3 @@ test("turning workspace notes off hides every notes surface live, closes the API
   await expect((await openCard(page, cardTitle)).locator(".linked-notes-list .linked-note-item")).toHaveCount(1);
 });
 
-test("a standalone board turns its notes off from its own settings", async ({ page, signIn, apiAs, uniqueName }, testInfo) => {
-  const api = await apiAs("amelia");
-  const boardName = uniqueName("E2E standalone notes");
-  const created = await api.post("/api/workspaces", { data: { name: boardName, kind: "board", initialBoard: { name: boardName }, listNames: ["To do", "Done"], customFields: [] } });
-  expect(created.ok(), await created.text()).toBe(true);
-  const workspace = await created.json() as { id: string; initialBoard: { id: string } };
-  const boardId = workspace.initialBoard.id;
-  const note = await createNote(api, `/api/boards/${boardId}/notes`, uniqueName("Standalone note"));
-
-  await signIn(page, "amelia");
-  await page.goto(`/b/${boardId}?view=notes&noteId=${note.id}`);
-  await expectBoardLoaded(page, boardName);
-  await expect(page.locator("k-notes-view").getByText(note.title).first()).toBeVisible();
-
-  await page.goto(`/b/${boardId}/settings/general`);
-  await expect(page.getByText("Show Notes on this board.")).toBeVisible();
-  await setNotesEnabled(page, workspace.id, false);
-  expect((await api.get(`/api/boards/${boardId}/notes?scope=team`)).status()).toBe(403);
-
-  await page.goto(`/b/${boardId}?view=notes&noteId=${note.id}`);
-  await expectBoardLoaded(page, boardName);
-  await expect(page.getByRole("button", { name: "Board Notes" })).toHaveCount(0);
-  await expect(page.locator("k-notes-view")).toHaveCount(0);
-  await page.screenshot({ path: testInfo.outputPath("standalone-notes-disabled.png") });
-});

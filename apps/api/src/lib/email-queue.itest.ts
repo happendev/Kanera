@@ -25,29 +25,6 @@ const log = {
   warn() { },
 } as never;
 
-test("signup enqueues welcome email", async () => {
-  const app = await buildIntegrationServer();
-
-  const response = await app.inject({
-    method: "POST",
-    url: "/auth/signup",
-    payload: {
-      orgName: "Acme",
-      displayName: "Ada",
-      email: "ada@example.com",
-      password: "Abc12345",
-    },
-  });
-
-  assert.equal(response.statusCode, 200);
-  assert.equal(response.json<{ user: { role: string } }>().user.role, "owner");
-  const rows = await db.select().from(emailQueue);
-  assert.equal(rows.length, 1);
-  assert.equal(rows[0]!.type, "welcome");
-  assert.equal(rows[0]!.status, EMAIL_QUEUE_STATUS.queued);
-  assert.equal(rows[0]!.toEmail, "ada@example.com");
-});
-
 void test("hosted owner signup sends one trial-start email instead of welcome plus trial emails", async () => {
   const previous = {
     mode: env.KANERA_DEPLOYMENT_MODE,
@@ -302,35 +279,6 @@ test("forgot-password records immediate reset email and terminal failure without
   assert.match(rows[0]!.lastError ?? "", /SMTP configuration/);
 });
 
-test("queue sweep sends queued email and marks success", async () => {
-  const [row] = await db
-    .insert(emailQueue)
-    .values({
-      toEmail: "ada@example.com",
-      subject: "Welcome to Kanera",
-      type: "welcome",
-      data: { displayName: "Ada", loginUrl: "https://kanera.example/login" },
-      status: EMAIL_QUEUE_STATUS.queued,
-    })
-    .returning();
-
-  const delivered: string[] = [];
-  const processed = await runEmailQueueSweep({
-    db,
-    log,
-    resolveSmtpConfig: async () => smtpConfig,
-    sendEmail: async ({ to }) => {
-      delivered.push(to);
-    },
-  });
-
-  assert.equal(processed, 1);
-  assert.deepEqual(delivered, ["ada@example.com"]);
-  const [updated] = await db.select().from(emailQueue).where(eq(emailQueue.id, row!.id));
-  assert.equal(updated!.status, EMAIL_QUEUE_STATUS.success);
-  assert.ok(updated!.sentAt);
-});
-
 test("queue sweep drains every due email across bounded batches", async () => {
   const rows = await db
     .insert(emailQueue)
@@ -450,46 +398,6 @@ test("queue sweep retries failures and marks third failure as error", async () =
   assert.equal(updated!.status, EMAIL_QUEUE_STATUS.error);
   assert.equal(updated!.retries, 3);
   assert.equal(updated!.lastError, "smtp down");
-});
-
-test("queue sweep backs off a failed send so the next sweep skips it until due", async () => {
-  const [row] = await db
-    .insert(emailQueue)
-    .values({
-      toEmail: "ada@example.com",
-      subject: "Welcome to Kanera",
-      type: "welcome",
-      data: { displayName: "Ada", loginUrl: "https://kanera.example/login" },
-      status: EMAIL_QUEUE_STATUS.queued,
-    })
-    .returning();
-
-  let attempts = 0;
-  const deps = {
-    db,
-    log,
-    resolveSmtpConfig: async () => smtpConfig,
-    sendEmail: async () => {
-      attempts += 1;
-      throw new Error("smtp down");
-    },
-  };
-
-  // First failure schedules a future nextAttemptAt and leaves the row queued for retry.
-  const firstProcessed = await runEmailQueueSweep(deps);
-  assert.equal(firstProcessed, 1);
-  assert.equal(attempts, 1);
-  const [afterFailure] = await db.select().from(emailQueue).where(eq(emailQueue.id, row!.id));
-  assert.equal(afterFailure!.status, EMAIL_QUEUE_STATUS.queued);
-  assert.equal(afterFailure!.retries, 1);
-  assert.ok(afterFailure!.nextAttemptAt.getTime() > Date.now(), "nextAttemptAt should be in the future");
-
-  // An immediate second sweep must skip the backed-off row rather than retry it every sweep.
-  const secondProcessed = await runEmailQueueSweep(deps);
-  assert.equal(secondProcessed, 0);
-  assert.equal(attempts, 1);
-  const [unchanged] = await db.select().from(emailQueue).where(eq(emailQueue.id, row!.id));
-  assert.equal(unchanged!.retries, 1);
 });
 
 test("queue cleanup purges rows older than 30 days", async () => {

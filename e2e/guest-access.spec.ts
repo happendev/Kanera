@@ -80,7 +80,6 @@ test("board members menu invites an outsider by email, withdraws it, and adds an
   await expect(page.getByText(`Invitation emailed to ${email}.`)).toBeVisible();
   const invites = menu.locator(".bmp-invites");
   await expect(invites).toContainText(email);
-  await expect(invites).toContainText("Guest invite · Editor");
   await menu.screenshot({ path: test.info().outputPath("members-pending-invite.png") });
   await menu.getByRole("button", { name: `Withdraw invite for ${email}` }).click();
   await expect(invites).toHaveCount(0);

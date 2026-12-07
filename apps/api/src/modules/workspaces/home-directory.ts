@@ -11,6 +11,7 @@ import { addDays, isDueDateOverdue, localDateInTimezone } from "../../lib/due-da
 import { notFound } from "../../lib/errors.js";
 import { withSignedMedia } from "../../lib/media-keys.js";
 import { toWireWorkspace } from "./route-support.js";
+import { eqAnyUuid } from "../../lib/sql-arrays.js";
 
 export async function loadHomeBoardDirectory({ auth }: { auth: AuthClaims }) {
   if (auth.authKind === "apiKey" && auth.apiKeyKind !== "personal") {
@@ -217,7 +218,7 @@ export async function loadHomeBoardDirectory({ auth }: { auth: AuthClaims }) {
             })
             .from(cardAssignees)
             .innerJoin(cards, and(eq(cards.id, cardAssignees.cardId), isNull(cards.archivedAt)))
-            .where(and(eq(cardAssignees.userId, userId), inArray(cards.boardId, boardIds)))
+            .where(and(eq(cardAssignees.userId, userId), eqAnyUuid(cards.boardId, boardIds)))
           : Promise.resolve([]),
       ]);
 
@@ -344,7 +345,7 @@ export async function loadHomeBoardDirectory({ auth }: { auth: AuthClaims }) {
             })
             .from(cardAssignees)
             .innerJoin(cards, and(eq(cards.id, cardAssignees.cardId), isNull(cards.archivedAt)))
-            .where(and(eq(cardAssignees.userId, userId), inArray(cards.boardId, guestBoardIds))),
+            .where(and(eq(cardAssignees.userId, userId), eqAnyUuid(cards.boardId, guestBoardIds))),
         ]);
 
         for (const row of guestBoardGroupRows) {
@@ -535,7 +536,7 @@ export async function loadHomeBoardDirectory({ auth }: { auth: AuthClaims }) {
           .innerJoin(boards, eq(boards.id, cards.boardId))
           .where(and(
             eq(cardAssignees.userId, userId),
-            inArray(cards.boardId, accessibleDueBoardIds),
+            eqAnyUuid(cards.boardId, accessibleDueBoardIds),
             inArray(cards.dueDateLocalDate, [today, tomorrow]),
           )),
         // All assigned, due-dated, active checklist items on accessible boards. We derive both

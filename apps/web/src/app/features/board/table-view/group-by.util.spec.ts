@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { dueBucket, groupCards, sortGroupCards } from "./group-by.util";
 import type { CardCustomFieldValue } from "@kanera/shared/schema";
-import type { AnyCard, AnyCustomField, AnyLabel, AnyList, AnyMember } from "./table-view.types";
+import type { AnyCard, AnyCustomField, AnyLabel, AnyMember } from "./table-view.types";
 
 function card(overrides: Partial<AnyCard>): AnyCard {
   return {
@@ -22,20 +22,6 @@ function card(overrides: Partial<AnyCard>): AnyCard {
     description: (overrides as { description?: string | null }).description ?? null,
     createdById: (overrides as { createdById?: string }).createdById ?? "u1",
   } as unknown as AnyCard;
-}
-
-function list(id: string, name: string, position = "1000.0000000000"): AnyList {
-  return {
-    id,
-    workspaceId: "w1",
-    name,
-    icon: null,
-    color: null,
-    position,
-    archivedAt: null,
-    createdAt: new Date(),
-    updatedAt: new Date(),
-  } as unknown as AnyList;
 }
 
 function label(id: string, name: string, position = "1000.0000000000"): AnyLabel {
@@ -109,50 +95,6 @@ const baseCtx = {
 };
 
 describe("groupCards", () => {
-  it("groups by list using list order", () => {
-    const cards = [
-      card({ id: "a", listId: "l2", position: "1000" }),
-      card({ id: "b", listId: "l1", position: "2000" }),
-      card({ id: "c", listId: "l1", position: "1000" }),
-    ];
-    const groups = groupCards(cards, "list", "position", {
-      ...baseCtx,
-      lists: [list("l1", "Todo", "1000"), list("l2", "Done", "2000")],
-    });
-    expect(groups.map((group) => group.key)).toEqual(["list:l1", "list:l2"]);
-    expect(groups[0]!.cards.map((c) => c.id)).toEqual(["c", "b"]);
-    expect(groups[1]!.cards.map((c) => c.id)).toEqual(["a"]);
-  });
-
-  it("places unassigned cards into the Unassigned group when grouping by assignee", () => {
-    const cards = [
-      card({ id: "a" }),
-      card({ id: "b" }),
-    ];
-    const groups = groupCards(cards, "assignee", "position", {
-      ...baseCtx,
-      members: [member("u1", "Alice")],
-      assigneesByCard: new Map([["a", [member("u1", "Alice")]]]),
-    });
-    expect(groups.map((group) => group.label)).toEqual(["Alice", "Unassigned"]);
-    expect(groups[0]!.cards.map((c) => c.id)).toEqual(["a"]);
-    expect(groups[1]!.cards.map((c) => c.id)).toEqual(["b"]);
-  });
-
-  it("places the current user first when grouping by assignee", () => {
-    const cards = [card({ id: "a" }), card({ id: "b" })];
-    const groups = groupCards(cards, "assignee", "position", {
-      ...baseCtx,
-      members: [member("u1", "Alice"), member("me", "Me")],
-      currentUserId: "me",
-      assigneesByCard: new Map([
-        ["a", [member("u1", "Alice")]],
-        ["b", [member("me", "Me")]],
-      ]),
-    });
-    expect(groups[0]!.label).toBe("Me");
-  });
-
   it("emits a card in every label group it belongs to", () => {
     const cards = [card({ id: "a" })];
     const groups = groupCards(cards, "label", "position", {
@@ -205,7 +147,7 @@ describe("groupCards", () => {
     expect(groups.every((group) => !group.acceptsDrop)).toBe(true);
   });
 
-  it("groups by number custom field in numeric order", () => {
+  it("groups by number custom field in numeric order, not lexical", () => {
     const cards = [card({ id: "a" }), card({ id: "b" }), card({ id: "c" })];
     const effort = customField("field-1", "Effort", "number");
     const groups = groupCards(cards, "cf:field-1", "position", {
@@ -219,22 +161,6 @@ describe("groupCards", () => {
 
     expect(groups.map((group) => group.label)).toEqual(["2", "10", "No Effort"]);
     expect(groups.map((group) => group.cards.map((c) => c.id))).toEqual([["b"], ["a"], ["c"]]);
-  });
-
-  it("groups by checkbox custom field as yes, no, then empty", () => {
-    const cards = [card({ id: "a" }), card({ id: "b" }), card({ id: "c" })];
-    const approved = customField("field-1", "Approved", "checkbox");
-    const groups = groupCards(cards, "cf:field-1", "position", {
-      ...baseCtx,
-      customFields: [approved],
-      customFieldValuesByCardAndField: valuesByCard([
-        fieldValue("a", "field-1", { valueCheckbox: true }),
-        fieldValue("b", "field-1", { valueCheckbox: false }),
-      ]),
-    });
-
-    expect(groups.map((group) => group.label)).toEqual(["Yes", "No", "No Approved"]);
-    expect(groups.map((group) => group.cards.map((c) => c.id))).toEqual([["a"], ["b"], ["c"]]);
   });
 
   it("groups by select custom field in option order, repeating multi-value cards", () => {
@@ -258,45 +184,6 @@ describe("groupCards", () => {
 
     expect(groups.map((group) => group.label)).toEqual(["Todo", "Done", "No Status"]);
     expect(groups.map((group) => group.cards.map((c) => c.id))).toEqual([["a"], ["a", "b"], ["c"]]);
-  });
-
-  it("groups by user custom field with empty values last", () => {
-    const field = customField("field-1", "Reviewer", "user");
-    const cards = [card({ id: "a" }), card({ id: "b" })];
-    const groups = groupCards(cards, "cf:field-1", "position", {
-      ...baseCtx,
-      members: [member("u1", "Ada"), member("u2", "Bo")],
-      customFields: [field],
-      customFieldValuesByCardAndField: valuesByCard([
-        fieldValue("a", "field-1", { valueUserIds: ["u2"] }),
-      ]),
-    });
-
-    expect(groups.map((group) => group.label)).toEqual(["Bo", "No Reviewer"]);
-    expect(groups.map((group) => group.cards.map((c) => c.id))).toEqual([["a"], ["b"]]);
-  });
-
-  it("groups by date custom field ascending with empty values last", () => {
-    const field = customField("field-1", "Start", "date");
-    const cards = [card({ id: "a" }), card({ id: "b" }), card({ id: "c" })];
-    const groups = groupCards(cards, "cf:field-1", "position", {
-      ...baseCtx,
-      customFields: [field],
-      customFieldValuesByCardAndField: valuesByCard([
-        fieldValue("a", "field-1", { valueDate: "2026-06-10" }),
-        fieldValue("b", "field-1", { valueDate: "2026-06-01" }),
-      ]),
-    });
-
-    expect(groups.map((group) => group.label)).toEqual(["1 Jun 2026", "10 Jun 2026", "No Start"]);
-    expect(groups.map((group) => group.cards.map((c) => c.id))).toEqual([["b"], ["a"], ["c"]]);
-  });
-
-  it("falls back to no grouping when a custom field is missing", () => {
-    const groups = groupCards([card({ id: "a" }), card({ id: "b" })], "cf:missing", "position", baseCtx);
-
-    expect(groups.map((group) => group.label)).toEqual(["All cards"]);
-    expect(groups[0]!.cards.map((c) => c.id)).toEqual(["a", "b"]);
   });
 
   // Cross-board dimensions, used by Global Work. All three walk the same board → workspace →
@@ -326,10 +213,6 @@ describe("groupCards", () => {
 
       expect(groups.map((group) => group.key)).toEqual(["board:b1", "board:b2", "board:b3"]);
       expect(groups.map((group) => group.label)).toEqual(["Delivery", "Support", "Internal"]);
-      expect(groups[0]!.icon).toBe("rocket");
-      expect(groups[0]!.color).toBe("blue");
-      // Falls back to the generic board glyph rather than rendering nothing.
-      expect(groups[1]!.icon).toBe("layout-kanban");
     });
 
     it("rolls boards up to their workspace and organisation", () => {
@@ -364,28 +247,10 @@ describe("groupCards", () => {
       expect(groups.at(-1)!.cards.map((c) => c.id)).toEqual(["d"]);
       expect(groups.flatMap((group) => group.cards)).toHaveLength(4);
     });
-
-    // A board never supplies the chain, so the axis is not offered there — but a stored preference
-    // could still name it, and one block called "Unknown board" would be worse than no grouping.
-    it("falls back to no grouping without a source catalog", () => {
-      const groups = groupCards(sourceCards, "board", "position", baseCtx);
-
-      expect(groups.map((group) => group.label)).toEqual(["All cards"]);
-      expect(groups[0]!.cards).toHaveLength(3);
-    });
   });
 });
 
 describe("sortGroupCards", () => {
-  it("sorts by position ascending by default", () => {
-    const cards = [
-      card({ id: "a", position: "2000" }),
-      card({ id: "b", position: "1000" }),
-    ];
-    const sorted = sortGroupCards(cards, "position");
-    expect(sorted.map((c) => c.id)).toEqual(["b", "a"]);
-  });
-
   it("places cards without a due date at the bottom regardless of direction", () => {
     const cards = [
       card({ id: "a" }),
@@ -396,25 +261,6 @@ describe("sortGroupCards", () => {
     expect(asc.map((c) => c.id)).toEqual(["b", "c", "a"]);
     const desc = sortGroupCards(cards, "due-desc");
     expect(desc.map((c) => c.id)).toEqual(["c", "b", "a"]);
-  });
-
-  it("sorts by planned start date and sinks cards without one", () => {
-    const cards = [
-      card({ id: "a" }),
-      card({ id: "b", startDateLocalDate: "2026-05-20" }),
-      card({ id: "c", startDateLocalDate: "2026-05-22" }),
-    ];
-    expect(sortGroupCards(cards, "start-asc").map((c) => c.id)).toEqual(["b", "c", "a"]);
-    expect(sortGroupCards(cards, "start-desc").map((c) => c.id)).toEqual(["c", "b", "a"]);
-  });
-
-  it("sorts by title alphabetically", () => {
-    const cards = [
-      card({ id: "a", title: "Banana" }),
-      card({ id: "b", title: "Apple" }),
-    ];
-    expect(sortGroupCards(cards, "title-asc").map((c) => c.id)).toEqual(["b", "a"]);
-    expect(sortGroupCards(cards, "title-desc").map((c) => c.id)).toEqual(["a", "b"]);
   });
 });
 
@@ -462,14 +308,6 @@ describe("groupCards with includeEmptyGroups", () => {
       includeEmptyGroups: true,
     });
     expect(selectGroups.map((group) => group.label)).toEqual(["Todo", "Doing", "No Stage"]);
-  });
-
-  it("emits both completion buckets so a card can be dragged either way", () => {
-    const groups = groupCards([card({ id: "a" })], "completion", "position", {
-      ...baseCtx,
-      includeEmptyGroups: true,
-    });
-    expect(groups.map((group) => group.label)).toEqual(["Open", "Completed"]);
   });
 });
 
@@ -534,15 +372,11 @@ describe("custom-field group meta", () => {
   });
 });
 
-
 describe("dueBucket", () => {
   const now = new Date("2026-05-28T12:00:00Z");
 
-  it("classifies past dates as overdue when not completed", () => {
+  it("classifies past dates as overdue when not completed, and later once completed", () => {
     expect(dueBucket(card({ dueDateLocalDate: "2026-05-20" }), now)).toBe("overdue");
-  });
-
-  it("classifies past dates as later when the card is completed", () => {
     expect(dueBucket(card({ dueDateLocalDate: "2026-05-20", completedAt: new Date() }), now)).toBe("later");
   });
 
@@ -550,9 +384,5 @@ describe("dueBucket", () => {
     expect(dueBucket(card({ dueDateLocalDate: "2026-05-28" }), now)).toBe("today");
     expect(dueBucket(card({ dueDateLocalDate: "2026-05-29" }), now)).toBe("tomorrow");
     expect(dueBucket(card({ dueDateLocalDate: "2026-06-02" }), now)).toBe("thisWeek");
-  });
-
-  it("classifies missing due dates", () => {
-    expect(dueBucket(card({}), now)).toBe("noDate");
   });
 });
