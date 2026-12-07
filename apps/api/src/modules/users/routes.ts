@@ -284,6 +284,10 @@ export async function userRoutes(app: FastifyInstance) {
         clientId: req.auth.cid,
         boardIds: accessibleIds,
         actorUserId: targetId,
+        // A "move to Done" automation records the completion with no person behind it. Credit the
+        // card's assignees, as Work done and the team overview's "Done 7d" do; otherwise anyone whose
+        // board completes cards by automation shows an all-but-empty grid.
+        automatedCompletionsForAssignees: true,
         from: new Date(window!.from),
         to: new Date(window!.to),
         timeZone,

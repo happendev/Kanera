@@ -446,6 +446,10 @@ test("Overview credits an automation's completion to the card's assignees, live"
   const shipped = uniqueName("E2E overview shipped by automation");
   const suffix = shipped.split(" ").at(-1)!;
   const shippedId = await createCard(amelia, board, shipped, [marcusId]);
+  // The focused panel's Completed grid reads the profile endpoint; it must credit Marcus too.
+  const completedTotal = async () =>
+    ((await (await amelia.get(`/api/users/${marcusId}/profile?activityWeeks=53`)).json()) as { activity: { total: number } }).activity.total;
+  const completedBefore = await completedTotal();
 
   await page.goto("/team-cards");
   await page.getByRole("button", { name: "Team overview", exact: true }).click();
@@ -461,6 +465,7 @@ test("Overview credits an automation's completion to the card's assignees, live"
   expect((await detail.json() as { card: { completedAt: string | null } }).card.completedAt).not.toBeNull();
   await expect(row(section(marcusPanel, "Recently done"), shipped)).toBeVisible();
   await expect(stat(marcusPanel, "Done 7d").locator(".stat-value")).toHaveText("1");
+  expect(await completedTotal()).toBe(completedBefore + 1);
   const ameliaPanel = personPanel(page, "Amelia");
   await expect(row(section(ameliaPanel, "Recently done"), shipped)).toHaveCount(0);
   await page.screenshot({ path: test.info().outputPath("team-overview-automated-done.png"), fullPage: true });

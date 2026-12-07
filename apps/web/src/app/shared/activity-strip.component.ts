@@ -150,9 +150,6 @@ export function buildActivityStripCells(
                 [style.--band-breaks]="band.breaks"
                 [style.--band-breaks-before]="band.breaksBefore"
                 [style.--band-breaks-within]="band.breaksWithin"
-            [style.--band-breaks]="band.breaks"
-            [style.--band-breaks-before]="band.breaksBefore"
-            [style.--band-breaks-within]="band.breaksWithin"
               ></i>
             }
           </div>
