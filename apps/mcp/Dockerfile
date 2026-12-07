@@ -1,6 +1,6 @@
 # Node LTS only. Even-numbered majors (22, 24, 26) are the LTS line; odd majors are "Current"
 # and never become LTS. Keep this on an even major, in step with .nvmrc and engines.node.
-FROM node:24.22.3-alpine AS base
+FROM node:24.23.0-alpine AS base
 # Keep pnpm in the reusable image layer instead of downloading it on demand in
 # each dependency stage.
 ENV COREPACK_DEFAULT_TO_LATEST=0
@@ -15,7 +15,7 @@ COPY apps/mcp/package.json apps/mcp/
 RUN --mount=type=cache,id=pnpm,target=/root/.local/share/pnpm/store \
     pnpm install --frozen-lockfile --prod --filter @kanera/mcp...
 
-FROM node:24.22.3-alpine AS runtime
+FROM node:24.23.0-alpine AS runtime
 # Entrypoints use node directly; package managers and their dependency trees are build-only.
 RUN apk upgrade --no-cache \
     && rm -rf /usr/local/lib/node_modules /opt/yarn-* \
