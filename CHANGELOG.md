@@ -2,7 +2,9 @@
 
 All notable changes to Kanera are documented here.
 
-## [Unreleased]
+## [1.12.0] - 2026-12-07
+
+CLI 2.4.0 and MCP 4.4.0 ship with this release. The SDK follows the workspace version.
 
 ### Added
 
