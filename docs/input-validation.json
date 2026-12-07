@@ -3232,7 +3232,7 @@
     "apps/api/src/modules/github-links/routes.ts": "26d486c46a5479de890afb741fc88ea555c598eb67eb1fe11fb4f9c393579d61",
     "apps/api/src/modules/github-links/webhook.routes.ts": "d45fa134bad7188bacbd5c9967368247e6aba1126f0f77135821479879131583",
     "apps/api/src/modules/global-work-separators/routes.ts": "5d72e201efaf899542c385303c9aebf46ee7c541b539d8aeac0d49154f03df8a",
-    "apps/api/src/modules/home/today.ts": "341fada1bd463b32eddbb665749afe9878f83b1bf7234c65b491f130a2e4a149",
+    "apps/api/src/modules/home/today.ts": "cc78da77cba99f277f82fce1cde029f4db24d864060f313f3ea0de5ea7a94ba2",
     "apps/api/src/modules/home/routes.ts": "61c1102bd4f5792c909a215a8ffa134c5cb9e33033fcaa3068db02e5d085accb",
     "apps/api/src/modules/imports/csv/routes.ts": "cbf367c8fa858b11d1371ceb485abe376984735442ecadc453a996369834ea20",
     "apps/api/src/modules/imports/routes.ts": "f5e10939cce9275d855ade975363d1036c952366bb992d20eb350384bd597f18",
