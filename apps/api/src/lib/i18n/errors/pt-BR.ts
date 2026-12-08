@@ -953,4 +953,46 @@ export const ptBR: ErrorCatalog = {
     "O token de acesso foi recusado; verifique se está correto, não expirou e tem acesso de leitura",
   "the analysis was interrupted; start the import again":
     "A análise foi interrompida; inicie a importação novamente",
+  "organisation unavailable":
+    "A organização não está disponível.",
+  "Single sign-on isn't set up for this email domain.":
+    "O login único (SSO) não está configurado para este domínio de e-mail.",
+  "Couldn't reach your organisation's identity provider. Try again, or ask an admin to check the single sign-on settings.":
+    "Não foi possível acessar o provedor de identidade da sua organização. Tente novamente ou peça a um administrador para verificar as configurações de login único (SSO).",
+  "This organisation requires single sign-on. Continue with SSO to sign in.":
+    "Esta organização exige login único. Continue com SSO para entrar.",
+  "invalid identity provider url":
+    "A URL do provedor de identidade é inválida.",
+  "identity provider url must use https":
+    "A URL do provedor de identidade deve usar https.",
+  "identity provider host is not allowed":
+    "O host do provedor de identidade não é permitido.",
+  "A client secret is required.":
+    "É necessário um segredo do cliente.",
+  "Turn on single sign-on and verify a domain before requiring it.":
+    "Ative o login único (SSO) e verifique um domínio antes de torná-lo obrigatório.",
+  "Sign in with single sign-on before requiring it, so you can't lock yourself out.":
+    "Entre com o login único (SSO) antes de torná-lo obrigatório, para não ficar sem acesso.",
+  "Couldn't reach the identity provider. Check the issuer URL.":
+    "Não foi possível acessar o provedor de identidade. Verifique a URL do emissor.",
+  "single sign-on is not set up":
+    "O login único (SSO) não está configurado.",
+  "An organisation can add up to 50 domains.":
+    "Uma organização pode adicionar até 50 domínios.",
+  "This domain has already been added.":
+    "Este domínio já foi adicionado.",
+  "domain not found":
+    "Domínio não encontrado.",
+  "Another organisation has already verified this domain.":
+    "Outra organização já verificou este domínio.",
+  "The verification record wasn't found yet. DNS changes can take a while to appear.":
+    "O registro de verificação ainda não foi encontrado. Alterações de DNS podem levar algum tempo para aparecer.",
+  "Single sign-on is available on Pro. Upgrade to set it up.":
+    "O login único (SSO) está disponível no Pro. Faça upgrade para configurá-lo.",
+  "Your organisation requires an email address in one of its verified domains.":
+    "Sua organização exige um endereço de e-mail em um dos domínios verificados dela.",
+  "The identity provider does not support this token endpoint authentication method.":
+    "O provedor de identidade não aceita esse método de autenticação no endpoint de tokens.",
+  "no single sign-on link for that email address":
+    "Não há vínculo de login único (SSO) para esse endereço de e-mail.",
 };

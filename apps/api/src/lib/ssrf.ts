@@ -6,7 +6,7 @@ import { badRequest } from "./errors.js";
 // One resolver is shared by validation and the actual connection. Callers must use
 // the returned address, rather than validate DNS and let a second lookup choose it.
 export const outboundDns = { lookup };
-export type OutboundPolicy = "webhook" | "notification" | "push" | "public";
+export type OutboundPolicy = "webhook" | "notification" | "push" | "public" | "sso";
 
 // SSRF guard for outbound requests to user/admin-configured URLs (currently webhook
 // endpoints). Workspace admins can set a webhook target URL; without these checks a target
@@ -192,11 +192,43 @@ export function assertPushEndpointAllowed(url: string): void {
   }
 }
 
+/**
+ * An organisation's OIDC issuer (discovery, JWKS and token endpoints all come from it). Hosted
+ * production requires public https hosts like webhooks do. A self-hosted operator's IdP usually lives
+ * on their private network, so self-hosted allows private addresses, still never link-local metadata
+ * or reserved ranges; the issuer is set by an organisation admin of that operator's own deployment.
+ */
+function ssoIssuerPrivateNetworkAllowed(): boolean {
+  return env.NODE_ENV !== "production" || env.KANERA_DEPLOYMENT_MODE === "self_hosted";
+}
+
+export function assertSsoIssuerUrlAllowed(url: string): void {
+  let parsed: URL;
+  try {
+    parsed = new URL(url);
+  } catch {
+    throw badRequest("invalid identity provider url");
+  }
+  if (parsed.username || parsed.password || parsed.hash) throw badRequest("invalid identity provider url");
+  const host = parsed.hostname.replace(/^\[|\]$/gu, "").toLowerCase();
+  const httpAllowed = env.NODE_ENV !== "production";
+  if (parsed.protocol !== "https:" && !(httpAllowed && parsed.protocol === "http:")) throw badRequest("identity provider url must use https");
+  if (isIP(host) && !ssoIssuerAddressAllowed(host)) throw badRequest("identity provider host is not allowed");
+  if (!ssoIssuerPrivateNetworkAllowed() && (host === "localhost" || host.endsWith(".localhost") || host.endsWith(".local"))) {
+    throw badRequest("identity provider host is not allowed");
+  }
+}
+
+function ssoIssuerAddressAllowed(address: string): boolean {
+  return ssoIssuerPrivateNetworkAllowed() ? !isAlwaysBlockedNotificationAddress(address) : !isBlockedAddress(address);
+}
+
 export async function resolveOutboundTarget(rawUrl: string, policy: OutboundPolicy, signal: AbortSignal) {
   // A fragment is never sent on the wire. Saving a webhook now rejects one, but endpoints saved
   // before that must keep delivering, so drop it here rather than failing every delivery.
   const url = policy === "push" ? rawUrl : withoutFragment(rawUrl);
   if (policy === "push") assertPushEndpointAllowed(url);
+  else if (policy === "sso") assertSsoIssuerUrlAllowed(url);
   else if (policy === "notification") parseNotificationDestination(url);
   else assertWebhookUrlAllowed(url);
   const target = new URL(url);
@@ -211,7 +243,9 @@ export async function resolveOutboundTarget(rawUrl: string, policy: OutboundPoli
       void outboundDns.lookup(host, { all: true }).then(resolve, reject)
         .finally(() => signal.removeEventListener("abort", abort));
     });
-  const allowed = (address: string) => policy === "notification" || policy === "push"
+  const allowed = (address: string) => policy === "sso"
+    ? ssoIssuerAddressAllowed(address)
+    : policy === "notification" || policy === "push"
     ? notificationAddressAllowed(address)
     : policy === "public" || env.NODE_ENV === "production" ? !isBlockedAddress(address) : !isAlwaysBlockedNotificationAddress(address);
   if (addresses.length === 0 || addresses.some(({ address }) => !allowed(address))) {

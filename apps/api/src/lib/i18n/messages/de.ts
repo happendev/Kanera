@@ -627,6 +627,7 @@ const de: ServerMessages = {
         heading: "Neue Anmeldemethode hinzugefügt",
         intro: ({ firstName, provider, when }) => `Hallo ${firstName}, am ${when} wurde ${provider} mit deinem Kanera-Konto verbunden. Du kannst dich jetzt damit anmelden.`,
       },
+      ssoProviderName: ({ orgName }) => `das Single Sign-on von ${orgName}`,
       signInMethodRemoved: {
         subject: "Eine Anmeldemethode wurde aus deinem Kanera-Konto entfernt",
         preheader: "Dein Kanera-Konto hat eine Anmeldemethode weniger.",

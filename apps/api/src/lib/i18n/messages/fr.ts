@@ -706,6 +706,7 @@ const fr: ServerMessages = {
         heading: "Nouveau moyen de connexion ajouté",
         intro: ({ firstName, provider, when }) => `Bonjour ${firstName}, ${provider} a été associé à votre compte Kanera le ${when}. Vous pouvez désormais l’utiliser pour vous connecter.`,
       },
+      ssoProviderName: ({ orgName }) => `le SSO de ${orgName}`,
       signInMethodRemoved: {
         subject: "Un moyen de connexion a été retiré de votre compte Kanera",
         preheader: "Votre compte Kanera dispose d’un moyen de connexion en moins.",

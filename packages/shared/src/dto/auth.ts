@@ -94,6 +94,8 @@ export const authConfigResponse = z.object({
   deploymentMode: deploymentModeSchema,
   // Hosted-only third-party sign-in providers this deployment offers; always empty when self-hosted.
   signInProviders: z.array(z.enum(SIGN_IN_PROVIDERS)),
+  // Whether any organisation here can be signed in to through its own IdP ("Continue with SSO").
+  sso: z.boolean(),
   analytics: z.object({
     enabled: z.literal(true),
     provider: z.literal("posthog"),
@@ -256,6 +258,13 @@ export const PROVIDER_SIGN_IN_ERRORS = [
   "board_invite_email_mismatch",
   "identity_in_use",
   "provider_already_linked",
+  // Organisation SSO only.
+  "sso_unavailable",
+  "sso_email_domain",
+  "sso_not_member",
+  "sso_no_seat",
+  // The account is linked to a different subject at this IdP; an admin must reset the link.
+  "sso_identity_changed",
 ] as const;
 export type ProviderSignInError = (typeof PROVIDER_SIGN_IN_ERRORS)[number];
 

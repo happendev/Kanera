@@ -70,6 +70,8 @@ export interface AuthClaims {
   // How the session was signed in. Absent on tokens minted before the claim existed and on API-key /
   // support credentials, which are treated as password sessions for MFA policy.
   amr?: AuthMethod;
+  // With amr "sso": the issuer-specific connection that signed the session in (see auth/sso/policy.ts).
+  ssoc?: string;
   apiKeyId?: string;
   apiKeyName?: string;
   // Present when a personal OAuth credential belongs to an interactive agent connection (the

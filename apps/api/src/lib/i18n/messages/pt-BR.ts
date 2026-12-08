@@ -696,6 +696,8 @@ const ptBR: ServerMessages = {
         heading: "Novo método de entrada adicionado",
         intro: ({ firstName, provider, when }) => `Olá, ${firstName}. ${provider} foi conectado à sua conta do Kanera em ${when}. Agora você pode usá-lo para entrar.`,
       },
+      // Starts a sentence in signInMethodAdded.intro, hence the capital.
+      ssoProviderName: ({ orgName }) => `O login único (SSO) de ${orgName}`,
       signInMethodRemoved: {
         subject: "Um método de entrada foi removido da sua conta do Kanera",
         preheader: "Sua conta do Kanera tem uma forma a menos de entrar.",

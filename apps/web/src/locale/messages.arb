@@ -3844,6 +3844,7 @@
       "src/app/features/account-settings/org/org.page.html",
       "src/app/features/account-settings/profile/profile.page.html",
       "src/app/features/account-settings/security/security.page.html",
+      "src/app/features/account-settings/security/sso-settings.component.ts",
       "src/app/features/account-settings/storage/storage.page.html"
     ]
   },
@@ -5809,6 +5810,7 @@
     "description": "Column heading: notification type",
     "x-files": [
       "src/app/features/account-settings/notifications/notifications.page.html",
+      "src/app/features/account-settings/security/sso-settings.component.ts",
       "src/app/features/onboarding/onboarding.page.html"
     ]
   },
@@ -6143,6 +6145,7 @@
     "description": "Button: copy to clipboard",
     "x-files": [
       "src/app/features/account-settings/notifications/notifications.page.html",
+      "src/app/features/account-settings/security/sso-settings.component.ts",
       "src/app/features/account-settings/users/users.page.html",
       "src/app/features/onboarding/onboarding.page.html",
       "src/app/features/shared/board-members-menu.popover.ts",
@@ -6726,6 +6729,305 @@
   "@3102694319394201412": {
     "x-files": [
       "src/app/features/account-settings/security/security.page.ts"
+    ]
+  },
+  "1174195529494481210": "Check the details and try again.",
+  "@1174195529494481210": {
+    "x-files": [
+      "src/app/features/account-settings/security/sso-settings.component.ts"
+    ]
+  },
+  "3618165824475952264": "Something went wrong. Try again.",
+  "@3618165824475952264": {
+    "x-files": [
+      "src/app/features/account-settings/security/sso-settings.component.ts"
+    ]
+  },
+  "3458275774433363877": "Single sign-on (SSO)",
+  "@3458275774433363877": {
+    "description": "Settings section heading",
+    "x-files": [
+      "src/app/features/account-settings/security/sso-settings.component.ts"
+    ]
+  },
+  "904112119708155836": "Let members sign in through your organisation's identity provider, such as Okta, Microsoft Entra ID, Google Workspace or Keycloak, using OpenID Connect.",
+  "@904112119708155836": {
+    "x-files": [
+      "src/app/features/account-settings/security/sso-settings.component.ts"
+    ]
+  },
+  "8867996222982340777": "Single sign-on is available on Pro.",
+  "@8867996222982340777": {
+    "x-files": [
+      "src/app/features/account-settings/security/sso-settings.component.ts"
+    ]
+  },
+  "117947662554791172": "Review plans",
+  "@117947662554791172": {
+    "description": "Link to the plan settings",
+    "x-files": [
+      "src/app/features/account-settings/security/sso-settings.component.ts"
+    ]
+  },
+  "7496031258609270314": "Identity provider",
+  "@7496031258609270314": {
+    "description": "Settings subheading - the organisation's OpenID Connect provider",
+    "x-files": [
+      "src/app/features/account-settings/security/sso-settings.component.ts"
+    ]
+  },
+  "4143780631358607416": "Redirect URI",
+  "@4143780631358607416": {
+    "description": "Field label - the URL to register as the redirect URI in the identity provider",
+    "x-files": [
+      "src/app/features/account-settings/security/sso-settings.component.ts"
+    ]
+  },
+  "495688515107146135": "Register this redirect URI in your identity provider when you create the application.",
+  "@495688515107146135": {
+    "x-files": [
+      "src/app/features/account-settings/security/sso-settings.component.ts"
+    ]
+  },
+  "2455433211811709596": "Issuer URL",
+  "@2455433211811709596": {
+    "description": "Field label - OpenID Connect issuer URL",
+    "x-files": [
+      "src/app/features/account-settings/security/sso-settings.component.ts"
+    ]
+  },
+  "5704848957984581364": "https://login.example.com",
+  "@5704848957984581364": {
+    "description": "Example identity provider URL",
+    "x-files": [
+      "src/app/features/account-settings/security/sso-settings.component.ts"
+    ]
+  },
+  "5273501066845923426": "Client ID",
+  "@5273501066845923426": {
+    "description": "Field label - OpenID Connect client ID",
+    "x-files": [
+      "src/app/features/account-settings/security/sso-settings.component.ts"
+    ]
+  },
+  "40123183895419681": "Token endpoint authentication",
+  "@40123183895419681": {
+    "x-files": [
+      "src/app/features/account-settings/security/sso-settings.component.ts"
+    ]
+  },
+  "810888510148304696": "Automatic",
+  "@810888510148304696": {
+    "x-files": [
+      "src/app/features/account-settings/security/sso-settings.component.ts"
+    ]
+  },
+  "6535310354973070697": "Client secret",
+  "@6535310354973070697": {
+    "description": "Field label - OpenID Connect client secret",
+    "x-files": [
+      "src/app/features/account-settings/security/sso-settings.component.ts"
+    ]
+  },
+  "4784671371620423202": "Turn on single sign-on",
+  "@4784671371620423202": {
+    "x-files": [
+      "src/app/features/account-settings/security/sso-settings.component.ts"
+    ]
+  },
+  "2506153392947801423": "People with an email address in a verified domain can choose Continue with SSO on the sign-in page.",
+  "@2506153392947801423": {
+    "x-files": [
+      "src/app/features/account-settings/security/sso-settings.component.ts"
+    ]
+  },
+  "7322987476484697008": "Add new people automatically",
+  "@7322987476484697008": {
+    "x-files": [
+      "src/app/features/account-settings/security/sso-settings.component.ts"
+    ]
+  },
+  "2342397793307534306": "Anyone your identity provider signs in with a verified-domain address joins as a member, if a seat is free. Otherwise they need an invitation.",
+  "@2342397793307534306": {
+    "x-files": [
+      "src/app/features/account-settings/security/sso-settings.component.ts"
+    ]
+  },
+  "4100838245334383366": "Require single sign-on",
+  "@4100838245334383366": {
+    "x-files": [
+      "src/app/features/account-settings/security/sso-settings.component.ts"
+    ]
+  },
+  "7850177437283282396": "Members with a verified-domain address must sign in through your identity provider. Owners, members with other addresses and board guests can still use their password, so you can't be locked out.",
+  "@7850177437283282396": {
+    "x-files": [
+      "src/app/features/account-settings/security/sso-settings.component.ts"
+    ]
+  },
+  "6801901111298077491": "To require single sign-on as an admin, first sign out and sign back in with Continue with SSO.",
+  "@6801901111298077491": {
+    "x-files": [
+      "src/app/features/account-settings/security/sso-settings.component.ts"
+    ]
+  },
+  "6030047472403290016": "Changing the issuer URL or client ID replaces this connection: everyone signed in through single sign-on is signed out and links their account again at their next sign-in.",
+  "@6030047472403290016": {
+    "x-files": [
+      "src/app/features/account-settings/security/sso-settings.component.ts"
+    ]
+  },
+  "2009262227316886372": "Last sign-in through single sign-on: {$WHEN}",
+  "@2009262227316886372": {
+    "x-files": [
+      "src/app/features/account-settings/security/sso-settings.component.ts"
+    ]
+  },
+  "8683867734779252990": "Save single sign-on",
+  "@8683867734779252990": {
+    "description": "Button",
+    "x-files": [
+      "src/app/features/account-settings/security/sso-settings.component.ts"
+    ]
+  },
+  "7902550922240251647": "Remove single sign-on",
+  "@7902550922240251647": {
+    "description": "Button - delete the organisation's single sign-on settings",
+    "x-files": [
+      "src/app/features/account-settings/security/sso-settings.component.ts"
+    ]
+  },
+  "7624056064168438864": "Reset a member's link",
+  "@7624056064168438864": {
+    "description": "Settings subheading - clear a member's link to the identity provider",
+    "x-files": [
+      "src/app/features/account-settings/security/sso-settings.component.ts"
+    ]
+  },
+  "4407142817587217825": "If a member's account at your identity provider was recreated, they can no longer sign in. Reset their link, and they confirm their email address at their next sign-in.",
+  "@4407142817587217825": {
+    "x-files": [
+      "src/app/features/account-settings/security/sso-settings.component.ts"
+    ]
+  },
+  "4956922566012252777": "name@example.com",
+  "@4956922566012252777": {
+    "description": "Example member email address",
+    "x-files": [
+      "src/app/features/account-settings/security/sso-settings.component.ts"
+    ]
+  },
+  "6764140984264441473": "Member's email address",
+  "@6764140984264441473": {
+    "x-files": [
+      "src/app/features/account-settings/security/sso-settings.component.ts"
+    ]
+  },
+  "5842496352856801083": "Reset link",
+  "@5842496352856801083": {
+    "description": "Button - clear a member's link to the identity provider",
+    "x-files": [
+      "src/app/features/account-settings/security/sso-settings.component.ts"
+    ]
+  },
+  "5505941408673747074": "Link reset. They can sign in with single sign-on again.",
+  "@5505941408673747074": {
+    "x-files": [
+      "src/app/features/account-settings/security/sso-settings.component.ts"
+    ]
+  },
+  "6885465987466503397": "Verified domains",
+  "@6885465987466503397": {
+    "description": "Settings subheading - email domains verified for single sign-on",
+    "x-files": [
+      "src/app/features/account-settings/security/sso-settings.component.ts"
+    ]
+  },
+  "705295626561318297": "Single sign-on only works for email addresses in domains you verify. To verify one, add a TXT record to its DNS.",
+  "@705295626561318297": {
+    "x-files": [
+      "src/app/features/account-settings/security/sso-settings.component.ts"
+    ]
+  },
+  "5014960004929658159": "Verified",
+  "@5014960004929658159": {
+    "description": "Domain status",
+    "x-files": [
+      "src/app/features/account-settings/security/sso-settings.component.ts"
+    ]
+  },
+  "991761096918819245": "Not verified",
+  "@991761096918819245": {
+    "description": "Domain status - DNS record not found yet",
+    "x-files": [
+      "src/app/features/account-settings/security/sso-settings.component.ts"
+    ]
+  },
+  "8913794084097958305": "Verify",
+  "@8913794084097958305": {
+    "description": "Button - check the domain's DNS record",
+    "x-files": [
+      "src/app/features/account-settings/security/sso-settings.component.ts",
+      "src/app/features/auth/login.page.html"
+    ]
+  },
+  "8953033926734869941": "Name",
+  "@8953033926734869941": {
+    "description": "DNS record field - the record's host name",
+    "x-files": [
+      "src/app/features/account-settings/security/sso-settings.component.ts",
+      "src/app/features/workspace-settings/api/api.page.html",
+      "src/app/features/workspace-settings/integrations/integrations.page.html"
+    ]
+  },
+  "6555318547274416232": "Value",
+  "@6555318547274416232": {
+    "description": "DNS record field - the record's content",
+    "x-files": [
+      "src/app/features/account-settings/security/sso-settings.component.ts",
+      "src/app/features/board/table-view/export.util.ts",
+      "src/app/features/board/table-view/filter-bar.component.ts",
+      "src/app/features/workspace-settings/automations/automations.page.html"
+    ]
+  },
+  "7959853880957650762": "example.com",
+  "@7959853880957650762": {
+    "description": "Example email domain",
+    "x-files": [
+      "src/app/features/account-settings/security/sso-settings.component.ts"
+    ]
+  },
+  "966975180773840600": "Domain",
+  "@966975180773840600": {
+    "x-files": [
+      "src/app/features/account-settings/security/sso-settings.component.ts"
+    ]
+  },
+  "2798094361131252150": "Add domain",
+  "@2798094361131252150": {
+    "description": "Button - add an email domain",
+    "x-files": [
+      "src/app/features/account-settings/security/sso-settings.component.ts"
+    ]
+  },
+  "7256229701818715262": "Saved. Leave blank to keep it.",
+  "@7256229701818715262": {
+    "description": "Placeholder - a client secret is already stored",
+    "x-files": [
+      "src/app/features/account-settings/security/sso-settings.component.ts"
+    ]
+  },
+  "4711611629247270533": "Remove {$domain}",
+  "@4711611629247270533": {
+    "description": "Button label",
+    "x-files": [
+      "src/app/features/account-settings/security/sso-settings.component.ts"
+    ]
+  },
+  "5771629468354203836": "Remove single sign-on? Members will sign in with their passwords or other sign-in methods instead.",
+  "@5771629468354203836": {
+    "x-files": [
+      "src/app/features/account-settings/security/sso-settings.component.ts"
     ]
   },
   "142654590491855672": "Usage",
@@ -7851,13 +8153,6 @@
       "src/app/features/auth/login.page.html"
     ]
   },
-  "8913794084097958305": "Verify",
-  "@8913794084097958305": {
-    "description": "Button: verify the code",
-    "x-files": [
-      "src/app/features/auth/login.page.html"
-    ]
-  },
   "5207635742003539443": "Sign in",
   "@5207635742003539443": {
     "description": "Button",
@@ -7910,6 +8205,12 @@
   },
   "7858768589576583715": "Invalid credentials",
   "@7858768589576583715": {
+    "x-files": [
+      "src/app/features/auth/login.page.ts"
+    ]
+  },
+  "2400274292051970218": "Your organisation requires single sign-on. Continue with SSO to sign in.",
+  "@2400274292051970218": {
     "x-files": [
       "src/app/features/auth/login.page.ts"
     ]
@@ -7994,6 +8295,36 @@
       "src/app/features/auth/provider-callback.page.ts"
     ]
   },
+  "2229318537485868329": "Single sign-on isn't available for this organisation right now. Sign in another way, or ask an admin.",
+  "@2229318537485868329": {
+    "x-files": [
+      "src/app/features/auth/provider-callback.page.ts"
+    ]
+  },
+  "9007308538482618965": "Your identity provider signed you in with an email address outside your organisation's verified domains. Ask an admin to check the single sign-on settings.",
+  "@9007308538482618965": {
+    "x-files": [
+      "src/app/features/auth/provider-callback.page.ts"
+    ]
+  },
+  "8971013860607561160": "You're not a member of this organisation yet. Ask an admin for an invitation.",
+  "@8971013860607561160": {
+    "x-files": [
+      "src/app/features/auth/provider-callback.page.ts"
+    ]
+  },
+  "2883625608913788377": "This organisation has no available seats. Ask an admin to purchase more seats.",
+  "@2883625608913788377": {
+    "x-files": [
+      "src/app/features/auth/provider-callback.page.ts"
+    ]
+  },
+  "629320547001953706": "Your account at your identity provider has changed since you last signed in. Ask an admin to reset your single sign-on link.",
+  "@629320547001953706": {
+    "x-files": [
+      "src/app/features/auth/provider-callback.page.ts"
+    ]
+  },
   "8900509084295852638": "We couldn't sign you in. Try again.",
   "@8900509084295852638": {
     "x-files": [
@@ -8035,6 +8366,7 @@
     "description": "Button",
     "x-files": [
       "src/app/features/auth/provider-callback.page.ts",
+      "src/app/features/auth/provider-sign-in.component.ts",
       "src/app/features/auth/signup.page.html",
       "src/app/features/board-mirrors/mirror-create.dialog.ts",
       "src/app/features/oauth/oauth-device.page.ts",
@@ -8110,9 +8442,48 @@
       "src/app/features/auth/provider-sign-in.component.ts"
     ]
   },
+  "8351943591470962982": "Work email",
+  "@8351943591470962982": {
+    "description": "Field label - the address the organisation's single sign-on recognises",
+    "x-files": [
+      "src/app/features/auth/provider-sign-in.component.ts"
+    ]
+  },
+  "965218006709575156": "you@company.com",
+  "@965218006709575156": {
+    "description": "Example work email address",
+    "x-files": [
+      "src/app/features/auth/provider-sign-in.component.ts"
+    ]
+  },
+  "4547752724082780624": "Continue with SSO",
+  "@4547752724082780624": {
+    "description": "Button - sign in through the organisation's own identity provider (single sign-on)",
+    "x-files": [
+      "src/app/features/auth/provider-sign-in.component.ts"
+    ]
+  },
   "6627551976444260400": "or",
   "@6627551976444260400": {
     "description": "Separator between third-party sign-in buttons and the email form",
+    "x-files": [
+      "src/app/features/auth/provider-sign-in.component.ts"
+    ]
+  },
+  "870480446657910443": "Enter your work email address.",
+  "@870480446657910443": {
+    "x-files": [
+      "src/app/features/auth/provider-sign-in.component.ts"
+    ]
+  },
+  "8467053597444269515": "Single sign-on isn't set up for that email domain. Sign in another way, or ask your admin.",
+  "@8467053597444269515": {
+    "x-files": [
+      "src/app/features/auth/provider-sign-in.component.ts"
+    ]
+  },
+  "8035939520605314683": "Couldn't reach your organisation's single sign-on. Try again.",
+  "@8035939520605314683": {
     "x-files": [
       "src/app/features/auth/provider-sign-in.component.ts"
     ]
@@ -14939,15 +15310,6 @@
     "description": "Spreadsheet export column header - sum or average",
     "x-files": [
       "src/app/features/board/table-view/export.util.ts"
-    ]
-  },
-  "6555318547274416232": "Value",
-  "@6555318547274416232": {
-    "description": "Spreadsheet export column header - the aggregate value",
-    "x-files": [
-      "src/app/features/board/table-view/export.util.ts",
-      "src/app/features/board/table-view/filter-bar.component.ts",
-      "src/app/features/workspace-settings/automations/automations.page.html"
     ]
   },
   "3208037697274205727": "Kanera summary: {$boardName}",
@@ -24625,14 +24987,6 @@
     "description": "Section heading",
     "x-files": [
       "src/app/features/workspace-settings/api/api.page.html"
-    ]
-  },
-  "8953033926734869941": "Name",
-  "@8953033926734869941": {
-    "description": "Field label",
-    "x-files": [
-      "src/app/features/workspace-settings/api/api.page.html",
-      "src/app/features/workspace-settings/integrations/integrations.page.html"
     ]
   },
   "5590086849807274701": "Scope",

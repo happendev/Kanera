@@ -53,8 +53,9 @@ export interface AnalyticsEventMap {
     event_version: number;
   };
   signup_step: { step: SignupStep; error_code?: string; event_version: number };
-  sign_in_provider_selected: { provider: SignInProvider; auth_page: ProviderAuthPage; event_version: number };
-  sign_in_provider_step: { step: ProviderSignInStep; provider?: SignInProvider; error_code?: string; event_version: number };
+  // "sso": an organisation's own identity provider.
+  sign_in_provider_selected: { provider: SignInProvider | "sso"; auth_page: ProviderAuthPage; event_version: number };
+  sign_in_provider_step: { step: ProviderSignInStep; provider?: SignInProvider | "sso"; error_code?: string; event_version: number };
   import_started: { import_source: ImportSource };
   premium_feature_attempted: PlanLimitAnalyticsProperties & { premium_feature: PremiumFeature };
   plan_limit_warning_seen: PlanLimitAnalyticsProperties;

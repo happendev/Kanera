@@ -11,6 +11,7 @@ import { withSignedMedia } from "../lib/media-keys.js";
 import { getEntitlements } from "../lib/tier-limits.js";
 import { newRefreshToken } from "./jwt.js";
 import { mfaEnrollmentRequiredFor } from "./mfa-policy.js";
+import { assertSsoSatisfied, sessionSsoOrganisation } from "./sso/policy.js";
 
 export const REFRESH_COOKIE = "kanera_rt";
 
@@ -95,6 +96,8 @@ export async function issueUserSession(
   // Carried into the access token and the refresh family so refresh and org switches keep applying
   // the same MFA rule. Authenticated callers pass the current session's method.
   authMethod: AuthMethod = "password",
+  // With authMethod "sso": the immutable connection that authenticated the session. Carried like authMethod.
+  connectionId: string | null = null,
 ) {
   const context = knownContext ?? await resolveActiveOrganisationContext(userId, requestedClientId);
   const active = context.active;
@@ -103,12 +106,16 @@ export async function issueUserSession(
   // acceptance, organisation creation/switch, post-deletion fallback). Enforcing the organisation's MFA
   // policy here means an account can never receive tokens for an organisation that /auth/refresh
   // would immediately refuse; callers return the challenge and the client completes enrollment.
-  const enrollment = await mfaEnrollmentRequiredFor(userId, active, authMethod);
+  // SSO before MFA: a session the organisation's IdP requirement refuses should not first walk the
+  // person through enrolling a second factor.
+  const ssoClientId = await sessionSsoOrganisation(userId, authMethod, connectionId);
+  await assertSsoSatisfied(userId, active, authMethod, ssoClientId);
+  const enrollment = await mfaEnrollmentRequiredFor(userId, active, authMethod, ssoClientId, connectionId);
   if (enrollment) return enrollment;
   await db.update(users).set({ activeClientId: active.clientId, updatedAt: new Date() }).where(eq(users.id, userId));
-  const accessToken = app.jwt.sign({ sub: userId, cid: active.clientId, role: active.role, amr: authMethod });
+  const accessToken = app.jwt.sign({ sub: userId, cid: active.clientId, role: active.role, amr: authMethod, ...(connectionId ? { ssoc: connectionId } : {}) });
   const refresh = newRefreshToken();
-  await db.insert(refreshTokens).values({ userId, tokenHash: refresh.hash, expiresAt: refresh.expiresAt, authMethod });
+  await db.insert(refreshTokens).values({ userId, tokenHash: refresh.hash, expiresAt: refresh.expiresAt, authMethod, ssoConnectionId: connectionId });
   reply.setCookie(REFRESH_COOKIE, refresh.raw, refreshCookieOptions());
   return { status: "authenticated" as const, accessToken, user: await authUserPayload(userId, active.clientId, context.organisations) };
 }

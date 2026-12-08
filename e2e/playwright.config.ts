@@ -30,6 +30,8 @@ const serviceEnv = {
   // CLI OAuth exercises repeated discovery, polling and MCP delegation from one loopback IP.
   // Keep the limiter enabled without making these functional tests depend on minute boundaries.
   PUBLIC_API_IP_RATE_LIMIT_PER_MINUTE: "1000",
+  // Organisation SSO verifies domains through the stub IdP's TXT records instead of real DNS.
+  KANERA_TEST_DNS_TXT_URL: `http://localhost:${ports.oidc}/dns`,
 };
 
 function apiProcess(script: string, logName: string, port: number) {
@@ -89,6 +91,15 @@ export default defineConfig({
       },
       reuseExistingServer: false,
       timeout: 120_000,
+      stdout: "pipe",
+      stderr: "pipe",
+    },
+    {
+      // Stub OpenID Connect provider (and DNS TXT source) for organisation single sign-on.
+      command: `node support/oidc-stub.mjs ${ports.oidc} > "$KANERA_E2E_ARTIFACT_DIR/oidc-stub.log" 2>&1`,
+      url: `http://localhost:${ports.oidc}/health`,
+      reuseExistingServer: false,
+      timeout: 30_000,
       stdout: "pipe",
       stderr: "pipe",
     },

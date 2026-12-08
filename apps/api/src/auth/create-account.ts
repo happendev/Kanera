@@ -7,8 +7,10 @@ import {
   inviteWorkspaceGrants,
   userAcquisitions,
   userIdentities,
+  userSsoIdentities,
   users,
   workspaceMembers,
+  type AuthMethod,
   type SignInProvider,
   type User,
 } from "@kanera/shared/schema";
@@ -31,6 +33,7 @@ import { getConfiguredS3StorageConfig } from "../lib/storage/index.js";
 import { assertOrgMemberLimit, assertSeatPoolAvailable } from "../lib/tier-limits.js";
 import { hashOpaqueToken } from "../lib/tokens.js";
 import { emitToClientDurable } from "../realtime/emit.js";
+import { findSsoConnectionForEmail, ssoRequiredError } from "./sso/policy.js";
 
 type AnalyticsAttribution = dto.SignupBody["analyticsAttribution"];
 
@@ -40,7 +43,7 @@ export function isUniqueViolation(err: unknown): boolean {
   return isUniqueViolation((err as { cause?: unknown }).cause);
 }
 
-function activeInviteCondition(token: string) {
+export function activeInviteCondition(token: string) {
   return and(
     eq(inviteTokens.tokenHash, hashOpaqueToken(token)),
     isNull(inviteTokens.revokedAt),
@@ -119,6 +122,13 @@ export type CreateAccountParams = {
   boardInvitation: RedeemableBoardInvitation | null;
   analyticsAttribution?: AnalyticsAttribution;
   identity?: { provider: SignInProvider; subject: string; email: string };
+  /** An organisation IdP's subject to link (organisation SSO sign-up). */
+  ssoIdentity?: { connectionId: string; subject: string; email: string };
+  /**
+   * Organisation SSO with automatic membership: join this organisation as a member instead of
+   * creating one. Ignored when `inviteToken` is set, which joins with the invitation's role and grants.
+   */
+  joinClientId?: string;
 };
 
 export type CreatedAccount = {
@@ -128,6 +138,8 @@ export type CreatedAccount = {
   orgName: string;
   orgRole: "owner" | "admin" | "member";
   acceptedInvite: boolean;
+  /** Joined through organisation SSO automatic membership rather than an invitation. */
+  joinedThroughSso: boolean;
   boardGrants: AppliedInviteBoardGrants;
   redeemedInvite: { invitation: RedeemableBoardInvitation; grants: BoardInvitationGrant[] } | null;
   boardInviteRedirect: string | null;
@@ -145,6 +157,7 @@ export async function createAccount(params: CreateAccountParams): Promise<Create
     let orgRole: "owner" | "admin" | "member";
     let workspaceGrants: Array<{ workspaceId: string; role: "admin" | "member" }> = [];
     let acceptedInvite = false;
+    let joinedThroughSso = false;
     let acceptedInviteId: string | null = null;
     let redeemedInvite: { invitation: RedeemableBoardInvitation; grants: BoardInvitationGrant[] } | null = null;
     const boardInvitation = params.boardInvitation;
@@ -167,6 +180,15 @@ export async function createAccount(params: CreateAccountParams): Promise<Create
       orgName = invite.orgName;
       orgRole = invite.orgRole;
       acceptedInviteId = invite.id;
+      // Refuse any signup the organisation's SSO requirement would not sign in (a password, or
+      // Google/Microsoft/GitHub) before committing its membership, grants or credentials, rather
+      // than creating the account and then refusing its first session.
+      if (orgRole !== "owner") {
+        const sso = await findSsoConnectionForEmail(params.email, tx);
+        if (sso?.connection.requireSso && sso.connection.clientId === clientId && params.ssoIdentity?.connectionId !== sso.connection.id) {
+          throw ssoRequiredError();
+        }
+      }
       // Hard gate on the free-tier member cap: this is the point where a person actually joins
       // the org. Runs inside the signup transaction; the helper takes a tenant row lock so
       // concurrent invite acceptances serialize and cannot race past the cap. On trials the free cap
@@ -177,6 +199,23 @@ export async function createAccount(params: CreateAccountParams): Promise<Create
         .select({ workspaceId: inviteWorkspaceGrants.workspaceId, role: inviteWorkspaceGrants.role })
         .from(inviteWorkspaceGrants)
         .where(eq(inviteWorkspaceGrants.inviteId, invite.id));
+    } else if (params.joinClientId) {
+      // Organisation SSO automatic membership: the organisation's IdP vouched for an address in a
+      // domain the organisation verified. Joining an existing organisation is treated as an accepted
+      // invitation everywhere downstream (no trial, roster events), with no workspace grants.
+      const [client] = await tx
+        .select({ id: clients.id, name: clients.name })
+        .from(clients)
+        .where(and(eq(clients.id, params.joinClientId), isNull(clients.suspendedAt), isNull(clients.deletedAt)))
+        .limit(1);
+      if (!client) throw unauthorized("organisation unavailable");
+      await assertOrgMemberLimit(client.id, tx);
+      await assertSeatPoolAvailable(client.id, tx);
+      acceptedInvite = true;
+      joinedThroughSso = true;
+      clientId = client.id;
+      orgName = client.name;
+      orgRole = "member";
     } else {
       const [client] = await tx
         .insert(clients)
@@ -229,6 +268,15 @@ export async function createAccount(params: CreateAccountParams): Promise<Create
         provider: params.identity.provider,
         providerSubject: params.identity.subject,
         email: params.identity.email,
+        lastUsedAt: new Date(),
+      });
+    }
+    if (params.ssoIdentity) {
+      await tx.insert(userSsoIdentities).values({
+        userId: user!.id,
+        connectionId: params.ssoIdentity.connectionId,
+        subject: params.ssoIdentity.subject,
+        email: params.ssoIdentity.email,
         lastUsedAt: new Date(),
       });
     }
@@ -310,6 +358,7 @@ export async function createAccount(params: CreateAccountParams): Promise<Create
       orgName: orgName!,
       orgRole,
       acceptedInvite,
+      joinedThroughSso,
       boardGrants,
       redeemedInvite,
       boardInviteRedirect: redeemedInvite ? `/b/${redeemedInvite.grants[0]!.boardId}` : null,
@@ -323,7 +372,7 @@ export async function createAccount(params: CreateAccountParams): Promise<Create
  */
 export async function announceCreatedAccount(app: FastifyInstance, result: CreatedAccount, context: {
   analyticsAttribution?: AnalyticsAttribution;
-  signInMethod: "password" | SignInProvider;
+  signInMethod: AuthMethod;
   fallbackLocale: Locale;
   log: FastifyBaseLogger;
 }) {
@@ -446,9 +495,10 @@ export async function announceCreatedAccount(app: FastifyInstance, result: Creat
       orgWide: result.workspaceIds.length === 0
         && isClientAdminRole(result.orgRole),
       actorId: result.user.id,
-      joinSource: "invitation",
+      // "direct" records nothing: an SSO join is not an invitation acceptance.
+      joinSource: result.joinedThroughSso ? "direct" : "invitation",
     });
-    await notifyAdminsOrgInviteAccepted(app, {
+    if (!result.joinedThroughSso) await notifyAdminsOrgInviteAccepted(app, {
       acceptedUserId: result.user.id,
       acceptedByName: result.user.displayName,
       acceptedByEmail: result.user.email,

@@ -617,6 +617,7 @@ const nl: ServerMessages = {
         heading: "Nieuwe inlogmethode toegevoegd",
         intro: ({ firstName, provider, when }) => `Hallo ${firstName}, ${provider} is op ${when} gekoppeld aan je Kanera-account. Je kunt er nu mee inloggen.`,
       },
+      ssoProviderName: ({ orgName }) => `de single sign-on van ${orgName}`,
       signInMethodRemoved: {
         subject: "Er is een inlogmethode verwijderd uit je Kanera-account",
         preheader: "Je Kanera-account heeft een inlogmethode minder.",

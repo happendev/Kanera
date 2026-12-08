@@ -3194,14 +3194,63 @@
         "apps/api/src/modules/lists/routes.ts"
       ],
       "directValidator": "dto.reorderLaneBody.parse(req.body"
+    },
+    "v36316a323c4c": {
+      "status": "validated",
+      "reason": "Runtime schema: dto.ssoDomainParams. Zod enforces declared fields; unrecognised object keys follow that schema's strip/strict policy. The id is also scoped to the caller's organisation in the query.",
+      "references": [
+        "apps/api/src/modules/sso/routes.ts"
+      ],
+      "directValidator": "dto.ssoDomainParams.parse(req.params"
+    },
+    "vcfc20def2f50": {
+      "status": "validated",
+      "reason": "Runtime schema: dto.ssoBeginBody. Zod enforces declared fields; unrecognised object keys follow that schema's strip/strict policy. The email only selects a connection by its verified domain and becomes the login_hint; returnUrl must be a same-origin path; invite tokens are only stored.",
+      "references": [
+        "apps/api/src/auth/providers/routes.ts"
+      ],
+      "directValidator": "dto.ssoBeginBody.parse(req.body"
+    },
+    "v7f276a04b52b": {
+      "status": "validated",
+      "reason": "Inline Zod object: optional code (max 4096), state (max 512) and provider error (max 256). The raw query string is then passed whole to openid-client, which checks state and iss and redeems the code with PKCE and nonce; no query value is echoed. Scoped email claims may come from subject-checked UserInfo. A first link requires a verified address or a mailbox code.",
+      "references": [
+        "apps/api/src/auth/providers/routes.ts",
+        "apps/api/src/auth/sso/oidc.ts"
+      ],
+      "directValidator": "}).parse(req.query"
+    },
+    "v3cf04654abda": {
+      "status": "validated",
+      "reason": "Runtime schema: dto.ssoConnectionBody. Zod enforces declared fields; unrecognised object keys follow that schema's strip/strict policy. The issuer URL is also checked by assertSsoIssuerUrlAllowed and fetched only through the SSRF-guarded outbound client.",
+      "references": [
+        "apps/api/src/modules/sso/routes.ts"
+      ],
+      "directValidator": "dto.ssoConnectionBody.parse(req."
+    },
+    "vd4bcd1890c7e": {
+      "status": "validated",
+      "reason": "Runtime schema: dto.ssoDomainBody. Zod enforces declared fields; unrecognised object keys follow that schema's strip/strict policy.",
+      "references": [
+        "apps/api/src/modules/sso/routes.ts"
+      ],
+      "directValidator": "dto.ssoDomainBody.parse(req."
+    },
+    "v8d6584ba9eeb": {
+      "status": "validated",
+      "reason": "Runtime schema: dto.ssoResetLinkBody. Zod enforces declared fields; unrecognised object keys follow that schema's strip/strict policy. The email only selects a link on the caller's own organisation's connection.",
+      "references": [
+        "apps/api/src/modules/sso/routes.ts"
+      ],
+      "directValidator": "dto.ssoResetLinkBody.parse(req."
     }
   },
   "evidenceFiles": {
-    "apps/api/src/auth/plugin.ts": "00e5c813bba04d26d00219e37a110d1fee87696e46e55e4df2bb594c2e9b9aaa",
+    "apps/api/src/auth/plugin.ts": "8958d6c58734b5dfb5b390923254af383513b79b8e157aaeb57da1f16919701b",
     "apps/api/src/public-api-server.ts": "f43719873d6b03137063d0bd895e8cab4568ac8f86ccd055f41b9e62786b7d86",
-    "apps/api/src/server.ts": "9771654cfba24235c0f45b106836ff143c5082ffa3aadd55cacbafde39187f0c",
+    "apps/api/src/server.ts": "cf1ec76d806e5adade93e736b6250b85057cf78829e7ab01d93d84fca44ce251",
     "apps/api/src/admin/plugin.ts": "285e7dd8ce6eefcd51458f4ab7c68423c884d81645526e6d806616a33a2139da",
-    "apps/api/src/auth/routes.ts": "4e3e8317fefe56735846d1eeff21aa4fdce4c9549ff129cb1c2d869299c9eb01",
+    "apps/api/src/auth/routes.ts": "c6ec437c8b4cf09b3fb2e5c091cdc39f22210c4846ccbaf512cfc10e6f452cba",
     "apps/api/src/admin/auth.routes.ts": "b42ac02979a883eeca671cb2b989567c2978db84310b7063730b8de54d44bee2",
     "apps/api/src/admin/admins.routes.ts": "8c696e83e8a8973d169c86578d2958c9a64033a590ace0bbcddf4628080b6210",
     "apps/api/src/admin/demo.routes.ts": "4ffe3dee2bbeac719ca65c80f98089faae68408cf48c07edb787d19c9ae5f294",
@@ -3239,7 +3288,7 @@
     "apps/api/src/modules/cards/update.routes.ts": "c73412b126218727ccf08fd2dcf57b6a8449b5dd87a80ad5056a7c69d7d01629",
     "apps/api/src/modules/cards/upload-links.routes.ts": "8ed8a7aa9012e97c7c51fa57655cc5db3d38ad30b2f503e8599a4d8919a1654e",
     "apps/api/src/modules/checklist-templates/routes.ts": "4d33fa9b84d01cf7424e9c0b5fec8d9c96b800880f5f1322f9a86d6bdf8195e2",
-    "apps/api/src/modules/clients/routes.ts": "6cf9e2f0b3e26f5965146d62c9f20c89ee2a9c7d5d7ba0bfeeb45f0629316612",
+    "apps/api/src/modules/clients/routes.ts": "7f767544927579df650285af990d2ff0c86d4feed1308f9ac8ed6dcad1774724",
     "apps/api/src/modules/clients/storage.ts": "83ca11d4eadc29c6307f5812f6d7be354add723ea34a524a0cda58fcc3b8b47d",
     "apps/api/src/modules/clients/users.ts": "b40fe28bb8cc067c0844f648b7449d66fc85ebe966ad15920f80d9ca36fc0252",
     "apps/api/src/modules/comments/routes.ts": "0cb3eb034ff960dec961bc6552784600e19a1d1ea5ed05bde7496f2ef49bac88",
@@ -3257,7 +3306,7 @@
     "apps/api/src/modules/integrations/routes.ts": "1da7fd65e5976af831fc4bf766918201fb1d93068bd4d5cebcad19a83ca61df7",
     "apps/api/src/modules/integrations/webhook-endpoint.routes.ts": "49a859431c0139634b24bb556938887bad63bf712e929ab42a5d2630aef44d3c",
     "apps/api/src/modules/internal-links/routes.ts": "8016a7a045dfa5a380e985fd6a11978563a4315aab261f3f5fca5ca96ee00779",
-    "apps/api/src/modules/invites/routes.ts": "752520207a09a195f4da16e7e34ca657cf9f65da60b0eeddef88f13e152495e4",
+    "apps/api/src/modules/invites/routes.ts": "4a62dcb68c8ce194e95ab8dc74ee2f46cd8686a51f74960c43dc291496c8b2d6",
     "apps/api/src/modules/lists/routes.ts": "f6bfebc9cfafe636e79bfe25b118d82e7df21601fc58ae15f8f96d846f4e3998",
     "apps/api/src/modules/media/routes.ts": "f75c31cfcd20c3d80272b7f829237d90dae4c1a6e0a5cdb812a1f5df3d86929d",
     "apps/api/src/modules/notes/routes.ts": "6a36cea7ae8bb4347fe4aa17c8740156b4a9f5a62d460a8ad378a1df4662d2a5",
@@ -3284,7 +3333,7 @@
     "packages/shared/src/dto/admin.ts": "a6f589b237dd488fd5e13cd77511c423273396b69254fa0bcefde3655c9c602d",
     "packages/shared/src/dto/agent-runs.ts": "d3dc222cdf706d2016f438793a319e0ef13357daa0928e119a9de0e64aa1a00f",
     "packages/shared/src/dto/agent-work.ts": "f55563b39e8b17f89ea14fa44b6a6dfa478301266309257012f9959f4930eb35",
-    "packages/shared/src/dto/auth.ts": "b40746afdd27e7ecb06dcf49cbde544aff7235db3903e44574273bb0abefa30e",
+    "packages/shared/src/dto/auth.ts": "47452dd9301f994f7d992f80ed75c65f653c401d358be9189173937cb017bfe7",
     "packages/shared/src/dto/automations.ts": "5d20b00ed8f51bb7d04041c95d8152e03269218be3681529a72b9d63977d5b97",
     "packages/shared/src/dto/board-export.ts": "f42bfaf4b327b143dc32b967e29628026266008f175cd2039f931c92155d14d1",
     "packages/shared/src/dto/board-invitations.ts": "ba6219296eff3990069572bb849a5141c68de66dba3c88da4a4cd253036790ee",
@@ -3311,7 +3360,7 @@
     "packages/shared/src/dto/github-links.ts": "77cad54df7e458c20afdc594162182d1c913d3b9bb200149cf441a13f67cb448",
     "packages/shared/src/dto/home.ts": "39d61a810e225bbb4e5215f2f040def7d3190bc12d4ac4b5c8a49bc7745cd7b9",
     "packages/shared/src/dto/imports.ts": "ed8bb089bf1420b377a52d18811b3c0afee4e265ec0b6247e32396dfb603b5d0",
-    "packages/shared/src/dto/index.ts": "ba4ef0e30d3592c96e03d3c6b57392a913a3c17c4f11ec515f5df97fd28e85cd",
+    "packages/shared/src/dto/index.ts": "ff731b4f47fe7bc35acd1f9de9ef5daea4546e762b63d635af427de9314637c9",
     "packages/shared/src/dto/internal-links.ts": "efc5d2f210c878566baa2961f11de4470da808c74da38ecf6a256dd02b2e720f",
     "packages/shared/src/dto/invites.ts": "5792f134ce0e7bbd9cc6b58748ffbe7e78cd7a8dc8b2bd3e0ec23ce5c5e65588",
     "packages/shared/src/dto/lists.ts": "59dd5e41a6b349186e013f23db13406be9ce4d69dee9c9511fa881a9560dc608",
@@ -3351,7 +3400,7 @@
     "apps/api/src/lib/input-text.ts": "c6f2ea6a391462fb231b8a0591984c95e38a1fcebfa879f7d71c8f00eebab1c0",
     "apps/api/src/lib/internal-links.ts": "0aacee4439ce2bd6f8affaf29a03354b479f4bce05d4b09f33cc5b2dfda248d3",
     "apps/api/src/lib/outbound-http.ts": "7a387ce82572358de94fed484beb22a7fb6a27228f86a37a76cdb0944642c2b5",
-    "apps/api/src/lib/ssrf.ts": "2a457bc1fd0e854bc560ccd88a067def656719550395dfdc23ab4f35b4d85dcd",
+    "apps/api/src/lib/ssrf.ts": "50006bf6140b778b85418bb741e0570c83b5278a8bb730169bf6e9501d45a152",
     "apps/api/src/lib/web-push.ts": "44983fd2d0d27ffdfe31ffe971236e618ce0a7b766ca531b64750d2b1e3416fd",
     "apps/api/src/lib/push-queue.ts": "f2a85b1551dbb73d06fdabe5fff3c6ad384dcb0d0e7753e864b448d3073f84ba",
     "apps/api/src/lib/webhooks.ts": "2e7edab3496c8957a3ce90327574032f4b4382f306ada59b39aa892d15d3a08e",
@@ -3370,10 +3419,10 @@
     "packages/shared/src/schema/note.ts": "5797b18441e9ed8bcc431eec6c56ea3ec545ec137f107b4803cb793c3329195c",
     "packages/shared/src/schema/workspace.ts": "7a2bbeebcf08a57af48a2a264947edb618b53938f29bcb3c93b1144f3c5a46df",
     "apps/api/src/modules/imports/colors.ts": "3f1e32150dadf198c69328b1ad048821a97706f0913d2042eb93e77536d1ab75",
-    "apps/api/src/env.ts": "05962e216ff9676371ab682bd24e9d018e7e858483154b28124c680d13c4a1bd",
+    "apps/api/src/env.ts": "d8e74bfffd7107808fe4072fc219b938eb83c8e916c10c636a869168b909c1d7",
     "apps/api/src/modules/media/authorise-media.ts": "eaa61def92d95aca4e899ce12bc688e36eb355e158f995caa7947b4582684e59",
     "apps/api/src/lib/mcp-event-webhooks.ts": "72137c18b5a80b256ab3f18159fba65341842ea0d772d83483dbc2d7b410ce9a",
-    "apps/api/src/auth/providers/routes.ts": "d6fbe81f68585acd58f6709534ed5921b763833c0b941133e5a4b13c4ee627b1",
+    "apps/api/src/auth/providers/routes.ts": "a222be47da73b2cfcfaabc95fbd6f08fb2065e702980bff42d6f321a83143c04",
     "apps/api/src/modules/imports/csv/spreadsheet.ts": "f19dbe0059fd885dcd7e2cdbc7b11ac9496c2c11b44402cac8fdb15406555ff0",
     "apps/api/src/modules/imports/csv/workbook-size.ts": "437ebcd8aa35bee0aaa545cec1e34f5f9efade23abc9b1d489cf5e758399c133"
   },
@@ -3819,9 +3868,17 @@
       "cookies": "v66f21e980a63"
     },
     "apps/api/src/auth/providers/routes.ts#http:GET /auth/providers/:provider/callback": {
-      "handlerSha256": "657740bc72cddf63cf05f99d881c099f09a18e0c034be26b65f3237e08ac2d6e",
+      "handlerSha256": "480cbc79b1b98686f93c4ff2b8c77e534679720510b418937dac102f197909ba",
       "params": "v7189e398e39c",
       "query": "vf9f7cb7310c0",
+      "body": "v322750628d67",
+      "headers": "v990063495562",
+      "cookies": "vd22f053886ab"
+    },
+    "apps/api/src/auth/providers/routes.ts#http:GET /auth/sso/callback": {
+      "handlerSha256": "9468ed4eaec10c0f85e0df768a15d2fb15607b76cc830b0f74f3622baac868e2",
+      "params": "v322750628d67",
+      "query": "v7f276a04b52b",
       "body": "v322750628d67",
       "headers": "v990063495562",
       "cookies": "vd22f053886ab"
@@ -3843,12 +3900,20 @@
       "cookies": "v66f21e980a63"
     },
     "apps/api/src/auth/providers/routes.ts#http:POST /auth/providers/complete": {
-      "handlerSha256": "610a79eb6ba992de1564c73a9eaec871741b129e2091984d7c04e3387a27915b",
+      "handlerSha256": "6a53039d87f845fffeda922fd71b1cd5f0e570b328ea6aad3904c187aeff7f52",
       "params": "v322750628d67",
       "query": "v322750628d67",
       "body": "v5e0bad4a7704",
       "headers": "v990063495562",
       "cookies": "vd22f053886ab"
+    },
+    "apps/api/src/auth/providers/routes.ts#http:POST /auth/sso/begin": {
+      "handlerSha256": "4ac5d3f2359466917d84045dea65c00cbe96f71dabf067baf91ca2361947a04f",
+      "params": "v322750628d67",
+      "query": "v322750628d67",
+      "body": "vcfc20def2f50",
+      "headers": "v990063495562",
+      "cookies": "v66f21e980a63"
     },
     "apps/api/src/auth/routes.ts#http:DELETE /auth/me/avatar": {
       "handlerSha256": "2a68cf0c9a56c0bcb935fec1d02cb63f2b03f43e0cf7d66224e0dd007b695722",
@@ -3867,7 +3932,7 @@
       "cookies": "v66f21e980a63"
     },
     "apps/api/src/auth/routes.ts#http:GET /auth/config": {
-      "handlerSha256": "646282b0f41a5c25673b6745d3eb49e93dd2f6d06511f73b687beff3155ccb2c",
+      "handlerSha256": "3f67cd93881ebc83851e92b13839003252c7fcf6251c7d9d1989a354888afbf5",
       "params": "v322750628d67",
       "query": "v322750628d67",
       "body": "v322750628d67",
@@ -3915,7 +3980,7 @@
       "cookies": "v66f21e980a63"
     },
     "apps/api/src/auth/routes.ts#http:POST /auth/login": {
-      "handlerSha256": "6f1a6fcab3f51a15c630ca02883530f6a8e7f5b171e8c9592eb83789b092d650",
+      "handlerSha256": "9e1dc1cb122ee2086224ed71fcb262c670b4cfbf9e87550ec971cf975aac694b",
       "params": "v322750628d67",
       "query": "v322750628d67",
       "body": "v91af5d2c39df",
@@ -3939,7 +4004,7 @@
       "cookies": "v66f21e980a63"
     },
     "apps/api/src/auth/routes.ts#http:POST /auth/me/email": {
-      "handlerSha256": "6078ec26eb041ee68a93dbaa3f86abaa193374665e1373695bdd34684bbb3079",
+      "handlerSha256": "0717bac768bf78a430cf32dbacd5444641bdfa68f1061404acda316f5fc4dbf0",
       "params": "v322750628d67",
       "query": "v322750628d67",
       "body": "v6c378f67a181",
@@ -3947,7 +4012,7 @@
       "cookies": "v66f21e980a63"
     },
     "apps/api/src/auth/routes.ts#http:POST /auth/me/email/request-verification": {
-      "handlerSha256": "720582798cd2acfefa58a48a5b630a58f7c3897f5693dcc01f79f134bbff67d2",
+      "handlerSha256": "90d183f0d5ae66d29e63f7beb2bb58882a8160676c64277f1a2050c30d450312",
       "params": "v322750628d67",
       "query": "v322750628d67",
       "body": "v05c5a7e2c15f",
@@ -3987,7 +4052,7 @@
       "cookies": "v66f21e980a63"
     },
     "apps/api/src/auth/routes.ts#http:POST /auth/mfa/required/enroll": {
-      "handlerSha256": "48a2f393590f87cc875bafbad9770fb194136e11f1399397d6a2445c929fdf85",
+      "handlerSha256": "1112e9012665d8021131bdf7107756513454d56b89db69a013b69b3ac4ea55bb",
       "params": "v322750628d67",
       "query": "v322750628d67",
       "body": "v0ebddc56f281",
@@ -3995,7 +4060,7 @@
       "cookies": "v66f21e980a63"
     },
     "apps/api/src/auth/routes.ts#http:POST /auth/mfa/required/enroll/acknowledge": {
-      "handlerSha256": "ce929e370023df71a7d3d48f390e99972643d343120a85b1e5dcb385214a6c01",
+      "handlerSha256": "7306320a9bf6811aa6ceee1283290c61119caaf6c3628d82b8cca78b7a193d16",
       "params": "v322750628d67",
       "query": "v322750628d67",
       "body": "v0ebddc56f281",
@@ -4003,7 +4068,7 @@
       "cookies": "v66f21e980a63"
     },
     "apps/api/src/auth/routes.ts#http:POST /auth/mfa/required/enroll/confirm": {
-      "handlerSha256": "a61e07a9379c89bca161d9a76706d158af055aaa7b09e3f5620562aea4f28ebb",
+      "handlerSha256": "d4a887cd00fbaa7a43401d5f71d4cbd974d8b6037513dcf520966cd7627432ca",
       "params": "v322750628d67",
       "query": "v322750628d67",
       "body": "v4f7f6507ac08",
@@ -4011,7 +4076,7 @@
       "cookies": "v66f21e980a63"
     },
     "apps/api/src/auth/routes.ts#http:POST /auth/mfa/verify": {
-      "handlerSha256": "927c0d1d8254cedfa0e784a1df70d6c2a2ee85b23eff36f60ad3458c47476274",
+      "handlerSha256": "d0815d91497db73f03f35eee658ba4d66e4ca3bf23b0773b187ee602259fa2ab",
       "params": "v322750628d67",
       "query": "v322750628d67",
       "body": "ve66669a24936",
@@ -4019,7 +4084,7 @@
       "cookies": "v66f21e980a63"
     },
     "apps/api/src/auth/routes.ts#http:POST /auth/refresh": {
-      "handlerSha256": "bd49db7d439969c8dbd5cbaf80874dc515b40a1498a9b12e02bbe2cd153b0eea",
+      "handlerSha256": "ca4cd657ea32664168ba7b69ef08b34ea44471abb9499d3a03aa6196eb6253f6",
       "params": "v322750628d67",
       "query": "v322750628d67",
       "body": "v9cda37b27a61",
@@ -4043,7 +4108,7 @@
       "cookies": "v66f21e980a63"
     },
     "apps/api/src/auth/routes.ts#http:POST /auth/signup": {
-      "handlerSha256": "84888d15793e45e7db918e10d7d01946f65ea67a2e291e3e28dcb1e125e46cc6",
+      "handlerSha256": "032c99524f137023eebb8c3e558e4873104c46eeafb4f4bd5312e37ad63aa489",
       "params": "v322750628d67",
       "query": "v322750628d67",
       "body": "v74d905ff908c",
@@ -4059,7 +4124,7 @@
       "cookies": "v66f21e980a63"
     },
     "apps/api/src/auth/routes.ts#http:POST /auth/switch-org": {
-      "handlerSha256": "19bc80dbff4ebea15c8d8cd16fdccd862778c076081d42e22e082553c811f3e5",
+      "handlerSha256": "c0b5b0047623f800958f0c54c30f5bc467a9c578ff5503fbf785c1cbd892aa2d",
       "params": "v322750628d67",
       "query": "v322750628d67",
       "body": "v77208276ce68",
@@ -5188,7 +5253,7 @@
       "cookies": "v66f21e980a63"
     },
     "apps/api/src/modules/clients/routes.ts#http:DELETE /clients/me": {
-      "handlerSha256": "1e242750710b49aac14522f21d28cd2fe93f33da68afecabea70eecffe7a4003",
+      "handlerSha256": "d1f9f2e4e56553c4a6bf27c63cebb7962f9f4d1f178573dcfaf60e04a5d1611b",
       "params": "v322750628d67",
       "query": "v322750628d67",
       "body": "v52cec4ccace4",
@@ -5236,7 +5301,7 @@
       "cookies": "v66f21e980a63"
     },
     "apps/api/src/modules/clients/routes.ts#http:POST /clients": {
-      "handlerSha256": "8907ec27a4c20c38b0dde41588750f3b7993977cd7560360f91c839b24853a90",
+      "handlerSha256": "215270da5c03a059d3d471d21270e39eea1a7ca4a5b3bff753b304284b9b1e87",
       "params": "v322750628d67",
       "query": "v322750628d67",
       "body": "v7c409ccbd163",
@@ -6085,7 +6150,7 @@
       "cookies": "v66f21e980a63"
     },
     "apps/api/src/modules/invites/routes.ts#http:POST /invites/accept": {
-      "handlerSha256": "16574c8d9cddb5726e5da38a3e2db97fddf1e94571f9858542727f26acb9bc32",
+      "handlerSha256": "c5047185ffb1a9048673b4f6bee85f25866a99180c7a600c8e064ef732e5ae36",
       "params": "v322750628d67",
       "query": "v322750628d67",
       "body": "ve5401a275bc4",
@@ -6761,6 +6826,62 @@
       "params": "v495d843885f0",
       "query": "v322750628d67",
       "body": "v43735d1e1c20",
+      "headers": "v990063495562",
+      "cookies": "v66f21e980a63"
+    },
+    "apps/api/src/modules/sso/routes.ts#http:DELETE /clients/me/sso": {
+      "handlerSha256": "41458139c4a087689361061af4dec42db0fda176c7eae478e3a604832f2cbf3e",
+      "params": "v322750628d67",
+      "query": "v322750628d67",
+      "body": "v322750628d67",
+      "headers": "v990063495562",
+      "cookies": "v66f21e980a63"
+    },
+    "apps/api/src/modules/sso/routes.ts#http:DELETE /clients/me/sso/domains/:domainId": {
+      "handlerSha256": "bd0668ea514b4a664e8b7a697f2d3657ebbf4d67b598efde8f5068e65c14ac84",
+      "params": "v36316a323c4c",
+      "query": "v322750628d67",
+      "body": "v322750628d67",
+      "headers": "v990063495562",
+      "cookies": "v66f21e980a63"
+    },
+    "apps/api/src/modules/sso/routes.ts#http:GET /clients/me/sso": {
+      "handlerSha256": "76b1cafa6570b7140701862710cd2bf1e557dc611d4b7c87a8ccf7dd017d96ca",
+      "params": "v322750628d67",
+      "query": "v322750628d67",
+      "body": "v322750628d67",
+      "headers": "v990063495562",
+      "cookies": "v66f21e980a63"
+    },
+    "apps/api/src/modules/sso/routes.ts#http:POST /clients/me/sso/domains": {
+      "handlerSha256": "3a4f5fd44e66db14f235f8eb1e1fd6eefff87ba8d515ee3381f26a8cf7e3cedc",
+      "params": "v322750628d67",
+      "query": "v322750628d67",
+      "body": "vd4bcd1890c7e",
+      "headers": "v990063495562",
+      "cookies": "v66f21e980a63"
+    },
+    "apps/api/src/modules/sso/routes.ts#http:POST /clients/me/sso/domains/:domainId/verify": {
+      "handlerSha256": "48f05eef2eff407e5ff53c170fc9f26162dacb5665c333bd1f9955bfe67e40cc",
+      "params": "v36316a323c4c",
+      "query": "v322750628d67",
+      "body": "v322750628d67",
+      "headers": "v990063495562",
+      "cookies": "v66f21e980a63"
+    },
+    "apps/api/src/modules/sso/routes.ts#http:POST /clients/me/sso/reset-link": {
+      "handlerSha256": "d8c35a93e5278d02160d872231c23beaef26124142b13c7b5b480645fac5fc54",
+      "params": "v322750628d67",
+      "query": "v322750628d67",
+      "body": "v8d6584ba9eeb",
+      "headers": "v990063495562",
+      "cookies": "v66f21e980a63"
+    },
+    "apps/api/src/modules/sso/routes.ts#http:PUT /clients/me/sso": {
+      "handlerSha256": "59bbce805d3ec8aa855388be519adcb88391032100aacdf01a26f5abd3c88ee6",
+      "params": "v322750628d67",
+      "query": "v322750628d67",
+      "body": "v3cf04654abda",
       "headers": "v990063495562",
       "cookies": "v66f21e980a63"
     },

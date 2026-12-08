@@ -953,4 +953,46 @@ export const es: ErrorCatalog = {
     "Se rechazó el token de acceso; comprueba que sea correcto, no haya caducado y tenga acceso de lectura",
   "the analysis was interrupted; start the import again":
     "Se interrumpió el análisis; vuelve a iniciar la importación",
+  "organisation unavailable":
+    "La organización no está disponible.",
+  "Single sign-on isn't set up for this email domain.":
+    "El inicio de sesión único (SSO) no está configurado para este dominio de correo electrónico.",
+  "Couldn't reach your organisation's identity provider. Try again, or ask an admin to check the single sign-on settings.":
+    "No se pudo conectar con el proveedor de identidad de tu organización. Vuelve a intentarlo o pide a un administrador que revise la configuración del inicio de sesión único (SSO).",
+  "This organisation requires single sign-on. Continue with SSO to sign in.":
+    "Esta organización requiere inicio de sesión único. Continúa con SSO para iniciar sesión.",
+  "invalid identity provider url":
+    "La URL del proveedor de identidad no es válida.",
+  "identity provider url must use https":
+    "La URL del proveedor de identidad debe usar https.",
+  "identity provider host is not allowed":
+    "El host del proveedor de identidad no está permitido.",
+  "A client secret is required.":
+    "Se requiere un secreto de cliente.",
+  "Turn on single sign-on and verify a domain before requiring it.":
+    "Activa el inicio de sesión único (SSO) y verifica un dominio antes de exigirlo.",
+  "Sign in with single sign-on before requiring it, so you can't lock yourself out.":
+    "Inicia sesión con el inicio de sesión único (SSO) antes de exigirlo, para no quedarte sin acceso.",
+  "Couldn't reach the identity provider. Check the issuer URL.":
+    "No se pudo conectar con el proveedor de identidad. Revisa la URL del emisor.",
+  "single sign-on is not set up":
+    "El inicio de sesión único (SSO) no está configurado.",
+  "An organisation can add up to 50 domains.":
+    "Una organización puede añadir hasta 50 dominios.",
+  "This domain has already been added.":
+    "Este dominio ya se ha añadido.",
+  "domain not found":
+    "No se encontró el dominio.",
+  "Another organisation has already verified this domain.":
+    "Otra organización ya ha verificado este dominio.",
+  "The verification record wasn't found yet. DNS changes can take a while to appear.":
+    "Todavía no se encontró el registro de verificación. Los cambios de DNS pueden tardar un tiempo en aparecer.",
+  "Single sign-on is available on Pro. Upgrade to set it up.":
+    "El inicio de sesión único (SSO) está disponible en Pro. Mejora tu plan para configurarlo.",
+  "Your organisation requires an email address in one of its verified domains.":
+    "Tu organización requiere una dirección de correo electrónico de uno de sus dominios verificados.",
+  "The identity provider does not support this token endpoint authentication method.":
+    "El proveedor de identidad no admite este método de autenticación en el endpoint de tokens.",
+  "no single sign-on link for that email address":
+    "No hay ningún vínculo de inicio de sesión único (SSO) para esa dirección de correo electrónico.",
 };
