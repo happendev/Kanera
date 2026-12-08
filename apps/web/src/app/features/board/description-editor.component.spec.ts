@@ -419,6 +419,60 @@ describe("DescriptionEditorComponent", () => {
     expect(fixture.componentInstance.editor!.getJSON().content).toEqual(content);
   });
 
+  it("keeps indented, ')'-numbered and '=' lines after a hard break as plain text", () => {
+    const text = (value: string) => ({ type: "text", text: value });
+    const hardBreak = { type: "hardBreak" };
+    fixture.componentInstance.editor?.commands.setContent({
+      type: "doc",
+      content: [{
+        type: "paragraph",
+        content: [
+          text("RSA leads:"), hardBreak,
+          text("  - Leads2Business"), hardBreak,
+          text("\t> Quoted"), hardBreak,
+          text("1) MiningIQ"), hardBreak,
+          text("==="),
+        ],
+      }],
+    });
+
+    fixture.componentInstance.setMarkdown(fixture.componentInstance.markdown());
+
+    // Markdown drops a continuation line's indent; what matters is that no line reopens as a
+    // list, quote or heading and strands the break's backslash.
+    const reopened = fixture.componentInstance.editor!.getJSON().content;
+    expect(reopened).toHaveLength(1);
+    expect(reopened?.[0]?.type).toBe("paragraph");
+    expect(fixture.componentInstance.editor!.getText()).toBe(
+      "RSA leads:\n- Leads2Business\n> Quoted\n1) MiningIQ\n===",
+    );
+  });
+
+  it("drops a hard break that has nothing visible after it in its block", () => {
+    const text = (value: string) => ({ type: "text", text: value });
+    const hardBreak = { type: "hardBreak" };
+    const item = (...content: unknown[]) => ({ type: "listItem", content: [{ type: "paragraph", content }] });
+    fixture.componentInstance.editor?.commands.setContent({
+      type: "doc",
+      content: [
+        { type: "paragraph", content: [text("RSA leads:"), hardBreak, text(" ")] },
+        { type: "bulletList", content: [item(text("Leads2Business"), hardBreak, text("  "), hardBreak), item(text("MiningIQ"))] },
+      ],
+    });
+
+    const saved = fixture.componentInstance.markdown();
+
+    expect(saved).not.toContain("\\");
+    fixture.componentInstance.setMarkdown(saved);
+    expect(fixture.componentInstance.editor!.getText()).not.toContain("\\");
+  });
+
+  it("repairs stray hard-break backslashes saved by earlier versions on reopen", () => {
+    fixture.componentInstance.setMarkdown("RSA leads:\\\n- Leads2Business\\\n- MiningIQ\n\nPath C:\\\\");
+
+    expect(fixture.componentInstance.markdown()).toBe("RSA leads:\n\n- Leads2Business\n- MiningIQ\n\nPath C:\\\\");
+  });
+
   it("keeps the Kanera Markdown compatibility corpus stable", () => {
     const corpus = [
       "@[Ada Lovelace](kanera-user:123e4567-e89b-12d3-a456-426614174000) and [release](https://example.com/release)",

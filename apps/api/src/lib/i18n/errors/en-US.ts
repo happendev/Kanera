@@ -79,4 +79,16 @@ export const enUS: Partial<ErrorCatalog> = {
     "This organization is on the Free plan, which allows your AI agents and API keys {limit} requests per minute on its boards. Retry shortly; Kanera Pro raises these limits.",
   "Your organisation has used its {quota} storage allowance. Upgrade the plan or remove files to upload more.":
     "Your organization has used its {quota} storage allowance. Upgrade the plan or remove files to upload more.",
+  "organisation unavailable":
+    "organization unavailable",
+  "Couldn't reach your organisation's identity provider. Try again, or ask an admin to check the single sign-on settings.":
+    "Couldn't reach your organization's identity provider. Try again, or ask an admin to check the single sign-on settings.",
+  "This organisation requires single sign-on. Continue with SSO to sign in.":
+    "This organization requires single sign-on. Continue with SSO to sign in.",
+  "An organisation can add up to 50 domains.":
+    "An organization can add up to 50 domains.",
+  "Another organisation has already verified this domain.":
+    "Another organization has already verified this domain.",
+  "Your organisation requires an email address in one of its verified domains.":
+    "Your organization requires an email address in one of its verified domains.",
 };

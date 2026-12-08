@@ -92,6 +92,19 @@ void test("agent runs: start, heartbeat, block, finish, and refuse edits after t
   assert.equal(stillLive.json<{ runs: RunRow[] }>().runs.length, 1);
   assert.equal((await cardActivity(card.id, ACTIVITY_ACTION.AGENT_RUN_ENDED)).length, 0);
 
+  // A changed progress note is kept as card history; the run row only holds the latest one.
+  // Heartbeats and a repeat of the same note add nothing.
+  const progress = await cardActivity(card.id, ACTIVITY_ACTION.AGENT_RUN_PROGRESS);
+  assert.equal(progress.length, 1);
+  assert.deepEqual(
+    { runId: (progress[0]!.payload as { runId: string }).runId, summary: (progress[0]!.payload as { summary: string }).summary },
+    { runId: run.id, summary: "Need a decision on the headline" },
+  );
+  const repeat = await app.inject({ method: "PATCH", url: `/agent-runs/${run.id}`, headers: owner.auth, payload: { summary: "Need a decision on the headline" } });
+  assert.equal(repeat.statusCode, 200);
+  await app.inject({ method: "PATCH", url: `/agent-runs/${run.id}`, headers: owner.auth, payload: {} });
+  assert.equal((await cardActivity(card.id, ACTIVITY_ACTION.AGENT_RUN_PROGRESS)).length, 1);
+
   const finished = await app.inject({
     method: "PATCH", url: `/agent-runs/${run.id}`, headers: owner.auth,
     payload: { status: "succeeded", summary: "Posted the draft as a comment." },
@@ -102,6 +115,8 @@ void test("agent runs: start, heartbeat, block, finish, and refuse edits after t
   const ended = await cardActivity(card.id, ACTIVITY_ACTION.AGENT_RUN_ENDED);
   assert.equal(ended.length, 1);
   assert.equal((ended[0]!.payload as { status: string }).status, "succeeded");
+  // The closing summary belongs to the end row, not another progress row.
+  assert.equal((await cardActivity(card.id, ACTIVITY_ACTION.AGENT_RUN_PROGRESS)).length, 1);
 
   const liveAfter = await app.inject({ method: "GET", url: `/cards/${card.id}/agent-runs`, headers: owner.auth });
   assert.equal(liveAfter.json<{ runs: RunRow[] }>().runs.length, 0, "ended runs are excluded by default");

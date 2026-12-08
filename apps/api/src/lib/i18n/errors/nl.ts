@@ -508,4 +508,46 @@ export const nl: ErrorCatalog = {
     "Het toegangstoken is geweigerd; controleer of het juist en niet verlopen is en leestoegang heeft",
   "the analysis was interrupted; start the import again":
     "De analyse is onderbroken; start de import opnieuw",
+  "organisation unavailable":
+    "organisatie niet beschikbaar",
+  "Single sign-on isn't set up for this email domain.":
+    "Single sign-on is niet ingesteld voor dit e-maildomein.",
+  "Couldn't reach your organisation's identity provider. Try again, or ask an admin to check the single sign-on settings.":
+    "Kan de identiteitsprovider van je organisatie niet bereiken. Probeer het opnieuw of vraag een beheerder de instellingen voor single sign-on te controleren.",
+  "This organisation requires single sign-on. Continue with SSO to sign in.":
+    "Deze organisatie vereist single sign-on. Ga verder met SSO om in te loggen.",
+  "invalid identity provider url":
+    "ongeldige URL van identiteitsprovider",
+  "identity provider url must use https":
+    "URL van identiteitsprovider moet https gebruiken",
+  "identity provider host is not allowed":
+    "host van identiteitsprovider is niet toegestaan",
+  "A client secret is required.":
+    "Een clientgeheim is vereist.",
+  "Turn on single sign-on and verify a domain before requiring it.":
+    "Schakel single sign-on in en verifieer een domein voordat je het verplicht maakt.",
+  "Sign in with single sign-on before requiring it, so you can't lock yourself out.":
+    "Log in met single sign-on voordat je het verplicht maakt, zodat je jezelf niet buitensluit.",
+  "Couldn't reach the identity provider. Check the issuer URL.":
+    "Kan de identiteitsprovider niet bereiken. Controleer de issuer-URL.",
+  "single sign-on is not set up":
+    "single sign-on is niet ingesteld",
+  "An organisation can add up to 50 domains.":
+    "Een organisatie kan maximaal 50 domeinen toevoegen.",
+  "This domain has already been added.":
+    "Dit domein is al toegevoegd.",
+  "domain not found":
+    "domein niet gevonden",
+  "Another organisation has already verified this domain.":
+    "Een andere organisatie heeft dit domein al geverifieerd.",
+  "The verification record wasn't found yet. DNS changes can take a while to appear.":
+    "Het verificatierecord is nog niet gevonden. Het kan even duren voordat DNS-wijzigingen zichtbaar zijn.",
+  "Single sign-on is available on Pro. Upgrade to set it up.":
+    "Single sign-on is beschikbaar in Pro. Upgrade om het in te stellen.",
+  "Your organisation requires an email address in one of its verified domains.":
+    "Je organisatie vereist een e-mailadres op een van haar geverifieerde domeinen.",
+  "The identity provider does not support this token endpoint authentication method.":
+    "De identiteitsprovider ondersteunt deze authenticatiemethode bij het tokeneindpunt niet.",
+  "no single sign-on link for that email address":
+    "Er is geen single sign-on-koppeling voor dat e-mailadres.",
 };

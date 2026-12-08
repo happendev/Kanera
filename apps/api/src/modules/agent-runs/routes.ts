@@ -123,6 +123,11 @@ export async function agentRunRoutes(app: FastifyInstance) {
     }).where(and(eq(agentRuns.id, runId), notInArray(agentRuns.status, [...AGENT_RUN_TERMINAL_STATUSES]))).returning();
     if (!run) throw conflict("agent run has already ended");
     if (ends) await recordAgentRunActivity(run!, ACTIVITY_ACTION.AGENT_RUN_ENDED);
+    // A changed progress note on a run that keeps going is kept as a feed row, so the run's history
+    // survives the next overwrite. Each distinct note is its own row (no coalescing): merging would
+    // throw away exactly the steps this exists to keep. Heartbeats and repeats of the same note add
+    // nothing. A closing summary arrives with the end row instead.
+    else if (body.summary && body.summary !== existing.summary) await recordAgentRunActivity(run, ACTIVITY_ACTION.AGENT_RUN_PROGRESS);
     await emitToBoard(run!.boardId, SERVER_EVENTS.AGENT_RUN_UPDATED, { boardId: run!.boardId, cardId: run!.cardId, run: toWireAgentRun(run!) });
     return toWireAgentRun(run!);
   });

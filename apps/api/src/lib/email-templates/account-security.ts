@@ -39,7 +39,9 @@ export function accountSecurityEmail(params: AccountSecurityEmailParams): string
   const firstName = params.displayName.split(" ")[0] || params.displayName;
   const n = notice(m, params.event);
   const when = params.occurredAtLabel;
-  const provider = params.provider ? PROVIDER_NAMES[params.provider] : "";
+  const provider = params.provider === "sso"
+    ? m.ssoProviderName({ orgName: params.ssoOrganisation ?? "" })
+    : params.provider ? PROVIDER_NAMES[params.provider] : "";
   const intro = (() => {
     switch (params.event) {
       case "email_changed": return m.emailChanged.intro({ firstName, newEmail: params.newEmail ?? "", when });

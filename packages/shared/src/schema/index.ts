@@ -76,6 +76,7 @@ export * from "./scratchpad-note-attachment.js";
 export * from "./system-config.js";
 export * from "./stripe-event.js";
 export * from "./standalone-board-group.js";
+export * from "./sso.js";
 export * from "./support-session.js";
 export * from "./trello-import.js";
 export * from "./user.js";

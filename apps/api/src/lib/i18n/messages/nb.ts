@@ -627,6 +627,7 @@ const nb: ServerMessages = {
         heading: "Ny innloggingsmetode lagt til",
         intro: ({ firstName, provider, when }) => `Hei ${firstName}, ${provider} ble koblet til Kanera-kontoen din ${when}. Nå kan du bruke den til å logge inn.`,
       },
+      ssoProviderName: ({ orgName }) => `enkel pålogging (SSO) for ${orgName}`,
       signInMethodRemoved: {
         subject: "En innloggingsmetode ble fjernet fra Kanera-kontoen din",
         preheader: "Kanera-kontoen din har én innloggingsmetode mindre.",

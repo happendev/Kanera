@@ -1047,3 +1047,94 @@ button.xs {
 .large-feed .comment:has(k-description-editor, [kAnchoredPanel]) {
   content-visibility: visible;
 }
+
+// Agent run rail. An ended run's rows hang off its outcome row on a vertical rule that starts under
+// the header avatar, with a short branch to each row's (smaller) avatar. The rule's offsets span the
+// feed's 16px row gap so consecutive rows read as one line.
+.run-open,
+.run-member {
+  position: relative;
+
+  &::before {
+    content: "";
+    position: absolute;
+    left: 15px;
+    width: 2px;
+    border-radius: 1px;
+    background: var(--border-strong, var(--border));
+  }
+}
+
+.run-open::before {
+  top: 37px;
+  bottom: -16px;
+}
+
+.run-member {
+  padding-left: 30px;
+
+  &::before {
+    top: -16px;
+    bottom: 0;
+  }
+
+  // Branch from the rail to the 24px avatar's centre (1px top margin + 12px).
+  &::after {
+    content: "";
+    position: absolute;
+    left: 15px;
+    top: 12px;
+    width: 11px;
+    height: 2px;
+    background: var(--border-strong, var(--border));
+  }
+
+  &.run-last::before {
+    bottom: auto;
+    height: 30px;
+  }
+
+  .comment-avatar,
+  .activity-avatar {
+    width: 24px;
+    height: 24px;
+    font-size: var(--text-xs);
+  }
+}
+
+.run-toggle {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: auto;
+  min-height: var(--h-sm);
+  margin-top: 6px;
+  padding: 3px 8px 3px 6px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--text-muted);
+  font: inherit;
+  font-size: var(--text-sm);
+  cursor: pointer;
+  transition: background var(--motion-fast), border-color var(--motion-fast), color var(--motion-fast);
+
+  &:hover:not(:disabled) {
+    background: var(--surface-hover);
+    border-color: var(--border-strong, var(--border));
+    color: var(--text);
+  }
+
+  i {
+    font-size: var(--text-md);
+  }
+
+  @media (hover: none), (pointer: coarse), (any-pointer: coarse) {
+    min-height: 44px;
+  }
+}
+
+.run-toggle-duration {
+  color: var(--text-3);
+}

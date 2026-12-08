@@ -58,6 +58,7 @@ import { followRoutes } from "./modules/notifications/follow.routes.js";
 import { emailPreferencePublicRoutes, notificationsRoutes, pushPublicRoutes } from "./modules/notifications/routes.js";
 import { searchRoutes } from "./modules/search/routes.js";
 import { separatorRoutes } from "./modules/separators/routes.js";
+import { ssoRoutes } from "./modules/sso/routes.js";
 import { workspaceRoutes } from "./modules/workspaces/routes.js";
 import { homeRoutes } from "./modules/home/routes.js";
 import { dependencyGraphRoutes } from "./modules/cards/dependency-graph.routes.js";
@@ -308,6 +309,7 @@ export async function buildServer(options: BuildServerOptions = {}) {
   await app.register(pushPublicRoutes);
   await app.register(emailPreferencePublicRoutes);
   await app.register(clientRoutes);
+  await app.register(ssoRoutes);
   await app.register(clientUserRoutes);
   await app.register(clientStorageRoutes);
   await app.register(integrationRoutes);

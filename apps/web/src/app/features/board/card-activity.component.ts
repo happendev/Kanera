@@ -46,6 +46,7 @@ import { feedDayGroup, feedDayGroupLabel, formatFeedTime, type FeedDayGroup } fr
 import { icu } from "../../core/i18n/icu";
 import { appLocale } from "../../core/i18n/locale";
 import { formatTrackedDuration } from "./time-in-progress.util";
+import { arrangeFeedRuns, type FeedRunGroup } from "./card-feed-runs";
 
 const CARD_FEED_PAGE_SIZE = 50;
 
@@ -76,15 +77,27 @@ function cardFeedSortPriority(item: CardFeedItem): number {
 function isAgentFeedItem(item: CardFeedItem): boolean {
   return item.type === "comment"
     ? item.data.authorKind === "agent"
-    : item.data.actorKind === "agent" || item.data.action === "agentRun:ended";
+    : item.data.actorKind === "agent" || item.data.action === "agentRun:ended" || item.data.action === "agentRun:progress";
 }
 
 // Precomputed render shape for a feed row. The activity-only fields (html, actorText, isSystem)
 // and the relative time are pure functions of immutable item data, so deriving them once in a
 // computed avoids re-running the ~170-line activityText switch / Date parsing for every row on
 // every change detection pass (keystrokes, hovers, popover toggles).
+// Header of an ended agent run whose rows are folded under it (see arrangeFeedRuns).
+interface FeedRunHeaderView {
+  runId: string;
+  count: number;
+  countText: string;
+  durationText: string | null;
+  collapsed: boolean;
+}
+
+// A row an agent run produced, drawn indented on the run's rail. "last" ends the rail.
+type FeedRunMemberView = "middle" | "last" | null;
+
 type CardFeedView =
-  | { kind: "comment"; key: string; data: CommentRow; timeText: string; isMirror: boolean }
+  | { kind: "comment"; key: string; data: CommentRow; timeText: string; isMirror: boolean; runMember: FeedRunMemberView }
   | { kind: "day"; key: string; label: string }
   | {
       kind: "activity";
@@ -98,6 +111,8 @@ type CardFeedView =
       hasDescriptionChanges: boolean;
       attachmentPreview: ActivityAttachmentPreview | null;
       runSummary: string | null;
+      runHeader: FeedRunHeaderView | null;
+      runMember: FeedRunMemberView;
     };
 
 let listFormat: Intl.ListFormat | null = null;
@@ -233,25 +248,57 @@ export class CardActivityComponent {
   // Rows are banded by local day (Today / Yesterday / This week / Earlier): a heading row is
   // emitted where the band changes, so a feed that is all from today carries one heading and a
   // long history reads as four. The feed is newest-first, so bands run in that order too.
+  // An ended agent run's rows follow its outcome row on a rail, in that row's day band, so one run
+  // reads as one unit even when a person commented in between.
   readonly feedViewItems = computed<CardFeedView[]>(() => {
     const now = new Date();
+    const collapsedRuns = this.collapsedRuns();
     const rows: CardFeedView[] = [];
     let group: FeedDayGroup | null = null;
-    for (const item of this.filteredFeedItems()) {
-      const itemGroup = feedDayGroup(item.data.createdAt, now);
+    for (const row of arrangeFeedRuns(this.filteredFeedItems(), this.feedItems())) {
+      if (row.role === "member") {
+        if (collapsedRuns.has(row.runId)) continue;
+        rows.push({ ...this.feedRowFor(row.item), runMember: row.last ? "last" : "middle" });
+        continue;
+      }
+      const itemGroup = feedDayGroup(row.item.data.createdAt, now);
       if (itemGroup !== group) {
         group = itemGroup;
         rows.push({ kind: "day", key: `day:${itemGroup}`, label: feedDayGroupLabel(itemGroup) });
       }
-      rows.push(this.feedRowFor(item));
+      const view = this.feedRowFor(row.item);
+      rows.push(row.role === "header" && view.kind === "activity"
+        ? { ...view, runHeader: this.runHeaderView(row.run, collapsedRuns.has(row.run.runId)) }
+        : view);
     }
     return rows;
   });
+  /** Runs the viewer folded away. Per card visit: every run opens expanded, like the rest of the feed. */
+  readonly collapsedRuns = signal<ReadonlySet<string>>(new Set());
 
-  private feedRowFor(item: CardFeedItem): CardFeedView {
+  toggleRun(runId: string): void {
+    const next = new Set(this.collapsedRuns());
+    if (!next.delete(runId)) next.add(runId);
+    this.collapsedRuns.set(next);
+  }
+
+  private runHeaderView(run: FeedRunGroup, collapsed: boolean): FeedRunHeaderView | null {
+    const count = run.members.length;
+    if (!count) return null;
+    return {
+      runId: run.runId,
+      count,
+      countText: icu($localize`:Button on an AI agent's run in card activity that shows or hides what the run did:{count, plural, one {# update} other {# updates}}`, { count }),
+      // Unknown until the run's start row is loaded; older feed pages may still hold it.
+      durationText: run.startedAt === null ? null : formatTrackedDuration(Math.max(0, run.endedAt - run.startedAt)),
+      collapsed,
+    };
+  }
+
+  private feedRowFor(item: CardFeedItem): Exclude<CardFeedView, { kind: "day" }> {
       const timeText = this.formatFeedTime(item.data.createdAt);
       if (item.type === "comment") {
-        return { kind: "comment", key: item.data.id, data: item.data, timeText, isMirror: typeof item.data.mirrorId === "string" };
+        return { kind: "comment", key: item.data.id, data: item.data, timeText, isMirror: typeof item.data.mirrorId === "string", runMember: null };
       }
       return {
         kind: "activity",
@@ -265,6 +312,8 @@ export class CardActivityComponent {
         hasDescriptionChanges: this.hasDescriptionChangesForActivity(item.data),
         attachmentPreview: this.attachmentPreviewForActivity(item.data),
         runSummary: this.runSummaryForActivity(item.data),
+        runHeader: null,
+        runMember: null,
       };
   }
 
@@ -354,6 +403,7 @@ export class CardActivityComponent {
       this.commentSearchQuery.set("");
       this.commentSearchOpen.set(false);
       this.selectedDescriptionDiffId.set(null);
+      this.collapsedRuns.set(new Set());
       // Keep this initializer scoped to card changes. Auth refreshes replace the
       // user object even when the user id is unchanged, and connectivity changes
       // can toggle canMutate; neither should clear an already-loaded feed.
@@ -936,10 +986,11 @@ export class CardActivityComponent {
   /**
    * The run's closing summary is the outcome a reader actually wants; the run row itself is gone
    * from card detail once it ends, so this is where that note lives. Agents write it like a comment,
-   * so it renders like one (markdown in a comment body) under the headline.
+   * so it renders like one (markdown in a comment body) under the headline. Progress notes along
+   * the way render the same way.
    */
   runSummaryForActivity(event: ActivityFeedEvent): string | null {
-    if (event.action !== "agentRun:ended") return null;
+    if (event.action !== "agentRun:ended" && event.action !== "agentRun:progress") return null;
     return this.activityPayloadText(event.payload as Record<string, unknown>, "summary");
   }
 
@@ -1363,6 +1414,9 @@ export class CardActivityComponent {
         const other = this.v(this.activityPayloadText(p, "otherCardKey") ?? "?");
         return ` ${$localize`:Card activity after a person's name - they reopened or restored the named card, so this one is blocked again:reopened a blocker on this card, ${other}:card:`}`;
       }
+      case "agentRun:progress":
+        // The note itself renders under the row (runSummaryForActivity), like a comment.
+        return ` ${$localize`:Card activity after an AI agent's name; the agent's progress note shows underneath:posted a progress update`}`;
       case "agentRun:ended": {
         const title = this.activityPayloadText(p, "title");
         const status = this.activityPayloadText(p, "status");

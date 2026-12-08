@@ -399,7 +399,9 @@ export type AccountSecurityEmailQueueData = {
   /** email_changed only: the address the account moved to (this notice goes to the old one). */
   newEmail?: string | null;
   /** sign_in_method_added/removed only: the provider connected or disconnected. */
-  provider?: SignInProvider | null;
+  provider?: SignInProvider | "sso" | null;
+  /** provider "sso" only: the organisation whose single sign-on was connected. */
+  ssoOrganisation?: string | null;
   securityUrl: string;
   /** Where a person who did not make the change asks for help; null on self-hosted installs. */
   supportEmail?: string | null;

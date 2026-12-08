@@ -97,7 +97,7 @@
     @if (item.kind === 'day') {
     <div class="feed-day" role="separator">{{ item.label }}</div>
     } @else if (item.kind === 'comment') {
-    <div class="comment" [class.is-system]="item.data.authorKind === 'system'" [class.is-mirror]="item.isMirror">
+    <div class="comment" [class.is-system]="item.data.authorKind === 'system'" [class.is-mirror]="item.isMirror" [class.run-member]="item.runMember" [class.run-last]="item.runMember === 'last'">
       @if (item.isMirror) {
       <div class="activity-mirror-icon" aria-label="Board mirror comment" i18n-aria-label kTooltip="Synced by Board mirror" i18n-kTooltip="Tooltip; Board mirror is the feature that syncs cards between boards">
         <i aria-hidden="true" class="ti ti-circles-relation"></i>
@@ -106,7 +106,7 @@
       <k-system-avatar [size]="32" />
       } @else {
       <div class="comment-avatar">
-        <k-avatar [url]="item.data.authorAvatarUrl" [name]="item.data.authorName" [size]="32" [userId]="item.data.authorKind === 'user' ? item.data.authorId : null" [workspaceId]="workspaceId()" [showPresence]="showAuthorPresence(item.data.authorKind, item.data.authorId)" [profile]="true" />
+        <k-avatar [url]="item.data.authorAvatarUrl" [name]="item.data.authorName" [size]="item.runMember ? 24 : 32" [userId]="item.data.authorKind === 'user' ? item.data.authorId : null" [workspaceId]="workspaceId()" [showPresence]="showAuthorPresence(item.data.authorKind, item.data.authorId)" [profile]="true" />
       </div>
       }
       <div class="comment-content">
@@ -181,7 +181,7 @@
       </div>
     </div>
     } @else {
-    <div class="activity-item" [class.is-system]="item.isSystem" [class.is-mirror]="item.isMirror">
+    <div class="activity-item" [class.is-system]="item.isSystem" [class.is-mirror]="item.isMirror" [class.run-member]="item.runMember" [class.run-last]="item.runMember === 'last'" [class.run-open]="item.runHeader && !item.runHeader.collapsed">
       @if (item.isMirror) {
       <div class="activity-mirror-icon" aria-label="Board mirror activity" i18n-aria-label kTooltip="Synced by Board mirror" i18n-kTooltip="Tooltip; Board mirror is the feature that syncs cards between boards">
         <i aria-hidden="true" class="ti ti-circles-relation"></i>
@@ -190,7 +190,7 @@
       <k-system-avatar [size]="32" />
       } @else {
       <div class="activity-avatar">
-        <k-avatar [url]="item.data.actorAvatarUrl" [name]="item.data.actorName" [size]="32" [userId]="item.data.actorKind === 'user' ? item.data.actorId : null" [workspaceId]="workspaceId()" [showPresence]="showAuthorPresence(item.data.actorKind, item.data.actorId)" [profile]="true" />
+        <k-avatar [url]="item.data.actorAvatarUrl" [name]="item.data.actorName" [size]="item.runMember ? 24 : 32" [userId]="item.data.actorKind === 'user' ? item.data.actorId : null" [workspaceId]="workspaceId()" [showPresence]="showAuthorPresence(item.data.actorKind, item.data.actorId)" [profile]="true" />
       </div>
       }
       <div class="activity-content">
@@ -210,6 +210,16 @@
         <div class="comment-body activity-run-summary">
           <k-description-viewer [value]="summary" [compact]="true" [workspaceId]="workspaceId()" [mentionMembers]="members()" />
         </div>
+        }
+        @if (item.runHeader; as run) {
+        <button type="button" class="run-toggle" [attr.aria-expanded]="!run.collapsed" (click)="toggleRun(run.runId)">
+          <i aria-hidden="true" class="ti" [class.ti-chevron-down]="!run.collapsed" [class.ti-chevron-right]="run.collapsed"></i>
+          <span>{{ run.countText }}</span>
+          @if (run.durationText) {
+          <span class="run-toggle-duration" aria-hidden="true">·</span>
+          <span class="run-toggle-duration">{{ run.durationText }}</span>
+          }
+        </button>
         }
         @if (item.attachmentPreview; as preview) {
         @if (preview.kind === 'image') {

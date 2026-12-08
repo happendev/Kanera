@@ -508,4 +508,46 @@ export const zhCN: ErrorCatalog = {
     "访问令牌被拒绝；请检查它是否正确、未过期且具有读取权限",
   "the analysis was interrupted; start the import again":
     "分析已中断；请重新开始导入",
+  "organisation unavailable":
+    "组织不可用",
+  "Single sign-on isn't set up for this email domain.":
+    "此电子邮件域名未设置单点登录。",
+  "Couldn't reach your organisation's identity provider. Try again, or ask an admin to check the single sign-on settings.":
+    "无法连接到你的组织的身份提供商。请重试，或请管理员检查单点登录设置。",
+  "This organisation requires single sign-on. Continue with SSO to sign in.":
+    "此组织要求使用单点登录。请继续使用 SSO 登录。",
+  "invalid identity provider url":
+    "无效的身份提供商 URL",
+  "identity provider url must use https":
+    "身份提供商 URL 必须使用 https",
+  "identity provider host is not allowed":
+    "不允许该身份提供商主机",
+  "A client secret is required.":
+    "需要客户端密钥。",
+  "Turn on single sign-on and verify a domain before requiring it.":
+    "请先启用单点登录并验证域名，然后再将其设为必需。",
+  "Sign in with single sign-on before requiring it, so you can't lock yourself out.":
+    "请先使用单点登录登录一次，然后再将其设为必需，以免把自己锁在外面。",
+  "Couldn't reach the identity provider. Check the issuer URL.":
+    "无法连接到身份提供商。请检查颁发者 URL。",
+  "single sign-on is not set up":
+    "未设置单点登录",
+  "An organisation can add up to 50 domains.":
+    "一个组织最多可以添加 50 个域名。",
+  "This domain has already been added.":
+    "此域名已添加。",
+  "domain not found":
+    "未找到域名",
+  "Another organisation has already verified this domain.":
+    "另一个组织已验证此域名。",
+  "The verification record wasn't found yet. DNS changes can take a while to appear.":
+    "尚未找到验证记录。DNS 更改可能需要一段时间才能生效。",
+  "Single sign-on is available on Pro. Upgrade to set it up.":
+    "单点登录适用于 Pro。升级以进行设置。",
+  "Your organisation requires an email address in one of its verified domains.":
+    "你的组织要求使用其已验证域名下的电子邮件地址。",
+  "The identity provider does not support this token endpoint authentication method.":
+    "身份提供商不支持此令牌端点认证方式。",
+  "no single sign-on link for that email address":
+    "该电子邮件地址没有单点登录关联。",
 };

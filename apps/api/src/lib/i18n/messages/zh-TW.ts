@@ -620,6 +620,7 @@ const zhTW: ServerMessages = {
         heading: "已新增登入方式",
         intro: ({ firstName, provider, when }) => `你好 ${firstName}，${provider} 已於 ${when} 連結到你的 Kanera 帳戶。現在你可以用它登入。`,
       },
+      ssoProviderName: ({ orgName }) => `${orgName} 的單一登入`,
       signInMethodRemoved: {
         subject: "你的 Kanera 帳戶移除了一種登入方式",
         preheader: "你的 Kanera 帳戶少了一種登入方式。",

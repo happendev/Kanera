@@ -508,4 +508,46 @@ export const nb: ErrorCatalog = {
     "Tilgangstokenet ble avvist; kontroller at det er riktig, ikke utløpt og har lesetilgang",
   "the analysis was interrupted; start the import again":
     "Analysen ble avbrutt; start importen på nytt",
+  "organisation unavailable":
+    "Organisasjonen er utilgjengelig",
+  "Single sign-on isn't set up for this email domain.":
+    "Enkel pålogging (SSO) er ikke konfigurert for dette e-postdomenet.",
+  "Couldn't reach your organisation's identity provider. Try again, or ask an admin to check the single sign-on settings.":
+    "Fikk ikke kontakt med identitetsleverandøren til organisasjonen din. Prøv igjen, eller be en administrator kontrollere innstillingene for enkel pålogging (SSO).",
+  "This organisation requires single sign-on. Continue with SSO to sign in.":
+    "Denne organisasjonen krever enkel pålogging. Fortsett med SSO for å logge inn.",
+  "invalid identity provider url":
+    "Ugyldig adresse for identitetsleverandøren",
+  "identity provider url must use https":
+    "Adressen til identitetsleverandøren må bruke https",
+  "identity provider host is not allowed":
+    "Verten for identitetsleverandøren er ikke tillatt",
+  "A client secret is required.":
+    "En klienthemmelighet er påkrevd.",
+  "Turn on single sign-on and verify a domain before requiring it.":
+    "Slå på enkel pålogging (SSO) og bekreft et domene før du gjør det påkrevd.",
+  "Sign in with single sign-on before requiring it, so you can't lock yourself out.":
+    "Logg inn med enkel pålogging (SSO) før du gjør det påkrevd, så du ikke låser deg selv ute.",
+  "Couldn't reach the identity provider. Check the issuer URL.":
+    "Fikk ikke kontakt med identitetsleverandøren. Kontroller utsteder-URL-en.",
+  "single sign-on is not set up":
+    "Enkel pålogging (SSO) er ikke konfigurert",
+  "An organisation can add up to 50 domains.":
+    "En organisasjon kan legge til opptil 50 domener.",
+  "This domain has already been added.":
+    "Dette domenet er allerede lagt til.",
+  "domain not found":
+    "Domenet ble ikke funnet",
+  "Another organisation has already verified this domain.":
+    "En annen organisasjon har allerede bekreftet dette domenet.",
+  "The verification record wasn't found yet. DNS changes can take a while to appear.":
+    "Fant ikke bekreftelsesoppføringen ennå. Det kan ta litt tid før DNS-endringer blir synlige.",
+  "Single sign-on is available on Pro. Upgrade to set it up.":
+    "Enkel pålogging (SSO) er tilgjengelig med Pro. Oppgrader for å konfigurere det.",
+  "Your organisation requires an email address in one of its verified domains.":
+    "Organisasjonen din krever en e-postadresse på et av sine bekreftede domener.",
+  "The identity provider does not support this token endpoint authentication method.":
+    "Identitetsleverandøren støtter ikke denne autentiseringsmetoden ved tokenendepunktet.",
+  "no single sign-on link for that email address":
+    "Det finnes ingen kobling for enkel pålogging (SSO) for denne e-postadressen.",
 };

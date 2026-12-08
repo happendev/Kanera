@@ -10,8 +10,9 @@ export const SIGN_IN_PROVIDERS = ["google", "microsoft", "github"] as const;
 export type SignInProvider = (typeof SIGN_IN_PROVIDERS)[number];
 
 // How a session was established. Carried on refresh tokens and access-token claims because an
-// organisation's MFA requirement is satisfied by provider sign-in but not by a password alone.
-export const AUTH_METHODS = ["password", ...SIGN_IN_PROVIDERS] as const;
+// organisation's MFA requirement is satisfied by provider sign-in but not by a password alone, and an
+// organisation's SSO requirement only by its own IdP ("sso", with the organisation alongside).
+export const AUTH_METHODS = ["password", ...SIGN_IN_PROVIDERS, "sso"] as const;
 export type AuthMethod = (typeof AUTH_METHODS)[number];
 
 export const userIdentities = pgTable(

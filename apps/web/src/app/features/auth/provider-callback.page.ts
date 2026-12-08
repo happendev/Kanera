@@ -45,6 +45,11 @@ function providerErrorMessage(error: string | null | undefined): string {
     case "identity_in_use": return $localize`That account is already connected to a different Kanera account.`;
     case "provider_already_linked": return $localize`Your Kanera account is already connected to a different account with this provider. Disconnect it first in Account security.`;
     case "expired": return $localize`This sign-in has expired. Start again.`;
+    case "sso_unavailable": return $localize`Single sign-on isn't available for this organisation right now. Sign in another way, or ask an admin.`;
+    case "sso_email_domain": return $localize`Your identity provider signed you in with an email address outside your organisation's verified domains. Ask an admin to check the single sign-on settings.`;
+    case "sso_not_member": return $localize`You're not a member of this organisation yet. Ask an admin for an invitation.`;
+    case "sso_no_seat": return $localize`This organisation has no available seats. Ask an admin to purchase more seats.`;
+    case "sso_identity_changed": return $localize`Your account at your identity provider has changed since you last signed in. Ask an admin to reset your single sign-on link.`;
     default: return $localize`We couldn't sign you in. Try again.`;
   }
 }
@@ -54,7 +59,7 @@ function safeReturnUrl(value: string | null | undefined): string | null {
 }
 
 /**
- * Where the browser lands after Google / Microsoft / GitHub. The API has already resolved who is
+ * Where the browser lands after Google / Microsoft / GitHub or an organisation's SSO. The API has already resolved who is
  * signing in; this page redeems the one-time handoff and finishes whatever is left (an emailed code
  * for an address the provider did not verify, or the name for a brand-new account).
  */

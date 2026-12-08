@@ -1,6 +1,6 @@
 import { dto } from "@kanera/shared";
 import type { Locale } from "@kanera/shared/locales";
-import { authProviderFlows, clients, inviteTokens, userIdentities, users, type AuthProviderFlow, type SignInProvider } from "@kanera/shared/schema";
+import { authProviderFlows, clients, inviteTokens, userIdentities, users, type AuthProviderFlow, type AuthProviderFlowProvider, type SignInProvider } from "@kanera/shared/schema";
 import { and, asc, eq, gt, isNull, sql } from "drizzle-orm";
 import type { FastifyBaseLogger, FastifyInstance, FastifyReply, FastifyRequest, preHandlerAsyncHookHandler } from "fastify";
 import { z } from "zod";
@@ -15,23 +15,20 @@ import { hashOpaqueToken, newOpaqueToken } from "../../lib/tokens.js";
 import { announceCreatedAccount, assertEmailAvailableForSignup, createAccount, duplicateSignupMessage, isUniqueViolation, loadSignupBoardInvitation } from "../create-account.js";
 import { createMfaChallenge, getMfaCredential } from "../mfa.js";
 import { issueUserSession } from "../session.js";
+import { discoverSsoIssuer, exchangeSsoCode, newSsoNonce, ssoAuthorizationUrl, ssoChallengeFor } from "../sso/oidc.js";
+import { findSsoConnectionForEmail } from "../sso/policy.js";
+import { loadFlowSsoConnection, resolveSsoSignIn } from "../sso/resolve.js";
 import { generateCodeVerifier, generateState, signInProviderAdapter, type ProviderProfile } from "./adapters.js";
+import { ProviderFlowError, type FlowResult } from "./flow.js";
 
 // Binds an attempt to the browser that started it; see auth_provider_flow.browser_nonce_hash.
 const FLOW_COOKIE = "kanera_pf";
 const FLOW_TTL_MS = 10 * 60_000;
 
-/** What the callback resolved, stored server-side until the web app redeems the handoff. */
-type FlowResult =
-  | { step: "sign_in"; userId: string }
-  | { step: "email_code"; userId: string | null; profile: ProviderProfile & { email: string } }
-  | { step: "signup"; profile: ProviderProfile & { email: string } }
-  | { step: "linked" };
-
-class ProviderFlowError extends Error {
-  constructor(public readonly reason: dto.ProviderSignInError) {
-    super(reason);
-  }
+/** Google/Microsoft/GitHub attempts only; organisation SSO attempts never reach the linking paths. */
+function socialProvider(flow: AuthProviderFlow): SignInProvider {
+  if (flow.provider === "sso") throw new ProviderFlowError("failed");
+  return flow.provider;
 }
 
 type ProviderRouteHelpers = {
@@ -150,7 +147,7 @@ export async function providerAuthRoutes(app: FastifyInstance, helpers: Provider
   }
 
   async function resolveCallback(flow: AuthProviderFlow, profile: ProviderProfile, req: FastifyRequest): Promise<FlowResult> {
-    const provider = flow.provider;
+    const provider = socialProvider(flow);
     const [linked] = await db
       .select({ userId: userIdentities.userId, deletedAt: users.deletedAt })
       .from(userIdentities)
@@ -203,29 +200,33 @@ export async function providerAuthRoutes(app: FastifyInstance, helpers: Provider
     return { step: "signup", profile: withEmail };
   }
 
-  async function signInExistingUser(reply: FastifyReply, flow: AuthProviderFlow, userId: string) {
+  async function signInExistingUser(reply: FastifyReply, flow: AuthProviderFlow, userId: string, ssoClientId?: string) {
     const [user] = await db
       .select({ deletedAt: users.deletedAt, needsOrganisationOnLoginAt: users.needsOrganisationOnLoginAt })
       .from(users)
       .where(eq(users.id, userId))
       .limit(1);
     if (!user || user.deletedAt) throw unauthorized("invalid credentials");
-    // The provider satisfies an organisation's MFA requirement, but a factor the user turned on for
-    // their own account is still theirs to answer. The challenge keeps the provider as the method.
-    const credential = await getMfaCredential({ kind: "user", id: userId });
-    if (credential?.enabledAt) {
-      return { status: "mfa_required" as const, challengeToken: createMfaChallenge({ kind: "user", id: userId }, "verify", flow.provider), returnUrl: flow.returnUrl };
-    }
-    let context = await resolveActiveOrganisationContext(userId);
+    // An organisation SSO sign-in lands in that organisation when the person is a member of it.
+    let context = await resolveActiveOrganisationContext(userId, ssoClientId);
+    if (!context.active && ssoClientId) context = await resolveActiveOrganisationContext(userId);
     if (!context.active && user.needsOrganisationOnLoginAt) {
       context = await helpers.bootstrapOrganisationAfterFullDeletion(userId) ?? context;
     }
     if (!context.active) throw unauthorized("no active organisation membership");
-    const session = await issueUserSession(app, userId, reply, context.active.clientId, context, flow.provider);
+    // Bind both the target membership and the immutable IdP connection to personal MFA.
+    const credential = await getMfaCredential({ kind: "user", id: userId });
+    if (credential?.enabledAt) {
+      return { status: "mfa_required" as const, challengeToken: createMfaChallenge({ kind: "user", id: userId }, "verify", flow.provider, flow.ssoConnectionId ?? undefined, context.active.clientId), returnUrl: flow.returnUrl };
+    }
+    const session = await issueUserSession(app, userId, reply, context.active.clientId, context, flow.provider, flow.ssoConnectionId);
     return { ...session, returnUrl: flow.returnUrl };
   }
 
-  async function signupDetails(flow: AuthProviderFlow, profile: ProviderProfile & { email: string }) {
+  async function signupDetails(flow: AuthProviderFlow, profile: ProviderProfile & { email: string }, sso?: { clientId: string }) {
+    const [ssoOrganisation] = sso && !flow.inviteToken
+      ? await db.select({ orgName: clients.name }).from(clients).where(eq(clients.id, sso.clientId)).limit(1)
+      : [];
     const [invite] = flow.inviteToken
       ? await db
         .select({ orgName: clients.name })
@@ -243,15 +244,32 @@ export async function providerAuthRoutes(app: FastifyInstance, helpers: Provider
       email: profile.email,
       displayName: profile.displayName,
       // Invited people join an existing organisation (or a board host), so the form skips the name.
-      joiningOrganisation: invite?.orgName ?? null,
+      joiningOrganisation: invite?.orgName ?? ssoOrganisation?.orgName ?? null,
       boardInvite: !!flow.boardInviteToken && !invite,
     };
   }
 
-  async function createProviderAccount(req: FastifyRequest, reply: FastifyReply, flow: AuthProviderFlow, profile: ProviderProfile & { email: string }, signup: NonNullable<dto.ProviderCompleteBody["signup"]>) {
-    // Re-checked at creation: signups may have closed or the invite been revoked since the callback.
+  async function createProviderAccount(
+    req: FastifyRequest,
+    reply: FastifyReply,
+    flow: AuthProviderFlow,
+    profile: ProviderProfile & { email: string },
+    signup: NonNullable<dto.ProviderCompleteBody["signup"]>,
+    sso?: { clientId: string; connectionId: string },
+  ) {
+    // Re-checked at creation: signups may have closed, the invite been revoked, or the organisation
+    // turned SSO (or automatic membership) off since the callback.
+    const ssoJoin = sso && !flow.inviteToken;
+    if (sso) {
+      const current = await loadFlowSsoConnection(sso.connectionId);
+      if (!current || (ssoJoin && !current.connection.autoJoin)) {
+        throw new AppError(403, "PROVIDER_SIGN_IN_FAILED", "This sign-in can't create an account.", { reason: "sso_unavailable" });
+      }
+    }
     try {
-      await assertProviderSignupAllowed(flow, profile.email);
+      // An organisation's automatic membership is that organisation's own consent to the account, so
+      // it does not depend on whether this deployment accepts public signups.
+      if (!ssoJoin) await assertProviderSignupAllowed(flow, profile.email);
     } catch (err) {
       if (err instanceof ProviderFlowError) throw new AppError(403, "PROVIDER_SIGN_IN_FAILED", "This sign-in can't create an account.", { reason: err.reason });
       throw err;
@@ -274,10 +292,15 @@ export async function providerAuthRoutes(app: FastifyInstance, helpers: Provider
         boardInviteToken: flow.boardInviteToken,
         boardInvitation,
         analyticsAttribution: attribution,
-        identity: { provider: flow.provider, subject: profile.subject, email: profile.email },
+        ...(sso
+          ? { ssoIdentity: { connectionId: sso.connectionId, subject: profile.subject, email: profile.email }, joinClientId: sso.clientId }
+          : { identity: { provider: socialProvider(flow), subject: profile.subject, email: profile.email } }),
       });
     } catch (err) {
       if (isUniqueViolation(err)) throw conflict(duplicateSignupMessage(flow));
+      if (sso && err instanceof AppError && (err.code === "SEAT_LIMIT_REACHED" || err.code === "PLAN_LIMIT")) {
+        throw new AppError(403, "PROVIDER_SIGN_IN_FAILED", "This sign-in can't create an account.", { reason: "sso_no_seat" });
+      }
       throw err;
     }
     await consumeFlow(reply, flow.id);
@@ -287,13 +310,47 @@ export async function providerAuthRoutes(app: FastifyInstance, helpers: Provider
       fallbackLocale: requestLocale(req),
       log: req.log,
     });
-    // A provider session satisfies any MFA policy of an invited organisation, so this always signs in.
-    const session = await issueUserSession(app, result.user.id, reply, result.user.clientId, undefined, flow.provider);
+    const session = await issueUserSession(app, result.user.id, reply, result.user.clientId, undefined, flow.provider, flow.ssoConnectionId);
     if (session.status !== "authenticated") return session;
     // The invitation this signup carried has been accepted, so a return to its acceptance page is moot.
-    const returnUrl = result.acceptedInvite || result.redeemedInvite ? null : flow.returnUrl;
+    const returnUrl = (result.acceptedInvite && !result.joinedThroughSso) || result.redeemedInvite ? null : flow.returnUrl;
     return { ...session, user: { ...session.user, boardInviteRedirect: result.boardInviteRedirect }, returnUrl };
   }
+
+  // "Continue with SSO": the address's verified domain picks the organisation and its IdP.
+  app.post("/auth/sso/begin", { preHandler: helpers.authRateLimit("sso-begin") }, async (req, reply): Promise<dto.ProviderBeginResponse> => {
+    const body = dto.ssoBeginBody.parse(req.body ?? {});
+    const sso = await findSsoConnectionForEmail(body.email);
+    if (!sso) throw new AppError(404, "SSO_NOT_CONFIGURED", "Single sign-on isn't set up for this email domain.");
+    let config;
+    try {
+      config = await discoverSsoIssuer(sso.connection);
+    } catch (err) {
+      req.log.warn({ err, clientId: sso.connection.clientId }, "sso discovery failed");
+      throw new AppError(502, "SSO_PROVIDER_UNREACHABLE", "Couldn't reach your organisation's identity provider. Try again, or ask an admin to check the single sign-on settings.");
+    }
+    const state = generateState();
+    const codeVerifier = generateCodeVerifier();
+    const oidcNonce = newSsoNonce();
+    const nonce = newOpaqueToken();
+    await db.insert(authProviderFlows).values({
+      provider: "sso",
+      intent: "login",
+      stateHash: hashOpaqueToken(state),
+      browserNonceHash: nonce.hash,
+      codeVerifier,
+      ssoConnectionId: sso.connection.id,
+      oidcNonce,
+      inviteToken: body.inviteToken ?? null,
+      returnUrl: body.returnUrl ?? null,
+      locale: body.locale ?? null,
+      analyticsAttribution: body.analyticsAttribution ?? null,
+      expiresAt: new Date(Date.now() + FLOW_TTL_MS),
+    });
+    reply.setCookie(FLOW_COOKIE, nonce.raw, flowCookieOptions(FLOW_TTL_MS / 1000));
+    const authorizeUrl = ssoAuthorizationUrl(config, { state, codeChallenge: await ssoChallengeFor(codeVerifier), nonce: oidcNonce, loginHint: body.email });
+    return { authorizeUrl: authorizeUrl.toString() };
+  });
 
   app.post("/auth/providers/:provider/begin", { preHandler: helpers.authRateLimit("provider-begin") }, async (req, reply) => {
     const { provider } = dto.signInProviderParams.parse(req.params);
@@ -301,18 +358,50 @@ export async function providerAuthRoutes(app: FastifyInstance, helpers: Provider
     return startFlow(reply, { provider, intent: "login", body });
   });
 
-  // The provider redirects the browser here. It resolves who is signing in but never issues a
-  // session itself: it hands a one-time code back to the web app, which redeems it with fetch so the
-  // access token stays in memory and the refresh cookie is set exactly as password login sets it.
   app.get("/auth/providers/:provider/callback", async (req, reply) => {
     const { provider } = dto.signInProviderParams.parse(req.params);
+    return handleCallback(req, reply, provider, async (flow, code) => {
+      const adapter = signInProviderAdapter(provider);
+      if (!adapter) throw new ProviderFlowError("failed");
+      return resolveCallback(flow, await adapter.exchange(code, flow.codeVerifier), req);
+    });
+  });
+
+  // Every organisation's IdP redirects here; the attempt's row names the organisation's connection.
+  app.get("/auth/sso/callback", async (req, reply) => {
+    return handleCallback(req, reply, "sso", async (flow, _code, state) => {
+      const sso = await loadFlowSsoConnection(flow.ssoConnectionId);
+      if (!sso || !flow.oidcNonce) throw new ProviderFlowError("sso_unavailable");
+      const config = await discoverSsoIssuer(sso.connection);
+      // The raw query is forwarded whole so the library checks every response parameter (iss too).
+      const rawQuery = req.raw.url?.split("?")[1] ?? "";
+      const profile = await exchangeSsoCode(config, rawQuery, { state, codeVerifier: flow.codeVerifier, nonce: flow.oidcNonce });
+      const result = await resolveSsoSignIn({ flow, profile, mailer: app.mailer, log: req.log });
+      if (result.step === "email_code") {
+        await helpers.issueVerificationCode({ email: result.profile.email, purpose: "identity_link", userId: result.userId, locale: flow.locale ?? requestLocale(req), log: req.log });
+      }
+      return result;
+    });
+  });
+
+  /**
+   * The IdP redirects the browser back here. It resolves who is signing in but never issues a
+   * session itself: it hands a one-time code back to the web app, which redeems it with fetch so the
+   * access token stays in memory and the refresh cookie is set exactly as password login sets it.
+   */
+  async function handleCallback(
+    req: FastifyRequest,
+    reply: FastifyReply,
+    provider: AuthProviderFlowProvider,
+    resolve: (flow: AuthProviderFlow, code: string, state: string) => Promise<FlowResult>,
+  ) {
     const query = z.object({
       code: z.string().max(4096).optional(),
       state: z.string().max(512).optional(),
       error: z.string().max(256).optional(),
     }).parse(req.query);
     // `provider` is only for the web app's analytics: its funnel steps after the redirect are
-    // attributed to Google / Microsoft / GitHub. It is the validated route enum, never user input.
+    // attributed to Google / Microsoft / GitHub / SSO. It is a validated enum, never user input.
     const fail = (error: dto.ProviderSignInError, intent?: string) =>
       reply.redirect(webCallbackUrl(intent === "link" ? { error, intent } : { error, provider }));
 
@@ -339,15 +428,13 @@ export async function providerAuthRoutes(app: FastifyInstance, helpers: Provider
       .returning({ id: authProviderFlows.id });
     if (claimed.length === 0) return fail("expired", flow.intent);
 
-    const adapter = signInProviderAdapter(provider);
-    if (query.error || !query.code || !adapter) {
+    if (query.error || !query.code) {
       await consumeFlow(reply, flow.id);
-      return fail(query.error || !query.code ? "cancelled" : "failed", flow.intent);
+      return fail("cancelled", flow.intent);
     }
     let result: FlowResult;
     try {
-      const profile = await adapter.exchange(query.code, flow.codeVerifier);
-      result = await resolveCallback(flow, profile, req);
+      result = await resolve(flow, query.code, query.state);
     } catch (err) {
       await consumeFlow(reply, flow.id);
       if (err instanceof ProviderFlowError) return fail(err.reason, flow.intent);
@@ -356,7 +443,7 @@ export async function providerAuthRoutes(app: FastifyInstance, helpers: Provider
     }
     await db.update(authProviderFlows).set({ result }).where(eq(authProviderFlows.id, flow.id));
     return reply.redirect(webCallbackUrl(flow.intent === "link" ? { h: handoff.raw, intent: "link" } : { h: handoff.raw, provider }));
-  });
+  }
 
   app.post("/auth/providers/complete", { preHandler: helpers.authRateLimit("provider-complete") }, async (req, reply) => {
     const body = dto.providerCompleteBody.parse(req.body);
@@ -374,12 +461,19 @@ export async function providerAuthRoutes(app: FastifyInstance, helpers: Provider
       throw new AppError(401, "PROVIDER_SIGN_IN_EXPIRED", "This sign-in has expired. Start again.");
     }
 
-    if (result.step === "email_code") {
-      if (!body.code) return { status: "email_code_required" as const, email: result.profile.email };
+    if (result.step === "email_code" && body.code) {
       await helpers.verifyAndConsumeCode({ email: result.profile.email, purpose: "identity_link", code: body.code, userId: result.userId });
-      if (result.userId) {
+      if (flow.provider === "sso") {
         try {
-          await linkIdentity(result.userId, flow.provider, result.profile, req.log);
+          result = await resolveSsoSignIn({ flow, profile: result.profile, mailboxProven: true, mailer: app.mailer, log: req.log });
+        } catch (err) {
+          if (!(err instanceof ProviderFlowError)) throw err;
+          await consumeFlow(reply, flow.id);
+          throw new AppError(403, "PROVIDER_SIGN_IN_FAILED", "This sign-in can't be linked to your account.", { reason: err.reason });
+        }
+      } else if (result.userId) {
+        try {
+          await linkIdentity(result.userId, socialProvider(flow), result.profile, req.log);
         } catch (err) {
           if (err instanceof ProviderFlowError) {
             await consumeFlow(reply, flow.id);
@@ -394,16 +488,17 @@ export async function providerAuthRoutes(app: FastifyInstance, helpers: Provider
       await db.update(authProviderFlows).set({ result }).where(eq(authProviderFlows.id, flow.id));
     }
 
+    if (result.step === "email_code") return { status: "email_code_required" as const, email: result.profile.email };
     if (result.step === "linked") {
       if (!(await consumeFlow(reply, flow.id))) throw new AppError(401, "PROVIDER_SIGN_IN_EXPIRED", "This sign-in has expired. Start again.");
-      return { status: "linked" as const, provider: flow.provider, returnUrl: flow.returnUrl };
+      return { status: "linked" as const, provider: socialProvider(flow), returnUrl: flow.returnUrl };
     }
     if (result.step === "signup") {
-      if (!body.signup) return signupDetails(flow, result.profile);
-      return createProviderAccount(req, reply, flow, result.profile, body.signup);
+      if (!body.signup) return signupDetails(flow, result.profile, result.sso);
+      return createProviderAccount(req, reply, flow, result.profile, body.signup, result.sso);
     }
     if (!(await consumeFlow(reply, flow.id))) throw new AppError(401, "PROVIDER_SIGN_IN_EXPIRED", "This sign-in has expired. Start again.");
-    return signInExistingUser(reply, flow, result.userId);
+    return signInExistingUser(reply, flow, result.userId, result.ssoClientId);
   });
 
   app.get("/auth/me/sign-in-methods", { preHandler: app.authenticate }, async (req): Promise<dto.SignInMethodsResponse> => {

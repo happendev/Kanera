@@ -1,5 +1,5 @@
 import { requestContext } from "@fastify/request-context";
-import { clients, userAcquisitions, type ImportSourceName, type SignInProvider, type SignupAcquisition } from "@kanera/shared/schema";
+import { clients, userAcquisitions, type ImportSourceName, type AuthMethod, type SignupAcquisition } from "@kanera/shared/schema";
 import { eq } from "drizzle-orm";
 import { PostHog } from "posthog-node";
 import { db } from "../db.js";
@@ -48,7 +48,7 @@ export interface ServerAnalyticsEventMap {
   registration_completed: {
     user_id: string;
     // How the account was created, so provider signups can be compared with the email form.
-    signup_method: "password" | SignInProvider;
+    signup_method: AuthMethod;
     source: string;
     medium: string;
     campaign: string;

@@ -953,4 +953,46 @@ export const ja: ErrorCatalog = {
     "アクセストークンが拒否されました。正しく、有効期限内で、読み取り権限があることを確認してください",
   "the analysis was interrupted; start the import again":
     "分析が中断されました。インポートをもう一度開始してください",
+  "organisation unavailable":
+    "組織を利用できません。",
+  "Single sign-on isn't set up for this email domain.":
+    "このメールドメインではシングルサインオンが設定されていません。",
+  "Couldn't reach your organisation's identity provider. Try again, or ask an admin to check the single sign-on settings.":
+    "組織のIDプロバイダーに接続できませんでした。もう一度お試しいただくか、管理者にシングルサインオンの設定を確認するよう依頼してください。",
+  "This organisation requires single sign-on. Continue with SSO to sign in.":
+    "この組織ではシングルサインオンが必須です。ログインするにはSSOで続行してください。",
+  "invalid identity provider url":
+    "IDプロバイダーのURLが無効です。",
+  "identity provider url must use https":
+    "IDプロバイダーのURLにはhttpsを使用してください。",
+  "identity provider host is not allowed":
+    "IDプロバイダーのホストは許可されていません。",
+  "A client secret is required.":
+    "クライアントシークレットが必要です。",
+  "Turn on single sign-on and verify a domain before requiring it.":
+    "必須にする前に、シングルサインオンを有効にしてドメインを確認してください。",
+  "Sign in with single sign-on before requiring it, so you can't lock yourself out.":
+    "ご自身がログインできなくなるのを防ぐため、必須にする前にシングルサインオンでログインしてください。",
+  "Couldn't reach the identity provider. Check the issuer URL.":
+    "IDプロバイダーに接続できませんでした。発行者URLを確認してください。",
+  "single sign-on is not set up":
+    "シングルサインオンが設定されていません。",
+  "An organisation can add up to 50 domains.":
+    "1つの組織に追加できるドメインは50個までです。",
+  "This domain has already been added.":
+    "このドメインはすでに追加されています。",
+  "domain not found":
+    "ドメインが見つかりません。",
+  "Another organisation has already verified this domain.":
+    "このドメインは別の組織によってすでに確認されています。",
+  "The verification record wasn't found yet. DNS changes can take a while to appear.":
+    "確認用レコードがまだ見つかりません。DNSの変更が反映されるまでに時間がかかる場合があります。",
+  "Single sign-on is available on Pro. Upgrade to set it up.":
+    "シングルサインオンはProでご利用いただけます。設定するにはアップグレードしてください。",
+  "Your organisation requires an email address in one of its verified domains.":
+    "組織が確認済みのドメインに属するメールアドレスが必要です。",
+  "The identity provider does not support this token endpoint authentication method.":
+    "ID プロバイダーは、このトークンエンドポイント認証方式に対応していません。",
+  "no single sign-on link for that email address":
+    "このメールアドレスにはシングルサインオンのリンクがありません。",
 };

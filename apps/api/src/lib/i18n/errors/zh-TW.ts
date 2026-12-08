@@ -508,4 +508,46 @@ export const zhTW: ErrorCatalog = {
     "存取權杖遭拒；請確認它正確、未過期且具有讀取權限",
   "the analysis was interrupted; start the import again":
     "分析已中斷；請重新開始匯入",
+  "organisation unavailable":
+    "組織無法使用",
+  "Single sign-on isn't set up for this email domain.":
+    "此電子郵件網域尚未設定單一登入。",
+  "Couldn't reach your organisation's identity provider. Try again, or ask an admin to check the single sign-on settings.":
+    "無法連線到你的組織的身分識別提供者。請再試一次，或請管理員檢查單一登入設定。",
+  "This organisation requires single sign-on. Continue with SSO to sign in.":
+    "此組織要求使用單一登入。請繼續使用 SSO 登入。",
+  "invalid identity provider url":
+    "無效的身分識別提供者 URL",
+  "identity provider url must use https":
+    "身分識別提供者 URL 必須使用 https",
+  "identity provider host is not allowed":
+    "不允許該身分識別提供者主機",
+  "A client secret is required.":
+    "需要用戶端密碼。",
+  "Turn on single sign-on and verify a domain before requiring it.":
+    "請先啟用單一登入並驗證網域，再將其設為必要。",
+  "Sign in with single sign-on before requiring it, so you can't lock yourself out.":
+    "請先使用單一登入登入一次，再將其設為必要，以免把自己鎖在外面。",
+  "Couldn't reach the identity provider. Check the issuer URL.":
+    "無法連線到身分識別提供者。請檢查簽發者 URL。",
+  "single sign-on is not set up":
+    "尚未設定單一登入",
+  "An organisation can add up to 50 domains.":
+    "一個組織最多可以新增 50 個網域。",
+  "This domain has already been added.":
+    "此網域已新增。",
+  "domain not found":
+    "未找到網域",
+  "Another organisation has already verified this domain.":
+    "另一個組織已驗證此網域。",
+  "The verification record wasn't found yet. DNS changes can take a while to appear.":
+    "尚未找到驗證記錄。DNS 變更可能需要一段時間才會生效。",
+  "Single sign-on is available on Pro. Upgrade to set it up.":
+    "單一登入適用於 Pro。升級以進行設定。",
+  "Your organisation requires an email address in one of its verified domains.":
+    "你的組織要求使用其已驗證網域下的電子郵件地址。",
+  "The identity provider does not support this token endpoint authentication method.":
+    "身分提供者不支援此權杖端點驗證方式。",
+  "no single sign-on link for that email address":
+    "此電子郵件地址沒有單一登入連結。",
 };

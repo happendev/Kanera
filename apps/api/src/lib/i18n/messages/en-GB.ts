@@ -622,6 +622,7 @@ const enGB: ServerMessages = {
         heading: "New sign-in method added",
         intro: ({ firstName, provider, when }) => `Hi ${firstName}, ${provider} was connected to your Kanera account on ${when}. You can now use it to sign in.`,
       },
+      ssoProviderName: ({ orgName }) => `${orgName} single sign-on`,
       signInMethodRemoved: {
         subject: "A sign-in method was removed from your Kanera account",
         preheader: "Your Kanera account has one fewer way to sign in.",

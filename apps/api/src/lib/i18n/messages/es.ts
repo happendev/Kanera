@@ -702,6 +702,7 @@ const es: ServerMessages = {
         heading: "Nuevo método de inicio de sesión",
         intro: ({ firstName, provider, when }) => `Hola, ${firstName}: se conectó ${provider} a tu cuenta de Kanera el ${when}. Ahora puedes usarlo para iniciar sesión.`,
       },
+      ssoProviderName: ({ orgName }) => `el inicio de sesión único de ${orgName}`,
       signInMethodRemoved: {
         subject: "Se quitó un método de inicio de sesión de tu cuenta de Kanera",
         preheader: "Tu cuenta de Kanera tiene una forma menos de iniciar sesión.",
