@@ -373,6 +373,14 @@ void test("OAuth authorization-code, refresh rotation, and service client flows"
     assert.notEqual(second.refresh_token, first.refresh_token);
     const reused = await refreshRequest();
     assert.equal(reused.statusCode, 401);
+    // RFC 8707 leaves `resource` optional on refresh (Antigravity omits it), but a resource that is
+    // sent must still be Kanera's MCP resource.
+    const wrongResourceRefresh = await publicApi.inject({ method: "POST", url: "/oauth/token", ...form({ grant_type: "refresh_token", client_id: clientId, refresh_token: narrowedToken.refresh_token, resource: "https://other.example.test/mcp" }) });
+    assert.equal(wrongResourceRefresh.statusCode, 400);
+    assert.equal(wrongResourceRefresh.json<{ error: string }>().error, "invalid_target");
+    const refreshWithoutResource = await publicApi.inject({ method: "POST", url: "/oauth/token", ...form({ grant_type: "refresh_token", client_id: clientId, refresh_token: narrowedToken.refresh_token }) });
+    assert.equal(refreshWithoutResource.statusCode, 200, refreshWithoutResource.body);
+    assert.match(refreshWithoutResource.json<{ access_token: string }>().access_token, /^kanera_mcp_/);
 
     const service = await fixture.app.inject({
       method: "POST", url: `/workspaces/${fixture.workspaceId}/agent-connections`, headers: { authorization: `Bearer ${fixture.accessToken}` }, payload: { name: "CI agent", scope: "write" },

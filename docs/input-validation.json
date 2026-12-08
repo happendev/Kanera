@@ -3323,7 +3323,7 @@
     "apps/api/src/modules/work/agent-work.ts": "704b20113753bddbda2f487b77ad0ded40dce1b27ff0f4d7a026a39d7ffec554",
     "apps/api/src/modules/work/portfolio.ts": "a48840c920888d116af560a48f374289ea2c265cce3a113f92953d7113480da2",
     "apps/api/src/modules/workspaces/routes.ts": "8944c55a0a6bd2fc16e8d94d826651e6bb390e40ddd9779f1bd1ed7ac6dfa38c",
-    "apps/api/src/oauth/routes.ts": "043fd7f32d7f6bf303a1c1734e10d53b383db8d32b054fd7eb4a27fb1ed70c39",
+    "apps/api/src/oauth/routes.ts": "7f454f96c27157db0a7948eaa4cc7a7bf840a8c80c3a3b62f26079e1d353ac0e",
     "apps/api/src/realtime/io.ts": "2cf1c99698ccf5fcf2fa60367bece099c7c2cbac398a3b683e49b8b017d39a7f",
     "apps/mcp/src/server.ts": "526625b1b38da06ecfad14d8853415c40c58775a13e2e72c8253f333fc22be1d",
     "packages/shared/src/dto/_colors.ts": "ab56baaaae121135856e8b06c544de99ae6106f43812d254188e531f14eb2f89",
@@ -7278,7 +7278,7 @@
       "cookies": "v66f21e980a63"
     },
     "apps/api/src/oauth/routes.ts#http:POST /oauth/token": {
-      "handlerSha256": "8705ee508c7d5dab50fd12c99f7a6474d6e12f3c321bc8749f65a4423ff80fd5",
+      "handlerSha256": "184b2611f183862fb54734e2b04e51279628016b6f2570a09fec4c25712e2b4a",
       "params": "v322750628d67",
       "query": "v322750628d67",
       "body": "v4115d5bf83b7",
