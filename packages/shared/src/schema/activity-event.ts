@@ -87,6 +87,9 @@ export const ACTIVITY_ACTIONS = [
   "mirror:disabled",
   "mirror:enabled",
   "agentRun:started",
+  // An agent changed its live run's progress note (payload runId, summary). Kept as history so the
+  // card feed can show what the run did step by step; the run row itself only holds the latest note.
+  "agentRun:progress",
   "agentRun:ended",
   // A workspace admin corrected a card's tracked time in progress (payload fromSeconds/toSeconds).
   "inProgressTime:set",
@@ -166,6 +169,7 @@ export const ACTIVITY_ACTION = {
   MIRROR_ENABLED: "mirror:enabled",
   AGENT_RUN_STARTED: "agentRun:started",
   REACTION_ADDED: "reaction:added",
+  AGENT_RUN_PROGRESS: "agentRun:progress",
   AGENT_RUN_ENDED: "agentRun:ended",
   IN_PROGRESS_TIME_SET: "inProgressTime:set",
   IN_PROGRESS_TOO_LONG: "inProgress:tooLong",

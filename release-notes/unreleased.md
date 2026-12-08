@@ -1,0 +1,10 @@
+---
+title: See what AI agents did, run by run
+summary: A card's activity now groups everything an AI agent did in a run, including its progress updates, under that run's outcome.
+---
+
+When an AI agent works on a card, its card activity now shows the work run by run. Everything the agent did during a run (its comments, its changes and the progress updates it posted along the way) sits under that run's outcome, on a rail you can collapse. Your own comments from while the run was going stay in the main feed.
+
+## New features
+
+- [AI agents] Card activity groups an agent's comments, changes and progress updates under each run

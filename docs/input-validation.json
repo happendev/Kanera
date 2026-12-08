@@ -3196,7 +3196,7 @@
     "apps/api/src/lib/i18n/request-locale.ts": "a5bf81b607ea84983113e24589ea43e510943a4b821623c3a0be47713e15527f",
     "apps/api/src/lib/metrics.ts": "a8eae9cd2ca233c2f6f73833e6d7578c32607d2527c4aab90d56f3b3f75232c5",
     "apps/api/src/modules/activity/routes.ts": "7a9372be03983b7878133273d7ffe7907756067fb0131084554b8238e6eae29d",
-    "apps/api/src/modules/agent-runs/routes.ts": "085f39bbbf365b577a893ca544b451f2351e5ec177c4ca6e8a13ab3cfa4a3387",
+    "apps/api/src/modules/agent-runs/routes.ts": "28096656b5f105cc8fc2155c47bc551ab11829b37d76c04dd7bd2e21040a3044",
     "apps/api/src/modules/automations/routes.ts": "58f063046ba2ca405cf99159e085fb070850e27ea02af450685127965e1aaef7",
     "apps/api/src/modules/billing/routes.ts": "31804cf6bca8c4f508cac2271624673800f9c50999ac2291a3a99d1e9635f836",
     "apps/api/src/modules/board-invitations/routes.ts": "c2b0f646a1f6dd46312c1ffe0eb3edbff7f9a891fed7f0975c93ac71425961a5",
@@ -4099,7 +4099,7 @@
       "cookies": "v66f21e980a63"
     },
     "apps/api/src/modules/agent-runs/routes.ts#http:PATCH /agent-runs/:runId": {
-      "handlerSha256": "6cce23e4cf14c39832587a44f3b16044e5878cc2d3d7e874e2466a18e035aa60",
+      "handlerSha256": "fa9950bb764e6c8ff37c4e30ae2438324b5714042a2b4ade626a25efd2a3289b",
       "params": "vd1a88d1b0c94",
       "query": "v322750628d67",
       "body": "vf0afaacc35dc",

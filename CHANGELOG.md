@@ -2,6 +2,12 @@
 
 All notable changes to Kanera are documented here.
 
+## [Unreleased]
+
+### Added
+
+- **See what an AI agent did in each run:** in a card's activity, everything an agent did during a run (its comments, its changes and the progress updates it posted) is grouped under that run's outcome, on a rail you can collapse. Your own comments and changes made while the run was going stay in the main feed. Progress updates are now kept as card history instead of being replaced by the next one; they never notify anyone. Runs started with a personal API key aren't grouped, because their changes are recorded as yours.
+
 ## [1.12.0] - 2026-12-07
 
 CLI 2.4.0 and MCP 4.4.0 ship with this release. The SDK follows the workspace version.

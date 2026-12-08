@@ -10889,6 +10889,13 @@
       "src/app/features/board/card-activity.component.ts"
     ]
   },
+  "5063452986273386254": "{count, plural, one {# update} other {# updates}}",
+  "@5063452986273386254": {
+    "description": "Button on an AI agent's run in card activity that shows or hides what the run did",
+    "x-files": [
+      "src/app/features/board/card-activity.component.ts"
+    ]
+  },
   "710756679370077640": "{$person} wrote:",
   "@710756679370077640": {
     "description": "Header of a quoted comment in a reply; person is a mention of the original author",
@@ -11577,6 +11584,13 @@
   "2809214848386919909": "reopened a blocker on this card, {$card}",
   "@2809214848386919909": {
     "description": "Card activity after a person's name - they reopened or restored the named card, so this one is blocked again",
+    "x-files": [
+      "src/app/features/board/card-activity.component.ts"
+    ]
+  },
+  "4123722130746860013": "posted a progress update",
+  "@4123722130746860013": {
+    "description": "Card activity after an AI agent's name; the agent's progress note shows underneath",
     "x-files": [
       "src/app/features/board/card-activity.component.ts"
     ]
