@@ -1,0 +1,16 @@
+---
+title: See what AI agents did, run by run
+summary: A card's activity now groups everything an AI agent did in a run, including its progress updates, under that run's outcome.
+---
+
+When an AI agent works on a card, its card activity now shows the work run by run. Everything the agent did during a run (its comments, its changes and the progress updates it posted along the way) sits under that run's outcome, on a rail you can collapse. Your own comments from while the run was going stay in the main feed.
+
+## New features
+
+- [AI agents] Card activity groups an agent's comments, changes and progress updates under each run
+- [AI agents] Reorder a whole board list in one call with the new `lists.reorder` MCP tool, CLI command, SDK method and API endpoint
+- [Security] Single sign-on with your organisation's OpenID Connect identity provider, such as Okta, Microsoft Entra ID or Google Workspace, for people at your verified email domains. On Kanera Cloud it's part of Pro
+
+## Bug fixes
+
+- [Editor] Shift+Enter line breaks no longer leave stray backslashes after saving

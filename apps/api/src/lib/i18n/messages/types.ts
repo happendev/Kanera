@@ -335,6 +335,8 @@ export interface EmailMessages {
     recoveryCodesRegenerated: SecurityNotice;
     /** `provider` is the brand name (Google, Microsoft, GitHub) and is never translated. */
     signInMethodAdded: Omit<SecurityNotice, "intro"> & { intro: (p: { firstName: string; provider: string; when: string }) => string };
+    /** Names an organisation's single sign-on where a provider name ("Google") would go. */
+    ssoProviderName: (p: { orgName: string }) => string;
     signInMethodRemoved: Omit<SecurityNotice, "intro"> & { intro: (p: { firstName: string; provider: string; when: string }) => string };
     /** `email` is rendered as a link. */
     notYouWithSupport: (p: { email: string }) => string;

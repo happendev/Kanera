@@ -620,6 +620,7 @@ const ja: ServerMessages = {
         heading: "新しいログイン方法を追加しました",
         intro: ({ firstName, provider, when }) => `${firstName}さん、${when}に${provider}がKaneraアカウントに連携されました。今後は${provider}でログインできます。`,
       },
+      ssoProviderName: ({ orgName }) => `${orgName}のシングルサインオン`,
       signInMethodRemoved: {
         subject: "Kaneraアカウントからログイン方法が削除されました",
         preheader: "Kaneraアカウントのログイン方法が1つ減りました。",

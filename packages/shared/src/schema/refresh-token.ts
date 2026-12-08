@@ -1,6 +1,7 @@
 import { sql } from "drizzle-orm";
 import { check, index, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
 import { valueIn } from "./_value-check.js";
+import { ssoConnections } from "./sso.js";
 import { AUTH_METHODS } from "./user-identity.js";
 import { users } from "./user.js";
 
@@ -18,6 +19,8 @@ export const refreshTokens = pgTable(
     // How this session family was signed in. Rotation copies it forward; refresh and org switches
     // read it because an organisation's MFA requirement is satisfied by provider sign-in.
     authMethod: text("auth_method", { enum: AUTH_METHODS }).notNull().default("password"),
+    // Replacing an issuer deletes its connection, expiring every session authenticated by it.
+    ssoConnectionId: uuid("sso_connection_id").references(() => ssoConnections.id, { onDelete: "cascade" }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [

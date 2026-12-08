@@ -17,7 +17,7 @@ export function toWireAgentRun(run: AgentRun): WireAgentRun {
 }
 
 /** Card-scoped activity for a run transition. `recordActivity` derives the actor kind from request context. */
-export async function recordAgentRunActivity(run: AgentRun, action: typeof ACTIVITY_ACTION.AGENT_RUN_STARTED | typeof ACTIVITY_ACTION.AGENT_RUN_ENDED, options?: { actorKind?: "system" }) {
+export async function recordAgentRunActivity(run: AgentRun, action: typeof ACTIVITY_ACTION.AGENT_RUN_STARTED | typeof ACTIVITY_ACTION.AGENT_RUN_PROGRESS | typeof ACTIVITY_ACTION.AGENT_RUN_ENDED, options?: { actorKind?: "system" }) {
   const activity = await recordActivity(db, {
     boardId: run.boardId,
     workspaceId: run.workspaceId,
@@ -35,7 +35,7 @@ export async function recordAgentRunActivity(run: AgentRun, action: typeof ACTIV
     },
     ...(options?.actorKind ? { actorKind: options.actorKind } : {}),
   });
-  // Run start/end stays in the card feed but never reaches the inbox: it is lifecycle chatter, and
+  // Run start/progress/end stays in the card feed but never reaches the inbox: it is lifecycle chatter, and
   // what the agent actually did (comments, moves, completion) notifies through its own activity.
   await emitActivityFeedItem(run.boardId, run.cardId, activity, { notify: false });
   return activity;

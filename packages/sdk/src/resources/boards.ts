@@ -1,6 +1,6 @@
 import { paginateCursor, paginateOffset, type PageIterator } from "../pagination.js";
 import type {
-  AccessibleBoard, ActivityEvent, Board, BoardRole, BoardSeparator, Card, CreateBoardInput, CustomField, Label, List, Member,
+  AccessibleBoard, ActivityEvent, Board, BoardRole, BoardSeparator, Card, CreateBoardInput, CustomField, Label, LaneItemReference, List, Member,
   Uuid, WorkspaceKind,
 } from "../types.js";
 import type { CallOptions, ResourceContext } from "./base.js";
@@ -146,4 +146,26 @@ export class Lists {
   ): Promise<{ updated: number }> {
     return this.ctx.http.post(`/api/v1/boards/${boardId}/lists/${listId}/cards/completion`, { completed }, options);
   }
+
+  /**
+   * Reorder one board's lane in a list in one request, as if each listed card and separator were
+   * dragged to the top in turn: they lead in this order and items left out stay put. Up to 200 items.
+   */
+  reorder(
+    boardId: Uuid,
+    listId: Uuid,
+    items: LaneItemReference[],
+    options: CallOptions = {},
+  ): Promise<ReorderLaneResult> {
+    return this.ctx.http.post(`/api/v1/boards/${boardId}/lists/${listId}/reorder`, { items }, options);
+  }
+}
+
+export interface ReorderLaneResult {
+  boardId: Uuid;
+  listId: Uuid;
+  /** Listed items that moved: all of them, or 0 when the list already started in this order. */
+  changed: number;
+  /** The listed items in their new order, with their new positions. */
+  items: (LaneItemReference & { position: string })[];
 }

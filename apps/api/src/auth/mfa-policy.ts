@@ -10,8 +10,8 @@ import { createMfaChallenge, getMfaCredential } from "./mfa.js";
  * follows its data: board-only guests must satisfy it even though authentication and MFA credentials
  * still belong to the guest's single home identity.
  */
-export async function requiresMfaForAccess(userId: string, activeClientId: string, activeRequiresMfa: boolean): Promise<boolean> {
-  if (activeRequiresMfa) return true;
+export async function requiresMfaForAccess(userId: string, activeClientId: string, activeRequiresMfa: boolean, trustedSsoOrg?: string | null): Promise<boolean> {
+  if (activeRequiresMfa && activeClientId !== trustedSsoOrg) return true;
   const [guestPolicy] = await db
     .select({ id: boardMembers.boardId })
     .from(boardMembers)
@@ -21,6 +21,7 @@ export async function requiresMfaForAccess(userId: string, activeClientId: strin
     .where(and(
       eq(boardMembers.userId, userId),
       ne(clients.id, activeClientId),
+      trustedSsoOrg ? ne(clients.id, trustedSsoOrg) : undefined,
       eq(clients.requireMfa, true),
       sql`not exists (
         select 1 from ${clientMembers} cm
@@ -41,7 +42,7 @@ export type MfaEnrollmentRequired = { status: "mfa_enrollment_required"; challen
  * team sign-in. A factor the user enabled on their own account is still asked for at sign-in.
  */
 function authMethodSatisfiesOrganisationMfa(authMethod: AuthMethod | undefined): boolean {
-  return !!authMethod && authMethod !== "password";
+  return !!authMethod && authMethod !== "password" && authMethod !== "sso";
 }
 
 /**
@@ -54,11 +55,11 @@ export async function mfaEnrollmentRequiredFor(
   userId: string,
   active: { clientId: string; requireMfa: boolean },
   authMethod: AuthMethod,
+  trustedSsoOrg?: string | null,
+  connectionId?: string | null,
 ): Promise<MfaEnrollmentRequired | null> {
-  if (authMethodSatisfiesOrganisationMfa(authMethod)) return null;
-  if (!(await requiresMfaForAccess(userId, active.clientId, active.requireMfa))) return null;
-  if ((await getMfaCredential({ kind: "user", id: userId }))?.enabledAt) return null;
-  return { status: "mfa_enrollment_required", challengeToken: createMfaChallenge({ kind: "user", id: userId }, "enroll") };
+  if (!(await organisationMfaBlocksSession(userId, active, authMethod, trustedSsoOrg))) return null;
+  return { status: "mfa_enrollment_required", challengeToken: createMfaChallenge({ kind: "user", id: userId }, "enroll", authMethod, connectionId ?? undefined, active.clientId) };
 }
 
 /** Refresh and org switches refuse a session the organisation's MFA policy would not have issued. */
@@ -66,8 +67,9 @@ export async function organisationMfaBlocksSession(
   userId: string,
   active: { clientId: string; requireMfa: boolean },
   authMethod: AuthMethod | undefined,
+  trustedSsoOrg?: string | null,
 ): Promise<boolean> {
   if (authMethodSatisfiesOrganisationMfa(authMethod)) return false;
-  if (!(await requiresMfaForAccess(userId, active.clientId, active.requireMfa))) return false;
+  if (!(await requiresMfaForAccess(userId, active.clientId, active.requireMfa, trustedSsoOrg))) return false;
   return !(await getMfaCredential({ kind: "user", id: userId }))?.enabledAt;
 }

@@ -1809,6 +1809,7 @@ export const publicOpenApiDocument: Record<string, unknown> = {
       CreateSeparatorBody: zodSchema(dto.createSeparatorBody),
       UpdateSeparatorBody: zodSchema(dto.updateSeparatorBody),
       MoveSeparatorBody: zodSchema(dto.moveSeparatorBody),
+      ReorderLaneBody: zodSchema(dto.reorderLaneBody),
       MoveListCardsBody: zodSchema(dto.moveListCardsBody),
       ArchiveListCardsBody: zodSchema(dto.archiveListCardsBody),
       CreateAutomationBody: zodSchema(dto.createAutomationBody),
@@ -2381,6 +2382,25 @@ export const publicOpenApiDocument: Record<string, unknown> = {
       parameters: [idParam()],
       requestBody: jsonBody(ref("MoveSeparatorBody")),
       responses: authedResponses({ "200": ok({ type: "object", required: ["id", "listId", "position"], properties: { id: uuid, listId: uuid, position }, additionalProperties: false }) }),
+    })),
+    "/boards/{boardId}/lists/{listId}/reorder": pathItem("post", operation({
+      tags: ["Cards"],
+      summary: "Reorder a board list in one request",
+      description: "Moves the listed cards and separators to the top of one board's list in the given order, as if each were dragged there in turn: they go above every board's cards in the shared workspace list, and every item left out keeps its position. Like drags within a list, cards record no activity and run no automations, separators record a move, and each moved item sends its usual card or separator moved event. An order that already matches changes nothing.",
+      operationId: "reorderBoardListLane",
+      parameters: [idParam("boardId"), idParam("listId", "Workflow list id.")],
+      requestBody: jsonBody(ref("ReorderLaneBody")),
+      responses: authedResponses({ "200": ok({
+        type: "object",
+        required: ["boardId", "listId", "changed", "items"],
+        properties: {
+          boardId: uuid,
+          listId: uuid,
+          changed: { type: "integer", description: "Listed items that moved: all of them, or 0 when the list already started in this order." },
+          items: arrayOf({ type: "object", required: ["type", "id", "position"], properties: { type: { type: "string", enum: ["card", "separator"] }, id: uuid, position }, additionalProperties: false }),
+        },
+        additionalProperties: false,
+      }) }),
     })),
     "/workspaces/{wsId}/notes": {
       get: operation({

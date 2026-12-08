@@ -953,4 +953,46 @@ export const fr: ErrorCatalog = {
     "Le jeton d’accès a été refusé ; vérifiez qu’il est correct, qu’il n’a pas expiré et qu’il dispose d’un accès en lecture",
   "the analysis was interrupted; start the import again":
     "L’analyse a été interrompue ; relancez l’importation",
+  "organisation unavailable":
+    "Organisation indisponible.",
+  "Single sign-on isn't set up for this email domain.":
+    "L'authentification unique (SSO) n'est pas configurée pour ce domaine de messagerie.",
+  "Couldn't reach your organisation's identity provider. Try again, or ask an admin to check the single sign-on settings.":
+    "Impossible de joindre le fournisseur d'identité de votre organisation. Réessayez ou demandez à un administrateur de vérifier les paramètres d'authentification unique (SSO).",
+  "This organisation requires single sign-on. Continue with SSO to sign in.":
+    "Cette organisation exige l'authentification unique. Continuez avec le SSO pour vous connecter.",
+  "invalid identity provider url":
+    "URL du fournisseur d'identité invalide.",
+  "identity provider url must use https":
+    "L'URL du fournisseur d'identité doit utiliser https.",
+  "identity provider host is not allowed":
+    "L'hôte du fournisseur d'identité n'est pas autorisé.",
+  "A client secret is required.":
+    "Un secret client est requis.",
+  "Turn on single sign-on and verify a domain before requiring it.":
+    "Activez l'authentification unique (SSO) et vérifiez un domaine avant de la rendre obligatoire.",
+  "Sign in with single sign-on before requiring it, so you can't lock yourself out.":
+    "Connectez-vous avec l'authentification unique (SSO) avant de la rendre obligatoire, pour ne pas vous bloquer l'accès.",
+  "Couldn't reach the identity provider. Check the issuer URL.":
+    "Impossible de joindre le fournisseur d'identité. Vérifiez l'URL de l'émetteur.",
+  "single sign-on is not set up":
+    "L'authentification unique (SSO) n'est pas configurée.",
+  "An organisation can add up to 50 domains.":
+    "Une organisation peut ajouter jusqu'à 50 domaines.",
+  "This domain has already been added.":
+    "Ce domaine a déjà été ajouté.",
+  "domain not found":
+    "Domaine introuvable.",
+  "Another organisation has already verified this domain.":
+    "Une autre organisation a déjà vérifié ce domaine.",
+  "The verification record wasn't found yet. DNS changes can take a while to appear.":
+    "L'enregistrement de vérification est introuvable pour l'instant. Les modifications DNS peuvent mettre un certain temps à apparaître.",
+  "Single sign-on is available on Pro. Upgrade to set it up.":
+    "L'authentification unique (SSO) est disponible avec Pro. Passez à un forfait supérieur pour la configurer.",
+  "Your organisation requires an email address in one of its verified domains.":
+    "Votre organisation exige une adresse e-mail appartenant à l’un de ses domaines vérifiés.",
+  "The identity provider does not support this token endpoint authentication method.":
+    "Le fournisseur d’identité ne prend pas en charge cette méthode d’authentification au point de terminaison des jetons.",
+  "no single sign-on link for that email address":
+    "Aucun lien d'authentification unique (SSO) pour cette adresse e-mail.",
 };

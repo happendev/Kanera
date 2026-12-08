@@ -2,12 +2,13 @@ import { ChangeDetectionStrategy, Component, computed, inject } from "@angular/c
 import type { ClientMcpPolicy } from "@kanera/shared/schema";
 import { SegmentedComponent, type SegmentedOption } from "../../../shared/segmented.component";
 import { AccountSettingsPage } from "../account-settings.page";
+import { SsoSettingsComponent } from "./sso-settings.component";
 
 /** Organisation → Security: sign-in policy and what AI agents may do with the organisation's data. */
 @Component({
   selector: "k-account-settings-security",
   standalone: true,
-  imports: [SegmentedComponent],
+  imports: [SegmentedComponent, SsoSettingsComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: "./security.page.html",
 })

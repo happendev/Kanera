@@ -291,6 +291,9 @@ export function createEnvironmentSchema(options: EnvironmentSchemaOptions = {}) 
   // Test-only: points every sign-in provider at a stub OAuth server so E2E can drive the real
   // redirect flow. Refused in production below.
   KANERA_TEST_OAUTH_ISSUER: z.preprocess(emptyToUndefined, z.url().optional()),
+  // Test-only: SSO domain verification asks this URL (`?name=`, JSON string array) for TXT records
+  // instead of DNS, so E2E can verify a domain it does not own. Refused in production below.
+  KANERA_TEST_DNS_TXT_URL: z.preprocess(emptyToUndefined, z.url().optional()),
   TRELLO_API_KEY: z.preprocess(emptyToUndefined, z.string().min(1).optional()),
   SMTP_HOST: z.preprocess(emptyToUndefined, z.string().optional()),
   SMTP_PORT: z.preprocess(emptyToUndefined, z.coerce.number().int().min(1).max(65535).optional()),
@@ -331,6 +334,9 @@ export function createEnvironmentSchema(options: EnvironmentSchemaOptions = {}) 
     if (value.NODE_ENV !== "production") return;
     if (value.KANERA_TEST_OAUTH_ISSUER) {
       ctx.addIssue({ code: "custom", path: ["KANERA_TEST_OAUTH_ISSUER"], message: "KANERA_TEST_OAUTH_ISSUER must not be set in production" });
+    }
+    if (value.KANERA_TEST_DNS_TXT_URL) {
+      ctx.addIssue({ code: "custom", path: ["KANERA_TEST_DNS_TXT_URL"], message: "KANERA_TEST_DNS_TXT_URL must not be set in production" });
     }
     const developmentSecrets = new Map<string, string>([
       ["JWT_SECRET", "change-me-to-a-long-random-string"],

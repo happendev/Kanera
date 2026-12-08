@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, inject, input, signal } from "@angular/core";
+import { ChangeDetectionStrategy, Component, computed, inject, input, signal, viewChild } from "@angular/core";
 import type { OnInit } from "@angular/core";
 import { disabled, form, FormField, submit, validate } from "@angular/forms/signals";
 import { Router, RouterLink } from "@angular/router";
@@ -34,6 +34,7 @@ export class LoginPage implements OnInit {
   readonly showPassword = signal(false);
   protected readonly showPasswordLabel = $localize`:Button — reveal the typed password:Show password`;
   protected readonly hidePasswordLabel = $localize`:Button — mask the typed password:Hide password`;
+  private readonly providerSignIn = viewChild(ProviderSignInComponent);
   readonly challengeToken = signal("");
   readonly mfaEnrollment = signal(false);
   readonly mfaSecret = signal("");
@@ -141,6 +142,7 @@ export class LoginPage implements OnInit {
       }
 
       if (!res.ok) {
+        if (await this.handleSsoRequired(res)) return undefined;
         return { kind: "credentials", message: $localize`Invalid credentials` };
       }
       const raw = await res.json() as { status?: string; challengeToken?: string };
@@ -159,6 +161,19 @@ export class LoginPage implements OnInit {
     });
   }
 
+  /**
+   * The password was right but the organisation only accepts its own identity provider: explain,
+   * and open "Continue with SSO" with the address already filled in.
+   */
+  private async handleSsoRequired(res: Response): Promise<boolean> {
+    if (res.status !== 403) return false;
+    const body = await res.clone().json().catch(() => null) as { code?: string } | null;
+    if (body?.code !== "SSO_REQUIRED") return false;
+    this.workflowError.set($localize`Your organisation requires single sign-on. Continue with SSO to sign in.`);
+    this.providerSignIn()?.openSso(this.email().trim());
+    return true;
+  }
+
   private async beginRequiredEnrollment(challengeToken: string) {
     this.challengeToken.set(challengeToken);
     this.mfaEnrollment.set(true);
@@ -172,7 +187,14 @@ export class LoginPage implements OnInit {
     this.workflowError.set(null);
     try {
       const res = await this.publicAuth.post("/auth/mfa/verify", { challengeToken: this.challengeToken(), code: this.mfaCode() });
-      if (!res.ok) { this.workflowError.set(INVALID_CODE_MESSAGE); return; }
+      if (!res.ok) {
+        if (await this.handleSsoRequired(res)) {
+          this.challengeToken.set("");
+          return;
+        }
+        this.workflowError.set(INVALID_CODE_MESSAGE);
+        return;
+      }
       const json = parseAuthResponse(await res.json());
       this.auth.setSession(json.accessToken, json.user);
       await this.router.navigateByUrl(this.safeReturnUrl());

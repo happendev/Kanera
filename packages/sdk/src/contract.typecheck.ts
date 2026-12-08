@@ -11,7 +11,7 @@ import type { CardRelationDirection as SharedCardRelationDirection } from "@kane
 import type { createCommentBody } from "@kanera/shared/dto";
 import type { startAgentRunBody, updateAgentRunBody } from "@kanera/shared/dto";
 import type { createNoteBody, updateNoteBody } from "@kanera/shared/dto";
-import type { createSeparatorBody, moveSeparatorBody, updateSeparatorBody } from "@kanera/shared/dto";
+import type { createSeparatorBody, moveSeparatorBody, reorderLaneBody, ReorderLaneResponse, updateSeparatorBody } from "@kanera/shared/dto";
 import type { agentSearchQueryBody } from "@kanera/shared/dto";
 import type { workFiltersSchema, workScopeSchema, WorkSort as SharedWorkSort } from "@kanera/shared/dto";
 import type {
@@ -30,9 +30,10 @@ import type { StartRunInput, UpdateRunInput } from "./resources/runs.js";
 import type { SearchInput } from "./resources/search.js";
 import type { ScheduleScope } from "./resources/work.js";
 import type { UpdateSeparatorInput } from "./resources/separators.js";
+import type { ReorderLaneResult } from "./resources/boards.js";
 import type { CreateWebhookEndpointInput, UpdateWebhookEndpointInput } from "./resources/webhook-endpoints.js";
 import type {
-  CardRelationDirection, CreateBoardInput, CreateWorkspaceInput, Schedule, ScheduleAttention, WorkFilters, WorkScope, WorkSort, WorkspaceTemplateId,
+  CardRelationDirection, CreateBoardInput, CreateWorkspaceInput, LaneItemReference, Schedule, ScheduleAttention, WorkFilters, WorkScope, WorkSort, WorkspaceTemplateId,
 } from "./types.js";
 
 /**
@@ -85,6 +86,10 @@ type _MoveSeparator = AssertAssignable<
   { listId: string; afterItem: { type: "separator"; id: string } },
   z.input<typeof moveSeparatorBody>
 >;
+// Lists.reorder() sends its items as-is, and its result type mirrors the shared response both ways.
+type _ReorderLane = AssertAssignable<{ items: LaneItemReference[] }, z.input<typeof reorderLaneBody>>;
+type _ReorderLaneForward = AssertAssignable<ReorderLaneResult, ReorderLaneResponse>;
+type _ReorderLaneBackward = AssertAssignable<ReorderLaneResponse, ReorderLaneResult>;
 
 // Checklists. The item label is `text`; a live run against the API is what caught `title` here.
 type _CreateChecklist = AssertAssignable<CreateChecklistInput, z.input<typeof createChecklistBody>>;

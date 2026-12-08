@@ -40,7 +40,7 @@ import { emitBoardInvitationAccepted, loadBoardInvitationGrants, loadRedeemableB
 import { pinAdminToWorkspaceBoards, pinOrgAdminToClientBoards } from "../lib/board-membership.js";
 import { hashOpaqueToken, newOpaqueToken, newVerificationCode } from "../lib/tokens.js";
 import { emitToBoard, emitToClient, emitToClientDurable, emitToWorkspace } from "../realtime/emit.js";
-import { newRefreshToken, rotateRefresh } from "./jwt.js";
+import { rotateRefresh } from "./jwt.js";
 import { hashPassword, needsPasswordRehash, verifyPassword, verifyPasswordTimingSafe } from "./password.js";
 import { beginMfaEnrollment, createMfaChallenge, enableMfa, getMfaCredential, readMfaChallenge, regenerateRecoveryCodes, resetMfa, verifyMfaCode, verifyMfaLoginCode } from "./mfa.js";
 import { ANALYTICS_EVENT_VERSION, productAnalytics } from "../lib/product-analytics.js";
@@ -49,11 +49,12 @@ import { captureWorkspaceMemberJoined } from "../lib/analytics-milestones.js";
 import { isClientAdminRole, resolveActiveOrganisation, resolveActiveOrganisationContext, type ActiveOrganisation } from "../lib/client-membership.js";
 import { disconnectSupportSessionSockets, disconnectUserRealtimeSockets } from "../realtime/io.js";
 import { emitToUser } from "../realtime/emit.js";
-import { mfaEnrollmentRequiredFor, organisationMfaBlocksSession, requiresMfaForAccess } from "./mfa-policy.js";
+import { organisationMfaBlocksSession, requiresMfaForAccess } from "./mfa-policy.js";
 import { configuredSignInProviders } from "./providers/adapters.js";
 import { providerAuthRoutes } from "./providers/routes.js";
 import { announceCreatedAccount, assertEmailAvailableForSignup, createAccount, duplicateSignupMessage, isUniqueViolation, loadSignupBoardInvitation } from "./create-account.js";
 import { authUserPayload as meResponseFor, issueUserSession as issueSession, REFRESH_COOKIE, refreshCookieOptions } from "./session.js";
+import { anySsoConnectionEnabled, assertSsoEmailChangeAllowed, assertSsoSatisfied, sessionSsoOrganisation } from "./sso/policy.js";
 
 const ALLOWED_AVATAR_MIME = new Set(["image/png", "image/jpeg", "image/webp"]);
 const EXT_FOR_MIME: Record<string, string> = {
@@ -238,6 +239,7 @@ export async function authRoutes(app: FastifyInstance) {
       kaneraEnvironment: env.KANERA_ENVIRONMENT,
       deploymentMode: env.KANERA_DEPLOYMENT_MODE,
       signInProviders: configuredSignInProviders().map((adapter) => adapter.id),
+      sso: await anySsoConnectionEnabled(),
       analytics,
     };
   });
@@ -485,26 +487,6 @@ export async function authRoutes(app: FastifyInstance) {
         analyticsAttribution: body.analyticsAttribution,
       });
 
-      // An invite-driven signup joins an organisation (or a board-invite host) whose security policy may
-      // already mandate MFA. The account now exists either way, so every side effect below still runs,
-      // but tokens are withheld and the enrollment challenge is returned exactly as password login does.
-      const joinedOrganisation = await resolveActiveOrganisation(result.user.id, result.user.clientId);
-      const enrollment = joinedOrganisation ? await mfaEnrollmentRequiredFor(result.user.id, joinedOrganisation, "password") : null;
-      let accessToken: string | null = null;
-      if (!enrollment) {
-        accessToken = app.jwt.sign({
-          sub: result.user.id,
-          cid: result.user.clientId,
-          role: result.orgRole,
-          amr: "password",
-        });
-        const refresh = newRefreshToken();
-        await db
-          .insert(refreshTokens)
-          .values({ userId: result.user.id, tokenHash: refresh.hash, expiresAt: refresh.expiresAt, authMethod: "password" });
-
-        reply.setCookie(REFRESH_COOKIE, refresh.raw, refreshCookieOptions());
-      }
       await announceCreatedAccount(app, result, {
         analyticsAttribution: body.analyticsAttribution,
         signInMethod: "password",
@@ -512,8 +494,9 @@ export async function authRoutes(app: FastifyInstance) {
         log: req.log,
       });
 
-      if (enrollment) return enrollment;
-      return { accessToken, user: { ...(await meResponseFor(result.user.id, result.user.clientId)), boardInviteRedirect: result.boardInviteRedirect } };
+      const session = await issueSession(app, result.user.id, reply, result.user.clientId);
+      if (session.status !== "authenticated") return session;
+      return { accessToken: session.accessToken, user: { ...session.user, boardInviteRedirect: result.boardInviteRedirect } };
     } catch (err: unknown) {
       if (isUniqueViolation(err)) throw conflict(duplicateSignupMessage(body));
       throw err;
@@ -543,9 +526,13 @@ export async function authRoutes(app: FastifyInstance) {
     // membership and login falls back to another active one.
     // Use the generic credentials error so a deleted account is indistinguishable from a wrong password.
     if (row.deletedAt) throw unauthorized("invalid credentials");
+    let organisationContext = await resolveActiveOrganisationContext(row.userId);
+    // SSO before MFA: a sign-in the organisation's IdP requirement refuses should not first spend
+    // the person's code (or a single-use recovery code). An organisation bootstrapped below is the
+    // person's own, where they are the owner and exempt, so this is the only check needed.
+    if (organisationContext.active) await assertSsoSatisfied(row.userId, organisationContext.active, "password", null);
     const credential = await getMfaCredential({ kind: "user", id: row.userId });
     if (credential?.enabledAt) return { status: "mfa_required" as const, challengeToken: createMfaChallenge({ kind: "user", id: row.userId }, "verify") };
-    let organisationContext = await resolveActiveOrganisationContext(row.userId);
     if (!organisationContext.active && row.needsOrganisationOnLoginAt) {
       organisationContext = await bootstrapOrganisationAfterFullDeletion(row.userId) ?? organisationContext;
     }
@@ -558,33 +545,38 @@ export async function authRoutes(app: FastifyInstance) {
     return issueSession(app, row.userId, reply, active.clientId, organisationContext);
   });
 
+  async function userMfaChallenge(token: string, purpose: "verify" | "enroll") {
+    let challenge;
+    try { challenge = readMfaChallenge(token, "user", purpose); } catch { throw unauthorized("invalid or expired challenge"); }
+    // A retired connection cannot finish an outstanding challenge or change the account's factor.
+    const trustedSsoOrg = await sessionSsoOrganisation(challenge.id, challenge.amr, challenge.ssoc);
+    return { ...challenge, trustedSsoOrg };
+  }
+
   app.post("/auth/mfa/verify", { preHandler: authRateLimit("mfa") }, async (req, reply) => {
     const body = dto.mfaChallengeBody.parse(req.body);
-    let challenge;
-    try { challenge = readMfaChallenge(body.challengeToken, "user", "verify"); } catch { throw unauthorized("invalid or expired challenge"); }
+    const challenge = await userMfaChallenge(body.challengeToken, "verify");
     const credential = await getMfaCredential(challenge);
     if (!credential?.enabledAt || !(await verifyMfaLoginCode(credential, body.code))) throw unauthorized("invalid verification code");
     await bootstrapOrganisationAfterFullDeletion(challenge.id);
-    return issueSession(app, challenge.id, reply, undefined, undefined, challenge.amr ?? "password");
+    return issueSession(app, challenge.id, reply, challenge.clientId, undefined, challenge.amr ?? "password", challenge.ssoc ?? null);
   });
 
   // Organisation-enforced enrollment runs after password verification but before any access or refresh
   // token exists. The purpose-bound challenge is the only authority these three endpoints accept.
   app.post("/auth/mfa/required/enroll", { preHandler: authRateLimit("mfa-enroll") }, async (req) => {
     const body = dto.adminMfaEnrollmentStartBody.parse(req.body);
-    let challenge;
-    try { challenge = readMfaChallenge(body.challengeToken, "user", "enroll"); } catch { throw unauthorized("invalid or expired challenge"); }
+    const challenge = await userMfaChallenge(body.challengeToken, "enroll");
     const [user] = await db.select({ email: users.email }).from(users).where(eq(users.id, challenge.id)).limit(1);
-    const active = await resolveActiveOrganisation(challenge.id);
-    if (!user || !active || !(await requiresMfaForAccess(challenge.id, active.clientId, active.requireMfa))) throw unauthorized("MFA enrollment is not required");
+    const active = await resolveActiveOrganisation(challenge.id, challenge.clientId);
+    if (!user || !active || !(await requiresMfaForAccess(challenge.id, active.clientId, active.requireMfa, challenge.trustedSsoOrg))) throw unauthorized("MFA enrollment is not required");
     const result = await beginMfaEnrollment(challenge, user.email);
     return { secret: result.secret, otpauthUri: result.otpauthUri };
   });
 
   app.post("/auth/mfa/required/enroll/confirm", { preHandler: authRateLimit("mfa-enroll") }, async (req) => {
     const body = dto.adminMfaEnrollmentConfirmBody.parse(req.body);
-    let challenge;
-    try { challenge = readMfaChallenge(body.challengeToken, "user", "enroll"); } catch { throw unauthorized("invalid or expired challenge"); }
+    const challenge = await userMfaChallenge(body.challengeToken, "enroll");
     const credential = await getMfaCredential(challenge);
     if (!credential || credential.enabledAt || !(await verifyMfaCode(credential, body.code, false))) throw unauthorized("invalid verification code");
     const recoveryCodes = await enableMfa(credential.id);
@@ -594,12 +586,11 @@ export async function authRoutes(app: FastifyInstance) {
 
   app.post("/auth/mfa/required/enroll/acknowledge", { preHandler: authRateLimit("mfa-enroll") }, async (req, reply) => {
     const body = dto.adminMfaEnrollmentStartBody.parse(req.body);
-    let challenge;
-    try { challenge = readMfaChallenge(body.challengeToken, "user", "enroll"); } catch { throw unauthorized("invalid or expired challenge"); }
+    const challenge = await userMfaChallenge(body.challengeToken, "enroll");
     const credential = await getMfaCredential(challenge);
     if (!credential?.enabledAt) throw unauthorized("enrollment incomplete");
     await db.update(mfaCredentials).set({ recoveryCodesAcknowledgedAt: new Date(), updatedAt: new Date() }).where(eq(mfaCredentials.id, credential.id));
-    return issueSession(app, challenge.id, reply);
+    return issueSession(app, challenge.id, reply, challenge.clientId, undefined, challenge.amr, challenge.ssoc);
   });
 
   app.get("/auth/mfa", { preHandler: app.authenticate }, async (req) => ({ enabled: !!(await getMfaCredential({ kind: "user", id: req.auth.sub }))?.enabledAt }));
@@ -696,13 +687,20 @@ export async function authRoutes(app: FastifyInstance) {
       if (body.clientId) throw forbidden("organisation membership is not active");
       throw unauthorized("no active organisation membership");
     }
-    if (await organisationMfaBlocksSession(identity.id, active, refresh.authMethod)) {
+    // An organisation that turns Require SSO on ends other sessions here, at their next refresh, and
+    // an SSO session ends here once its sign-in at the IdP is older than SSO_SESSION_MAX_AGE_MS.
+    const trustedSsoOrg = await sessionSsoOrganisation(identity.id, refresh.authMethod, refresh.ssoConnectionId);
+    await assertSsoSatisfied(identity.id, active, refresh.authMethod, trustedSsoOrg);
+    if (await organisationMfaBlocksSession(identity.id, active, refresh.authMethod, trustedSsoOrg)) {
       throw forbidden("MFA is required by this organisation");
     }
     if (!body.clientId) {
       await db.update(users).set({ activeClientId: active.clientId, updatedAt: new Date() }).where(eq(users.id, identity.id));
     }
-    const accessToken = app.jwt.sign({ sub: identity.id, cid: active.clientId, role: active.role, amr: refresh.authMethod });
+    const accessToken = app.jwt.sign({
+      sub: identity.id, cid: active.clientId, role: active.role, amr: refresh.authMethod,
+      ...(refresh.ssoConnectionId ? { ssoc: refresh.ssoConnectionId } : {}),
+    });
 
     return { accessToken, user: await meResponseFor(identity.id, active.clientId, organisationContext.organisations) };
   });
@@ -713,10 +711,11 @@ export async function authRoutes(app: FastifyInstance) {
     const organisationContext = await resolveActiveOrganisationContext(req.auth.sub, body.clientId);
     const active = organisationContext.active;
     if (!active) throw forbidden("organisation membership is not active");
-    if (await organisationMfaBlocksSession(req.auth.sub, active, req.auth.amr)) {
+    const trustedSsoOrg = await sessionSsoOrganisation(req.auth.sub, req.auth.amr, req.auth.ssoc);
+    if (await organisationMfaBlocksSession(req.auth.sub, active, req.auth.amr, trustedSsoOrg)) {
       throw forbidden("MFA is required by this organisation");
     }
-    const session = await issueSession(app, req.auth.sub, reply, active.clientId, organisationContext, req.auth.amr);
+    const session = await issueSession(app, req.auth.sub, reply, active.clientId, organisationContext, req.auth.amr, req.auth.ssoc ?? null);
     // Evict only after the replacement token exists so reconnecting clients cannot rejoin the old
     // organisation with the token that initiated the switch.
     disconnectUserRealtimeSockets(req.auth.sub);
@@ -798,6 +797,7 @@ export async function authRoutes(app: FastifyInstance) {
       if (!me) throw unauthorized();
       // citext makes the stored email case-insensitive; compare the same way here.
       if (me.email.toLowerCase() === body.email.toLowerCase()) throw badRequest("that is already your email address");
+      await assertSsoEmailChangeAllowed(req.auth.sub, me.email, body.email);
       const [existing] = await db
         .select({ id: users.id })
         .from(users)
@@ -817,6 +817,7 @@ export async function authRoutes(app: FastifyInstance) {
     const [me] = await db.select({ email: users.email }).from(users).where(eq(users.id, req.auth.sub)).limit(1);
     if (!me) throw unauthorized();
     if (me.email.toLowerCase() === body.email.toLowerCase()) throw badRequest("that is already your email address");
+    await assertSsoEmailChangeAllowed(req.auth.sub, me.email, body.email);
     const [existing] = await db
       .select({ id: users.id })
       .from(users)

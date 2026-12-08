@@ -9,6 +9,11 @@
   <div class="button-row"><button class="sm" type="button" (click)="settings.saveRequireMfa()" [disabled]="!settings.isClientAdmin() || settings.requireMfaSaving() || settings.requireMfaDraft() === settings.client()?.requireMfa">@if (settings.requireMfaSaving()) { <ng-container i18n="Button state">Saving...</ng-container> } @else { <ng-container i18n="Button">Save security policy</ng-container> }</button></div>
 </div>
 
+
+@if (settings.isClientAdmin()) {
+<k-sso-settings />
+}
+
 @if (settings.isHosted()) {
 <div class="settings-section">
   <h3 class="settings-section-title"><i aria-hidden="true" class="ti ti-plug-connected"></i><span i18n="Settings section heading">AI agent access (MCP)</span></h3>

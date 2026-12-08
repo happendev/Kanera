@@ -3,5 +3,6 @@
   "api": 3110,
   "publicApi": 3111,
   "worker": 3113,
-  "mcp": 3112
+  "mcp": 3112,
+  "oidc": 3114
 }

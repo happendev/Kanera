@@ -11,9 +11,8 @@
       <p i18n>Sign in to Kanera</p>
     </div>
 
-    @if (!challengeToken()) {
-    <k-provider-sign-in authPage="login" [returnUrl]="providerReturnUrl()" [inviteToken]="providerInviteToken()" [boardInviteToken]="providerBoardInviteToken()" />
-    }
+    <!-- Kept mounted (hidden) during MFA so an SSO requirement found at the code step can open it. -->
+    <k-provider-sign-in [hidden]="!!challengeToken()" authPage="login" [returnUrl]="providerReturnUrl()" [inviteToken]="providerInviteToken()" [boardInviteToken]="providerBoardInviteToken()" />
 
     <form (submit)="submit($event)">
       @if (!challengeToken()) {

@@ -17,12 +17,13 @@ import type { Mailer } from "./mailer.js";
  */
 export async function notifyAccountSecurityChange(
   mailer: Mailer,
-  { userId, event, toEmail, newEmail, provider, log, now = new Date() }: {
+  { userId, event, toEmail, newEmail, provider, ssoOrganisation, log, now = new Date() }: {
     userId: string;
     event: AccountSecurityEvent;
     toEmail?: string;
     newEmail?: string;
-    provider?: SignInProvider;
+    provider?: SignInProvider | "sso";
+    ssoOrganisation?: string;
     log: FastifyBaseLogger;
     now?: Date;
   },
@@ -42,6 +43,7 @@ export async function notifyAccountSecurityChange(
       occurredAtLabel: formatMomentInZone(locale, now, user.timezone),
       newEmail: newEmail ?? null,
       provider: provider ?? null,
+      ssoOrganisation: ssoOrganisation ?? null,
       securityUrl: `${env.WEB_ORIGIN}/settings/account-security`,
       supportEmail: securitySupportEmail(),
     });

@@ -953,4 +953,46 @@ export const de: ErrorCatalog = {
     "Das Zugriffstoken wurde abgelehnt. Prüfe, ob es korrekt und nicht abgelaufen ist und Lesezugriff hat",
   "the analysis was interrupted; start the import again":
     "Die Analyse wurde unterbrochen. Starte den Import erneut",
+  "organisation unavailable":
+    "Organisation nicht verfügbar.",
+  "Single sign-on isn't set up for this email domain.":
+    "Für diese E-Mail-Domain ist kein Single Sign-on eingerichtet.",
+  "Couldn't reach your organisation's identity provider. Try again, or ask an admin to check the single sign-on settings.":
+    "Der Identitätsanbieter deiner Organisation ist nicht erreichbar. Versuche es erneut oder bitte einen Admin, die Single-Sign-on-Einstellungen zu prüfen.",
+  "This organisation requires single sign-on. Continue with SSO to sign in.":
+    "Diese Organisation erfordert Single Sign-on. Fahre mit SSO fort, um dich anzumelden.",
+  "invalid identity provider url":
+    "Ungültige URL des Identitätsanbieters.",
+  "identity provider url must use https":
+    "Die URL des Identitätsanbieters muss https verwenden.",
+  "identity provider host is not allowed":
+    "Der Host des Identitätsanbieters ist nicht zulässig.",
+  "A client secret is required.":
+    "Ein Client-Secret ist erforderlich.",
+  "Turn on single sign-on and verify a domain before requiring it.":
+    "Aktiviere Single Sign-on und verifiziere eine Domain, bevor du es verpflichtend machst.",
+  "Sign in with single sign-on before requiring it, so you can't lock yourself out.":
+    "Melde dich mit Single Sign-on an, bevor du es verpflichtend machst, damit du dich nicht selbst aussperrst.",
+  "Couldn't reach the identity provider. Check the issuer URL.":
+    "Der Identitätsanbieter ist nicht erreichbar. Prüfe die Issuer-URL.",
+  "single sign-on is not set up":
+    "Single Sign-on ist nicht eingerichtet.",
+  "An organisation can add up to 50 domains.":
+    "Eine Organisation kann bis zu 50 Domains hinzufügen.",
+  "This domain has already been added.":
+    "Diese Domain wurde bereits hinzugefügt.",
+  "domain not found":
+    "Domain nicht gefunden.",
+  "Another organisation has already verified this domain.":
+    "Eine andere Organisation hat diese Domain bereits verifiziert.",
+  "The verification record wasn't found yet. DNS changes can take a while to appear.":
+    "Der Verifizierungseintrag wurde noch nicht gefunden. Es kann eine Weile dauern, bis DNS-Änderungen sichtbar werden.",
+  "Single sign-on is available on Pro. Upgrade to set it up.":
+    "Single Sign-on ist mit Pro verfügbar. Führe ein Upgrade durch, um es einzurichten.",
+  "Your organisation requires an email address in one of its verified domains.":
+    "Deine Organisation verlangt eine E-Mail-Adresse in einer ihrer verifizierten Domains.",
+  "The identity provider does not support this token endpoint authentication method.":
+    "Der Identitätsanbieter unterstützt diese Authentifizierungsmethode am Token-Endpunkt nicht.",
+  "no single sign-on link for that email address":
+    "Für diese E-Mail-Adresse gibt es keine Single-Sign-on-Verknüpfung.",
 };

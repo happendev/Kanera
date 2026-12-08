@@ -21,6 +21,7 @@ import { getStorageForClient } from "../../lib/storage/index.js";
 import { emitToBoard, emitToWorkspace } from "../../realtime/emit.js";
 import { captureBlockedDependents, emitBlockedByCountChanged, emitRelationNeighboursChanged, lockWorkspaceRelations, relationNeighbourIds } from "../../lib/card-relations.js";
 import { requestScheduleRecheckForCards } from "../../lib/schedule-events.js";
+import { emitLaneReordered, reorderLane } from "./reorder-lane.js";
 
 // Reorder requests only need the anchor and its immediate neighbor. Keep this
 // as targeted indexed probes so large workspaces do not pay for a full list scan.
@@ -358,6 +359,16 @@ export async function listRoutes(app: FastifyInstance) {
     });
     await emitCardArchiveTransition(result, { clientId: req.auth.cid, mailer: app.mailer, log: req.log });
     return { archived: result.rows.length };
+  });
+
+  app.post("/boards/:boardId/lists/:listId/reorder", async (req) => {
+    const { boardId, listId } = dto.uuidParams("boardId", "listId").parse(req.params);
+    const body = dto.reorderLaneBody.parse(req.body);
+    const ctx = await assertBoardAccess(req.auth, boardId, "editor");
+    const { moves, clocks, response } = await reorderLane({ userId: req.auth.sub, ctx, boardId, listId, items: body.items });
+    // An order that already matched changes nothing and emits nothing.
+    await emitLaneReordered({ boardId, listId, moves, clocks });
+    return response;
   });
 
   app.post("/lists/:id/move", async (req) => {
