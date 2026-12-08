@@ -6659,6 +6659,12 @@
       "src/app/features/account-settings/security/security.page.html"
     ]
   },
+  "3424048299034430470": "Learn about requiring two-factor authentication",
+  "@3424048299034430470": {
+    "x-files": [
+      "src/app/features/account-settings/security/security.page.html"
+    ]
+  },
   "8862641967500114037": "Require two-factor authentication for everyone",
   "@8862641967500114037": {
     "x-files": [
@@ -6752,6 +6758,12 @@
   },
   "904112119708155836": "Let members sign in through your organisation's identity provider, such as Okta, Microsoft Entra ID, Google Workspace or Keycloak, using OpenID Connect.",
   "@904112119708155836": {
+    "x-files": [
+      "src/app/features/account-settings/security/sso-settings.component.ts"
+    ]
+  },
+  "6440481236783538895": "Single sign-on setup guide",
+  "@6440481236783538895": {
     "x-files": [
       "src/app/features/account-settings/security/sso-settings.component.ts"
     ]

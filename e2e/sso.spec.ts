@@ -66,8 +66,18 @@ test("an admin sets up OIDC single sign-on, and members sign in, join and are he
   try {
     // 1. Amelia (owner) proves the domain through DNS, then connects the identity provider.
     await signIn(page, "amelia", "/settings/security");
+    await expect(page.getByRole("link", { name: "Learn about requiring two-factor authentication" })).toHaveAttribute(
+      "href", "https://www.kanera.app/docs/profile-security#require-mfa-for-an-organisation",
+    );
+    await page.screenshot({ path: testInfo.outputPath("organisation-security-desktop.png") });
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.screenshot({ path: testInfo.outputPath("organisation-security-phone.png"), animations: "disabled" });
+    await page.setViewportSize(contextDefaults.viewport);
     const sso = page.locator("k-sso-settings");
     await expect(sso.getByRole("heading", { name: "Single sign-on (SSO)" })).toBeVisible();
+    await expect(sso.getByRole("link", { name: "Single sign-on setup guide" })).toHaveAttribute(
+      "href", "https://www.kanera.app/docs/organisation-sso",
+    );
 
     await sso.getByRole("textbox", { name: "Domain" }).fill(DOMAIN);
     await sso.getByRole("button", { name: "Add domain" }).click();

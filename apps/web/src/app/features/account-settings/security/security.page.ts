@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, inject } from "@angular/core";
 import type { ClientMcpPolicy } from "@kanera/shared/schema";
+import { DocsLinkComponent } from "../../../shared/docs-link.component";
 import { SegmentedComponent, type SegmentedOption } from "../../../shared/segmented.component";
 import { AccountSettingsPage } from "../account-settings.page";
 import { SsoSettingsComponent } from "./sso-settings.component";
@@ -8,7 +9,7 @@ import { SsoSettingsComponent } from "./sso-settings.component";
 @Component({
   selector: "k-account-settings-security",
   standalone: true,
-  imports: [SegmentedComponent, SsoSettingsComponent],
+  imports: [DocsLinkComponent, SegmentedComponent, SsoSettingsComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: "./security.page.html",
 })

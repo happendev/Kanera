@@ -14,3 +14,4 @@ When an AI agent works on a card, its card activity now shows the work run by ru
 ## Bug fixes
 
 - [Editor] Shift+Enter line breaks no longer leave stray backslashes after saving
+- [AI agents] Google Antigravity and other MCP hosts no longer lose their Kanera connection when the sign-in token refreshes

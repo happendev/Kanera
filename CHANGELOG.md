@@ -13,6 +13,7 @@ All notable changes to Kanera are documented here.
 ### Fixed
 
 - Shift+Enter line breaks no longer leave stray `\` characters after saving. Older text with stray backslashes is repaired the next time it's saved.
+- MCP hosts that leave out the `resource` parameter when refreshing an OAuth token, such as Google Antigravity, no longer disconnect when the access token expires.
 
 ## [1.12.0] - 2026-12-07
 

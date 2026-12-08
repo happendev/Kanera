@@ -4,6 +4,7 @@ import { RouterLink } from "@angular/router";
 import type { SsoConnectionBody, SsoSettingsResponse } from "@kanera/shared/dto";
 import { ApiClient, ApiError } from "../../../core/api/api.client";
 import { AuthService } from "../../../core/auth/auth.service";
+import { DocsLinkComponent } from "../../../shared/docs-link.component";
 import { formatDateTime } from "../../../shared/date-format";
 
 function errorMessage(err: unknown): string {
@@ -22,12 +23,13 @@ function errorMessage(err: unknown): string {
 @Component({
   selector: "k-sso-settings",
   standalone: true,
-  imports: [RouterLink],
+  imports: [DocsLinkComponent, RouterLink],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="settings-section sso-settings">
       <h3 class="settings-section-title"><i aria-hidden="true" class="ti ti-key"></i><span i18n="Settings section heading">Single sign-on (SSO)</span></h3>
       <p class="settings-section-help" i18n>Let members sign in through your organisation's identity provider, such as Okta, Microsoft Entra ID, Google Workspace or Keycloak, using OpenID Connect.</p>
+      <k-docs-link path="organisation-sso" label="Single sign-on setup guide" i18n-label />
 
       @if (loadError()) {
         <p class="form-error">{{ loadError() }}</p>
