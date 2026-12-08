@@ -117,12 +117,19 @@ type MarkdownParagraphSerializerState = MarkdownBlockSerializerState & {
 type MarkdownTextSerializerState = {
   atBlockStart: boolean;
   inTable?: boolean;
-  text(value: string): void;
+  text(value: string, escape?: boolean): void;
+  esc(value: string, startOfLine?: boolean): string;
+};
+
+type MarkdownInlineSerializerState = {
+  inTable?: boolean;
+  write(value: string): void;
 };
 
 type MarkdownItInlineState = {
   src: string;
   pos: number;
+  posMax: number;
   push(type: string, tag: string, nesting: number): unknown;
 };
 
@@ -159,6 +166,16 @@ const KaneraMarkdownLinks = Extension.create({
               if (!match) return false;
               if (!silent) state.push("hardbreak", "br", 0);
               state.pos += match[0].length;
+              return true;
+            });
+            // A lone `\` as the last character of a paragraph, list item or heading is a hard break
+            // that Markdown could not attach to a following line, so it shows as a stray backslash.
+            // Earlier editor versions saved such breaks; drop the marker on load so the next save
+            // repairs the text instead of escaping it into a permanent `\\`. An intentional
+            // trailing backslash saved by the editor is escaped (`\\`) and is still kept.
+            markdownit.inline.ruler.before("escape", "kanera_stranded_break", (state) => {
+              if (state.pos !== state.posMax - 1 || state.src.charCodeAt(state.pos) !== 0x5c) return false;
+              state.pos += 1;
               return true;
             });
           },
@@ -218,25 +235,68 @@ const MarkdownHorizontalRule = HorizontalRule.extend({
  * prosemirror-markdown only escapes line-start syntax at the start of a block, which let a typed
  * "1. item" after a break reopen as a real list and strand the break's `\` as visible text.
  * Escape text after a break as a line start too. Table cells write breaks as `<br>`, not newlines.
+ *
+ * A break with nothing visible after it in its block is dropped: Markdown has no way to end a
+ * paragraph or list item with a hard break, so its `\` would reopen as a stray backslash.
  */
 const MarkdownStarterKit = StarterKit.extend({
   addExtensions() {
-    return (this.parent?.() ?? []).map((extension) => extension.name !== "text" ? extension : extension.extend({
-      addStorage() {
-        return {
-          markdown: {
-            serialize(state: MarkdownTextSerializerState, node: ProseMirrorNode, parent: ProseMirrorNode, index: number) {
-              if (!state.inTable && index > 0 && parent.child(index - 1).type.name === "hardBreak") state.atBlockStart = true;
-              // tiptap-markdown's own text serializer, which this storage replaces.
-              state.text(node.text?.replace(/</g, "&lt;").replace(/>/g, "&gt;") ?? "");
+    return (this.parent?.() ?? []).map((extension) => {
+      if (extension.name === "text") return extension.extend({
+        addStorage() {
+          return {
+            markdown: {
+              serialize(state: MarkdownTextSerializerState, node: ProseMirrorNode, parent: ProseMirrorNode, index: number) {
+                // tiptap-markdown's own text serializer, which this storage replaces, encodes `<` and `>`.
+                const text = node.text?.replace(/</g, "&lt;").replace(/>/g, "&gt;") ?? "";
+                const afterBreak = !state.inTable && index > 0 && parent.child(index - 1).type.name === "hardBreak";
+                if (!afterBreak && !state.atBlockStart) {
+                  state.text(text);
+                  return;
+                }
+                state.text(escapeMarkdownLineStart(state, text, afterBreak), false);
+              },
+              parse: {},
             },
-            parse: {},
-          },
-        };
-      },
-    }));
+          };
+        },
+      });
+      if (extension.name === "hardBreak") return extension.extend({
+        addStorage() {
+          return {
+            markdown: {
+              serialize(state: MarkdownInlineSerializerState, _node: ProseMirrorNode, parent: ProseMirrorNode, index: number) {
+                for (let i = index + 1; i < parent.childCount; i++) {
+                  const next = parent.child(i);
+                  if (next.type.name === "hardBreak" || (next.isText && !next.text?.trim())) continue;
+                  state.write(state.inTable ? TABLE_CELL_BLOCK_BREAK : "\\\n");
+                  return;
+                }
+              },
+              parse: {},
+            },
+          };
+        },
+      });
+      return extension;
+    });
   },
 });
+
+/**
+ * Escapes text that begins a Markdown line, at the start of a block or after a hard break.
+ * prosemirror-markdown's `esc(…, true)` misses three line starts that reopen as structure:
+ * - Markdown ignores up to three leading spaces, so "  - item" or "  > quote" still opens a list
+ *   or quote. Keep the spaces and escape the syntax behind them.
+ * - "1)" opens an ordered list just like "1.".
+ * - After a break, a line of "=" turns the previous line into a heading ("-" is already escaped).
+ */
+function escapeMarkdownLineStart(state: MarkdownTextSerializerState, text: string, afterBreak: boolean): string {
+  const [, lead = "", rest = ""] = /^([ \t]*)([\s\S]*)$/.exec(text) ?? [];
+  let escaped = state.esc(rest, true).replace(/^(\d+)\)/, "$1\\)");
+  if (afterBreak) escaped = escaped.replace(/^=/, "\\=");
+  return lead + escaped;
+}
 
 /**
  * Markdown collapses every run of blank lines to one block boundary, so an actual empty TipTap

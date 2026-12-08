@@ -9,3 +9,7 @@ When an AI agent works on a card, its card activity now shows the work run by ru
 
 - [AI agents] Card activity groups an agent's comments, changes and progress updates under each run
 - [AI agents] Reorder a whole board list in one call with the new `lists.reorder` MCP tool, CLI command, SDK method and API endpoint
+
+## Bug fixes
+
+- [Editor] Shift+Enter line breaks no longer leave stray backslashes after saving

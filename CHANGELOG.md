@@ -9,6 +9,10 @@ All notable changes to Kanera are documented here.
 - **See what an AI agent did in each run:** in a card's activity, everything an agent did during a run (its comments, its changes and the progress updates it posted) is grouped under that run's outcome, on a rail you can collapse. Your own comments and changes made while the run was going stay in the main feed. Progress updates are now kept as card history instead of being replaced by the next one; they never notify anyone.
 - **Reorder a whole list in one call:** AI agents and integrations can rank a board's list in one request, with the `lists.reorder` MCP tool, `kanera list reorder` in the CLI, `lists.reorder()` in the SDK, or `POST /api/v1/boards/{boardId}/lists/{listId}/reorder`. It works like dragging each card and separator you list to the top in turn: they lead the list in that order, everything else stays where it was, and nothing appears in card activity or triggers automations.
 
+### Fixed
+
+- Shift+Enter line breaks no longer leave stray `\` characters after saving. Older text with stray backslashes is repaired the next time it's saved.
+
 ## [1.12.0] - 2026-12-07
 
 CLI 2.4.0 and MCP 4.4.0 ship with this release. The SDK follows the workspace version.
