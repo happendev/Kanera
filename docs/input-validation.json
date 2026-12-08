@@ -3178,6 +3178,22 @@
         "apps/api/src/auth/routes.ts#rejectOpaqueOrigin",
         "apps/api/src/server.ts"
       ]
+    },
+    "v5ecd68988ad5": {
+      "status": "validated",
+      "reason": "Runtime schema: dto.uuidParams(\"boardId\", \"listId\"). Zod enforces declared fields; unrecognised object keys follow that schema's strip/strict policy.",
+      "references": [
+        "apps/api/src/modules/lists/routes.ts"
+      ],
+      "directValidator": "dto.uuidParams(\"boardId\", \"listId\").parse(req.params"
+    },
+    "v8c4ea4e2173f": {
+      "status": "validated",
+      "reason": "Runtime schema: dto.reorderLaneBody. Zod enforces declared fields; unrecognised object keys follow that schema's strip/strict policy.",
+      "references": [
+        "apps/api/src/modules/lists/routes.ts"
+      ],
+      "directValidator": "dto.reorderLaneBody.parse(req.body"
     }
   },
   "evidenceFiles": {
@@ -3242,7 +3258,7 @@
     "apps/api/src/modules/integrations/webhook-endpoint.routes.ts": "49a859431c0139634b24bb556938887bad63bf712e929ab42a5d2630aef44d3c",
     "apps/api/src/modules/internal-links/routes.ts": "8016a7a045dfa5a380e985fd6a11978563a4315aab261f3f5fca5ca96ee00779",
     "apps/api/src/modules/invites/routes.ts": "752520207a09a195f4da16e7e34ca657cf9f65da60b0eeddef88f13e152495e4",
-    "apps/api/src/modules/lists/routes.ts": "e0f954a9dd74f67ddab3f8322541fa99d890938cdb7efd7ea054970f8c8040cf",
+    "apps/api/src/modules/lists/routes.ts": "f6bfebc9cfafe636e79bfe25b118d82e7df21601fc58ae15f8f96d846f4e3998",
     "apps/api/src/modules/media/routes.ts": "f75c31cfcd20c3d80272b7f829237d90dae4c1a6e0a5cdb812a1f5df3d86929d",
     "apps/api/src/modules/notes/routes.ts": "6a36cea7ae8bb4347fe4aa17c8740156b4a9f5a62d460a8ad378a1df4662d2a5",
     "apps/api/src/modules/notifications/follow.routes.ts": "90bc514f6618f4d625c06809cb39e3bd7324ad4d6c887f849cb5de9dd84766c5",
@@ -3260,7 +3276,7 @@
     "apps/api/src/modules/workspaces/routes.ts": "8944c55a0a6bd2fc16e8d94d826651e6bb390e40ddd9779f1bd1ed7ac6dfa38c",
     "apps/api/src/oauth/routes.ts": "043fd7f32d7f6bf303a1c1734e10d53b383db8d32b054fd7eb4a27fb1ed70c39",
     "apps/api/src/realtime/io.ts": "2cf1c99698ccf5fcf2fa60367bece099c7c2cbac398a3b683e49b8b017d39a7f",
-    "apps/mcp/src/server.ts": "55b8642e92fcac6f9ba45753de3ed00a110eba7a41d1132e4207a0b9d31aca7f",
+    "apps/mcp/src/server.ts": "526625b1b38da06ecfad14d8853415c40c58775a13e2e72c8253f333fc22be1d",
     "packages/shared/src/dto/_colors.ts": "ab56baaaae121135856e8b06c544de99ae6106f43812d254188e531f14eb2f89",
     "packages/shared/src/dto/_icons.ts": "01e77b71b24b4b1cba94b725d58b423687322c7943cf8389dbca4579716f4bb2",
     "packages/shared/src/dto/_pagination.ts": "7ca05eb5e2a9d8523e33f00593446f66751f1e49ce3ed4e1360ea9a8f0e36d6f",
@@ -3313,7 +3329,7 @@
     "packages/shared/src/dto/schedule.ts": "c85d8513a23ec7b61be66fab7f4dcc23bbd12a7c8f7a91d883a7852d959a971d",
     "packages/shared/src/dto/scratchpad-notes.ts": "3962ff7a4a7b940b040cf0f4d2747d275a656436faf7bc1ed486c0d6577eed7e",
     "packages/shared/src/dto/search.ts": "26fca999791c031820c2a7b91c328697861918ac724f554aec86dd46ef1739a1",
-    "packages/shared/src/dto/separators.ts": "edd3f589daea2c98a6da11cd9e0a100fc98a7691c9e8b476a4158401be8286af",
+    "packages/shared/src/dto/separators.ts": "61c56360f37bf767fe45c2af783eae83e085805c4e99edff62fbfd744600790c",
     "packages/shared/src/dto/storage-limits.ts": "d79cb4de62092e820493a98a2a03fcc4060d7bcefc635c02bc1150c8fd9e3065",
     "packages/shared/src/dto/storage.ts": "9d504c6b5565890aeee6ac746275eba4fca894d332e13333ed69ab968a74a1fd",
     "packages/shared/src/dto/user-profiles.ts": "a38bd1212b5c390532c21734d6943ac45aeb79b771558333f33624293d097be3",
@@ -6108,6 +6124,14 @@
       "headers": "v990063495562",
       "cookies": "v66f21e980a63"
     },
+    "apps/api/src/modules/lists/routes.ts#http:POST /boards/:boardId/lists/:listId/reorder": {
+      "handlerSha256": "337ba12b64b81d54267d7f91e0576e2101a4f2a5e198e8f7b4e4fcebd099fedd",
+      "params": "v5ecd68988ad5",
+      "query": "v322750628d67",
+      "body": "v8c4ea4e2173f",
+      "headers": "v990063495562",
+      "cookies": "v66f21e980a63"
+    },
     "apps/api/src/modules/lists/routes.ts#http:POST /lists/:id/cards/move": {
       "handlerSha256": "52fbde18b7c013ad5850e9a057a56d583efc20b1716f1420052159a0d002e7b7",
       "params": "va558c4a1f3f9",
@@ -7474,6 +7498,10 @@
     },
     "apps/mcp/src/server.ts#mcp:lists.move_cards": {
       "handlerSha256": "c4dd7f208dc681df8ad26150128722528e22024e46f881b5e7d35c728e1937ba",
+      "payload": "v9c1f945ff8fe"
+    },
+    "apps/mcp/src/server.ts#mcp:lists.reorder": {
+      "handlerSha256": "67f81408a787d213b0636b298d5d53649f3d1a39a410e90f05be68e7df713f72",
       "payload": "v9c1f945ff8fe"
     },
     "apps/mcp/src/server.ts#mcp:lists.set_card_completion": {

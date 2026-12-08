@@ -1,7 +1,7 @@
 import "../../test/setup.integration.js";
 import { insertTestNotifications } from "../../test/notification-fixtures.js";
-import { NOTIFICATION_REASON, boardMembers, boards, cardAssignees, cards, eventOutbox, lists, notifications } from "@kanera/shared/schema";
-import { and, asc, eq, isNull } from "drizzle-orm";
+import { ACTIVITY_ACTION, NOTIFICATION_REASON, activityEvents, boardMembers, boardSeparators, boards, cardAssignees, cards, eventOutbox, lists, notifications } from "@kanera/shared/schema";
+import { and, asc, eq, inArray, isNull } from "drizzle-orm";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { db } from "../../db.js";
@@ -314,4 +314,141 @@ void test("archiving every card in a list deletes only those cards' notification
   assert.equal(archived.statusCode, 200);
   assert.equal(await db.$count(notifications, eq(notifications.cardId, sourceCard.id)), 0);
   assert.equal(await db.$count(notifications, eq(notifications.cardId, otherCard.id)), 1);
+});
+
+// A bulk reorder must behave like dragging each listed item to the top in turn: only listed items
+// move, above every board's cards in the shared workspace list; nothing else changes position;
+// clients, webhooks and MCP subscribers get the usual per-item move events; only separators record
+// activity, as separator drags do.
+void test("reordering a list moves only the listed items to the top, as dragging them would", async () => {
+  const app = await buildIntegrationServer();
+  const { user, auth } = await signupOwner(app, { orgName: "Acme Reorder", email: "owner-reorder@example.com", displayName: "Owner" });
+  const workspaceCreated = await app.inject({ method: "POST", url: "/workspaces", headers: auth, payload: { name: "Delivery" } });
+  assert.equal(workspaceCreated.statusCode, 201);
+  const workspace = workspaceCreated.json<{ id: string }>();
+  const [board, otherBoard] = await db.insert(boards).values([
+    { workspaceId: workspace.id, name: "Board", position: "1000.0000000000" },
+    { workspaceId: workspace.id, name: "Other", position: "2000.0000000000" },
+  ]).returning();
+  const [list] = await db.insert(lists).values({ workspaceId: workspace.id, name: "Backlog", position: "1000.0000000000" }).returning();
+  assert.ok(board && otherBoard && list);
+  const [a, b, c, d] = await db.insert(cards).values(["A", "B", "C", "D"].map((title, index) => ({
+    listId: list.id, boardId: board.id, title, position: `${(index + 1) * 1000}.0000000000`, createdById: user.id,
+  }))).returning();
+  const [separator] = await db.insert(boardSeparators).values({ boardId: board.id, listId: list.id, title: "", position: "2500.0000000000", createdById: user.id }).returning();
+  const [otherCard] = await db.insert(cards).values({ listId: list.id, boardId: otherBoard.id, title: "Other", position: "1500.0000000000", createdById: user.id }).returning();
+  assert.ok(a && b && c && d && separator && otherCard);
+
+  // The shared lane: every board's cards in the list plus this board's separators.
+  const laneOrder = async () => {
+    const cardRows = await db.select({ id: cards.id, position: cards.position }).from(cards).where(eq(cards.listId, list.id));
+    const separatorRows = await db.select({ id: boardSeparators.id, position: boardSeparators.position }).from(boardSeparators).where(eq(boardSeparators.boardId, board.id));
+    return [...cardRows, ...separatorRows].sort((x, y) => Number(x.position) - Number(y.position)).map((row) => row.id);
+  };
+  const reorder = (items: { type: "card" | "separator"; id: string }[]) => app.inject({
+    method: "POST", url: `/boards/${board.id}/lists/${list.id}/reorder`, headers: auth, payload: { items },
+  });
+
+  // Before: A, Other, B, separator, C, D. List D, the separator and B; the rest stay where they are.
+  const reordered = await reorder([{ type: "card", id: d.id }, { type: "separator", id: separator.id }, { type: "card", id: b.id }]);
+  assert.equal(reordered.statusCode, 200);
+  const body = reordered.json<{ changed: number; items: { type: string; id: string; position: string }[] }>();
+  assert.deepEqual(await laneOrder(), [d.id, separator.id, b.id, a.id, otherCard.id, c.id]);
+  assert.deepEqual(body.items.map((item) => item.id), [d.id, separator.id, b.id]);
+  const [stored] = await db.select({ position: cards.position }).from(cards).where(eq(cards.id, d.id));
+  assert.equal(body.items[0]?.position, stored?.position, "response positions are the stored ones");
+  assert.equal(body.changed, 3);
+
+  const unlisted = await db.select({ id: cards.id, position: cards.position }).from(cards).where(inArray(cards.id, [a.id, c.id, otherCard.id]));
+  assert.deepEqual(
+    new Map(unlisted.map((row) => [row.id, row.position])),
+    new Map([[a.id, "1000.0000000000"], [c.id, "3000.0000000000"], [otherCard.id, "1500.0000000000"]]),
+    "unlisted items, including another board's card in the shared list, keep their positions",
+  );
+  const activity = await db.select({ entityId: activityEvents.entityId, action: activityEvents.action }).from(activityEvents).where(eq(activityEvents.boardId, board.id));
+  assert.deepEqual(activity, [{ entityId: separator.id, action: ACTIVITY_ACTION.MOVED }], "only the separator records a move, as a separator drag does");
+  const outbox = await waitForBoardOutboxEvents(board.id, "card:moved", 2);
+  assert.equal(outbox.filter((row) => row.eventType === "separator:moved").length, 1);
+  assert.ok(!outbox.some((row) => row.eventType.endsWith(":rebalanced")), "a reorder sends moves, not rebalances");
+  const movedD = outbox.find((row) => row.eventType === "card:moved" && (row.payload as { cardId?: string }).cardId === d.id);
+  assert.deepEqual(
+    { ...(movedD?.payload as object), position: undefined, detailRevision: undefined },
+    { boardId: board.id, cardId: d.id, fromListId: list.id, toListId: list.id, position: undefined, prevPosition: "4000.0000000000", detailRevision: undefined, inProgressSince: null, inProgressSeconds: 0 },
+  );
+
+  // Repeating the same order changes nothing and emits nothing more.
+  const outboxBefore = await db.$count(eventOutbox, eq(eventOutbox.boardId, board.id));
+  const repeated = await reorder([{ type: "card", id: d.id }, { type: "separator", id: separator.id }, { type: "card", id: b.id }]);
+  assert.equal(repeated.statusCode, 200);
+  assert.equal(repeated.json<{ changed: number }>().changed, 0);
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  assert.equal(await db.$count(eventOutbox, eq(eventOutbox.boardId, board.id)), outboxBefore);
+
+  // An item outside this board's lane rejects the whole request before anything is written.
+  const foreign = await reorder([{ type: "card", id: a.id }, { type: "card", id: otherCard.id }]);
+  assert.equal(foreign.statusCode, 400);
+  assert.deepEqual(await laneOrder(), [d.id, separator.id, b.id, a.id, otherCard.id, c.id]);
+  const duplicate = await reorder([{ type: "card", id: a.id }, { type: "card", id: a.id }]);
+  assert.equal(duplicate.statusCode, 400);
+
+  await app.close();
+});
+
+void test("a restricted editor reorders only cards assigned to them", async () => {
+  const app = await buildIntegrationServer();
+  const { user: owner, auth } = await signupOwner(app, { orgName: "Reorder Host", email: "reorder-host@example.com", displayName: "Host" });
+  const { user: guest, auth: guestAuth } = await signupOwner(app, { orgName: "Reorder Guest Org", email: "reorder-guest@example.com", displayName: "Guest" });
+  const workspaceCreated = await app.inject({ method: "POST", url: "/workspaces", headers: auth, payload: { name: "Restricted" } });
+  assert.equal(workspaceCreated.statusCode, 201);
+  const workspace = workspaceCreated.json<{ id: string }>();
+  const [board] = await db.insert(boards).values({ workspaceId: workspace.id, name: "Board", position: "1000.0000000000" }).returning();
+  const [list] = await db.insert(lists).values({ workspaceId: workspace.id, name: "Backlog", position: "1000.0000000000" }).returning();
+  assert.ok(board && list);
+  await db.insert(boardMembers).values({ boardId: board.id, userId: guest.id, role: "editor", assignedItemsOnly: true });
+  const [hidden, assigned] = await db.insert(cards).values([
+    { listId: list.id, boardId: board.id, title: "Hidden", position: "1000.0000000000", createdById: owner.id },
+    { listId: list.id, boardId: board.id, title: "Assigned", position: "2000.0000000000", createdById: owner.id },
+  ]).returning();
+  assert.ok(hidden && assigned);
+  await db.insert(cardAssignees).values({ cardId: assigned.id, userId: guest.id });
+  const reorder = (cardId: string) => app.inject({
+    method: "POST", url: `/boards/${board.id}/lists/${list.id}/reorder`, headers: guestAuth, payload: { items: [{ type: "card", id: cardId }] },
+  });
+
+  assert.equal((await reorder(hidden.id)).statusCode, 400, "a card the restricted editor cannot see is refused");
+  assert.equal((await reorder(assigned.id)).statusCode, 200);
+  const rows = await db.select({ id: cards.id }).from(cards).where(eq(cards.listId, list.id)).orderBy(asc(cards.position));
+  assert.deepEqual(rows.map((row) => row.id), [assigned.id, hidden.id]);
+
+  await app.close();
+});
+
+// Imported or rebalanced lanes can hold tied positions; the requested order must still come out
+// strictly ordered, since the listed items are stacked rather than slotted between neighbours.
+void test("reordering a list with tied positions still applies the requested order", async () => {
+  const app = await buildIntegrationServer();
+  const { user, auth } = await signupOwner(app, { orgName: "Acme Ties", email: "owner-reorder-ties@example.com", displayName: "Owner" });
+  const workspaceCreated = await app.inject({ method: "POST", url: "/workspaces", headers: auth, payload: { name: "Ties" } });
+  assert.equal(workspaceCreated.statusCode, 201);
+  const workspace = workspaceCreated.json<{ id: string }>();
+  const [board] = await db.insert(boards).values({ workspaceId: workspace.id, name: "Board", position: "1000.0000000000" }).returning();
+  const [list] = await db.insert(lists).values({ workspaceId: workspace.id, name: "Backlog", position: "1000.0000000000" }).returning();
+  assert.ok(board && list);
+  const [a, b, c] = await db.insert(cards).values(["A", "B", "C"].map((title) => ({
+    listId: list.id, boardId: board.id, title, position: "1000.0000000000", createdById: user.id,
+  }))).returning();
+  assert.ok(a && b && c);
+
+  const reordered = await app.inject({
+    method: "POST",
+    url: `/boards/${board.id}/lists/${list.id}/reorder`,
+    headers: auth,
+    payload: { items: [{ type: "card", id: c.id }, { type: "card", id: a.id }, { type: "card", id: b.id }] },
+  });
+  assert.equal(reordered.statusCode, 200);
+  const rows = await db.select({ id: cards.id, position: cards.position }).from(cards).where(eq(cards.listId, list.id)).orderBy(asc(cards.position));
+  assert.deepEqual(rows.map((row) => row.id), [c.id, a.id, b.id]);
+  assert.equal(new Set(rows.map((row) => row.position)).size, 3, "positions are distinct after the reorder");
+
+  await app.close();
 });

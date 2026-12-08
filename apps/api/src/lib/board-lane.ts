@@ -96,6 +96,38 @@ export async function rebalanceBoardLane(listId: string, boardId: string, tx: Tx
   return { cardPositions, separatorPositions };
 }
 
+export type LaneTopMove = { type: LaneItemType; id: string; position: string; prevPosition: string };
+
+/**
+ * Moves `leading` to the very top of one board's lane in the given order, exactly as if a person
+ * dragged each item there in turn: only the listed rows change, and every other row (this board's
+ * unlisted items, other boards' cards in the shared workspace list) keeps its position. Returns
+ * the moves in request order, an empty array when the lane already starts with `leading` in that
+ * order, or null when a leading item is not an active card or separator of this board in this list.
+ */
+export async function moveToLaneTop(listId: string, boardId: string, leading: readonly LaneAnchor[], tx: Tx): Promise<LaneTopMove[] | null> {
+  // Same lane a drag resolves against: every board's cards in the list plus this board's separators.
+  const items = await loadLaneItems(listId, boardId, tx);
+  const key = (item: LaneAnchor) => `${item.type}:${item.id}`;
+  const byKey = new Map(items.map((item) => [key(item), item]));
+  const listed = leading.map((anchor) => byKey.get(key(anchor)));
+  if (listed.some((item) => !item || item.boardId !== boardId)) return null;
+  if (leading.every((anchor, index) => items[index] && key(items[index]) === key(anchor))) return [];
+
+  // Stack upward from the first unlisted item, as repeated drops at the top would.
+  const leadingKeys = new Set(leading.map(key));
+  let next = items.find((item) => !leadingKeys.has(key(item)))?.position ?? null;
+  const moves: LaneTopMove[] = [];
+  for (const item of [...(listed as LaneItem[])].reverse()) {
+    const position = between(null, next).position;
+    moves.unshift({ type: item.type, id: item.id, position, prevPosition: item.position });
+    next = position;
+  }
+  await applyPositions(cards, moves.filter((move) => move.type === "card"), tx);
+  await applyPositions(boardSeparators, moves.filter((move) => move.type === "separator"), tx);
+  return moves;
+}
+
 export async function emitLaneRebalanced(boardId: string, listId: string, result: LaneRebalanceResult): Promise<void> {
   if (result.cardPositions.length > 0) await emitCardRebalancedByBoard(listId, result.cardPositions);
   if (result.separatorPositions.length > 0) {

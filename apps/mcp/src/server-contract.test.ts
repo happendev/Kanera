@@ -213,6 +213,7 @@ const allToolCases: ToolCase[] = [
   { name: "lists.set_card_completion", args: { boardId: B, listId: L, completed: true }, method: "POST", path: `/api/v1/boards/${B}/lists/${L}/cards/completion`, body: { completed: true } },
   { name: "lists.move_cards", args: { sourceListId: L, targetListId: F, boardId: B }, method: "POST", path: `/api/v1/lists/${L}/cards/move`, body: { targetListId: F, boardId: B } },
   { name: "lists.archive_cards", args: { listId: L, boardId: B }, method: "PATCH", path: `/api/v1/lists/${L}/cards/archive`, body: { boardId: B } },
+  { name: "lists.reorder", args: { boardId: B, listId: L, items: [{ type: "separator", id: O }, { type: "card", id: C }] }, method: "POST", path: `/api/v1/boards/${B}/lists/${L}/reorder`, body: { items: [{ type: "separator", id: O }, { type: "card", id: C }] } },
   { name: "separators.create", args: { boardId: B, listId: L, title: "This week", color: "blue", anchor: { side: "before", item: { type: "card", id: C } } }, method: "POST", path: `/api/v1/boards/${B}/lists/${L}/separators`, body: { title: "This week", color: "blue", beforeItem: { type: "card", id: C } } },
   { name: "separators.update", args: { separatorId: O, changes: { title: "Next week", color: null } }, method: "PATCH", path: `/api/v1/separators/${O}`, body: { title: "Next week", color: null } },
   { name: "separators.move", args: { separatorId: O, listId: L, anchor: { side: "after", item: { type: "card", id: C } } }, method: "POST", path: `/api/v1/separators/${O}/move`, body: { listId: L, afterItem: { type: "card", id: C } } },
@@ -528,7 +529,7 @@ const multipartToolCases: MultipartToolCase[] = [{
 void test("every MCP tool maps to the expected public API request", async () => {
   const server = internals();
   const expectedNames = [...new Set([...toolCases, ...noRequestToolCases, ...multiRequestToolCases, ...multipartToolCases].map((item) => item.name))].sort();
-  assert.equal(expectedNames.length, 105);
+  assert.equal(expectedNames.length, 106);
   assert.deepEqual(Object.keys(server._registeredTools).sort(), expectedNames);
 
   const originalFetch = globalThis.fetch;
@@ -721,7 +722,7 @@ void test("every MCP tool declares structured output and explicit safety annotat
     assert.equal(typeof tool.annotations?.readOnlyHint, "boolean", `${name} readOnlyHint`);
     assert.equal(typeof tool.annotations?.destructiveHint, "boolean", `${name} destructiveHint`);
     assert.equal(typeof tool.annotations?.idempotentHint, "boolean", `${name} idempotentHint`);
-    const repeatableWrites = ["automations.delete", "cards.delete_attachment", "cards.set_watching", "checklists.delete_item", "checklists.update", "comments.delete", "comments.set_reaction", "priorities.move", "priorities.remove", "separators.delete", "separators.move"];
+    const repeatableWrites = ["automations.delete", "cards.delete_attachment", "cards.set_watching", "checklists.delete_item", "checklists.update", "comments.delete", "comments.set_reaction", "lists.reorder", "priorities.move", "priorities.remove", "separators.delete", "separators.move"];
     assert.equal(tool.annotations?.idempotentHint, tool.annotations?.readOnlyHint === true || repeatableWrites.includes(name), `${name} safe repeat guarantee`);
     // feedback.report emails only the Kanera team, never workspace members or webhooks.
     const privateWrites = ["workspaces.create", "boards.create_standalone", "cards.create_upload_link", "cards.set_watching", "scratchpad.capture", "scratchpad.update", "feedback.report"];
@@ -867,8 +868,10 @@ void test("tools/list exposes bounded batch content, constrained work mutations,
     // instead of writing keys as text) add ~2.2k: the schema ceiling moves to 210,000 and the
     // OAuth-inclusive one to 218,500.
     // feedback.report (Kanera Cloud product feedback) adds ~1.4k: both ceilings move by 1.5k.
-    assert.ok(schemaCatalogLength <= 211_500, `the tool schemas stay within their existing budget (received ${schemaCatalogLength})`);
-    assert.ok(serializedToolCatalogLength <= 220_000, `the catalog including OAuth metadata stays bounded (received ${serializedToolCatalogLength})`);
+    // lists.reorder (rank a whole list in one call instead of one cards.move per card) adds ~0.8k,
+    // ~1.1k with its OAuth metadata: the schema ceiling moves by 1k and the OAuth-inclusive one by 1.5k.
+    assert.ok(schemaCatalogLength <= 212_500, `the tool schemas stay within their existing budget (received ${schemaCatalogLength})`);
+    assert.ok(serializedToolCatalogLength <= 221_500, `the catalog including OAuth metadata stays bounded (received ${serializedToolCatalogLength})`);
     // No single tool may dominate the catalog: work.query_cards is the largest at ~8.5k because its
     // filter object is spelled out in full. Anything bigger needs its schema reconsidered, not a
     // bigger total budget.

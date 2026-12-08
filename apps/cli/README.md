@@ -70,6 +70,7 @@ kanera deps WEB-40       # what blocks WEB-40 and what it holds up, across board
 kanera comment MKT-42 "Shipped."
 kanera separator create <boardId> <listId> "This week" --color blue
 kanera separator move <separatorId> <listId> --anchor.side before --anchor.item.type card --anchor.item.id <cardId>
+kanera list reorder <boardId> <listId> --json-args '{"items":[{"type":"card","id":"MKT-42"},{"type":"separator","id":"<separatorId>"}]}'
 kanera workspace create "Marketing" --templateId marketing   # bootstrap a workspace (org admin)
 kanera standalone create "Reading list" --templateId simple-todo
 kanera doctor            # diagnose credentials and connectivity

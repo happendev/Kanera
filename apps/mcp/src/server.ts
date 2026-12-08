@@ -958,6 +958,7 @@ const toolBehaviors: Record<string, ToolBehavior> = {
   "lists.set_card_completion": SEND,
   "lists.move_cards": SEND,
   "lists.archive_cards": SEND,
+  "lists.reorder": EXTERNAL_CHANGE,
   "separators.create": SEND,
   "separators.update": SEND,
   "separators.move": EXTERNAL_CHANGE,
@@ -2191,6 +2192,23 @@ function registerTools(server: McpServer, ctx: KaneraMcpContext) {
     targetListId: uuid,
     boardId: uuid,
   }, (a, api) => api.post(`/api/v1/lists/${a.sourceListId}/cards/move`, { targetListId: a.targetListId, boardId: a.boardId }), ctx);
+  registerKaneraTool(server, "lists.reorder", "Reorder one board's list in one call, as if each listed card and separator were dragged to the top in turn: they lead in the given order; other items stay put. Cards record no activity or automations; separators record a move. Restricted (assigned-items-only) members may list only their assigned cards. Requires board editor access and a write-capable credential.", {
+    boardId: uuid,
+    listId: uuid.describe("Workflow-list UUID returned by boards.get."),
+    items: z.array(z.strictObject({
+      type: z.enum(["card", "separator"]).describe("Kind of board-lane item."),
+      id: z.string().trim().min(1).describe("Card UUID, key such as PROJ-123, or card URL; separator UUID."),
+    }).refine((item) => item.type === "card" ? isCardReference(item.id) : uuid.safeParse(item.id).success, {
+      message: "a card id must be a card UUID, key or URL; a separator id must be a UUID",
+    })).min(1).max(200).describe("New order, top first; each item once."),
+  }, async (a, api) => {
+    const resolveCard = cardReferenceResolver(api);
+    const items = await Promise.all(a.items.map(async (item) => ({
+      type: item.type,
+      id: item.type === "card" ? await resolveCard(item.id) : item.id,
+    })));
+    return api.post(`/api/v1/boards/${a.boardId}/lists/${a.listId}/reorder`, { items });
+  }, ctx);
   registerKaneraTool(server, "lists.archive_cards", "Archive every active card in one workflow list on exactly one board. Restricted (assigned-items-only) members archive only their assigned cards. This is destructive and requires board editor access with a write-capable credential.", {
     listId: uuid,
     boardId: uuid,

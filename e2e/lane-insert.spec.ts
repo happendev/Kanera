@@ -1,5 +1,6 @@
 import { execFileSync } from "node:child_process";
 import path from "node:path";
+import type { Page } from "@playwright/test";
 import { expect, test } from "./support/fixtures";
 import { cardTile, createCard, expectBoardLoaded, expectCardTileMounted, openBoard } from "./support/ui";
 
@@ -117,4 +118,47 @@ test("a card inserted between two tied cross-board cards in My Cards lands there
   await expect(lane.locator("k-card").filter({ hasText: title })).toBeVisible();
   await expect.poll(laneTitles).toEqual(expected);
   await lane.screenshot({ path: test.info().outputPath("my-cards-lane-insert.png") });
+});
+
+// A bulk reorder (MCP lists.reorder, CLI, SDK) reaches open boards only through the rebalance
+// events clients already apply. Another viewer must see the new lane order live, separators
+// included, and it must survive a reload.
+test("reordering a list in one request updates another viewer's board live", async ({ testWorkspace, apiAs, pageAs, uniqueName }) => {
+  const api = await apiAs("amelia");
+  const listId = testWorkspace.lists.get("Backlog");
+  const titles = [uniqueName("E2E rank one"), uniqueName("E2E rank two"), uniqueName("E2E rank three")];
+  const cardIds: string[] = [];
+  for (const title of titles) {
+    const created = await api.post(`/api/boards/${testWorkspace.boardId}/lists/${listId}/cards`, { data: { title } });
+    expect(created.ok(), await created.text()).toBe(true);
+    cardIds.push((await created.json() as { id: string }).id);
+  }
+  const separatorTitle = uniqueName("E2E rank divider");
+  const separator = await api.post(`/api/boards/${testWorkspace.boardId}/lists/${listId}/separators`, { data: { title: separatorTitle } });
+  expect(separator.ok(), await separator.text()).toBe(true);
+  const separatorId = (await separator.json() as { id: string }).id;
+
+  const member = await pageAs("marcus");
+  await openBoard(member, testWorkspace.boardName);
+  for (const title of titles) await expectCardTileMounted(member, title);
+
+  const laneOrder = (viewer: Page) => viewer.locator("k-list").filter({ hasText: titles[0]! }).evaluate((list, names) => {
+    const items = Array.from(list.querySelectorAll("k-card, k-separator"), (element) => element.textContent ?? "");
+    return items.map((text) => names.find((name) => text.includes(name))).filter((name): name is string => Boolean(name));
+  }, [...titles, separatorTitle]);
+  await expect.poll(async () => (await laneOrder(member)).length).toBe(4);
+
+  const reordered = await api.post(`/api/boards/${testWorkspace.boardId}/lists/${listId}/reorder`, {
+    data: { items: [{ type: "card", id: cardIds[0] }, { type: "separator", id: separatorId }, { type: "card", id: cardIds[1] }] },
+  });
+  expect(reordered.ok(), await reordered.text()).toBe(true);
+
+  const expected = [titles[0], separatorTitle, titles[1], titles[2]];
+  await expect.poll(() => laneOrder(member)).toEqual(expected);
+  await member.screenshot({ path: test.info().outputPath("lane-reorder-live.png") });
+
+  await member.reload();
+  await expectBoardLoaded(member, testWorkspace.boardName);
+  await expectCardTileMounted(member, titles[0]!);
+  await expect.poll(() => laneOrder(member)).toEqual(expected);
 });
