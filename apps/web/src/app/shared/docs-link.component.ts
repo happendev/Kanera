@@ -31,6 +31,7 @@ export type DocsPath =
   | "notification-channels"
   | "notification-configuration"
   | "notification-workspace-rules"
+  | "organisation-sso"
   | "organisations"
   | "profile-security"
   | "scratchpad"

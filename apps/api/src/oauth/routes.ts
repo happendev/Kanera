@@ -509,7 +509,11 @@ export async function oauthPublicRoutes(app: FastifyInstance) {
     const body = z.record(z.string(), z.string()).parse(req.body ?? {});
     let resource: string;
     try {
-      resource = requestedMcpResource(body.resource);
+      // RFC 8707 makes `resource` optional on refresh: the refresh token is already bound to its
+      // resource, which is still checked against the stored token below. Some MCP hosts (Google
+      // Antigravity) send it at authorization but drop it on refresh, and rejecting that logged
+      // them out every time the access token expired.
+      resource = requestedMcpResource(body.grant_type === "refresh_token" && !body.resource ? mcpResource() : body.resource);
     } catch {
       return oauthError(reply, "invalid_target", body.resource ? "unsupported OAuth resource" : "resource is required");
     }
