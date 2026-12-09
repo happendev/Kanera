@@ -47,7 +47,7 @@ async function openMoveSurface(page: Page, surface: "board" | "global work", boa
     return {
       list: page.locator("k-list").filter({ has: cardTile(page, card.title) }).locator(".list-header h3"),
       moveTo: async (listName: string) => {
-        await detail.locator(".move-list-btn:visible").first().click();
+        await detail.locator(".move-list-btn").visible().first().click();
         await detail.locator(".move-list-popover .move-list-option").filter({ hasText: listName }).click();
       },
     };

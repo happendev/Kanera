@@ -1,6 +1,9 @@
 packages:
   - "apps/*"
   - "packages/*"
+overrides:
+  # Engine.IO client still uses ~8.21.0, which excludes the WebSocket DoS fix.
+  'engine.io-client>ws@~8.21.0': ^8.23.0
 allowBuilds:
   '@parcel/watcher': true
   argon2: true
@@ -13,6 +16,5 @@ allowBuilds:
   ttf2woff2: true
 minimumReleaseAgeExclude:
   - esbuild@0.28.1
-  - ws@8.21.0
   - linkify-it@5.0.2
 minimumReleaseAgeExcludePrune: true

@@ -47,6 +47,10 @@ REALTIME_WEBSOCKET_COMPRESSION_ENABLED=true pnpm test:e2e -- realtime-compressio
 Run those commands one at a time on a local checkout: its fixed E2E ports, Docker Compose project
 and database are protected by the runner's lock. CI concurrency comes from separate machines.
 Do not increase `--workers` against a shared stack without first giving each worker distinct account aliases.
+Tests within a stack always run in the same order, so a test can come to rely on state an earlier
+one left behind without anyone noticing. Run `pnpm test:e2e -- --shuffle` now and then (or on a
+single shard) to randomise the order; it prints a seed, and `--shuffle <seed>` replays that order.
+
 Playwright's native `--shard=1/3` remains available for count-based partitioning; do not combine it
 with `KANERA_E2E_SHARD`, which would shard an already restricted file set and omit tests.
 

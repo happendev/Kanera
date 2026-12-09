@@ -174,9 +174,9 @@ export async function setDescription(detail: Locator, text: string) {
 }
 
 export async function moveCardToList(detail: Locator, listName: string) {
-  await detail.locator(".move-list-btn:visible").first().click();
+  await detail.locator(".move-list-btn").visible().first().click();
   await detail.locator(".move-list-popover .move-list-option").filter({ hasText: listName }).click();
-  await expect(detail.locator(".move-list-btn:visible").first()).toContainText(listName);
+  await expect(detail.locator(".move-list-btn").visible().first()).toContainText(listName);
 }
 
 export async function completeCard(detail: Locator) {

@@ -11,9 +11,9 @@ test("a card moved across lists and boards converges in Kanban and table", async
   await createCard(page, title);
 
   const detail = await openCard(page, title);
-  await detail.locator(".move-list-btn:visible").first().click();
+  await detail.locator(".move-list-btn").visible().first().click();
   await detail.locator(".move-list-popover .move-list-option").filter({ hasText: "In Progress" }).click();
-  await expect(detail.locator(".move-list-btn:visible").first()).toContainText("In Progress");
+  await expect(detail.locator(".move-list-btn").visible().first()).toContainText("In Progress");
   await expect(detail.locator(".activity-item").filter({ hasText: "moved from" })).toHaveCount(1);
 
   await moveCardToBoard(detail, "E2E secondary board");

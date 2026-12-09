@@ -1298,3 +1298,25 @@ void test("cards.get_attachment returns images as image content and pages text o
     globalThis.fetch = originalFetch;
   }
 });
+
+// The SDK only warns about a tool it would serve badly (a name outside the MCP naming rule, an
+// x-mcp-header that conforming clients drop, a schema it cannot convert natively), and nothing else
+// surfaces it: the tool still registers. Build both catalogs and list them so any warning fails here.
+void test("building and listing the tool catalog raises no SDK diagnostics", async (t) => {
+  const warnings: unknown[][] = [];
+  t.mock.method(console, "warn", (...args: unknown[]) => { warnings.push(args); });
+  for (const readOnly of [false, true]) {
+    const server = createKaneraMcpServer({ apiKey: "kanera_live_test", publicApiUrl: "https://api.example.test", readOnly, events: true, logToolCalls: false });
+    const client = new Client({ name: "kanera-sdk-diagnostics", version: "1" });
+    const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+    await Promise.all([server.connect(serverTransport), client.connect(clientTransport)]);
+    try {
+      const { tools } = await client.listTools();
+      assert.ok(tools.length > 0);
+    } finally {
+      await client.close();
+      await server.close();
+    }
+  }
+  assert.deepEqual(warnings, []);
+});

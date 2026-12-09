@@ -99,7 +99,7 @@ test("board detail, Kanban, table and work done follow another member's card edi
   await expect(openDetail(detailPage).locator(".description-viewer-wrap")).toContainText(description);
 
   await moveCardToList(detail, "In Progress");
-  await expect(openDetail(detailPage).locator(".move-list-btn:visible").first()).toContainText("In Progress");
+  await expect(openDetail(detailPage).locator(".move-list-btn").visible().first()).toContainText("In Progress");
   await expect(detailPage.locator(`[id="dl-${inProgress}"] k-card`).filter({ hasText: renamed })).toHaveCount(1);
   await expect(tableRow(tablePage, cardId).locator('[data-col="status"]')).toContainText("In Progress");
   await expect(workDoneRow(workDonePage, renamed).locator(".wd-chip--moved, .wd-verb--moved").first()).toBeVisible();
@@ -172,7 +172,7 @@ test("Global Work lenses follow another user's card edits live", async ({ page, 
   await expect(laneOf(myBoard, renamed)).toContainText("In Progress");
   await expect(laneOf(teamBoard, renamed)).toContainText("In Progress");
   for (const viewer of [myTable, teamTable]) await expect(tableRow(viewer, cardId).locator('[data-col="status"]')).toContainText("In Progress");
-  await expect(openDetail(myDetailPage).locator(".move-list-btn:visible").first()).toContainText("In Progress");
+  await expect(openDetail(myDetailPage).locator(".move-list-btn").visible().first()).toContainText("In Progress");
   await expect(workDoneRow(teamWorkDone, renamed).locator(".wd-chip--moved, .wd-verb--moved").first()).toBeVisible();
 
   await completeCard(detail);
