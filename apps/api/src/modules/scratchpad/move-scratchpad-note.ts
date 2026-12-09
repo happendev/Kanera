@@ -27,13 +27,9 @@ export async function moveScratchpadNote({
   const id = note.id;
   const prevPosition = note.position;
   const { position, rebalancedPositions } = await db.transaction(async (tx) => {
-    const { prev, next } = await neighbourPositions(
-      auth.sub,
-      auth.cid,
-      body.afterNoteId ?? undefined,
-      body.beforeNoteId ?? undefined,
-      tx,
-    );
+    // `null` is meaningful, as for notes: afterNoteId null = move to the front, beforeNoteId null =
+    // move to the end. Folding it into `undefined` turned "front" into "append".
+    const { prev, next } = await neighbourPositions(auth.sub, auth.cid, body.afterNoteId, body.beforeNoteId, tx);
     const result = between(prev, next);
     let position = result.position;
     await tx

@@ -1,4 +1,5 @@
-import { McpServer, ResourceTemplate, type CallToolResult, type ToolAnnotations } from "@modelcontextprotocol/server";
+import { format } from "node:util";
+import { McpServer, ResourceTemplate, type CallToolResult, type SdkLogger, type ToolAnnotations } from "@modelcontextprotocol/server";
 import { registerKaneraEvents } from "./events.js";
 import { z } from "zod";
 import mcpPackage from "../package.json" with { type: "json" };
@@ -1812,6 +1813,15 @@ const serverInstructions = "Kanera writes are audited and may trigger configured
 const readOnlyInstructions = "This credential is read-only, so only read tools are listed; before offering any change, tell the user a write-capable credential is needed, or that an organisation admin must allow AI agent writes in the organisation's AI agent access setting.";
 const eventInstructions = "Event payloads are bounded summaries; read the matching card or comment before acting. Each event names its actor and sets actor.self when this connection caused it, so skip or confirm before reacting to your own writes. Subscriptions deliver via verified HTTPS webhooks and require periodic refresh; cursor is null (no replay).";
 
+/**
+ * SDK diagnostics (tool-name and x-mcp-header problems, schema fallbacks) arrive as console-style
+ * text. A server is built per request, so a warning repeats on every call: emit it as one JSON line
+ * beside mcp_tool_call so log search can count it. Debug output is dropped, as the SDK does.
+ */
+export const sdkLogger: SdkLogger = {
+  warn: (...args) => console.warn(JSON.stringify({ event: "mcp_sdk_warning", message: format(...args) })),
+};
+
 export function createKaneraMcpServer(ctx: KaneraMcpContext) {
   const server = new McpServer(
     {
@@ -1825,6 +1835,7 @@ export function createKaneraMcpServer(ctx: KaneraMcpContext) {
       icons: serverIcons,
     },
     {
+      logger: sdkLogger,
       instructions: [serverInstructions, ctx.readOnly && readOnlyInstructions, ctx.events && eventInstructions].filter(Boolean).join(" "),
       // ttlMs/cacheScope are REQUIRED on these 2026-07-28 results. Prompt and template catalogs are
       // identical for every credential; resource reads opt out per resource. The full tool catalog

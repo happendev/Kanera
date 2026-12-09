@@ -539,3 +539,208 @@ void test("OAuth device authorization supports polling, approval, replay protect
     await Promise.all([publicApi.close(), fixture.app.close()]);
   }
 });
+
+async function registerPublicClient(publicApi: Awaited<ReturnType<typeof buildPublicApiServer>>, redirectUris: string[]) {
+  const registered = await publicApi.inject({
+    method: "POST", url: "/oauth/register",
+    payload: { client_name: "Negative-path agent", redirect_uris: redirectUris, grant_types: ["authorization_code", "refresh_token"], response_types: ["code"], token_endpoint_auth_method: "none" },
+  });
+  assert.equal(registered.statusCode, 201, registered.body);
+  return registered.json<{ client_id: string }>().client_id;
+}
+
+async function authorize(fixture: Awaited<ReturnType<typeof ownerFixture>>, clientId: string, redirectUri: string) {
+  const verifier = randomBytes(48).toString("base64url");
+  const request = {
+    response_type: "code", client_id: clientId, redirect_uri: redirectUri, code_challenge: createHash("sha256").update(verifier).digest("base64url"),
+    code_challenge_method: "S256", scope: "kanera:read kanera:write offline_access", resource: MCP_RESOURCE,
+  };
+  const consent = await fixture.app.inject({ method: "POST", url: "/oauth/authorize/consent", headers: { authorization: `Bearer ${fixture.accessToken}` }, payload: request });
+  assert.equal(consent.statusCode, 200, consent.body);
+  return { verifier, request, code: new URL(consent.json<{ redirectUrl: string }>().redirectUrl).searchParams.get("code")! };
+}
+
+// The code exchange is what stops an intercepted authorization code (or a code replayed to another
+// client) becoming tokens: PKCE, the registered redirect and the issuing client must all match.
+void test("OAuth refuses codes with the wrong verifier, redirect or client, and tokens from another client", async () => {
+  const fixture = await ownerFixture();
+  const publicApi = await buildPublicApiServer({ logger: false, rateLimit: { enabled: false } });
+  try {
+    const redirectUri = "https://agent.example/callback";
+    const otherRedirect = "https://agent.example/other";
+    const clientId = await registerPublicClient(publicApi, [redirectUri, otherRedirect]);
+    const otherClientId = await registerPublicClient(publicApi, [redirectUri]);
+    const user = { authorization: `Bearer ${fixture.accessToken}` };
+
+    // An unregistered redirect never reaches consent, and never turns into a redirect.
+    const { request } = await authorize(fixture, clientId, redirectUri);
+    const attacker = { ...request, redirect_uri: "https://attacker.example/callback" };
+    assert.equal((await fixture.app.inject({ method: "GET", url: `/oauth/authorize/context?${new URLSearchParams(attacker).toString()}`, headers: user })).statusCode, 400);
+    assert.equal((await fixture.app.inject({ method: "POST", url: "/oauth/authorize/consent", headers: user, payload: attacker })).statusCode, 400);
+    assert.equal((await publicApi.inject({ method: "GET", url: `/oauth/authorize?${new URLSearchParams(attacker).toString()}` })).statusCode, 400);
+
+    const { code, verifier } = await authorize(fixture, clientId, redirectUri);
+    const exchange = (values: Record<string, string>) => publicApi.inject({
+      method: "POST", url: "/oauth/token",
+      ...form({ grant_type: "authorization_code", client_id: clientId, code, redirect_uri: redirectUri, code_verifier: verifier, resource: MCP_RESOURCE, ...values }),
+    });
+    assert.equal((await exchange({ code_verifier: randomBytes(48).toString("base64url") })).statusCode, 401, "wrong PKCE verifier");
+    assert.equal((await exchange({ redirect_uri: otherRedirect })).statusCode, 401, "another registered redirect");
+    assert.equal((await exchange({ client_id: otherClientId })).statusCode, 401, "another client");
+    // Refused attempts do not burn the code, so the legitimate client can still finish.
+    const tokens = await exchange({});
+    assert.equal(tokens.statusCode, 200, tokens.body);
+    const { refresh_token: refreshToken } = tokens.json<{ refresh_token: string }>();
+
+    const refresh = (values: Record<string, string>) => publicApi.inject({
+      method: "POST", url: "/oauth/token", ...form({ grant_type: "refresh_token", client_id: clientId, refresh_token: refreshToken, resource: MCP_RESOURCE, ...values }),
+    });
+    assert.equal((await refresh({ client_id: otherClientId })).statusCode, 401, "a refresh token belongs to its client");
+    await db.update(oauthTokens).set({ expiresAt: new Date(Date.now() - 1000) }).where(eq(oauthTokens.tokenHash, hashOpaqueToken(refreshToken)));
+    assert.equal((await refresh({})).statusCode, 401, "an expired refresh token");
+  } finally {
+    await Promise.all([publicApi.close(), fixture.app.close()]);
+  }
+});
+
+void test("service connections need their secret and cannot ask for more than their maximum scope", async () => {
+  const fixture = await ownerFixture();
+  const publicApi = await buildPublicApiServer({ logger: false, rateLimit: { enabled: false } });
+  try {
+    const service = await fixture.app.inject({
+      method: "POST", url: `/workspaces/${fixture.workspaceId}/agent-connections`, headers: { authorization: `Bearer ${fixture.accessToken}` }, payload: { name: "CI agent", scope: "write" },
+    });
+    assert.equal(service.statusCode, 201);
+    const credential = service.json<{ clientId: string; clientSecret: string }>();
+    const token = (values: Record<string, string>) => publicApi.inject({
+      method: "POST", url: "/oauth/token",
+      ...form({ grant_type: "client_credentials", client_id: credential.clientId, client_secret: credential.clientSecret, scope: "kanera:write", resource: MCP_RESOURCE, ...values }),
+    });
+
+    assert.equal((await token({ client_secret: "" })).statusCode, 401, "missing secret");
+    assert.equal((await token({ client_secret: `${credential.clientSecret}x` })).statusCode, 401, "wrong secret");
+    assert.equal((await token({ scope: "kanera:admin" })).statusCode, 403, "above the connection's maximum");
+    assert.equal((await token({ scope: "kanera:read kanera:everything" })).statusCode, 403, "unknown scope");
+    assert.equal((await token({ scope: "kanera:read" })).statusCode, 200, "at or below the maximum");
+    // HTTP Basic carries the same secret check.
+    const basic = (secret: string) => publicApi.inject({
+      method: "POST", url: "/oauth/token",
+      headers: { "content-type": "application/x-www-form-urlencoded", authorization: `Basic ${Buffer.from(`${credential.clientId}:${secret}`).toString("base64")}` },
+      payload: new URLSearchParams({ grant_type: "client_credentials", scope: "kanera:write", resource: MCP_RESOURCE }).toString(),
+    });
+    assert.equal((await basic("wrong")).statusCode, 401);
+    assert.equal((await basic(credential.clientSecret)).statusCode, 200);
+  } finally {
+    await Promise.all([publicApi.close(), fixture.app.close()]);
+  }
+});
+
+void test("revoking a token or a connection ends the whole grant", async () => {
+  const fixture = await ownerFixture();
+  const publicApi = await buildPublicApiServer({ logger: false, rateLimit: { enabled: false } });
+  try {
+    const redirectUri = "https://agent.example/callback";
+    const clientId = await registerPublicClient(publicApi, [redirectUri]);
+    const user = { authorization: `Bearer ${fixture.accessToken}` };
+    const connect = async () => {
+      const { code, verifier } = await authorize(fixture, clientId, redirectUri);
+      const tokens = await publicApi.inject({ method: "POST", url: "/oauth/token", ...form({ grant_type: "authorization_code", client_id: clientId, code, redirect_uri: redirectUri, code_verifier: verifier, resource: MCP_RESOURCE }) });
+      assert.equal(tokens.statusCode, 200);
+      return tokens.json<{ access_token: string; refresh_token: string }>();
+    };
+    const delegation = (accessToken: string) => publicApi.inject({
+      method: "POST", url: "/oauth/mcp/delegate", headers: { "x-kanera-mcp-secret": process.env.MCP_INTERNAL_SECRET! }, payload: { token: accessToken, resource: MCP_RESOURCE },
+    });
+    const refresh = (refreshToken: string) => publicApi.inject({ method: "POST", url: "/oauth/token", ...form({ grant_type: "refresh_token", client_id: clientId, refresh_token: refreshToken, resource: MCP_RESOURCE }) });
+    const connections = async () => (await fixture.app.inject({ method: "GET", url: "/me/oauth-connections", headers: user })).json<Array<{ id: string; clientName: string }>>();
+
+    // A client signing itself out: revoking the access token also kills its refresh token and grant.
+    const first = await connect();
+    assert.equal((await connections()).length, 1);
+    assert.equal((await connections())[0]!.clientName, "Negative-path agent");
+    assert.equal((await publicApi.inject({ method: "POST", url: "/oauth/revoke", ...form({ token: first.access_token }) })).statusCode, 200);
+    assert.notEqual((await delegation(first.access_token)).statusCode, 200);
+    assert.equal((await refresh(first.refresh_token)).statusCode, 401);
+    assert.equal((await connections()).length, 0);
+    // Unknown tokens are accepted silently (RFC 7009), revealing nothing.
+    assert.equal((await publicApi.inject({ method: "POST", url: "/oauth/revoke", ...form({ token: "kanera_mcp_unknown" }) })).statusCode, 200);
+
+    // The user removing the connection in Settings.
+    const second = await connect();
+    const [grant] = await connections();
+    const stranger = await fixture.app.inject({
+      method: "POST", url: "/auth/signup", payload: { orgName: "Stranger", email: `stranger-${randomUUID()}@example.com`, password: "Abc12345", displayName: "Stranger" },
+    });
+    const strangerAuth = { authorization: `Bearer ${stranger.json<{ accessToken: string }>().accessToken}` };
+    assert.equal((await fixture.app.inject({ method: "DELETE", url: `/me/oauth-connections/${grant!.id}`, headers: strangerAuth })).statusCode, 404, "only the owner can remove it");
+    assert.equal((await delegation(second.access_token)).statusCode, 200);
+    assert.equal((await fixture.app.inject({ method: "DELETE", url: `/me/oauth-connections/${grant!.id}`, headers: user })).statusCode, 204);
+    assert.notEqual((await delegation(second.access_token)).statusCode, 200);
+    assert.equal((await refresh(second.refresh_token)).statusCode, 401);
+    assert.equal((await connections()).length, 0);
+  } finally {
+    await Promise.all([publicApi.close(), fixture.app.close()]);
+  }
+});
+
+// Each flow belongs to one kind of client. A service connection's secret must not unlock the
+// browser authorization flow, and a registered (public) client must not mint unattended tokens.
+void test("OAuth flows refuse the wrong kind of client and confidential clients without their secret", async () => {
+  const fixture = await ownerFixture();
+  const publicApi = await buildPublicApiServer({ logger: false, rateLimit: { enabled: false } });
+  try {
+    const redirectUri = "https://agent.example/callback";
+    const user = { authorization: `Bearer ${fixture.accessToken}` };
+    const registered = await publicApi.inject({
+      method: "POST", url: "/oauth/register",
+      payload: { client_name: "Confidential agent", redirect_uris: [redirectUri], grant_types: ["authorization_code", "refresh_token"], response_types: ["code"], token_endpoint_auth_method: "client_secret_post" },
+    });
+    assert.equal(registered.statusCode, 201, registered.body);
+    const confidential = registered.json<{ client_id: string; client_secret: string }>();
+
+    const { code, verifier } = await authorize(fixture, confidential.client_id, redirectUri);
+    const exchange = (values: Record<string, string>) => publicApi.inject({
+      method: "POST", url: "/oauth/token",
+      ...form({ grant_type: "authorization_code", client_id: confidential.client_id, code, redirect_uri: redirectUri, code_verifier: verifier, resource: MCP_RESOURCE, ...values }),
+    });
+    assert.equal((await exchange({})).statusCode, 401, "no secret");
+    assert.equal((await exchange({ client_secret: "wrong" })).statusCode, 401, "wrong secret");
+    const tokens = await exchange({ client_secret: confidential.client_secret });
+    assert.equal(tokens.statusCode, 200, tokens.body);
+    const refresh = (values: Record<string, string>) => publicApi.inject({
+      method: "POST", url: "/oauth/token",
+      ...form({ grant_type: "refresh_token", client_id: confidential.client_id, refresh_token: tokens.json<{ refresh_token: string }>().refresh_token, resource: MCP_RESOURCE, ...values }),
+    });
+    assert.equal((await refresh({})).statusCode, 401, "refresh needs the secret too");
+    assert.equal((await refresh({ client_secret: confidential.client_secret })).statusCode, 200);
+
+    // A registered client holding a valid secret still cannot use the service-connection grant.
+    const unattended = await publicApi.inject({
+      method: "POST", url: "/oauth/token",
+      ...form({ grant_type: "client_credentials", client_id: confidential.client_id, client_secret: confidential.client_secret, scope: "kanera:read", resource: MCP_RESOURCE }),
+    });
+    assert.equal(unattended.statusCode, 403, unattended.body);
+
+    // A service connection cannot enter the browser authorization flow.
+    const service = await fixture.app.inject({
+      method: "POST", url: `/workspaces/${fixture.workspaceId}/agent-connections`, headers: user, payload: { name: "CI agent", scope: "write" },
+    });
+    assert.equal(service.statusCode, 201);
+    const serviceCredential = service.json<{ clientId: string; clientSecret: string }>();
+    const request = {
+      response_type: "code", client_id: serviceCredential.clientId, redirect_uri: redirectUri, code_challenge: "x".repeat(43),
+      code_challenge_method: "S256", scope: "kanera:read", resource: MCP_RESOURCE,
+    };
+    assert.equal((await publicApi.inject({ method: "GET", url: `/oauth/authorize?${new URLSearchParams(request).toString()}` })).statusCode, 400);
+    assert.equal((await fixture.app.inject({ method: "GET", url: `/oauth/authorize/context?${new URLSearchParams(request).toString()}`, headers: user })).statusCode, 400);
+    assert.equal((await fixture.app.inject({ method: "POST", url: "/oauth/authorize/consent", headers: user, payload: request })).statusCode, 400);
+    assert.equal((await fixture.app.inject({ method: "POST", url: "/oauth/authorize/deny", headers: user, payload: request })).statusCode, 400);
+    const serviceCodeExchange = await publicApi.inject({
+      method: "POST", url: "/oauth/token",
+      ...form({ grant_type: "authorization_code", client_id: serviceCredential.clientId, client_secret: serviceCredential.clientSecret, code, redirect_uri: redirectUri, code_verifier: verifier, resource: MCP_RESOURCE }),
+    });
+    assert.equal(serviceCodeExchange.statusCode, 401);
+  } finally {
+    await Promise.all([publicApi.close(), fixture.app.close()]);
+  }
+});

@@ -9,7 +9,7 @@ import { env } from "./env.js";
 import { McpDistributedRateLimiter, type DistributedRateLimitResult } from "./distributed-rate-limit.js";
 import { mcpAuthFailures, mcpMetricsResponse, observeMcpHttpRequest, trackActiveMcpRequest } from "./metrics.js";
 import { KaneraApiError, KaneraClient } from "./kanera-client.js";
-import { createKaneraMcpServer, credentialCatalog } from "./server.js";
+import { createKaneraMcpServer, credentialCatalog, sdkLogger } from "./server.js";
 import { MCP_RESOURCE_SCOPES, mcpAuthorizationChallenge } from "./oauth.js";
 
 export { mcpAuthorizationChallenge } from "./oauth.js";
@@ -181,7 +181,7 @@ export function createMcpHttpHandler(options: {
     // The events draft is defined against 2026-07-28 only. Keeping it off the legacy era leaves
     // what existing 2025-era clients (Claude, Codex, Cursor, opencode, ...) see unchanged.
     events: era === "modern",
-  }), { legacy: "stateless", maxRequestBodySize: bodyMaxBytes });
+  }), { legacy: "stateless", maxRequestBodySize: bodyMaxBytes, logger: sdkLogger });
   const serveMcp = toNodeHandler(mcpHandler, { maxRequestBodySize: bodyMaxBytes });
 
   const localRateLimit = (bucketKey: string, limit: number, now: number) => {

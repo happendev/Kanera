@@ -72,6 +72,7 @@ pnpm test:mcp:integration
 pnpm test:cli
 pnpm test:sdk
 pnpm test:e2e
+pnpm test:mutation api apps/api/src/lib/card-summary.ts   # which changes the unit tests miss
 pnpm email:preview
 pnpm i18n:extract              # after changing web UI text; then translate (apps/web/src/locale/README.md)
 ```
@@ -94,6 +95,10 @@ pnpm i18n:extract              # after changing web UI text; then translate (app
   reproduction command.
 - Before deleting an isolated test, name the failure it catches and confirm an E2E test covers it.
   Its signal is easy to underestimate.
+- `pnpm test:mutation <api|web|mcp|cli|sdk> <files>` (or `--since origin/main`) mutates the code and
+  reports changes no unit test fails on. Use it on code you change and to check what a test
+  really catches. For API routes, add `--integration --tests <itest>` to use the integration
+  tests instead; see [`docs/mutation-testing.md`](docs/mutation-testing.md).
 - Add an isolated test only when E2E cannot reliably catch a concrete failure (a race, a pure
   function edge case). List the failure modes first, then write the test.
 

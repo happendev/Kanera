@@ -16,6 +16,7 @@ import { MediaDownloadService } from "../../core/media/media-download.service";
 import { isJsonAttachment, type AttachmentPreviewType } from "../../shared/attachment-preview";
 import { TooltipDirective } from "../../shared/tooltip.directive";
 import { DescriptionViewerComponent } from "./description-viewer.component";
+import { PdfCanvasViewerComponent } from "./pdf-canvas-viewer.component";
 import { appLocale } from "../../core/i18n/locale";
 import { formatDate } from "../../shared/date-format";
 
@@ -47,7 +48,7 @@ class PreviewTooLargeError extends Error {}
 @Component({
   selector: "k-image-lightbox",
   standalone: true,
-  imports: [DescriptionViewerComponent, TooltipDirective],
+  imports: [DescriptionViewerComponent, PdfCanvasViewerComponent, TooltipDirective],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="lb-shell" (click)="close()">
@@ -112,6 +113,17 @@ class PreviewTooLargeError extends Error {}
             [title]="pdfTitle()"
             (click)="$event.stopPropagation()"
           ></iframe>
+          } @else if (pdfData(); as data) {
+          <k-pdf-canvas-viewer
+            class="lb-pdf lb-pdf-canvas"
+            [data]="data"
+            [zoom]="scale()"
+            [minZoom]="minScale"
+            [maxZoom]="maxScale"
+            [label]="pdfTitle()"
+            (zoomChange)="scale.set($event)"
+            (failed)="pdfData.set(null)"
+          />
           } @else {
           <div class="lb-file-card" (click)="$event.stopPropagation()">
             <i aria-hidden="true" class="ti ti-file-type-pdf lb-file-icon"></i>
@@ -202,7 +214,7 @@ class PreviewTooLargeError extends Error {}
           <i aria-hidden="true" class="ti ti-chevron-left"></i>
         </button>
         }
-        @if (isImage()) {
+        @if (canZoom()) {
         <button type="button" class="lb-ctrl-btn" (click)="zoomOut()" [disabled]="scale() <= minScale" aria-label="Zoom out" i18n-aria-label>
           <i aria-hidden="true" class="ti ti-zoom-out"></i>
         </button>
@@ -219,7 +231,7 @@ class PreviewTooLargeError extends Error {}
           <i aria-hidden="true" class="ti ti-chevron-right"></i>
         </button>
         }
-        @if (isImage() || hasMultiple()) {
+        @if (canZoom() || hasMultiple()) {
         <span class="lb-ctrl-sep"></span>
         }
         @if (isText() && text() !== null) {
@@ -490,6 +502,12 @@ class PreviewTooLargeError extends Error {}
       box-shadow: 0 12px 48px rgba(0, 0, 0, 0.5);
     }
 
+    /* pdf.js draws white pages with their own shadows, so the scroller itself stays dark. */
+    .lb-pdf-canvas {
+      background: rgba(255, 255, 255, 0.06);
+      box-shadow: none;
+    }
+
     .lb-markdown {
       width: min(960px, calc(100vw - 48px));
       height: calc(100vh - 150px);
@@ -627,6 +645,10 @@ export class ImageLightboxComponent implements OnDestroy {
   // PDF and HTML both preview as a framed object URL, so they share the frame state below.
   readonly pdfSrc = signal<SafeResourceUrl | null>(null);
   readonly pdfLoading = signal(false);
+  /** PDF bytes for the pdf.js viewer, used where the browser cannot frame a PDF itself. */
+  readonly pdfData = signal<Blob | null>(null);
+  /** Images zoom by transform; the pdf.js viewer re-renders its pages at the zoom level. */
+  readonly canZoom = computed(() => this.isImage() || this.pdfData() !== null);
   readonly markdown = signal<string | null>(null);
   // Markdown and plain text share one fetch path; the active media type picks how it renders.
   readonly text = this.markdown;
@@ -700,12 +722,12 @@ export class ImageLightboxComponent implements OnDestroy {
   }
 
   zoomIn() {
-    if (!this.isImage()) return;
+    if (!this.canZoom()) return;
     this.scale.update((s) => Math.min(this.maxScale, parseFloat((s + this.step).toFixed(2))));
   }
 
   zoomOut() {
-    if (!this.isImage()) return;
+    if (!this.canZoom()) return;
     this.scale.update((s) => {
       const nextScale = Math.max(this.minScale, parseFloat((s - this.step).toFixed(2)));
       if (nextScale <= 1) this.resetPan();
@@ -828,6 +850,14 @@ export class ImageLightboxComponent implements OnDestroy {
       const pdf = source.type === type
         ? source
         : new Blob([source], { type });
+      // Android Chrome has no built-in PDF viewer: a framed PDF shows only a broken-file icon.
+      // pdfViewerEnabled reports that, so those browsers draw the pages with pdf.js instead. Only an
+      // explicit false switches: browsers that report a viewer, or predate the property, keep their
+      // own viewer and never download pdf.js.
+      if (type === "application/pdf" && navigator.pdfViewerEnabled === false) {
+        this.pdfData.set(pdf);
+        return;
+      }
       this.pdfObjectUrl = URL.createObjectURL(pdf);
       this.pdfSrc.set(this.sanitizer.bypassSecurityTrustResourceUrl(this.pdfObjectUrl));
     } catch {
@@ -843,6 +873,7 @@ export class ImageLightboxComponent implements OnDestroy {
     if (this.pdfObjectUrl) URL.revokeObjectURL(this.pdfObjectUrl);
     this.pdfObjectUrl = null;
     this.pdfSrc.set(null);
+    this.pdfData.set(null);
     this.pdfLoading.set(false);
   }
 

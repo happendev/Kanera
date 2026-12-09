@@ -64,7 +64,8 @@ export default defineConfig({
   expect: { timeout: 15_000 },
   outputDir: path.join(artifactDir, "test-results"),
   reporter: [
-    ["line"],
+    // CI logs only need what broke; locally the line reporter shows progress through a long serial run.
+    [process.env.CI ? "failures" : "line"],
     ["json", { outputFile: path.join(artifactDir, "results.json") }],
     ["html", { outputFolder: path.join(artifactDir, "report"), open: "never" }],
   ],
@@ -73,7 +74,10 @@ export default defineConfig({
     browserName: "chromium",
     headless: true,
     actionTimeout: 15_000,
-    trace: "on",
+    // Aria snapshots record the accessibility tree at each action, which makes role-based locator
+    // failures quicker to read (about 7 MB per shard). Screen snapshots stay off: they added ~360 MB
+    // of per-action PNGs per shard, and the screencast filmstrip already shows the page at each step.
+    trace: { mode: "on", snapshots: { dom: true, aria: true } },
     screenshot: "on",
   },
   webServer: [

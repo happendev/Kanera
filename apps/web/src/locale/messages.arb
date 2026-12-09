@@ -14200,7 +14200,8 @@
   "721234782709378527": "Loading preview…",
   "@721234782709378527": {
     "x-files": [
-      "src/app/features/board/image-lightbox.component.ts"
+      "src/app/features/board/image-lightbox.component.ts",
+      "src/app/features/board/pdf-canvas-viewer.component.ts"
     ]
   },
   "5721262330378881984": "Preview unavailable. Download the PDF to view it.",
@@ -18129,7 +18130,6 @@
     "description": "Tooltip, open the Up next panel",
     "x-files": [
       "src/app/features/global-work/global-work.page.ts",
-      "src/app/features/global-work/team-overview.component.ts",
       "src/app/features/shell/app-shell.component.ts"
     ]
   },
@@ -18177,14 +18177,22 @@
       "src/app/features/priorities/my-priorities-panel.component.ts"
     ]
   },
-  "9018771488847359675": "We couldn’t add every card to Up next. Cards already added were kept.",
-  "@9018771488847359675": {
+  "4272684485147046477": "We couldn’t reorder that Up next card. Its previous position has been restored.",
+  "@4272684485147046477": {
     "x-files": [
       "src/app/features/global-work/global-work.page.ts"
     ]
   },
-  "4272684485147046477": "We couldn’t reorder that Up next card. Its previous position has been restored.",
-  "@4272684485147046477": {
+  "4875676471937718523": "We couldn’t remove that card from Up next. It has been put back.",
+  "@4875676471937718523": {
+    "x-files": [
+      "src/app/features/global-work/global-work.page.ts",
+      "src/app/features/home/home.page.ts",
+      "src/app/features/priorities/my-priorities-panel.component.ts"
+    ]
+  },
+  "9018771488847359675": "We couldn’t add every card to Up next. Cards already added were kept.",
+  "@9018771488847359675": {
     "x-files": [
       "src/app/features/global-work/global-work.page.ts"
     ]
@@ -18193,14 +18201,6 @@
   "@2590890535729371849": {
     "x-files": [
       "src/app/features/global-work/global-work.page.ts",
-      "src/app/features/priorities/my-priorities-panel.component.ts"
-    ]
-  },
-  "4875676471937718523": "We couldn’t remove that card from Up next. It has been put back.",
-  "@4875676471937718523": {
-    "x-files": [
-      "src/app/features/global-work/global-work.page.ts",
-      "src/app/features/home/home.page.ts",
       "src/app/features/priorities/my-priorities-panel.component.ts"
     ]
   },
@@ -18484,6 +18484,14 @@
       "src/app/features/global-work/team-overview.component.html"
     ]
   },
+  "7552442042396670081": "Remove from Up next",
+  "@7552442042396670081": {
+    "description": "Button; Up next is the personal priority queue",
+    "x-files": [
+      "src/app/features/global-work/team-overview.component.html",
+      "src/app/shared/priority-queue/priority-queue.component.html"
+    ]
+  },
   "8704314850413710059": "Nothing queued",
   "@8704314850413710059": {
     "description": "Team overview Up next empty state",
@@ -18765,20 +18773,6 @@
   "4875921088778203989": "Open {$person}’s cards",
   "@4875921088778203989": {
     "description": "Button opening one teammate's cards",
-    "x-files": [
-      "src/app/features/global-work/team-overview.component.ts"
-    ]
-  },
-  "1720336700259890530": "Edit your Up next",
-  "@1720336700259890530": {
-    "description": "Button on My overview opening the Up next panel to change it",
-    "x-files": [
-      "src/app/features/global-work/team-overview.component.ts"
-    ]
-  },
-  "4766284696448562726": "Edit Up next for {$person}",
-  "@4766284696448562726": {
-    "description": "Button opening the Up next panel to change one teammate's queue",
     "x-files": [
       "src/app/features/global-work/team-overview.component.ts"
     ]
@@ -30326,13 +30320,6 @@
     "description": "Picker section for cards whose list is unknown",
     "x-files": [
       "src/app/shared/priority-queue/priority-add-cards.ts"
-    ]
-  },
-  "7552442042396670081": "Remove from Up next",
-  "@7552442042396670081": {
-    "description": "Button; Up next is the personal priority queue",
-    "x-files": [
-      "src/app/shared/priority-queue/priority-queue.component.html"
     ]
   },
   "1203781063868253363": "{VAR_PLURAL, plural, =1 {A card you don’t have access to} other {{INTERPOLATION} cards you don’t have access to}}",

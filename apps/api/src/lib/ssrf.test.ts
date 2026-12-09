@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { isAlwaysBlockedNotificationAddress, isBlockedAddress } from "./ssrf.js";
+import { env } from "../env.js";
+import { assertWebhookUrlAllowed, isAlwaysBlockedNotificationAddress, isBlockedAddress } from "./ssrf.js";
 
 test("isBlockedAddress flags loopback, private, link-local and metadata ranges", () => {
   for (const ip of [
@@ -42,5 +43,45 @@ test("private notification opt-in still blocks metadata, link-local, multicast, 
   }
   for (const ip of ["127.0.0.1", "10.1.2.3", "172.20.0.5", "192.168.1.1", "100.64.0.1", "::1", "fd00::1"]) {
     assert.equal(isAlwaysBlockedNotificationAddress(ip), false, `${ip} should be allowed by the private-network opt-in`);
+  }
+});
+
+// Save-time validation for webhook and chat destinations. Delivery re-checks the resolved address
+// (outbound-http.test.ts), but credentials, fragments and the https rule are only enforced here.
+test("webhook urls are rejected for credentials, fragments and always-blocked hosts in every mode", () => {
+  const rejected: Array<[string, RegExp]> = [
+    ["not a url", /invalid webhook url/],
+    ["https://user:secret@hooks.example.com/", /must not contain credentials/],
+    ["https://token@hooks.example.com/", /must not contain credentials/],
+    ["https://:secret@hooks.example.com/", /must not contain credentials/],
+    ["https://hooks.example.com/#fragment", /must not contain a fragment/],
+    ["http://169.254.169.254/latest/meta-data", /host is not allowed/],
+    ["http://[::ffff:a9fe:a9fe]/", /host is not allowed/],
+    ["ftp://hooks.example.com/", /must use http\(s\)/],
+  ];
+  for (const [url, message] of rejected) assert.throws(() => assertWebhookUrlAllowed(url), message, url);
+  // Outside production, local receivers stay usable for development and tests.
+  for (const url of ["http://localhost:18080/webhook", "http://10.0.0.5/hook", "https://hooks.example.com/x"]) {
+    assert.doesNotThrow(() => assertWebhookUrlAllowed(url), url);
+  }
+});
+
+test("production webhook urls must be https and must not name a local or private host", () => {
+  const previous = env.NODE_ENV;
+  env.NODE_ENV = "production";
+  try {
+    const rejected: Array<[string, RegExp]> = [
+      ["http://hooks.example.com/", /must use https/],
+      ["https://localhost/hook", /host is not allowed/],
+      ["https://receiver.localhost/hook", /host is not allowed/],
+      ["https://printer.local/hook", /host is not allowed/],
+      ["https://10.0.0.5/hook", /host is not allowed/],
+      ["https://[::1]/hook", /host is not allowed/],
+    ];
+    for (const [url, message] of rejected) assert.throws(() => assertWebhookUrlAllowed(url), message, url);
+    assert.doesNotThrow(() => assertWebhookUrlAllowed("https://hooks.example.com/x"));
+    assert.doesNotThrow(() => assertWebhookUrlAllowed("https://8.8.8.8/x"));
+  } finally {
+    env.NODE_ENV = previous;
   }
 });
