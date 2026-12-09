@@ -1,5 +1,5 @@
 import "../../test/setup.integration.js";
-import { boards, cardAttachmentUploadLinks, cards, lists } from "@kanera/shared/schema";
+import { boards, cardAttachmentUploadLinks, cards, directRealtimeOutbox, lists } from "@kanera/shared/schema";
 import { eq } from "drizzle-orm";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
@@ -119,6 +119,12 @@ void test("the scratchpad is a personal-credential inbox on the public API", asy
     assert.equal(appended.created, false, "titles match case-insensitively");
     assert.equal(appended.note.id, created.note.id);
     assert.equal(appended.note.content, "- [ ] Call the venue about parking\n- [ ] Book flights");
+    // The owner's open tabs apply the append from the event alone.
+    const [appendEvent] = await db
+      .select({ payload: directRealtimeOutbox.payload })
+      .from(directRealtimeOutbox)
+      .where(eq(directRealtimeOutbox.eventType, "scratchpadNote:updated"));
+    assert.equal((appendEvent?.payload as { note: { content: string } }).note.content, appended.note.content);
 
     // The owner's web session sees the same private page.
     const pages = await app.inject({ method: "GET", url: "/scratchpad/notes", headers: auth });
@@ -133,6 +139,17 @@ void test("the scratchpad is a personal-credential inbox on the public API", asy
 
     const readOnly = await publicApi.inject({ method: "POST", url: "/api/v1/scratchpad/capture", headers: { authorization: `Bearer ${readKey.secret}` }, payload: { text: "Nope" } });
     assert.equal(readOnly.statusCode, 403);
+    // Ownership is the scratchpad's only other check, so each write route must refuse a read-only
+    // key itself; capture above is just one of them.
+    const readAuth = { authorization: `Bearer ${readKey.secret}` };
+    for (const request of [
+      { method: "POST", url: "/api/v1/scratchpad/notes", payload: { title: "Nope" } },
+      { method: "PATCH", url: `/api/v1/scratchpad/notes/${created.note.id}`, payload: { title: "Nope" } },
+      { method: "PATCH", url: `/api/v1/scratchpad/notes/${created.note.id}/move`, payload: { beforeNoteId: null } },
+    ] as const) {
+      const refused = await publicApi.inject({ ...request, headers: readAuth });
+      assert.equal(refused.statusCode, 403, `${request.method} ${request.url}`);
+    }
     const readList = await publicApi.inject({ method: "GET", url: "/api/v1/scratchpad/notes", headers: { authorization: `Bearer ${readKey.secret}` } });
     assert.equal(readList.statusCode, 200);
 
@@ -144,6 +161,13 @@ void test("the scratchpad is a personal-credential inbox on the public API", asy
 
     const deletion = await publicApi.inject({ method: "DELETE", url: `/api/v1/scratchpad/notes/${created.note.id}`, headers: writeAuth });
     assert.equal(deletion.statusCode, 404, "page deletion stays in the web app");
+    for (const request of [
+      { method: "POST", url: `/api/v1/scratchpad/notes/${created.note.id}/attachments` },
+      { method: "DELETE", url: `/api/v1/scratchpad/notes/${created.note.id}/attachments/${randomUUID()}` },
+    ] as const) {
+      const missing = await publicApi.inject({ ...request, headers: writeAuth });
+      assert.equal(missing.statusCode, 404, `${request.method} ${request.url}: attachments stay in the web app`);
+    }
   } finally {
     await publicApi.close();
   }
