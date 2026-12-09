@@ -15,3 +15,4 @@ When an AI agent works on a card, its card activity now shows the work run by ru
 
 - [Editor] Shift+Enter line breaks no longer leave stray backslashes after saving
 - [AI agents] Google Antigravity and other MCP hosts no longer lose their Kanera connection when the sign-in token refreshes
+- [Mobile] PDF attachments open in the preview on Android phones instead of showing a broken-file icon
