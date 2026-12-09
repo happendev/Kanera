@@ -567,6 +567,10 @@
           <span i18n><strong>Showing {{ state.cards().length // i18n(ph="loaded") }} of {{ state.response().totals.cards // i18n(ph="total") }} matching cards.</strong> Counts and the longest-running work cover only these. Narrow the scope or filters for a complete overview.</span>
         </div>
       }
+      <!-- Up next edits made in the panels themselves report here; the dock shows its own. -->
+      @if (moveError(); as error) {
+        <div class="board-move-error" role="alert"><i aria-hidden="true" class="ti ti-alert-circle"></i>{{ error }}</div>
+      }
       @if (lens() === "team") {
         @defer (on immediate) {
         <k-team-overview
@@ -590,14 +594,17 @@
           (cardOpened)="openHistoryCard($event)"
           (personFocused)="focusTeammate($event)"
           (focusChanged)="setOverviewFocus($event)"
-          (upNextToggled)="toggleOverviewDock($event)"
+          [queueEditable]="overviewQueuesEditable()"
+          (upNextAdded)="onOverviewQueueAdded($event)"
+          (upNextMoved)="onOverviewQueueMoved($event)"
+          (upNextRemoved)="onOverviewQueueRemoved($event)"
           (completedDaySelected)="openCompletedDay($event)"
         />
         } @placeholder {
           <k-overview-skeleton />
         }
       } @else {
-        <!-- The viewer's own panel, always focused; its Up next Edit opens the lens's own dock. -->
+        <!-- The viewer's own panel, always focused; the toolbar's Up next opens the lens's own dock. -->
         @defer (on immediate) {
         <k-team-overview
           lens="my"
@@ -619,7 +626,10 @@
           [hostShowsOffline]="offlineBannerShown()"
           (cardOpened)="openHistoryCard($event)"
           (personFocused)="selectDisplay('board')"
-          (upNextToggled)="toggleUpNextPanel()"
+          [queueEditable]="overviewQueuesEditable()"
+          (upNextAdded)="onOverviewQueueAdded($event)"
+          (upNextMoved)="onOverviewQueueMoved($event)"
+          (upNextRemoved)="onOverviewQueueRemoved($event)"
           (completedDaySelected)="openCompletedDay($event)"
         />
         } @placeholder {
@@ -1035,6 +1045,7 @@
         (added)="onUpNextAddFromPanel($event)"
         (cardOpened)="openCardById($event)"
         (completed)="onPriorityCompleted($event)"
+        [closable]="!overviewDock()"
         (closed)="closeUpNextDock()"
       />
     }

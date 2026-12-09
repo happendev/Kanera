@@ -1,4 +1,4 @@
-import { CdkDrag, CdkDropList } from "@angular/cdk/drag-drop";
+import { CdkDrag, CdkDropList, type CdkDragDrop } from "@angular/cdk/drag-drop";
 import { NgTemplateOutlet } from "@angular/common";
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, linkedSignal, output, signal, untracked, viewChild } from "@angular/core";
 import type {
@@ -70,10 +70,11 @@ const COMPLETED_HISTORY_WEEKS = 53;
 const OVERVIEW_ACTIVITY_DAYS = 7;
 const IN_PROGRESS_LIMIT = 5;
 const RECENT_LIMIT = 3;
-const UP_NEXT_LIMIT = 3;
 const ASSIGNED_LIMIT = 5;
 const DONE_LIMIT = 3;
 const UNOWNED_LIMIT = 5;
+/** The server's cap on one queue (MAX_UP_NEXT_ENTRIES); a full queue takes no more drops. */
+const UP_NEXT_MAX_ENTRIES = 50;
 /** The summary sections whose "+N more" unfolds the rest in place (see expandedSections). */
 type ExpandableSection = "inProgress" | "assigned";
 /** A drill-down lists more than a summary section, but still hands off to the board past this. */
@@ -104,6 +105,13 @@ type OverviewRow = {
   note: string | null;
   /** Its place in this person's Up next, leading the row inside the Up next section itself. */
   rank?: number;
+  /** The queue entry behind a row of the Up next section, which it can be dragged to reorder. */
+  priorityId?: string;
+  /**
+   * An Up next row this viewer may not move or remove: its card sits in a workspace they do not
+   * administer for this person (the server's per-card check), or the queue is read-only right now.
+   */
+  locked?: boolean;
   /** The same place, trailing the title in the other sections, so a queued card says so wherever it shows. */
   queueRank?: number;
 };
@@ -134,7 +142,7 @@ type PersonOverview = {
    * `canEdit` is the queue's own write scope: workspace admins may curate a teammate's queue even
    * when none of its cards are visible to them, so "hidden" alone never decides whether Edit shows.
    */
-  upNext: { rows: OverviewRow[]; total: number; hidden: number; canEdit: boolean } | null;
+  upNext: { rows: OverviewRow[]; total: number; hidden: number; canEdit: boolean; editable: boolean } | null;
   assigned: OverviewRow[];
   assignedMore: number;
   assignedTotal: number;
@@ -143,6 +151,13 @@ type PersonOverview = {
   /** The selected stat's cards, replacing the summary sections; null when none is selected. */
   drillDown: { stat: OverviewStat; label: string; icon: string; tone: string; rows: OverviewRow[]; more: number; empty: string } | null;
 };
+
+/** What an overview row carries into a drop: a card to queue, or a queued entry to reorder. */
+type OverviewDragData =
+  | { kind: "card"; card: WireCardSummary }
+  | { kind: "priority"; priorityId: string; card: WireCardSummary };
+
+type QueueAnchor = { afterId?: string | null; beforeId?: string | null };
 
 type TouchVerb = "moved" | "created" | "ticked";
 /** A person's own action on a card, reduced to what the overview needs. */
@@ -245,12 +260,21 @@ export class TeamOverviewComponent {
    * everyone rather than an empty page.
    */
   readonly focusedUserId = input<string | null>(null);
-  /** Whether the page's dock is showing the focused person's queue, so their Edit button says so. */
+  /** Whether the page's dock is showing, so the docked person's panel says so. */
   readonly upNextOpen = input(false);
   /** The person strip and avatars: focus this person, or null for everyone. The page owns focus. */
   readonly focusChanged = output<string | null>();
-  /** Edit on a teammate's Up next: focus them with their queue docked, or close the open dock. */
-  readonly upNextToggled = output<string>();
+  /**
+   * Whether queue writes can go out now (interaction-ready, not an offline copy). Each panel's Up
+   * next section is then a drop target of its own, on top of the queue's own `canReorder`.
+   */
+  readonly queueEditable = input(false);
+  /** A card dropped into one person's Up next section, anchored on its visible neighbours. */
+  readonly upNextAdded = output<{ userId: string; cardId: string } & QueueAnchor>();
+  /** A queued row dragged to a new place within its own Up next section. */
+  readonly upNextMoved = output<{ userId: string; priorityId: string } & QueueAnchor>();
+  /** A queued row's remove button: out of the queue, still assigned. */
+  readonly upNextRemoved = output<{ userId: string; priorityId: string }>();
 
   readonly events = signal<WorkDoneEvent[]>([]);
   readonly activityError = signal<string | null>(null);
@@ -483,6 +507,92 @@ export class TeamOverviewComponent {
   });
 
   /**
+   * The cards each person's Up next would accept, by person: their open assigned cards not already
+   * queued, in workspaces this viewer may curate that queue in, while it has room. The same rule
+   * as the dock's Not queued list and the server's add route, so a drop never bounces off the API.
+   */
+  private readonly queueableCardsByPerson = computed(() => {
+    const byPerson = new Map<string, ReadonlySet<string>>();
+    if (!this.queueEditable()) return byPerson;
+    const openByPerson = this.openCardsByPerson();
+    for (const { target, queue } of this.queues()) {
+      if (!queue.canReorder || queue.totalCount >= UP_NEXT_MAX_ENTRIES) continue;
+      const queued = new Set(queue.items.flatMap((item) => item.card ? [item.card.id] : []));
+      const workspaces = new Set(queue.reorderableWorkspaceIds);
+      byPerson.set(target.userId, new Set((openByPerson.get(target.userId) ?? [])
+        .filter((card) => !queued.has(card.id) && workspaces.has(card.workspaceId))
+        .map((card) => card.id)));
+    }
+    return byPerson;
+  });
+  /**
+   * Rows that may start a drag into an Up next section on screen. A card shared by two people can
+   * be dragged from either panel; the section it lands in decides whose queue it joins (see the
+   * predicate). Only sections actually rendered count, or a row would offer a drag with nowhere to
+   * land (a folded section, a docked queue, or one whose cards are all hidden from the viewer).
+   */
+  private readonly inlineQueueableCardIds = computed(() => {
+    const byPerson = this.queueableCardsByPerson();
+    return new Set(this.upNextDropTargetUserIds().flatMap((userId) => [...byPerson.get(userId) ?? []]));
+  });
+  isRowDraggable(cardId: string): boolean {
+    return this.queueDraggableCardIds().has(cardId) || this.inlineQueueableCardIds().has(cardId);
+  }
+
+  /** Arrow property: CDK calls the predicate unbound. The list's data is the queue owner's id. */
+  readonly canEnterUpNext = (drag: CdkDrag<OverviewDragData>, drop: CdkDropList<string>): boolean => {
+    const data = drag.data;
+    // A queued row only reorders within its own section; it never moves to someone else's queue.
+    if (data.kind === "priority") return drag.dropContainer === drop;
+    return this.queueableCardsByPerson().get(drop.data)?.has(data.card.id) ?? false;
+  };
+
+  upNextDropListId(userId: string): string {
+    return `overview-up-next-${userId}`;
+  }
+
+  /**
+   * The Up next sections on screen that take drops, for the overview's source rows to connect to.
+   * Only lists actually rendered: CDK warns on a connection it cannot resolve.
+   */
+  private readonly upNextDropTargetUserIds = computed(() => {
+    if (this.isCollapsed("upNext")) return [];
+    return this.activePeople()
+      .filter((item) => !item.drillDown && item.upNext?.editable && !this.isDocked(item.person.userId)
+        && !(item.upNext.total > 0 && item.upNext.hidden === item.upNext.total))
+      .map((item) => item.person.userId);
+  });
+  readonly upNextDropTargets = computed(() => this.upNextDropTargetUserIds().map((userId) => this.upNextDropListId(userId)));
+  readonly rowDropTargets = computed(() => [...this.queueDropTargets(), ...this.upNextDropTargets()]);
+
+  /**
+   * Anchor the drop on its visible neighbours: the search can thin the section and entries hidden
+   * from the viewer are left out, so an index means nothing to the server, but "before this
+   * entry" does.
+   */
+  onUpNextDropped(userId: string, rows: OverviewRow[], event: CdkDragDrop<string, unknown, OverviewDragData>): void {
+    const data = event.item.data;
+    const priorityId = data.kind === "priority" ? data.priorityId : null;
+    if (priorityId && (event.previousContainer !== event.container || event.previousIndex === event.currentIndex)) return;
+    const rest = rows.flatMap((row) => row.priorityId && row.priorityId !== priorityId ? [row.priorityId] : []);
+    const next = rest[event.currentIndex];
+    const previous = rest[event.currentIndex - 1];
+    // Past the last visible row means right after it, not the end of the queue: hidden entries
+    // below the head keep their places.
+    const anchor: QueueAnchor = next ? { beforeId: next } : previous ? { afterId: previous } : { beforeId: null };
+    if (priorityId) this.upNextMoved.emit({ userId, priorityId, ...anchor });
+    else if (this.canEnterUpNextCard(userId, data.card.id)) this.upNextAdded.emit({ userId, cardId: data.card.id, ...anchor });
+  }
+
+  onUpNextRemoved(userId: string, priorityId: string | undefined): void {
+    if (priorityId) this.upNextRemoved.emit({ userId, priorityId });
+  }
+
+  private canEnterUpNextCard(userId: string, cardId: string): boolean {
+    return this.queueableCardsByPerson().get(userId)?.has(cardId) ?? false;
+  }
+
+  /**
    * One pass over the activity feed: each person's latest touch per card, their completions, and
    * when they were last active at all.
    */
@@ -554,7 +664,10 @@ export class TeamOverviewComponent {
         .sort((a, b) => b.touch.at.localeCompare(a.touch.at))
         .slice(0, RECENT_LIMIT);
 
+      // The whole queue, not a head: it is curated and capped server-side, and it is what a lead
+      // comes here to arrange, so every entry the viewer can see is listed and draggable.
       const queue = queuesByUserId.get(person.userId);
+      const curatable = new Set(queue?.reorderableWorkspaceIds ?? []);
       const upNext = queue
         ? {
             entries: queue.items
@@ -562,9 +675,8 @@ export class TeamOverviewComponent {
                 if (!entry.card) return [];
                 const card = expandCardSummary(entry.card);
                 if (query && !card.title.toLowerCase().includes(query)) return [];
-                return [{ card, rank: entry.rank }];
-              })
-              .slice(0, UP_NEXT_LIMIT),
+                return [{ card, rank: entry.rank, priorityId: entry.id, curatable: curatable.has(card.workspaceId) }];
+              }),
             total: queue.totalCount,
             hidden: queue.hiddenCount,
             canEdit: queue.canReorder,
@@ -621,15 +733,27 @@ export class TeamOverviewComponent {
       const recent = base.recent.map(({ touch, card }) =>
         this.row(card, nowMs, touchNote(touch.verb, formatRelativeTime(touch.at, { now })))
       );
+      const queueWritable = !!base.upNext?.canEdit && this.queueEditable();
       const upNext = base.upNext
-        ? { rows: base.upNext.entries.map(({ card, rank }) => ({ ...this.row(card, nowMs), rank })), total: base.upNext.total, hidden: base.upNext.hidden, canEdit: base.upNext.canEdit }
+        ? {
+            rows: base.upNext.entries.map(({ card, rank, priorityId, curatable }) => ({
+              ...this.row(card, nowMs),
+              rank,
+              priorityId,
+              locked: !(queueWritable && curatable),
+            })),
+            total: base.upNext.total,
+            hidden: base.upNext.hidden,
+            canEdit: base.upNext.canEdit,
+            editable: base.upNext.canEdit && this.queueEditable(),
+          }
         : null;
       const doneRow = ({ at, card }: { at: string; card: WireCardSummary }) =>
         this.row(card, nowMs, $localize`:Overview row note, e.g. "Done 2h ago":Done ${formatRelativeTime(at, { now })}:time:`, { withDue: false });
 
       // What is already on screen above is not repeated: the panel is a summary, and every row
       // carries its own due chip, so nothing due disappears by being listed elsewhere. While this
-      // person's queue is docked the inline Up next section is not rendered, so its head rows must
+      // person's queue is docked the inline Up next section is not rendered, so its rows must
       // not be subtracted either: the dock is a separate pane, and the panel would otherwise drop
       // exactly the most important cards from its own sections. In progress claims all its cards,
       // not just the rows it lists, so its "+N more" counts them once and unfolding it never
@@ -807,13 +931,6 @@ export class TeamOverviewComponent {
 
   isDocked(userId: string): boolean {
     return this.upNextOpen() && this.focusedUserId() === userId;
-  }
-
-  upNextActionLabel(name: string): string {
-    if (!this.canNavigate()) return $localize`:Tooltip, open the Up next panel:Open Up next`;
-    return this.solo()
-      ? $localize`:Button on My overview opening the Up next panel to change it:Edit your Up next`
-      : $localize`:Button opening the Up next panel to change one teammate's queue:Edit Up next for ${name}:person:`;
   }
 
   cardsGroupLabel(name: string): string {

@@ -1627,7 +1627,9 @@ export class GlobalWorkPage implements OnInit, OnDestroy {
   private readonly sheetOpen = signal(false);
   readonly upNextOpen = computed(() =>
     this.overviewDock()
-      ? this.overviewDockQueue() !== null && this.overviewDockOpen()
+      // Not as a phone sheet: one that cannot close would bury the focused person's panel, whose own
+      // Up next section curates the same queue in place instead.
+      ? this.overviewDockQueue() !== null && !this.sheetMode()
       : this.upNextAvailable()
         && this.showUpNextControl()
         && (this.sheetMode() ? this.sheetOpen() : this.state.upNextPanelOpen())
@@ -1684,9 +1686,9 @@ export class GlobalWorkPage implements OnInit, OnDestroy {
   });
 
   /* The overview's dock. The overview is whole-team, so instead of the lens focus the dock follows
-   * the person the overview is focused on (picked from its person strip, an avatar or an Edit
-   * button), and reads and writes that person's queue inside the team batch the overview already
-   * loaded. */
+   * the person the overview is focused on (picked from its person strip or an avatar), and reads and
+   * writes that person's queue inside the team batch the overview already loaded. With everyone in
+   * view there is no dock: each panel's own Up next section is where queues are curated. */
 
   readonly overviewDock = computed(() =>
     this.lens() === "team" && this.state.definition().display === "overview" && this.effectiveDisplay() === "overview"
@@ -1714,10 +1716,9 @@ export class GlobalWorkPage implements OnInit, OnDestroy {
     }];
   });
   /**
-   * Whether the focused person's dock is showing. Separate from the focus so closing the dock (on a
-   * phone, a sheet over their panel) leaves their panel in view; Edit brings it back.
+   * The focused person's queue. The dock is part of focusing someone, so it has no close of its own:
+   * picking everyone again is how it goes away.
    */
-  readonly overviewDockOpen = signal(true);
   readonly overviewDockQueue = computed(() => {
     const targetUserId = this.state.overviewFocusUserId();
     return targetUserId ? this.overviewQueues().find((lane) => lane.target.userId === targetUserId) ?? null : null;
@@ -1768,22 +1769,58 @@ export class GlobalWorkPage implements OnInit, OnDestroy {
   });
   readonly dockAllowQuickComplete = computed(() => this.state.interactionReady() && this.myPriorities.canEdit() && !this.overviewDock() && this.isSelfUpNextTarget());
 
+  /**
+   * Whether the overview panels' own Up next sections take drags: the same live-copy rule as the
+   * dock, for the batch the team overview reads or the viewer's own queue on My overview.
+   */
+  readonly overviewQueuesEditable = computed(() => this.state.interactionReady() && (this.lens() === "team"
+    ? this.state.teamPrioritiesCachedAt() === null
+    : this.myPriorities.canEdit()));
+
+  /** A card dropped into a panel's Up next section joins that person's queue where it landed. */
+  onOverviewQueueAdded(event: { userId: string; cardId: string; afterId?: string | null; beforeId?: string | null }): void {
+    if (!this.overviewQueuesEditable()) return;
+    this.moveError.set(null);
+    const { userId, cardId, ...anchor } = event;
+    const added = this.lens() === "team"
+      ? this.state.addTeamPriority(userId, cardId, anchor)
+      : this.state.addPriority(cardId, anchor);
+    void added.catch(() => {
+      // moveError, not priorityError: the gesture ended in the overview, and the dock that shows
+      // priorityError may not be open.
+      this.moveError.set($localize`We couldn’t add that card to Up next. Nothing has changed.`);
+    });
+  }
+
+  /** A queued row dragged within a panel's Up next section. */
+  onOverviewQueueMoved(event: { userId: string; priorityId: string; afterId?: string | null; beforeId?: string | null }): void {
+    if (!this.overviewQueuesEditable()) return;
+    this.moveError.set(null);
+    const { userId, priorityId, ...anchor } = event;
+    const moved = this.lens() === "team"
+      ? this.state.moveTeamPriority(userId, priorityId, anchor)
+      : this.state.movePriority(priorityId, anchor);
+    void moved.catch(() => {
+      this.moveError.set($localize`We couldn’t reorder that Up next card. Its previous position has been restored.`);
+    });
+  }
+
+  /** A row's remove button in a panel's Up next section; the card stays assigned and returns to its section. */
+  onOverviewQueueRemoved(event: { userId: string; priorityId: string }): void {
+    if (!this.overviewQueuesEditable()) return;
+    this.moveError.set(null);
+    const removed = this.lens() === "team"
+      ? this.state.removeTeamPriority(event.userId, event.priorityId)
+      : this.state.removePriority(event.priorityId);
+    void removed.catch(() => {
+      this.moveError.set($localize`We couldn’t remove that card from Up next. It has been put back.`);
+    });
+  }
+
   /** The person strip and avatars: show one person with their Up next docked, or everyone again. */
   setOverviewFocus(userId: string | null): void {
     this.priorityError.set(null);
-    this.overviewDockOpen.set(true);
     this.state.setOverviewFocus(userId);
-  }
-
-  /** A teammate's Up next Edit button: focus them with the dock open, or close the open dock. */
-  toggleOverviewDock(targetUserId: string): void {
-    this.priorityError.set(null);
-    if (this.state.overviewFocusUserId() === targetUserId && this.overviewDockOpen()) {
-      this.overviewDockOpen.set(false);
-      return;
-    }
-    this.overviewDockOpen.set(true);
-    this.state.setOverviewFocus(targetUserId);
   }
 
   private presentPriorityCandidates(cards: GlobalCard[]): UpNextAddableCard[] {
@@ -1884,11 +1921,8 @@ export class GlobalWorkPage implements OnInit, OnDestroy {
   });
 
   closeUpNextDock(): void {
-    if (this.overviewDock()) {
-      this.priorityError.set(null);
-      this.overviewDockOpen.set(false);
-      return;
-    }
+    // The overview dock offers no close; focusing everyone again is what ends it.
+    if (this.overviewDock()) return;
     this.toggleUpNextPanel();
   }
 
