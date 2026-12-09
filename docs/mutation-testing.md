@@ -104,6 +104,14 @@ Pass every integration test file that exercises the code, not just the one next 
 with `grep -rl <module> apps/api/src --include=*.itest.ts`. With only `scratchpad/routes.itest.ts`,
 checks that `cards/agent-files.itest.ts` covers through the public API were reported as surviving.
 
+Stryker copies only `apps/api` into its sandbox, so a test that imports another app's source by
+relative path cannot run there. `modules/integrations/mcp-events.itest.ts` imports `apps/mcp` this
+way: leave it out, or the first pass fails with `ERR_MODULE_NOT_FOUND`.
+
+An integration run uses the same test containers as `pnpm test:api:integration`, and either one
+removes them when it finishes. Don't run both at once: mutants tested after the containers go
+away are reported as runtime errors, not as survivors or kills.
+
 Always pass `--tests` for a focused run. Stryker's first pass runs every selected test file one
 after another to find out what each covers; for the whole integration suite that is about 13
 minutes before any mutant runs.

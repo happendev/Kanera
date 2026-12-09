@@ -6,9 +6,11 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { and, eq } from "drizzle-orm";
 import { db } from "../db.js";
+import { env } from "../env.js";
 import "../test/integration.js";
 import { AppError } from "./errors.js";
-import { assertBoardAccess, assertBoardManageAccess, assertCardAccess, assertOrgRole, assertWorkspaceAccess } from "./access.js";
+import { assertBatchCardVisibility, assertBoardAccess, assertBoardManageAccess, assertCardAccess, assertOrgRole, assertWorkspaceAccess, assertWriteCapableCredential, isOrgAdmin, orgRoleRanksAdmin } from "./access.js";
+import { effectiveMcpPolicy } from "./mcp-policy.js";
 
 const fixture = {
   clientId: "00000000-0000-0000-0000-000000000101",
@@ -52,6 +54,14 @@ async function assertForbidden(promise: Promise<unknown>) {
     // Cross-tenant access must be denied, never silently granted. Either a 403 (resource visible
     // but not the caller's org) or a 404 (resource hidden) is acceptable; a 2xx is the failure.
     assert.ok(err.statusCode === 403 || err.statusCode === 404, `expected 403/404, got ${err.statusCode}`);
+    return true;
+  });
+}
+
+async function assertStatus(promise: Promise<unknown>, statusCode: number) {
+  await assert.rejects(promise, (err: unknown) => {
+    assert.ok(err instanceof AppError, `expected AppError, got ${String(err)}`);
+    assert.equal(err.statusCode, statusCode);
     return true;
   });
 }
@@ -437,4 +447,216 @@ void test("a personal key cannot reach a board the owner has no access to", asyn
   await runWithRequestContext("request-personal-intruder", async () => {
     await assertForbidden(assertBoardAccess(intruderPersonalKey, fixture.boardId));
   });
+});
+
+// A second workspace (and board) in org A, for checks that a workspace key stays inside its pin.
+const secondWorkspace = {
+  workspaceId: "00000000-0000-0000-0000-000000000113",
+  boardId: "00000000-0000-0000-0000-000000000114",
+};
+
+// A workspace key acts with its scope's role, never its creator's. Seeded so the creator is a
+// workspace admin and board editor in BOTH workspaces: any check that fell back to the creator's own
+// grants would succeed, so a denial below can only come from the key's pin or scope.
+async function seedWorkspaceKeyFixture() {
+  await seedAccessFixture();
+  await db.insert(workspaces).values({ id: secondWorkspace.workspaceId, clientId: fixture.clientId, name: "Second" });
+  await db.insert(boards).values([
+    { id: fixture.boardId, workspaceId: fixture.workspaceId, name: "Pinned board", position: "1000.0000000000" },
+    { id: secondWorkspace.boardId, workspaceId: secondWorkspace.workspaceId, name: "Other board", position: "1000.0000000000" },
+  ]);
+  await db.insert(workspaceMembers).values([
+    { workspaceId: fixture.workspaceId, userId: fixture.userId, role: "admin" },
+    { workspaceId: secondWorkspace.workspaceId, userId: fixture.userId, role: "admin" },
+  ]);
+  await db.insert(boardMembers).values([
+    { boardId: fixture.boardId, userId: fixture.userId, role: "editor" },
+    { boardId: secondWorkspace.boardId, userId: fixture.userId, role: "editor" },
+  ]);
+}
+
+function workspaceKey(scope: "read" | "write" | "admin", overrides: { role?: "member" | "admin" | "owner" } = {}) {
+  return {
+    ...claims,
+    ...overrides,
+    authKind: "apiKey" as const,
+    apiKeyKind: "workspace" as const,
+    apiKeyWorkspaceId: fixture.workspaceId,
+    apiKeyScope: scope,
+    apiKeyId: "00000000-0000-0000-0000-0000000000fc",
+  };
+}
+
+void test("a workspace key cannot reach another workspace its creator can", async () => {
+  await seedWorkspaceKeyFixture();
+  const key = workspaceKey("admin");
+  await runWithRequestContext("request-workspace-key-pin", async () => {
+    const board = await assertBoardAccess(key, fixture.boardId, "editor");
+    assert.equal(board.source, "workspace", "workspace keys resolve through their pin, not the creator's board row");
+    await assertWorkspaceAccess(key, fixture.workspaceId, "admin");
+
+    await assertForbidden(assertWorkspaceAccess(key, secondWorkspace.workspaceId));
+    await assertForbidden(assertBoardAccess(key, secondWorkspace.boardId));
+  });
+});
+
+void test("a workspace key acts with its scope's role, not its creator's", async () => {
+  await seedWorkspaceKeyFixture();
+  await runWithRequestContext("request-workspace-key-scope", async () => {
+    const read = workspaceKey("read");
+    assert.equal((await assertBoardAccess(read, fixture.boardId)).role, "observer");
+    await assertStatus(assertBoardAccess(read, fixture.boardId, "editor"), 403);
+    assert.equal((await assertWorkspaceAccess(read, fixture.workspaceId)).role, "member");
+
+    // Write edits content but is not workspace admin, though its creator is.
+    const write = workspaceKey("write");
+    const writeCtx = await assertBoardAccess(write, fixture.boardId, "editor");
+    assert.equal(writeCtx.role, "editor");
+    assert.equal(writeCtx.isWorkspaceAdmin, false);
+    await assertForbidden(assertBoardManageAccess(write, fixture.boardId));
+    await assertForbidden(assertWorkspaceAccess(write, fixture.workspaceId, "admin"));
+
+    const admin = workspaceKey("admin");
+    assert.equal((await assertBoardAccess(admin, fixture.boardId)).isWorkspaceAdmin, true);
+    await assertBoardManageAccess(admin, fixture.boardId);
+  });
+});
+
+void test("a workspace key stops working when its creator leaves the workspace", async () => {
+  await seedWorkspaceKeyFixture();
+  await db.delete(workspaceMembers).where(and(eq(workspaceMembers.workspaceId, fixture.workspaceId), eq(workspaceMembers.userId, fixture.userId)));
+  const key = workspaceKey("admin");
+  await runWithRequestContext("request-workspace-key-orphan", async () => {
+    await assertForbidden(assertWorkspaceAccess(key, fixture.workspaceId));
+    await assertForbidden(assertBoardAccess(key, fixture.boardId));
+  });
+});
+
+void test("a workspace key never borrows its creator's organisation authority", async () => {
+  await seedWorkspaceKeyFixture();
+  const ownerKey = workspaceKey("admin", { role: "owner" });
+  assert.equal(isOrgAdmin(ownerKey), false);
+  assert.throws(() => assertOrgRole(ownerKey, "member"), (err: unknown) => err instanceof AppError && err.statusCode === 403);
+
+  // The same role on an interactive session or a personal key does carry organisation authority.
+  assert.equal(isOrgAdmin({ ...claims, role: "owner" }), true);
+  assert.equal(isOrgAdmin({ ...claims, role: "admin" }), true);
+  assert.equal(isOrgAdmin({ ...claims, role: "member" }), false);
+  assert.equal(isOrgAdmin({ ...personalKeyClaims, role: "admin" }), true);
+  assert.equal(orgRoleRanksAdmin("owner"), true);
+  assert.equal(orgRoleRanksAdmin("admin"), true);
+  assert.equal(orgRoleRanksAdmin("member"), false);
+});
+
+void test("a workspace key from another active organisation is refused, not offered an organisation switch", async () => {
+  await seedWorkspaceKeyFixture();
+  // The key's creator belongs to org A too, but the key was issued in org B. Interactive users get
+  // 409 WRONG_ORG so the app can switch; an unattended key must simply be refused.
+  await db.insert(clients).values({ id: otherOrg.clientId, name: "Globex" });
+  const foreignKey = { ...workspaceKey("admin"), cid: otherOrg.clientId };
+  await runWithRequestContext("request-workspace-key-wrong-org", async () => {
+    await assertStatus(assertBoardAccess(foreignKey, fixture.boardId), 403);
+    await assertStatus(assertBoardAccess({ ...claims, cid: otherOrg.clientId }, fixture.boardId), 409);
+  });
+});
+
+void test("hosted workspace keys work only while their organisation is on a paid plan", async () => {
+  await seedWorkspaceKeyFixture();
+  // An organisation MCP policy caps personal agent credentials only; it must not touch admin-issued
+  // workspace keys, so a read-only policy here still lets the write key edit.
+  await db.update(clients).set({ mcpPolicy: "read" }).where(eq(clients.id, fixture.clientId));
+  const key = workspaceKey("write");
+  const previous = env.KANERA_DEPLOYMENT_MODE;
+  env.KANERA_DEPLOYMENT_MODE = "hosted";
+  try {
+    await runWithRequestContext("request-workspace-key-unpaid", async () => {
+      await assertForbidden(assertBoardAccess(key, fixture.boardId));
+      // A personal key acts as its owner and keeps working on a Free organisation.
+      await assertBoardAccess(personalKeyClaims, fixture.boardId);
+    });
+    await db.update(clients).set({ billingStatus: "active", plan: "paid" }).where(eq(clients.id, fixture.clientId));
+    await runWithRequestContext("request-workspace-key-paid", async () => {
+      assert.equal((await assertBoardAccess(workspaceKey("write"), fixture.boardId, "editor")).role, "editor");
+    });
+  } finally {
+    env.KANERA_DEPLOYMENT_MODE = previous;
+  }
+});
+
+void test("a suspended or deleted organisation denies even its owners", async () => {
+  await seedAccessFixture();
+  await db.insert(boards).values({ id: fixture.boardId, workspaceId: fixture.workspaceId, name: "Project board", position: "1000.0000000000" });
+  await db.update(clientMembers).set({ clientRole: "owner" }).where(and(eq(clientMembers.clientId, fixture.clientId), eq(clientMembers.userId, fixture.userId)));
+  const owner = { ...claims, role: "owner" as const };
+
+  for (const inactive of [{ suspendedAt: new Date(), deletedAt: null }, { suspendedAt: null, deletedAt: new Date() }]) {
+    await db.update(clients).set(inactive).where(eq(clients.id, fixture.clientId));
+    await runWithRequestContext(`request-org-${inactive.suspendedAt ? "suspended" : "deleted"}`, async () => {
+      await assertForbidden(assertWorkspaceAccess(owner, fixture.workspaceId));
+      await assertForbidden(assertBoardAccess(owner, fixture.boardId));
+    });
+  }
+});
+
+void test("organisation owners administer every workspace without a workspace membership", async () => {
+  await seedAccessFixture();
+  await db.update(clientMembers).set({ clientRole: "owner" }).where(and(eq(clientMembers.clientId, fixture.clientId), eq(clientMembers.userId, fixture.userId)));
+  await runWithRequestContext("request-org-owner-workspace", async () => {
+    const ctx = await assertWorkspaceAccess({ ...claims, role: "owner" }, fixture.workspaceId, "admin");
+    assert.equal(ctx.role, "admin");
+    // A plain member with no workspace row is refused.
+    await db.update(clientMembers).set({ clientRole: "member" }).where(and(eq(clientMembers.clientId, fixture.clientId), eq(clientMembers.userId, fixture.userId)));
+    await assertForbidden(assertWorkspaceAccess(claims, fixture.workspaceId));
+  });
+});
+
+void test("a same-organisation board member outside the workspace cannot reach workspace routes", async () => {
+  await seedAccessFixture();
+  await db.insert(boards).values({ id: fixture.boardId, workspaceId: fixture.workspaceId, name: "Project board", position: "1000.0000000000" });
+  await db.insert(boardMembers).values({ boardId: fixture.boardId, userId: fixture.userId, role: "editor" });
+  await runWithRequestContext("request-board-only-member", async () => {
+    const ctx = await assertBoardAccess(claims, fixture.boardId, "editor");
+    assert.equal(ctx.canAccessWorkspace, false);
+    assert.equal(ctx.isWorkspaceAdmin, false);
+  });
+});
+
+void test("missing workspaces, boards and cards are 404s", async () => {
+  await seedAccessFixture();
+  const missing = "00000000-0000-0000-0000-0000000009ff";
+  await runWithRequestContext("request-missing", async () => {
+    await assertStatus(assertWorkspaceAccess(claims, missing), 404);
+    await assertStatus(assertBoardAccess(claims, missing), 404);
+    await assertStatus(assertCardAccess(claims, missing), 404);
+  });
+});
+
+void test("batch card checks hold restricted members to their assigned cards", async () => {
+  await seedAccessFixture();
+  await db.insert(boards).values({ id: fixture.boardId, workspaceId: fixture.workspaceId, name: "Project board", position: "1000.0000000000" });
+  const [list] = await db.insert(lists).values({ workspaceId: fixture.workspaceId, name: "Todo", position: "1000.0000000000" }).returning();
+  const [mine, hidden] = await db.insert(cards).values([
+    { boardId: fixture.boardId, listId: list!.id, title: "Mine", position: "1000.0000000000", createdById: fixture.userId },
+    { boardId: fixture.boardId, listId: list!.id, title: "Hidden", position: "2000.0000000000", createdById: fixture.userId },
+  ]).returning();
+  await db.insert(cardAssignees).values({ cardId: mine!.id, userId: fixture.userId });
+  const restricted = { assignedItemsOnly: true };
+
+  await assertBatchCardVisibility(claims, restricted, []);
+  // Duplicates count once: [mine, mine] is one visible card, not one of two.
+  await assertBatchCardVisibility(claims, restricted, [mine!.id, mine!.id]);
+  await assertForbidden(assertBatchCardVisibility(claims, restricted, [mine!.id, hidden!.id]));
+  // Unrestricted members see every card on the board.
+  await assertBatchCardVisibility(claims, { assignedItemsOnly: false }, [mine!.id, hidden!.id]);
+});
+
+void test("an organisation that turned agents off blocks personal credentials everywhere they act", async () => {
+  const off = { ...personalKeyClaims, role: "admin" as const, apiKeyScope: "write" as const, mcpPolicy: "off" as const };
+  assert.equal(isOrgAdmin(off), false);
+  assert.throws(() => assertWriteCapableCredential(off), (err: unknown) => err instanceof AppError && err.statusCode === 403);
+  assert.throws(() => assertOrgRole(off, "member"), (err: unknown) => err instanceof AppError && err.statusCode === 403);
+  // A read-scoped personal key may still do member-level organisation reads.
+  assertOrgRole({ ...personalKeyClaims, apiKeyScope: "read" as const }, "member");
+  // The stored policy only applies in hosted mode; self-hosted operators gate agents by running MCP.
+  assert.equal(effectiveMcpPolicy("off"), "write");
 });
