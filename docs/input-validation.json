@@ -3275,7 +3275,7 @@
     "apps/api/src/lib/read-attachment-upload.ts": "ebf486a8c818072931f776d1980649f09dd483dd9053e83e287d931b69643d08",
     "apps/api/src/modules/cards/bulk.routes.ts": "5433da759983092d89e5bfb673cc2554e286d8c17c2d552ebbc781f5e5b3b199",
     "apps/api/src/modules/cards/checklist-items.routes.ts": "19de0b61265caaf161f8d55faa14d62100b0061ebd9b0b679ffb35d588f9f304",
-    "apps/api/src/modules/cards/checklists.routes.ts": "c2fbfebb7630ff48c107ad06f1696ca27e648841fa9c6feaa9ea127a75724f44",
+    "apps/api/src/modules/cards/checklists.routes.ts": "c4ade4260f6eaf0f1dcd8adc63fa67f67a23fc0c478f6e52ffced1c61b6ce84b",
     "apps/api/src/modules/cards/create.routes.ts": "d38484002c38ae63e60e730649b36c9567b1b4265ff3b3be603f2c23c7bd131d",
     "apps/api/src/modules/cards/custom-fields.routes.ts": "cb75ca1510c978c62b3981395543ca87536814e9bd184558754506e2f2b4d54e",
     "apps/api/src/modules/cards/dependency-graph.routes.ts": "fd49c0d96577dd4b227e8452ad99e46932c936e75faf37ab3923f9f14ed59392",
@@ -4981,7 +4981,7 @@
       "cookies": "v66f21e980a63"
     },
     "apps/api/src/modules/cards/checklists.routes.ts#http:PATCH /cards/:id/checklists/:checklistId": {
-      "handlerSha256": "a3c49ad6bc713f34b31ea0434e3696fae022ccd888329440a1eec05a2001467d",
+      "handlerSha256": "a89081ed53e8c44880e673261d66cc02ae25e4c405456e78cbdae7032a622510",
       "params": "v260ca53f1414",
       "query": "v322750628d67",
       "body": "v5d6eca759a3e",

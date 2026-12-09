@@ -77,7 +77,9 @@ export function cardChecklistRoutes(app: FastifyInstance) {
     const { card, ctx, checklist: current } = await loadEditableChecklist(req.auth, id, checklistId);
     const { checklist, activity } = await renameChecklist({ actorId: req.auth.sub, card, ctx, current, title: body.title });
     if (activity) {
-      await emitCoalescedCardActivityFeedItem(card.boardId, id, activity);
+      // A checklist rename is cosmetic: keep it in the card feed and history, but never send an
+      // in-app, push or email notification for it.
+      await emitCoalescedCardActivityFeedItem(card.boardId, id, activity, { notify: false });
       await emitToBoard(card.boardId, SERVER_EVENTS.CARD_CHECKLIST_UPDATED, { boardId: card.boardId, cardId: id, checklist });
     }
     return checklist;
