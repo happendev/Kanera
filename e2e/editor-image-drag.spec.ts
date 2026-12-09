@@ -97,7 +97,7 @@ for (const surface of ["description", "scratchpad"] as const) {
       };
       const viewer = await open();
       if (surface === "description") await viewer.click();
-      const editor = page.locator("k-description-editor:visible");
+      const editor = page.locator("k-description-editor").visible();
       let uploads = 0;
       page.on("request", (request) => {
         if (request.method() === "POST" && new URL(request.url()).pathname.endsWith("/attachments")) uploads++;

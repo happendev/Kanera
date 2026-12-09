@@ -41,9 +41,11 @@
       }
     </span>
   }
-  <button type="button" class="k-toolbar-icon-btn is-ghost panel-close" aria-label="Close Up next" i18n-aria-label kTooltip="Close" i18n-kTooltip="Tooltip: close the panel" (click)="closed.emit()">
-    <i aria-hidden="true" class="ti ti-x"></i>
-  </button>
+  @if (closable()) {
+    <button type="button" class="k-toolbar-icon-btn is-ghost panel-close" aria-label="Close Up next" i18n-aria-label kTooltip="Close" i18n-kTooltip="Tooltip: close the panel" (click)="closed.emit()">
+      <i aria-hidden="true" class="ti ti-x"></i>
+    </button>
+  }
 </header>
 
 @if (offlineMessage(); as message) {

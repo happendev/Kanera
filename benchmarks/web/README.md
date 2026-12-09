@@ -42,7 +42,7 @@ pnpm dev
 pnpm perf:web
 ```
 
-The runner uses pinned Playwright Test `1.61.1` through `npx`; it does not add Playwright to the repository dependencies or lockfile. If that Playwright browser revision is not already installed, run `npx -y playwright@1.61.1 install chromium` once.
+The benchmark runs Playwright Test 1.65.2 through `npx`, matching the workspace version. To install its Chromium revision, run `pnpm exec playwright install chromium` from the repository root.
 
 Useful options:
 

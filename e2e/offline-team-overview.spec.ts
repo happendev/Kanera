@@ -40,7 +40,7 @@ test("Team overview and a teammate's queue survive offline reloads, stay read-on
     const personPanel = overview.locator("section.person").filter({ has: page.locator(".person-name", { hasText: person.displayName }) });
     await expect(personPanel.locator(".tone-recent")).toContainText(active.title);
     await expect(overview.locator("section.unowned")).toContainText(unowned.title);
-    await personPanel.getByRole("button", { name: `Edit Up next for ${person.displayName}`, exact: true }).click();
+    await overview.getByRole("button", { name: `Show only ${person.displayName}`, exact: true }).first().click();
     await expect(dock).toContainText(queued.title);
     await expect(dock.getByRole("button", { name: "Add card to Up next", exact: true })).toBeVisible();
     // Disable an already-open picker in the first rendered offline frame, before the cosmetic

@@ -10,8 +10,10 @@ import {
 } from "@kanera/shared/schema";
 import { asc, eq } from "drizzle-orm";
 import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
 import { test } from "node:test";
 import { db } from "../../db.js";
+import { env } from "../../env.js";
 import { getOrgStorageUsage } from "../../lib/entitlements.js";
 import { getStorageForClient } from "../../lib/storage/index.js";
 import { buildIntegrationServer } from "../../test/integration.js";
@@ -175,6 +177,22 @@ void test("one user gets a separate scratchpad and attachment quota in each orga
     payload: { title: "Wrong org" },
   });
   assert.equal(crossOrgEdit.statusCode, 403);
+  // Move and upload load the page through a different ownership helper than edit, so each needs
+  // its own check. A cross-org upload would also be charged to the wrong organisation's storage.
+  const crossOrgMove = await app.inject({
+    method: "PATCH",
+    url: `/scratchpad/notes/${homeNote.id}/move`,
+    headers: auth(otherToken),
+    payload: { beforeNoteId: null },
+  });
+  assert.equal(crossOrgMove.statusCode, 403);
+  const crossOrgUpload = await app.inject({
+    method: "POST",
+    url: `/scratchpad/notes/${homeNote.id}/attachments`,
+    headers: auth(otherToken),
+    payload: textForm("wrong-org.txt", "wrong org"),
+  });
+  assert.equal(crossOrgUpload.statusCode, 403);
 
   const fileBody = "charged to the active org";
   const uploaded = await app.inject({
@@ -195,6 +213,9 @@ void test("scratchpad events reach only the owner's user room and never the webh
   const created = await directEvents("scratchpadNote:created");
   assert.equal(created.length, 1);
   assert.equal(created[0]?.userId, owner.id);
+  // Other open tabs add the page from this payload alone.
+  const createdNote = (created[0]?.payload as { note: WireScratchpadNote }).note;
+  assert.deepEqual([createdNote.id, createdNote.title], [note.id, "Private"]);
 
   await app.inject({
     method: "PATCH",
@@ -218,6 +239,13 @@ void test("scratchpad events reach only the owner's user room and never the webh
     [],
     "scratchpad events must never be published to event_outbox",
   );
+
+  const deleted = await app.inject({ method: "DELETE", url: `/scratchpad/notes/${note.id}`, headers: auth(ownerToken) });
+  assert.equal(deleted.statusCode, 204);
+  const deletedEvents = await directEvents("scratchpadNote:deleted");
+  assert.equal(deletedEvents.length, 1);
+  assert.equal(deletedEvents[0]?.userId, owner.id);
+  assert.deepEqual(deletedEvents[0]?.payload, { clientId: owner.clientId, noteId: note.id });
 });
 
 void test("moving a scratchpad page reorders it and reports prevPosition", async () => {
@@ -265,6 +293,8 @@ void test("an exhausted position gap rebalances, and the rebalanced event preced
     payload: { afterNoteId: first.id },
   });
   assert.equal(moved.statusCode, 200);
+  // The response must carry the post-rebalance position, not the one computed in the exhausted gap.
+  assert.equal(moved.json<{ position: string }>().position, "2000.0000000000");
 
   const rebalanced = await directEvents("scratchpadNote:rebalanced");
   assert.equal(rebalanced.length, 1);
@@ -378,26 +408,47 @@ void test("removed embeds and failed insertions release their attachment quota",
   });
   assert.equal(embeddedUpload.statusCode, 201);
   const embedded = embeddedUpload.json<{ id: string; url: string }>();
+  const keptUpload = await app.inject({
+    method: "POST",
+    url: `/scratchpad/notes/${note.id}/attachments`,
+    headers: auth(ownerToken),
+    payload: textForm("kept.txt", "kept"),
+  });
+  assert.equal(keptUpload.statusCode, 201);
+  const kept = keptUpload.json<{ id: string; url: string }>();
 
   const saveEmbed = await app.inject({
     method: "PATCH",
     url: `/scratchpad/notes/${note.id}`,
     headers: auth(ownerToken),
-    payload: { content: `[embedded](${embedded.url})` },
+    payload: { content: `[embedded](${embedded.url}) [kept](${kept.url})` },
   });
   assert.equal(saveEmbed.statusCode, 200);
+  const [embeddedRow] = await db
+    .select()
+    .from(scratchpadNoteAttachments)
+    .where(eq(scratchpadNoteAttachments.id, embedded.id));
+  assert.ok(embeddedRow);
+  const storage = await getStorageForClient(owner.clientId);
 
   const removeEmbed = await app.inject({
     method: "PATCH",
     url: `/scratchpad/notes/${note.id}`,
     headers: auth(ownerToken),
-    payload: { content: "attachment removed" },
+    payload: { content: `attachment removed [kept](${kept.url})` },
   });
   assert.equal(removeEmbed.statusCode, 200);
   assert.deepEqual(
     await db.select().from(scratchpadNoteAttachments).where(eq(scratchpadNoteAttachments.id, embedded.id)),
     [],
     "saving a body without a previously reachable embed should reclaim its row",
+  );
+  // Reclaiming the row without deleting the object would leave the file in storage indefinitely.
+  await assert.rejects(storage.get(embeddedRow.fileKey), "a removed embed's stored object should be deleted");
+  assert.equal(
+    (await db.select().from(scratchpadNoteAttachments).where(eq(scratchpadNoteAttachments.id, kept.id))).length,
+    1,
+    "an embed still in the body must be kept",
   );
 
   const failedInsertUpload = await app.inject({
@@ -414,7 +465,7 @@ void test("removed embeds and failed insertions release their attachment quota",
     headers: auth(ownerToken),
   });
   assert.equal(rollback.statusCode, 204);
-  assert.equal((await getOrgStorageUsage(db, owner.clientId)).usedBytes, 0);
+  assert.equal((await getOrgStorageUsage(db, owner.clientId)).usedBytes, Buffer.byteLength("kept"));
 });
 
 void test("concurrent creates cannot both slip past the page cap", async () => {
@@ -440,13 +491,12 @@ void test("concurrent creates cannot both slip past the page cap", async () => {
 });
 
 /**
- * The scratchpad is app-server-only: `scratchpadRoutes` is never registered on the public API, and
- * `authenticateApiKey` refuses to authenticate outside `/api/v1/`. No API key can reach these
- * routes at all, so the `assertWriteCapableCredential` calls in the handlers are a backstop for the
- * day the scratchpad is exposed publicly, not live enforcement.
+ * On the app server, `authenticateApiKey` refuses to authenticate outside `/api/v1/`, so no API key
+ * reaches these routes. The public API registers the scratchpad separately, where the handlers'
+ * scope and key-kind checks are live; agent-files.itest.ts covers those.
  *
- * This pins the outer layer. Relaxing that URL gate must not silently hand a read-scoped agent
- * credential write access to the owner's private pages.
+ * This pins the app server's outer layer. Relaxing that URL gate must not silently hand a
+ * read-scoped agent credential write access to the owner's private pages.
  */
 void test("an API key cannot reach the scratchpad at all", async () => {
   const { app, ownerToken } = await setup();
@@ -477,4 +527,142 @@ void test("an API key cannot reach the scratchpad at all", async () => {
   const listed = await listNotes(app, ownerToken);
   assert.equal(listed.length, 1);
   assert.equal(listed[0]!.id, note.id);
+});
+
+void test("renaming a page keeps its body and embeds, and editing the body keeps the title", async () => {
+  const { app, ownerToken } = await setup();
+  const note = await createNote(app, ownerToken, "Draft");
+  const upload = await app.inject({
+    method: "POST",
+    url: `/scratchpad/notes/${note.id}/attachments`,
+    headers: auth(ownerToken),
+    payload: textForm("embed.txt", "embedded"),
+  });
+  assert.equal(upload.statusCode, 201);
+  const attachment = upload.json<{ id: string; url: string }>();
+  const patch = (payload: Record<string, string>) =>
+    app.inject({ method: "PATCH", url: `/scratchpad/notes/${note.id}`, headers: auth(ownerToken), payload });
+
+  assert.equal((await patch({ content: `Body [embed](${attachment.url})` })).statusCode, 200);
+  const renamed = await patch({ title: "Renamed" });
+  assert.equal(renamed.statusCode, 200);
+  assert.equal(renamed.json<WireScratchpadNote>().title, "Renamed");
+
+  const [afterRename] = await listNotes(app, ownerToken);
+  assert.equal(afterRename?.title, "Renamed");
+  assert.ok(afterRename?.content.startsWith("Body [embed]("), "a title-only save must not touch the body");
+  assert.equal(
+    (await db.select().from(scratchpadNoteAttachments).where(eq(scratchpadNoteAttachments.id, attachment.id))).length,
+    1,
+    "a title-only save must not reclaim the body's embeds",
+  );
+
+  assert.equal((await patch({ content: "New body" })).statusCode, 200);
+  const [afterEdit] = await listNotes(app, ownerToken);
+  assert.deepEqual([afterEdit?.title, afterEdit?.content], ["Renamed", "New body"]);
+});
+
+void test("moves to the front, the end and after the last page land there; an unknown anchor is a 400", async () => {
+  const { app, ownerToken } = await setup();
+  const first = await createNote(app, ownerToken, "A");
+  const second = await createNote(app, ownerToken, "B");
+  const third = await createNote(app, ownerToken, "C");
+  const move = (id: string, payload: { afterNoteId?: string | null; beforeNoteId?: string | null }) =>
+    app.inject({ method: "PATCH", url: `/scratchpad/notes/${id}/move`, headers: auth(ownerToken), payload });
+  const titles = async () => (await listNotes(app, ownerToken)).map((note) => note.title);
+
+  // `afterNoteId: null` means "first"; `beforeNoteId: null` means "last".
+  assert.equal((await move(third.id, { afterNoteId: null })).statusCode, 200);
+  assert.deepEqual(await titles(), ["C", "A", "B"]);
+  assert.equal((await move(third.id, { beforeNoteId: null })).statusCode, 200);
+  assert.deepEqual(await titles(), ["A", "B", "C"]);
+  assert.equal((await move(first.id, { afterNoteId: third.id })).statusCode, 200);
+  assert.deepEqual(await titles(), ["B", "C", "A"]);
+
+  for (const payload of [{ afterNoteId: randomUUID() }, { beforeNoteId: randomUUID() }]) {
+    const refused = await move(second.id, payload);
+    assert.equal(refused.statusCode, 400, JSON.stringify(payload));
+    assert.match(refused.body, /anchor page not found/);
+  }
+  assert.deepEqual(await titles(), ["B", "C", "A"]);
+});
+
+void test("capture appends to the page whose title matches and adds new pages last, up to the cap", async () => {
+  const { app, owner, ownerToken } = await setup();
+  const inbox = await createNote(app, ownerToken, "Inbox");
+  const errands = await createNote(app, ownerToken, "Errands");
+  // Stored titles are free text, so matching ignores surrounding space and case.
+  await db.update(scratchpadNotes).set({ title: "  Errands " }).where(eq(scratchpadNotes.id, errands.id));
+  const capture = (payload: Record<string, string>) =>
+    app.inject({ method: "POST", url: "/scratchpad/capture", headers: auth(ownerToken), payload });
+
+  const appended = await capture({ text: "Buy milk", pageTitle: "errands" });
+  assert.equal(appended.statusCode, 200, appended.body);
+  const appendedBody = appended.json<{ note: WireScratchpadNote; created: boolean }>();
+  assert.deepEqual([appendedBody.note.id, appendedBody.created], [errands.id, false]);
+  assert.equal(appendedBody.note.content, "- [ ] Buy milk");
+
+  const added = await capture({ text: "Plan trip", pageTitle: "Travel" });
+  assert.equal(added.statusCode, 201, added.body);
+  assert.deepEqual((await listNotes(app, ownerToken)).map((note) => note.id), [
+    inbox.id,
+    errands.id,
+    added.json<{ note: WireScratchpadNote }>().note.id,
+  ]);
+
+  // Fill to the 50-page cap: a new title is refused, an existing one still takes the item.
+  await db.insert(scratchpadNotes).values(
+    Array.from({ length: 47 }, (_unused, index) => ({
+      userId: owner.id,
+      clientId: owner.clientId,
+      title: `Filler ${index}`,
+      position: ((index + 100) * 1000).toFixed(10),
+    })),
+  );
+  const refused = await capture({ text: "One too many", pageTitle: "Another" });
+  assert.equal(refused.statusCode, 400);
+  assert.equal((await capture({ text: "Passport", pageTitle: "travel" })).statusCode, 200);
+  assert.equal((await listNotes(app, ownerToken)).length, 50);
+});
+
+void test("a full organisation rejects a scratchpad upload before reading it", async () => {
+  const previousMode = env.KANERA_DEPLOYMENT_MODE;
+  const previousQuota = env.HOSTED_FREE_STORAGE_QUOTA_BYTES;
+  env.KANERA_DEPLOYMENT_MODE = "hosted";
+  env.HOSTED_FREE_STORAGE_QUOTA_BYTES = 12;
+  try {
+    const { app, owner, ownerToken } = await setup();
+    await db.update(clients).set({ plan: "free", billingStatus: "none" }).where(eq(clients.id, owner.clientId));
+    const note = await createNote(app, ownerToken);
+    const upload = (name: string, body: string) =>
+      app.inject({
+        method: "POST",
+        url: `/scratchpad/notes/${note.id}/attachments`,
+        headers: auth(ownerToken),
+        payload: textForm(name, body),
+      });
+
+    assert.equal((await upload("fill.txt", "exactly12345")).statusCode, 201);
+    const blocked = await upload("more.txt", "x");
+    assert.equal(blocked.statusCode, 403);
+    assert.equal(blocked.json<{ code: string }>().code, "STORAGE_QUOTA_EXCEEDED");
+  } finally {
+    env.KANERA_DEPLOYMENT_MODE = previousMode;
+    env.HOSTED_FREE_STORAGE_QUOTA_BYTES = previousQuota;
+  }
+});
+
+void test("an unknown page or attachment id is a 404, not a server error", async () => {
+  const { app, ownerToken } = await setup();
+  const note = await createNote(app, ownerToken);
+  const missing = randomUUID();
+  for (const request of [
+    { method: "PATCH", url: `/scratchpad/notes/${missing}`, payload: { title: "Gone" } },
+    { method: "PATCH", url: `/scratchpad/notes/${missing}/move`, payload: { beforeNoteId: null } },
+    { method: "POST", url: `/scratchpad/notes/${missing}/attachments`, payload: textForm("gone.txt", "gone") },
+    { method: "DELETE", url: `/scratchpad/notes/${note.id}/attachments/${missing}` },
+  ] as const) {
+    const response = await app.inject({ ...request, headers: auth(ownerToken) });
+    assert.equal(response.statusCode, 404, `${request.method} ${request.url}`);
+  }
 });

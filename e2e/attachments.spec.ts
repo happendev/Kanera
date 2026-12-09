@@ -34,6 +34,17 @@ function upload(kind: Kind, surface: string) {
   };
 }
 
+/** A mounted canvas is not proof pdf.js loaded its worker and drew the page: require ink on it. */
+async function expectPdfPageDrawn(lightbox: Locator) {
+  const canvas = lightbox.locator("k-pdf-canvas-viewer .pdf-page canvas").first();
+  await expect.poll(() => canvas.evaluate((element: HTMLCanvasElement) => {
+    if (element.width === 0) return false;
+    const { data } = element.getContext("2d")!.getImageData(0, 0, element.width, element.height);
+    for (let i = 0; i < data.length; i += 4) if (data[i]! < 128 && data[i + 3]! > 0) return true;
+    return false;
+  })).toBe(true);
+}
+
 async function expectLightbox(detail: Locator, kind: "image" | "pdf" | "audio" | "video" | "text" | "html", open: () => Promise<void>) {
   const page = detail.page();
   await open();
@@ -45,11 +56,16 @@ async function expectLightbox(detail: Locator, kind: "image" | "pdf" | "audio" |
     await expect.poll(() => lightbox.locator(".lb-img").evaluate((image: HTMLImageElement) =>
       image.complete && image.naturalWidth > 0 && image.naturalHeight > 0)).toBe(true);
   } else if (kind === "pdf") {
-    // An iframe can be visible while displaying a corrupt PDF. Check the actual blob handed to
-    // Chromium's PDF viewer against the uploaded fixture, including its complete byte sequence.
-    const bytes = await lightbox.locator(".lb-pdf").evaluate(async (frame: HTMLIFrameElement) =>
-      Array.from(new Uint8Array(await (await fetch(frame.src)).arrayBuffer())));
-    expect(Buffer.from(bytes)).toEqual(readFileSync(path.join(fixtureDirectory, fixtures.pdf.file)));
+    if (await page.evaluate(() => navigator.pdfViewerEnabled)) {
+      // An iframe can be visible while displaying a corrupt PDF. Check the actual blob handed to
+      // Chromium's PDF viewer against the uploaded fixture, including its complete byte sequence.
+      const bytes = await lightbox.locator("iframe.lb-pdf").evaluate(async (frame: HTMLIFrameElement) =>
+        Array.from(new Uint8Array(await (await fetch(frame.src)).arrayBuffer())));
+      expect(Buffer.from(bytes)).toEqual(readFileSync(path.join(fixtureDirectory, fixtures.pdf.file)));
+    } else {
+      // Headless Chromium, like Android Chrome, has no PDF viewer, so pdf.js draws the pages.
+      await expectPdfPageDrawn(lightbox);
+    }
   } else if (kind === "html") {
     // Uploaded HTML renders with its scripts, but in an opaque origin that cannot reach the app.
     await expect(preview).toHaveAttribute("sandbox", "allow-scripts");
@@ -221,4 +237,37 @@ test("deleting a cover hides it immediately, supports undo, and labels the origi
   await expect(reopened.locator(".panel-cover")).toHaveCount(0);
   await reopened.getByRole("button", { name: "Activity", exact: true }).click();
   await expect(reopened.locator(".activity-item").filter({ hasText: `attached ${file.name}` })).toContainText("has since been deleted");
+});
+
+test("PDFs render with pdf.js where the browser has no built-in PDF viewer", async ({ page, testWorkspace, signIn, uniqueName }) => {
+  // Android Chrome reports pdfViewerEnabled = false and shows a framed PDF as a broken-file icon,
+  // so the lightbox draws the pages itself. Force that path whatever this Chromium build reports.
+  await page.addInitScript(() => {
+    Object.defineProperty(Navigator.prototype, "pdfViewerEnabled", { configurable: true, get: () => false });
+  });
+  const title = uniqueName("E2E pdf.js card");
+  await signIn(page, "amelia");
+  await openBoard(page, testWorkspace.boardName);
+  await createCard(page, title);
+  const detail = await openCard(page, title);
+  const file = upload("pdf", "pdfjs");
+  await detail.locator(".attach-upload input[type=file]").setInputFiles(file);
+  await detail.locator("li.attach-row").filter({ hasText: file.name }).locator(".attach-thumb").click();
+
+  const lightbox = page.locator("k-image-lightbox");
+  const viewer = lightbox.locator("k-pdf-canvas-viewer");
+  await expect(viewer).toBeVisible();
+  await expect(lightbox.locator("iframe")).toHaveCount(0);
+  await expectPdfPageDrawn(lightbox);
+  const firstPage = viewer.locator(".pdf-page").first();
+
+  // Zooming lays the pages out wider and draws them again at the new size.
+  const widthBefore = (await firstPage.boundingBox())!.width;
+  await lightbox.getByRole("button", { name: "Zoom in" }).click();
+  await expect(lightbox.locator(".lb-zoom-pct")).toHaveText("150%");
+  await expect.poll(async () => (await firstPage.boundingBox())!.width).toBeGreaterThan(widthBefore * 1.4);
+  await expectPdfPageDrawn(lightbox);
+
+  await page.keyboard.press("Escape");
+  await expect(lightbox).toHaveCount(0);
 });

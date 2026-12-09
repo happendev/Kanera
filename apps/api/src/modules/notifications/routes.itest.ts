@@ -1052,6 +1052,30 @@ void test("public API mutations update distinct-card board unread counts through
   }
 });
 
+void test("renaming a checklist records activity but notifies no assignee or watcher", async () => {
+  const f = await seed();
+  await db.insert(cardAssignees).values({ cardId: f.publicCard.id, userId: f.member.id });
+  await db.insert(cardWatchers).values({ cardId: f.publicCard.id, userId: f.other.id });
+  await db.insert(boardWatchers).values({ boardId: f.publicBoard.id, userId: f.member.id });
+  const [checklist] = await db.insert(cardChecklists).values({ cardId: f.publicCard.id, title: "Release", position: "1000.0000000000" }).returning();
+
+  const renamed = await f.app.inject({
+    method: "PATCH",
+    url: `/cards/${f.publicCard.id}/checklists/${checklist!.id}`,
+    headers: { authorization: `Bearer ${f.ownerToken}` },
+    payload: { title: "Launch" },
+  });
+  assert.equal(renamed.statusCode, 200);
+  await waitForNotificationFanoutForTests();
+
+  const [activity] = await db
+    .select({ id: activityEvents.id })
+    .from(activityEvents)
+    .where(and(eq(activityEvents.entityId, f.publicCard.id), eq(activityEvents.action, "checklist:renamed")));
+  assert.ok(activity, "the rename stays in the card's activity feed");
+  assert.deepEqual(await db.select({ id: notifications.id }).from(notifications).where(eq(notifications.activityId, activity.id)), []);
+});
+
 void test("mark read and mark all read only mutate the authenticated user's unread notifications", async () => {
   const f = await seed();
 

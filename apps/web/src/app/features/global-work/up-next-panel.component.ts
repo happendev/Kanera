@@ -68,6 +68,8 @@ export class UpNextPanelComponent {
    * response carries no board role to gate it on.
    */
   readonly allowQuickComplete = input(false);
+  /** False where the host keeps the panel open for as long as its context lasts (Team overview's focus). */
+  readonly closable = input(true);
 
   readonly reordered = output<PriorityReorder>();
   /** A selection moved as one; see `PriorityQueueComponent.reorderedMany` for why steps run in order. */

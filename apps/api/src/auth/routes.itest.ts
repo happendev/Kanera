@@ -1,7 +1,10 @@
 import "../test/setup.integration.js";
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { getMfaCredential, verifyMfaCode } from "./mfa.js";
+import { createMfaChallenge, getMfaCredential, verifyMfaCode } from "./mfa.js";
+import sharp from "sharp";
+import { getStorageForClient } from "../lib/storage/index.js";
+import { storageKeyFromMediaUrl } from "../lib/media-keys.js";
 import { eq, isNull } from "drizzle-orm";
 import { boardMembers, boards, clients, mfaCredentials, passwordResetTokens, refreshTokens, userAcquisitions, users, workspaces } from "@kanera/shared/schema";
 import { db } from "../db.js";
@@ -112,6 +115,11 @@ void test("forgot-password throttles repeated reset emails to the same recipient
     });
     assert.equal(response.statusCode, 200);
   }
+
+  // An unknown address gets the same answer as a known one, so the endpoint cannot list accounts.
+  const unknown = await app.inject({ method: "POST", url: "/auth/forgot-password", payload: { email: "nobody@example.com" } });
+  assert.equal(unknown.statusCode, 200);
+  assert.deepEqual(unknown.json(), { ok: true });
 
   const limited = await app.inject({
     method: "POST",
@@ -498,4 +506,160 @@ void test("signup persists consent-stamped acquisition privately only on hosted 
       assert.equal(me.body.includes("private-click-id"), false);
     }
   } finally { env.KANERA_DEPLOYMENT_MODE = previousMode; }
+});
+
+// The challenge token is the only proof that the password step passed. Anything other than an
+// untampered, unexpired, login-purpose user challenge must be refused before a code is even checked.
+void test("an MFA challenge must be genuine, current and issued for this step", async () => {
+  const { app, accessToken, userId, email, password } = await signupUser();
+  const { secret } = await enrollMfa(app, accessToken, email, password);
+  const verify = (challengeToken: string, code = nextTotp(secret, email)) =>
+    app.inject({ method: "POST", url: "/auth/mfa/verify", payload: { challengeToken, code } });
+
+  const genuine = await startLoginChallenge(app, email, password);
+  const [payload, signature] = genuine.split(".");
+  const other = await signupOwner(app, { seed: "mfa-other" });
+  const forgedPayload = Buffer.from(JSON.stringify({ ...JSON.parse(Buffer.from(payload!, "base64url").toString("utf8")), id: other.user.id })).toString("base64url");
+  const flipped = `${signature!.slice(0, -2)}${signature!.endsWith("AA") ? "BB" : "AA"}`;
+
+  for (const [label, token] of [
+    ["no signature", payload!],
+    ["altered signature", `${payload}.${flipped}`],
+    ["payload naming another user", `${forgedPayload}.${signature}`],
+    ["enrollment challenge", createMfaChallenge({ kind: "user", id: userId }, "enroll")],
+    ["platform-admin challenge", createMfaChallenge({ kind: "admin", id: userId }, "verify")],
+  ] as const) {
+    const res = await verify(token);
+    assert.equal(res.statusCode, 401, label);
+    assert.equal(res.cookies.some((cookie) => cookie.name === "kanera_rt"), false, label);
+  }
+
+  // Challenges last five minutes. Six minutes on, even a correct code for that moment is refused.
+  const stale = await startLoginChallenge(app, email, password);
+  const realNow = Date.now;
+  const later = realNow() + 6 * 60_000;
+  Date.now = () => later;
+  try {
+    assert.equal((await verify(stale, totp(secret, email).generate({ timestamp: later + 30_000 }))).statusCode, 401);
+  } finally {
+    Date.now = realNow;
+  }
+
+  assert.equal((await verify(genuine)).statusCode, 200);
+});
+
+void test("an expired MFA lock no longer blocks, and a correct code clears the failure count", async () => {
+  const { app, accessToken, userId, email, password } = await signupUser();
+  const { secret } = await enrollMfa(app, accessToken, email, password);
+  await db.update(mfaCredentials).set({ failedVerifyAttempts: 5, lockedUntil: new Date(Date.now() - 1000) }).where(eq(mfaCredentials.userId, userId));
+
+  const res = await app.inject({ method: "POST", url: "/auth/mfa/verify", payload: { challengeToken: await startLoginChallenge(app, email, password), code: nextTotp(secret, email) } });
+  assert.equal(res.statusCode, 200);
+  const [credential] = await db.select().from(mfaCredentials).where(eq(mfaCredentials.userId, userId));
+  assert.equal(credential!.failedVerifyAttempts, 0);
+  assert.equal(credential!.lockedUntil, null);
+});
+
+void test("an expired refresh token cannot start a session", async () => {
+  const { app, refreshCookie } = await signupAndCookie();
+  await db.update(refreshTokens).set({ expiresAt: new Date(Date.now() - 1000) }).where(eq(refreshTokens.tokenHash, hashOpaqueToken(refreshCookie)));
+  const refreshed = await app.inject({ method: "POST", url: "/auth/refresh", cookies: { kanera_rt: refreshCookie } });
+  assert.equal(refreshed.statusCode, 401);
+  assert.equal(refreshed.cookies.some((cookie) => cookie.name === "kanera_rt" && cookie.value), false);
+});
+
+void test("a deleted account cannot sign in, even with the right password", async () => {
+  const { app, userId } = await signupAndCookie();
+  await db.update(users).set({ deletedAt: new Date() }).where(eq(users.id, userId));
+  const login = await app.inject({ method: "POST", url: "/auth/login", payload: { email: "owner@example.com", password: "Abc12345" } });
+  assert.equal(login.statusCode, 401);
+  // Indistinguishable from a wrong password, so deletion does not reveal that the account exists.
+  const wrong = await app.inject({ method: "POST", url: "/auth/login", payload: { email: "owner@example.com", password: "Wrong1234" } });
+  assert.equal(login.json<{ message: string }>().message, wrong.json<{ message: string }>().message);
+});
+
+void test("a reset link sets a new password once, expires, and signs out every session", async () => {
+  const { app, refreshCookie, userId } = await signupAndCookie();
+  const issue = async (expiresAt: Date) => {
+    const raw = `reset-${crypto.randomUUID()}`;
+    await db.insert(passwordResetTokens).values({ userId, tokenHash: hashOpaqueToken(raw), expiresAt });
+    return raw;
+  };
+  const reset = (token: string, newPassword: string) =>
+    app.inject({ method: "POST", url: "/auth/reset-password", payload: { token, password: newPassword } });
+  const login = (pw: string) => app.inject({ method: "POST", url: "/auth/login", payload: { email: "owner@example.com", password: pw } });
+
+  assert.equal((await reset("not-a-real-token", "Newpass123")).statusCode, 401);
+  assert.equal((await reset(await issue(new Date(Date.now() - 1000)), "Newpass123")).statusCode, 401);
+  assert.equal((await login("Abc12345")).statusCode, 200, "failed resets leave the password alone");
+
+  const token = await issue(new Date(Date.now() + 60_000));
+  assert.equal((await reset(token, "Newpass123")).statusCode, 200);
+  assert.equal((await login("Newpass123")).statusCode, 200);
+  assert.equal((await login("Abc12345")).statusCode, 401);
+  assert.equal((await app.inject({ method: "POST", url: "/auth/refresh", cookies: { kanera_rt: refreshCookie } })).statusCode, 401, "existing sessions end");
+
+  assert.equal((await reset(token, "Another123")).statusCode, 401, "a link works once");
+  assert.equal((await login("Newpass123")).statusCode, 200);
+});
+
+void test("changing a password needs the current one and signs out every session", async () => {
+  const { app, refreshCookie } = await signupAndCookie();
+  const login = (pw: string) => app.inject({ method: "POST", url: "/auth/login", payload: { email: "owner@example.com", password: pw } });
+  const session = (await login("Abc12345")).json<AuthResponse>().accessToken;
+  const change = (payload: Record<string, string>) =>
+    app.inject({ method: "POST", url: "/auth/change-password", headers: authHeader(session), payload });
+
+  assert.equal((await change({ newPassword: "Newpass123" })).statusCode, 401);
+  assert.equal((await change({ currentPassword: "Wrong1234", newPassword: "Newpass123" })).statusCode, 401);
+  assert.equal((await login("Abc12345")).statusCode, 200, "refused changes leave the password alone");
+
+  assert.equal((await change({ currentPassword: "Abc12345", newPassword: "Newpass123" })).statusCode, 200);
+  assert.equal((await login("Newpass123")).statusCode, 200);
+  assert.equal((await login("Abc12345")).statusCode, 401);
+  assert.equal((await app.inject({ method: "POST", url: "/auth/refresh", cookies: { kanera_rt: refreshCookie } })).statusCode, 401);
+});
+
+void test("profile edits and avatar upload and removal change only the signed-in account", async () => {
+  const { app, accessToken, userId } = await signupUser();
+  const headers = authHeader(accessToken);
+
+  // Every field moves off its default, so a field the route forgot to save would show up here.
+  const changes = { displayName: "Renamed", timezone: "Africa/Johannesburg", showCardKeys: false, showScratchpad: false, theme: "carbon", accent: "violet", locale: "nl" } as const;
+  const patched = await app.inject({ method: "PATCH", url: "/auth/me", headers, payload: changes });
+  assert.equal(patched.statusCode, 200);
+  assert.equal(patched.json<{ displayName: string }>().displayName, "Renamed");
+  const [row] = await db.select().from(users).where(eq(users.id, userId));
+  assert.deepEqual(
+    { displayName: row!.displayName, timezone: row!.timezone, showCardKeys: row!.showCardKeys, showScratchpad: row!.showScratchpad, theme: row!.theme, accent: row!.accent, locale: row!.locale },
+    changes,
+  );
+  // A partial edit leaves the other fields alone.
+  assert.equal((await app.inject({ method: "PATCH", url: "/auth/me", headers, payload: { displayName: "Again" } })).statusCode, 200);
+  const [partial] = await db.select().from(users).where(eq(users.id, userId));
+  assert.equal(partial!.displayName, "Again");
+  assert.equal(partial!.theme, "carbon");
+  assert.equal(partial!.timezone, "Africa/Johannesburg");
+
+  const png = await sharp({ create: { width: 8, height: 8, channels: 3, background: { r: 1, g: 2, b: 3 } } }).png().toBuffer();
+  const form = (type: string) => {
+    const body = new FormData();
+    body.append("file", new Blob([new Uint8Array(png)], { type }), "me.png");
+    return body;
+  };
+  assert.equal((await app.inject({ method: "POST", url: "/auth/me/avatar", headers, payload: form("image/gif") })).statusCode, 400);
+
+  const uploaded = await app.inject({ method: "POST", url: "/auth/me/avatar", headers, payload: form("image/png") });
+  assert.equal(uploaded.statusCode, 200, uploaded.body);
+  const [withAvatar] = await db.select().from(users).where(eq(users.id, userId));
+  const key = storageKeyFromMediaUrl(withAvatar!.avatarUrl, withAvatar!.clientId);
+  assert.ok(key);
+  const storage = await getStorageForClient(withAvatar!.clientId);
+  assert.ok(await storage.get(key));
+
+  const removed = await app.inject({ method: "DELETE", url: "/auth/me/avatar", headers });
+  assert.equal(removed.statusCode, 200);
+  const [withoutAvatar] = await db.select().from(users).where(eq(users.id, userId));
+  assert.equal(withoutAvatar!.avatarUrl, null);
+  await assert.rejects(storage.get(key));
 });

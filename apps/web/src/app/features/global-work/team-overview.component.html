@@ -46,7 +46,7 @@
       <button
         type="button"
         class="k-toolbar-btn strip-toggle"
-        [class.is-engaged]="hideGuests()"
+        [class.is-set]="hideGuests()"
         [attr.aria-pressed]="hideGuests()"
         [kTooltip]="hideGuestsTooltip()"
         (click)="toggleHideGuests()"
@@ -61,7 +61,7 @@
 <!-- Overview rows are copy sources: queueing never changes their assignment or workflow list. -->
 <div class="overview-grid" [class.is-focused]="focusedOverview()"
   cdkDropList cdkDropListSortingDisabled
-  [cdkDropListConnectedTo]="queueDropTargets()"
+  [cdkDropListConnectedTo]="rowDropTargets()"
 >
   @if (!focusedOverview() && unownedRows(); as unowned) {
     <!-- Every other panel is a person; in-progress work with no assignee would otherwise vanish. -->
@@ -279,7 +279,6 @@
                       i18n-kTooltip="Team overview Up next empty state"
                     ><i aria-hidden="true" class="ti ti-eye-off"></i></span>
                   </span><span class="section-count">{{ upNext.total }}</span>
-                  <ng-container *ngTemplateOutlet="upNextEditTpl; context: { $implicit: upNext, person: item.person }" />
                 </h4>
                 } @else {
                 <h4 class="section-title">
@@ -292,11 +291,55 @@
                   <i aria-hidden="true" class="ti ti-chevron-down section-chevron" [class.is-collapsed]="isCollapsed('upNext')"></i>
                   <span class="section-icon"><i aria-hidden="true" class="ti ti-list-numbers"></i></span><ng-container i18n="Team overview section">Up next</ng-container>
                 </button><span class="section-count">{{ upNext.total }}</span>
-                  <ng-container *ngTemplateOutlet="upNextEditTpl; context: { $implicit: upNext, person: item.person }" />
                 </h4>
                 @if (!isCollapsed("upNext")) {
+                <!-- Curated in place, the only way to with everyone in view: its rows reorder by
+                     dragging, a card from the panels drops in where it is released, and each row's x
+                     takes it back out. The rows are written here rather than through rowTpl, because
+                     CDK ties a drag to the drop list where its template is declared. -->
+                <div
+                  class="up-next-rows"
+                  cdkDropList
+                  [id]="upNextDropListId(item.person.userId)"
+                  [cdkDropListData]="item.person.userId"
+                  [cdkDropListDisabled]="!upNext.editable"
+                  [cdkDropListEnterPredicate]="canEnterUpNext"
+                  (cdkDropListDropped)="onUpNextDropped(item.person.userId, upNext.rows, $event)"
+                >
                 @for (row of upNext.rows; track row.card.id) {
-                  <ng-container *ngTemplateOutlet="rowTpl; context: { $implicit: row }" />
+                  <!-- The row and its remove button are siblings, since a button cannot hold one. -->
+                  <div
+                    class="up-next-item"
+                    [class.is-removable]="!row.locked"
+                    cdkDrag
+                    [cdkDragData]="{ kind: 'priority', priorityId: row.priorityId, card: row.card }"
+                    [cdkDragDisabled]="row.locked"
+                    [cdkDragStartDelay]="dragStartDelay"
+                    (cdkDragStarted)="cardDrag.start('overview-up-next')"
+                    (cdkDragEnded)="cardDrag.end()"
+                  >
+                    <button
+                      type="button"
+                      class="row"
+                      [class.is-selected]="row.card.id === selectedCardId()"
+                      (click)="cardOpened.emit(row.card)"
+                    >
+                      <ng-container *ngTemplateOutlet="rowBodyTpl; context: { $implicit: row }" />
+                    </button>
+                    @if (!row.locked) {
+                      <button
+                        type="button"
+                        class="row-remove"
+                        aria-label="Remove from Up next"
+                        i18n-aria-label="Button; Up next is the personal priority queue"
+                        kTooltip="Remove from Up next"
+                        i18n-kTooltip="Button; Up next is the personal priority queue"
+                        (click)="onUpNextRemoved(item.person.userId, row.priorityId)"
+                      >
+                        <i aria-hidden="true" class="ti ti-x"></i>
+                      </button>
+                    }
+                  </div>
                 } @empty {
                   @if (upNext.total === 0) {
                     <p class="section-empty" i18n="Team overview Up next empty state">Nothing queued</p>
@@ -304,6 +347,9 @@
                     <p class="section-empty" i18n="Team overview Up next empty state">No queued cards match this search</p>
                   }
                 }
+                </div>
+                <!-- Every visible entry is listed, so this counts only what the search or the viewer's
+                     access leaves out, keeping the section's count honest. -->
                 @if (upNext.total > upNext.rows.length && upNext.rows.length) {
                   @if (solo()) {
                     <p class="section-more" i18n>+{{ upNext.total - upNext.rows.length // i18n(ph="count") }} more in your queue</p>
@@ -449,68 +495,73 @@
     class="row"
     cdkDrag
     [cdkDragData]="{ kind: 'card', card: row.card }"
-    [cdkDragDisabled]="!queueDraggableCardIds().has(row.card.id)"
+    [cdkDragDisabled]="!isRowDraggable(row.card.id)"
     [cdkDragStartDelay]="dragStartDelay"
     (cdkDragStarted)="cardDrag.start('overview-queue-source')"
     (cdkDragEnded)="cardDrag.end()"
     [class.is-selected]="row.card.id === selectedCardId()"
     (click)="cardOpened.emit(row.card)"
   >
-    @if (row.rank) {
-      <span class="row-rank" [style.--rank-heat]="rankHeat(row.rank)">{{ row.rank }}</span>
-    }
-    <span class="row-main">
-      <!-- The rank sits beside the clamped title rather than inside it, so a long title clipped to two
-           lines never clips the number with it. -->
-      <span class="row-title-line">
-        <span class="row-title">{{ row.card.title }}</span>
-        @if (row.queueRank; as rank) {
-          <span class="row-queue-rank" [style.--rank-heat]="rankHeat(rank)" [kTooltip]="upNextRankLabel(rank)" role="img" [attr.aria-label]="upNextRankLabel(rank)">
-            <i aria-hidden="true" class="ti ti-list-numbers"></i>{{ rank }}
-          </span>
-        }
-      </span>
-      <!-- One wrapping meta line: where the card is, then its chips. A line of their own made every
-           row three lines tall; flex-wrap still drops the chips to a second line, whole, when the
-           width runs out, so they never squeeze the board or list down to an ellipsis. -->
-      <span class="row-context">
-        @if (showCardKeys()) { <span class="row-card-key">{{ row.card.key }}</span> }
-        @if (row.boardName) {
-          <span class="row-board">
-            <k-board-icon [icon]="row.boardIcon" [color]="row.boardColor" [size]="16" />
-            <span class="row-context-part">{{ row.boardName }}</span>
-          </span>
-        }
-        @if (row.listName) {
-          <span class="row-list" [style.--list-color]="row.listColor">
-            <i aria-hidden="true" [class]="row.listIconClass"></i>
-            <span>{{ row.listName }}</span>
-          </span>
-        }
-        @if (row.blocked; as label) {
-          <span class="row-chip row-blocked" [kTooltip]="label" [attr.aria-label]="label">
-            <i class="ti ti-lock" aria-hidden="true"></i><ng-container i18n="card state|Tile chip - the card waits on another open card">Blocked</ng-container>
-          </span>
-        }
-        @if (row.time; as time) {
-          <span class="row-chip row-time" [class.is-running]="time.running" [class.is-aging]="time.alert" [kTooltip]="time.label" [attr.aria-label]="time.label">
-            <i aria-hidden="true" class="ti" [class.ti-progress]="time.running && !time.paused" [class.ti-clock-pause]="time.paused" [class.ti-clock]="!time.running"></i>{{ time.text }}
-          </span>
-        }
-        @if (row.due; as due) {
-          <span class="row-chip row-due" [class.overdue]="due.tone === 'overdue'" [class.due-soon]="due.tone === 'soon'">
-            <i aria-hidden="true" class="ti ti-calendar-event"></i>{{ due.text }}
-          </span>
-        }
-        @if (row.note) {
-          <span class="row-note">{{ row.note }}</span>
-        }
-      </span>
-    </span>
+    <ng-container *ngTemplateOutlet="rowBodyTpl; context: { $implicit: row }" />
   </button>
 </ng-template>
 
 </div>
+
+<!-- A row's contents, shared by rowTpl and the Up next section's own draggable rows. -->
+<ng-template #rowBodyTpl let-row>
+  @if (row.rank) {
+    <span class="row-rank" [style.--rank-heat]="rankHeat(row.rank)">{{ row.rank }}</span>
+  }
+  <span class="row-main">
+    <!-- The rank sits beside the clamped title rather than inside it, so a long title clipped to two
+         lines never clips the number with it. -->
+    <span class="row-title-line">
+      <span class="row-title">{{ row.card.title }}</span>
+      @if (row.queueRank; as rank) {
+        <span class="row-queue-rank" [style.--rank-heat]="rankHeat(rank)" [kTooltip]="upNextRankLabel(rank)" role="img" [attr.aria-label]="upNextRankLabel(rank)">
+          <i aria-hidden="true" class="ti ti-list-numbers"></i>{{ rank }}
+        </span>
+      }
+    </span>
+    <!-- One wrapping meta line: where the card is, then its chips. A line of their own made every
+         row three lines tall; flex-wrap still drops the chips to a second line, whole, when the
+         width runs out, so they never squeeze the board or list down to an ellipsis. -->
+    <span class="row-context">
+      @if (showCardKeys()) { <span class="row-card-key">{{ row.card.key }}</span> }
+      @if (row.boardName) {
+        <span class="row-board">
+          <k-board-icon [icon]="row.boardIcon" [color]="row.boardColor" [size]="16" />
+          <span class="row-context-part">{{ row.boardName }}</span>
+        </span>
+      }
+      @if (row.listName) {
+        <span class="row-list" [style.--list-color]="row.listColor">
+          <i aria-hidden="true" [class]="row.listIconClass"></i>
+          <span>{{ row.listName }}</span>
+        </span>
+      }
+      @if (row.blocked; as label) {
+        <span class="row-chip row-blocked" [kTooltip]="label" [attr.aria-label]="label">
+          <i class="ti ti-lock" aria-hidden="true"></i><ng-container i18n="card state|Tile chip - the card waits on another open card">Blocked</ng-container>
+        </span>
+      }
+      @if (row.time; as time) {
+        <span class="row-chip row-time" [class.is-running]="time.running" [class.is-aging]="time.alert" [kTooltip]="time.label" [attr.aria-label]="time.label">
+          <i aria-hidden="true" class="ti" [class.ti-progress]="time.running && !time.paused" [class.ti-clock-pause]="time.paused" [class.ti-clock]="!time.running"></i>{{ time.text }}
+        </span>
+      }
+      @if (row.due; as due) {
+        <span class="row-chip row-due" [class.overdue]="due.tone === 'overdue'" [class.due-soon]="due.tone === 'soon'">
+          <i aria-hidden="true" class="ti ti-calendar-event"></i>{{ due.text }}
+        </span>
+      }
+      @if (row.note) {
+        <span class="row-note">{{ row.note }}</span>
+      }
+    </span>
+  </span>
+</ng-template>
 
 <!-- Who is quiet depends on activity too, so the row waits for it rather than claiming "no recent
      activity" for someone the response is about to show. -->
@@ -540,19 +591,3 @@
   </section>
 }
 
-<!-- The way into curating this person's queue: the page docks it beside the overview. Only where the
-     viewer may write to it (a workspace admin can curate a teammate's queue even when every card in
-     it is hidden from them); once docked, the dock's own header closes it. -->
-<ng-template #upNextEditTpl let-upNext let-person="person">
-  @if (upNext.canEdit) {
-    <button
-      type="button"
-      class="section-action"
-      [attr.aria-label]="upNextActionLabel(person.displayName)"
-      [kTooltip]="upNextActionLabel(person.displayName)"
-      (click)="upNextToggled.emit(person.userId)"
-    >
-      <i aria-hidden="true" class="ti ti-pencil"></i>
-    </button>
-  }
-</ng-template>

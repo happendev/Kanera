@@ -17,6 +17,9 @@ apps/web/src/build-info.generated.ts
 
 coverage/
 .nyc_output/
+# StrykerJS sandboxes and per-package mutation reports (pnpm test:mutation).
+.stryker-tmp/
+**/reports/mutation*/
 
 .DS_Store
 *.log

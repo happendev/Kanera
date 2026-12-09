@@ -9,9 +9,11 @@ When an AI agent works on a card, its card activity now shows the work run by ru
 
 - [AI agents] Card activity groups an agent's comments, changes and progress updates under each run
 - [AI agents] Reorder a whole board list in one call with the new `lists.reorder` MCP tool, CLI command, SDK method and API endpoint
+- [Team Cards] Reorder, add and remove cards in each person's Up next right in Team overview
 - [Security] Single sign-on with your organisation's OpenID Connect identity provider, such as Okta, Microsoft Entra ID or Google Workspace, for people at your verified email domains. On Kanera Cloud it's part of Pro
 
 ## Bug fixes
 
 - [Editor] Shift+Enter line breaks no longer leave stray backslashes after saving
 - [AI agents] Google Antigravity and other MCP hosts no longer lose their Kanera connection when the sign-in token refreshes
+- [Mobile] PDF attachments open in the preview on Android phones instead of showing a broken-file icon

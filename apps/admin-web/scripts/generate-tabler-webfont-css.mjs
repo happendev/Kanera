@@ -10,8 +10,9 @@ const sourcePath = require.resolve("@tabler/icons-webfont/dist/tabler-icons.min.
 const outputPath = resolve(projectRoot, "src/tabler-icons.generated.css");
 const source = await readFile(sourcePath, "utf8");
 const fontFace = '@font-face{font-family:"tabler-icons";font-style:normal;font-weight:400;src:url("../node_modules/@tabler/icons-webfont/dist/fonts/tabler-icons.woff2") format("woff2")}';
-const css = source.replace(/@font-face\{[^}]+\}/, fontFace);
-if (css === source) throw new Error("Could not find the Tabler @font-face rule to replace.");
+// Use the full WOFF2 face for the admin app and discard Tabler's category faces.
+const iconCss = source.replace(/@font-face\s*\{[^}]+\}/g, "");
+if (iconCss === source) throw new Error("Could not find Tabler @font-face rules to replace.");
 
-await writeFile(outputPath, css);
+await writeFile(outputPath, `${iconCss}\n${fontFace}\n`);
 console.log("Generated WOFF2-only Tabler webfont CSS.");

@@ -64,8 +64,7 @@ for (const [name, codes] of groups) {
   if (name === "core") console.log(`Tabler core: ${codes.size} glyphs, ${(buffer.length / 1024).toFixed(1)} KiB`);
 }
 console.log(`Tabler catalogue: ${groups.length - 1} lazy subsets; ${(total / 1024).toFixed(1)} KiB total icons`);
-// Keep all name-to-codepoint mappings: saved custom choices and the complete picker must continue
-// to work without JS font loading or a second icon system. Angular fingerprints every WOFF2 file.
-const css = source.replace(/@font-face\{[^}]+\}/, faces.join("\n"));
-if (css === source) throw new Error("Could not find the Tabler @font-face rule to replace");
-await writeFile(resolve(projectRoot, "src/tabler-icons.generated.css"), css);
+// Keep the glyph mappings for saved icon choices and let our own subsets supply every face.
+const iconCss = source.replace(/@font-face\s*\{[^}]+\}/g, "");
+if (iconCss === source) throw new Error("Could not find Tabler @font-face rules to replace");
+await writeFile(resolve(projectRoot, "src/tabler-icons.generated.css"), `${iconCss}\n${faces.join("\n")}\n`);

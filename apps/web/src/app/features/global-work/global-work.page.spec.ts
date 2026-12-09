@@ -578,6 +578,36 @@ describe("GlobalWorkPage toolbar state", () => {
     });
   });
 
+  it("docks Up next only for the focused teammate, with no close, and removes from a panel in place", () => {
+    return mount().then(async ({ fixture, priorityTargetId, removeTeamPriority, state }) => {
+      fixture.componentRef.setInput("lens", "team");
+      state.definition.update((current) => ({ ...current, display: "overview" }));
+      TestBed.tick();
+      const page = fixture.componentInstance;
+
+      // Everyone in view: no dock; the panels' own Up next sections are the way in.
+      expect(page.upNextOpen()).toBe(false);
+      page.onOverviewQueueRemoved({ userId: priorityTargetId, priorityId: "70000000-0000-4000-8000-000000000002" });
+      expect(removeTeamPriority.mock.calls).toEqual([[priorityTargetId, "70000000-0000-4000-8000-000000000002"]]);
+
+      page.setOverviewFocus(priorityTargetId);
+      TestBed.tick();
+      expect(page.upNextOpen()).toBe(true);
+      expect(page.dockTargetName()).not.toBeNull();
+      expect((fixture.nativeElement as HTMLElement).querySelector("k-up-next-panel .panel-close")).toBeNull();
+
+      // Nothing the dock emits closes it; everyone again does.
+      page.closeUpNextDock();
+      TestBed.tick();
+      expect(page.upNextOpen()).toBe(true);
+      page.setOverviewFocus(null);
+      TestBed.tick();
+      expect(page.upNextOpen()).toBe(false);
+
+      fixture.destroy();
+    });
+  });
+
   it("keeps a priority-queue card actionable before the main card query catches up", () => {
     return mount().then(({ fixture, prioritySecondCard, state }) => {
       // Queue and card-query refreshes are independent. This is the short-lived state after a card
