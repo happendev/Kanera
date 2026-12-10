@@ -402,16 +402,7 @@ export class BoardSocketBridge {
           requestResync();
           return;
         }
-        const isNew = !state.cardAttachments().some((a) => a.id === attachment.id);
-        state.forgetAttachmentDelete(attachment.id);
-        if (isNew) {
-          state.incrementAttachmentCount(attachment.cardId);
-        }
-        state.cardAttachments.update((as) =>
-          // Upload payloads carry no reactions; keep the ones already loaded for a re-sent row.
-          isNew ? [...as, attachment] : as.map((a) => (a.id === attachment.id ? { ...attachment, reactions: attachment.reactions ?? a.reactions } : a)),
-        );
-        state.noteCardDetailRealtimeMutation(attachment.cardId);
+        state.applyAttachmentCreated(attachment, "realtime");
       },
       [SERVER_EVENTS.CARD_ATTACHMENT_DELETED]: ({ boardId: eventBoardId, cardId, attachmentId }) => {
         if (eventBoardId !== boardId || !acceptsCard(cardId)) return;

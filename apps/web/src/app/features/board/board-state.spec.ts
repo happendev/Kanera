@@ -975,6 +975,41 @@ describe("BoardState realtime regressions", () => {
     expect(state.attachmentCountForCard("card-1")).toBe(0);
   });
 
+  // The uploader applies its own response as well as the realtime echo, so a missed socket event
+  // can't hide a finished upload. Either arrival order must count once, and a delete that beats
+  // the slow upload response must not be undone by it.
+  it("counts an upload once whichever of its response and realtime echo lands first", () => {
+    const socket = new SocketStub();
+    socket.connected = false;
+    state.hydrate({
+      board: createBoard(),
+      lists: [createList()],
+      cards: [createCardSummary()],
+      customFields: [],
+      cardLabels: [],
+      members: [],
+      viewerRole: "editor",
+    });
+    bridge.attach(socket.asSocket(), "board-1");
+
+    const attachment = createAttachment();
+    state.applyAttachmentCreated(attachment, "upload");
+    socket.trigger("card:attachment:created", { boardId: "board-1", cardId: "card-1", attachment });
+    expect(state.attachmentsForCard("card-1").map((row) => row.id)).toEqual(["attachment-1"]);
+    expect(state.attachmentCountForCard("card-1")).toBe(1);
+
+    const second = createAttachment({ id: "attachment-2" });
+    socket.trigger("card:attachment:created", { boardId: "board-1", cardId: "card-1", attachment: second });
+    state.applyAttachmentCreated(second, "upload");
+    expect(state.attachmentsForCard("card-1").map((row) => row.id)).toEqual(["attachment-1", "attachment-2"]);
+    expect(state.attachmentCountForCard("card-1")).toBe(2);
+
+    socket.trigger("card:attachment:deleted", { boardId: "board-1", cardId: "card-1", attachmentId: "attachment-2" });
+    state.applyAttachmentCreated(second, "upload");
+    expect(state.attachmentsForCard("card-1").map((row) => row.id)).toEqual(["attachment-1"]);
+    expect(state.attachmentCountForCard("card-1")).toBe(1);
+  });
+
   it("updates checklist progress counts from item realtime events", () => {
     const socket = new SocketStub();
     socket.connected = false;

@@ -32,6 +32,7 @@ import { DescriptionViewerComponent } from "../board/description-viewer.componen
 import { buildFeedEntries, type ActivityChangeSummary, type NotificationCluster, type NotificationFeedEntry } from "./notification-clusters";
 import { dayGroupLabel, formatFeedTime, formatTime } from "../../shared/date-format";
 import { icu } from "../../core/i18n/icu";
+import { AgentIconPipe } from "../../shared/agent-icon.pipe";
 
 interface NotificationGroupView {
   key: string;
@@ -58,7 +59,7 @@ const UNKNOWN_USER = $localize`:Fallback name for a person who no longer exists:
 @Component({
   selector: "k-notifications-panel",
   standalone: true,
-  imports: [CdkTrapFocus, NgOptimizedImage, AvatarComponent, BoardIconComponent, SystemAvatarComponent, EmptyStateComponent, DescriptionViewerComponent, CardActionsMenuPopover, SearchFieldComponent, SegmentedComponent, TooltipDirective],
+  imports: [AgentIconPipe, CdkTrapFocus, NgOptimizedImage, AvatarComponent, BoardIconComponent, SystemAvatarComponent, EmptyStateComponent, DescriptionViewerComponent, CardActionsMenuPopover, SearchFieldComponent, SegmentedComponent, TooltipDirective],
   providers: [BoardState],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: "./notifications-panel.component.html",

@@ -5,6 +5,7 @@ import { AuthService } from "../../core/auth/auth.service";
 import { BoardIconComponent } from "../../shared/board-icon.component";
 import { TooltipDirective } from "../../shared/tooltip.directive";
 import { formatRelativeTime } from "../../shared/date-format";
+import { AgentIconPipe } from "../../shared/agent-icon.pipe";
 
 /** One glyph per kind, so a run of rows can be scanned by what happened before it is read. */
 const KIND_ICONS: Record<HomeActivityKind, string> = {
@@ -26,7 +27,7 @@ const KIND_ICONS: Record<HomeActivityKind, string> = {
 @Component({
   selector: "k-home-activity",
   standalone: true,
-  imports: [BoardIconComponent, TooltipDirective],
+  imports: [AgentIconPipe, BoardIconComponent, TooltipDirective],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
         <div class="activity-panel">
@@ -70,7 +71,7 @@ const KIND_ICONS: Record<HomeActivityKind, string> = {
                   </span>
                   @if (item.viaAgent) {
                     <!-- Card detail's marker and tooltip, so an agent's work reads the same here. -->
-                    <span class="via-agent" [kTooltip]="doneByAgentTooltip(item.agentName)"><i class="ti ti-sparkles" aria-hidden="true"></i>{{ viaAgentLabel(item.agentName) }}</span>
+                    <span class="via-agent" [kTooltip]="doneByAgentTooltip(item.agentName)"><i class="ti" [class]="item.agentName | agentIcon" aria-hidden="true"></i>{{ viaAgentLabel(item.agentName) }}</span>
                   }
                 </span>
               </span>

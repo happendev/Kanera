@@ -74,6 +74,7 @@ import type { ImageLightboxItem } from "./image-lightbox.component";
 import { ImageLightboxService } from "./image-lightbox.service";
 import { MemberPickerPopover } from "./member-picker.popover";
 import { formatTrackedDuration, hasTimeInProgress, timeInProgressChip, type ReportedInProgressClock, type TimeInProgressChip } from "./time-in-progress.util";
+import { AgentIconPipe } from "../../shared/agent-icon.pipe";
 
 const CHECKLIST_DRAG_SCROLL_EDGE_PX = 80;
 const CHECKLIST_DRAG_SCROLL_MAX_STEP_PX = 20;
@@ -101,7 +102,7 @@ const SIZE_FORMAT = new Intl.NumberFormat(appLocale(), { minimumFractionDigits: 
 @Component({
   selector: "k-card-detail",
   standalone: true,
-  imports: [SegmentedComponent, CardDetailAttachmentsComponent, CardDetailChecklistsComponent, CardDetailFieldsComponent, CardDetailDescriptionComponent, CardDetailMetadataComponent, CardDetailHeaderComponent, CdkTrapFocus, CardGitHubPullsComponent, CardRelationsComponent,
+  imports: [AgentIconPipe, SegmentedComponent, CardDetailAttachmentsComponent, CardDetailChecklistsComponent, CardDetailFieldsComponent, CardDetailDescriptionComponent, CardDetailMetadataComponent, CardDetailHeaderComponent, CdkTrapFocus, CardGitHubPullsComponent, CardRelationsComponent,
     NgTemplateOutlet,
     CdkScrollable,
     AnchoredPanelDirective,
@@ -243,8 +244,12 @@ export class CardDetailComponent {
   private checklistDragPointerY: number | null = null;
   private checklistDragScrollFrame: number | null = null;
 
-  onChecklistDragStarted() {
+  onChecklistDragStarted(kind: "checklist" | "item" = "checklist") {
     document.body.classList.add("is-checklist-dragging");
+    // CDK measures every connected item list as this event returns, before Angular could render a
+    // class from state, so this must be on the DOM synchronously: it gives empty item lists the
+    // height they need to be measured as drop targets (see card-detail.component.scss).
+    if (kind === "item") document.body.classList.add("is-checklist-item-dragging");
     // Drag handles commonly have an open tooltip when the pointer goes down; dismiss it before
     // CDK creates the preview so it cannot obscure the destination rows.
     document.dispatchEvent(new CustomEvent("kanera:drag-start"));
@@ -269,7 +274,7 @@ export class CardDetailComponent {
   }
 
   onChecklistDragEnded() {
-    document.body.classList.remove("is-checklist-dragging");
+    document.body.classList.remove("is-checklist-dragging", "is-checklist-item-dragging");
     this.checklistDragPointerY = null;
     if (this.checklistDragScrollFrame === null) return;
     window.cancelAnimationFrame(this.checklistDragScrollFrame);
@@ -364,7 +369,7 @@ export class CardDetailComponent {
    * (list, lightbox, cover) at once while the DELETE waits for the toast to expire; Undo just
    * clears the id. Keyed locally because the store's rows are owned by the realtime feed.
    */
-  private readonly pendingDeletedAttachmentIds = signal<ReadonlySet<string>>(new Set());
+  readonly pendingDeletedAttachmentIds = signal<ReadonlySet<string>>(new Set());
   readonly visibleAttachments = computed(() => {
     const hidden = this.pendingDeletedAttachmentIds();
     return hidden.size === 0 ? this.attachments() : this.attachments().filter((a) => !hidden.has(a.id));
@@ -1076,7 +1081,12 @@ export class CardDetailComponent {
     });
     this.destroyRef.onDestroy(() => this.onChecklistDragEnded());
     // path is read lazily at send time, so configuring here (before card() resolves) is safe.
-    this.uploads.configure({ path: () => `/cards/${this.card().id}/attachments` });
+    // Apply the upload response directly as well as the realtime echo, so a missed socket event
+    // never leaves a successful upload looking like it failed (its progress row is already gone).
+    this.uploads.configure({
+      path: () => `/cards/${this.card().id}/attachments`,
+      onUploaded: (row) => this.state.applyAttachmentCreated(row as CardAttachmentRow, "upload"),
+    });
 
     document.addEventListener("dragover", this.handleAttachmentDragCapture, { capture: true });
     document.addEventListener("drop", this.handleAttachmentDragCapture, { capture: true });
