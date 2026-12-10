@@ -111,6 +111,10 @@ button.ag-cell.is-selectable {
   padding: 0;
   border: 0;
   cursor: pointer;
+  // No box-shadow transition (the global button sets one). Cells are fractional-pixel squares
+  // (1fr columns), and Chromium does not fully repaint the fading anti-aliased ring at those edges,
+  // so a swept pointer left specks of the white hover ring behind on cells it had left.
+  transition: background-color var(--motion-fast);
 
   // Each level restated, since the global button hover would otherwise paint them all accent.
   &[data-level="0"]:hover:not(:disabled) { background: var(--surface-2); }
