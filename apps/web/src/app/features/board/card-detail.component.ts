@@ -74,6 +74,7 @@ import type { ImageLightboxItem } from "./image-lightbox.component";
 import { ImageLightboxService } from "./image-lightbox.service";
 import { MemberPickerPopover } from "./member-picker.popover";
 import { formatTrackedDuration, hasTimeInProgress, timeInProgressChip, type ReportedInProgressClock, type TimeInProgressChip } from "./time-in-progress.util";
+import { AgentIconPipe } from "../../shared/agent-icon.pipe";
 
 const CHECKLIST_DRAG_SCROLL_EDGE_PX = 80;
 const CHECKLIST_DRAG_SCROLL_MAX_STEP_PX = 20;
@@ -101,7 +102,7 @@ const SIZE_FORMAT = new Intl.NumberFormat(appLocale(), { minimumFractionDigits: 
 @Component({
   selector: "k-card-detail",
   standalone: true,
-  imports: [SegmentedComponent, CardDetailAttachmentsComponent, CardDetailChecklistsComponent, CardDetailFieldsComponent, CardDetailDescriptionComponent, CardDetailMetadataComponent, CardDetailHeaderComponent, CdkTrapFocus, CardGitHubPullsComponent, CardRelationsComponent,
+  imports: [AgentIconPipe, SegmentedComponent, CardDetailAttachmentsComponent, CardDetailChecklistsComponent, CardDetailFieldsComponent, CardDetailDescriptionComponent, CardDetailMetadataComponent, CardDetailHeaderComponent, CdkTrapFocus, CardGitHubPullsComponent, CardRelationsComponent,
     NgTemplateOutlet,
     CdkScrollable,
     AnchoredPanelDirective,

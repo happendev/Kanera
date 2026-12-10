@@ -31,6 +31,7 @@ import { MinuteClockService } from "../../shared/minute-clock.service";
 import { DensityService } from "../../core/theme/density.service";
 import { WatcherPopoverComponent } from "./watcher-popover.component";
 import { blockedChipLabel } from "./card-relations.util";
+import { AgentIconPipe } from "../../shared/agent-icon.pipe";
 
 type AnyCard = Card | WireCard | WireCardSummary;
 export type { CardLabelPresentation } from "./card-labels.component";
@@ -58,7 +59,7 @@ const WIDE_BADGE_MIN_CHARS = 14;
 @Component({
   selector: "k-card",
   standalone: true,
-  imports: [CardActionsMenuPopover, CardLabelsComponent, NgOptimizedImage, AvatarComponent, BoardIconComponent, TooltipDirective, WatcherPopoverComponent],
+  imports: [AgentIconPipe, CardActionsMenuPopover, CardLabelsComponent, NgOptimizedImage, AvatarComponent, BoardIconComponent, TooltipDirective, WatcherPopoverComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: "./card.component.html",
   styleUrl: "./card.component.scss",

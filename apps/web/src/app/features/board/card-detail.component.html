@@ -113,7 +113,7 @@
               <span class="agent-run-status">
                 <i aria-hidden="true" [class]="'ti ti-' + agentRunStatusIcon(run)"></i>{{ agentRunStatusLabel(run) }}
               </span>
-              <span class="agent-run-agent"><i aria-hidden="true" class="ti ti-sparkles"></i>{{ run.agentName }}</span>
+              <span class="agent-run-agent"><i aria-hidden="true" class="ti" [class]="run.agentName | agentIcon"></i>{{ run.agentName }}</span>
               <span class="agent-run-time" [kTooltip]="agentRunStartedLabel(run)">{{ formatFeedTime(run.heartbeatAt) }}</span>
               @if (run.externalUrl) {
               <a class="agent-run-link" [href]="run.externalUrl" target="_blank" rel="noopener noreferrer" kTooltip="Open run" i18n-kTooltip="Tooltip on a link to where an AI agent run can be watched (a pull request, a session log)" aria-label="Open run" i18n-aria-label="Accessible name of a link to where an AI agent run can be watched (a pull request, a session log)"><i aria-hidden="true" class="ti ti-external-link"></i></a>

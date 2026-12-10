@@ -47,6 +47,7 @@ import { icu } from "../../core/i18n/icu";
 import { appLocale } from "../../core/i18n/locale";
 import { formatTrackedDuration } from "./time-in-progress.util";
 import { arrangeFeedRuns, type FeedRunGroup } from "./card-feed-runs";
+import { AgentIconPipe } from "../../shared/agent-icon.pipe";
 
 const CARD_FEED_PAGE_SIZE = 50;
 
@@ -127,7 +128,7 @@ const NO = () => $localize`:Checkbox field value in card activity:No`;
 @Component({
   selector: "k-card-activity",
   standalone: true,
-  imports: [CdkTrapFocus, 
+  imports: [AgentIconPipe, CdkTrapFocus, 
     AnchoredPanelDirective,
     AvatarComponent,
     SystemAvatarComponent,

@@ -251,7 +251,7 @@
           <!-- One inline sentence that wraps word by word: &ngsp; keeps the spaces Angular would
                otherwise strip between the parts. -->
           <div class="notif-action">
-            <i aria-hidden="true" [class]="entry.summary.icon"></i>&ngsp;<span class="actor-name">{{ n.actorName }}</span>&ngsp;@if (n.activity?.actorKind === 'agent') {<span class="via-agent" [kTooltip]="agentTooltip(n.activity.agentName, n.actorName)"><i aria-hidden="true" class="ti ti-sparkles"></i><ng-container i18n="After a person's name: the change was made by their AI agent">via {{ n.activity.agentName ?? aiAgentLabel // i18n(ph="agent") }}</ng-container></span>&ngsp;}<span class="action-text">{{ entry.summary.text }}</span>@if (entry.summary.value) {&ngsp;<span class="action-value">{{ entry.summary.value }}</span>}
+            <i aria-hidden="true" [class]="entry.summary.icon"></i>&ngsp;<span class="actor-name">{{ n.actorName }}</span>&ngsp;@if (n.activity?.actorKind === 'agent') {<span class="via-agent" [kTooltip]="agentTooltip(n.activity.agentName, n.actorName)"><i aria-hidden="true" class="ti" [class]="n.activity.agentName | agentIcon"></i><ng-container i18n="After a person's name: the change was made by their AI agent">via {{ n.activity.agentName ?? aiAgentLabel // i18n(ph="agent") }}</ng-container></span>&ngsp;}<span class="action-text">{{ entry.summary.text }}</span>@if (entry.summary.value) {&ngsp;<span class="action-value">{{ entry.summary.value }}</span>}
           </div>
           }
           @if (n.cardTitle) {
@@ -394,7 +394,7 @@
                    words both overdue kinds, and the row branch's standalone badge would out-shout
                    its siblings inside a block. -->
               <div class="notif-action">
-                <i aria-hidden="true" [class]="item.summary.icon"></i>&ngsp;@if (item.notification.actorName) {<span class="actor-name">{{ item.notification.actorName }}</span>&ngsp;}@if (item.notification.activity?.actorKind === 'agent') {<span class="via-agent" [kTooltip]="agentTooltip(item.notification.activity.agentName, item.notification.actorName)"><i aria-hidden="true" class="ti ti-sparkles"></i><ng-container i18n="After a person's name: the change was made by their AI agent">via {{ item.notification.activity.agentName ?? aiAgentLabel // i18n(ph="agent") }}</ng-container></span>&ngsp;}<span class="action-text">{{ item.summary.text }}</span>@if (item.summary.value) {&ngsp;<span class="action-value">{{ item.summary.value }}</span>}
+                <i aria-hidden="true" [class]="item.summary.icon"></i>&ngsp;@if (item.notification.actorName) {<span class="actor-name">{{ item.notification.actorName }}</span>&ngsp;}@if (item.notification.activity?.actorKind === 'agent') {<span class="via-agent" [kTooltip]="agentTooltip(item.notification.activity.agentName, item.notification.actorName)"><i aria-hidden="true" class="ti" [class]="item.notification.activity.agentName | agentIcon"></i><ng-container i18n="After a person's name: the change was made by their AI agent">via {{ item.notification.activity.agentName ?? aiAgentLabel // i18n(ph="agent") }}</ng-container></span>&ngsp;}<span class="action-text">{{ item.summary.text }}</span>@if (item.summary.value) {&ngsp;<span class="action-value">{{ item.summary.value }}</span>}
               </div>
               @if (item.notification.commentBody) {
               <div class="notif-comment-body">

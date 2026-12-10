@@ -62,7 +62,7 @@
           [workspaceId]="workspaceId()"
         />
         @if (actor.agentName) {
-        <i class="ti ti-sparkles wd-actor-agent" aria-hidden="true"></i>
+        <i class="ti wd-actor-agent" [class]="actor.agentName | agentIcon" aria-hidden="true"></i>
         }
       </span>
       }
@@ -198,7 +198,7 @@
           />
           <!-- Agent-done work carries an explicit mark; the person is still the subject of the row. -->
           @if (actor.agentName) {
-          <i class="ti ti-sparkles wd-actor-agent" aria-hidden="true"></i>
+          <i class="ti wd-actor-agent" [class]="actor.agentName | agentIcon" aria-hidden="true"></i>
           }
           <!-- First name only: the stack sits in a fixed trailing column, and full names ragged it. -->
           <span class="wd-actor-name">{{ firstNameOf(actor) }}</span>

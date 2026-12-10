@@ -171,7 +171,7 @@
           <span class="rp-person-name">
             {{ person.name }}
             @if (person.agentName) {
-            <i class="ti ti-sparkles rp-agent-mark" aria-hidden="true"></i>
+            <i class="ti rp-agent-mark" [class]="person.agentName | agentIcon" aria-hidden="true"></i>
             }
           </span>
         </span>
