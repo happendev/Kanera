@@ -1683,8 +1683,25 @@ export class BoardState {
     return true;
   }
 
-  forgetAttachmentDelete(attachmentId: string) {
-    this.appliedAttachmentDeletes.delete(attachmentId);
+  /**
+   * Adds or refreshes a card attachment row. Fed by both the realtime created event and the upload
+   * response, so whichever lands second is a no-op on the count. The uploader can't depend on the
+   * socket alone: a reconnecting or backgrounded socket would leave a finished upload invisible.
+   */
+  applyAttachmentCreated(attachment: CardAttachmentRow, source: "realtime" | "upload") {
+    if (source === "realtime") {
+      this.appliedAttachmentDeletes.delete(attachment.id);
+    } else if (this.appliedAttachmentDeletes.has(attachment.id)) {
+      // A delete event already beat the slower upload response; the row must stay gone.
+      return;
+    }
+    const isNew = !this.cardAttachments().some((a) => a.id === attachment.id);
+    if (isNew) this.incrementAttachmentCount(attachment.cardId);
+    this.cardAttachments.update((as) =>
+      // Upload payloads carry no reactions; keep the ones already loaded for a re-sent row.
+      isNew ? [...as, attachment] : as.map((a) => (a.id === attachment.id ? { ...attachment, reactions: attachment.reactions ?? a.reactions } : a)),
+    );
+    this.noteCardDetailRealtimeMutation(attachment.cardId);
   }
 
   tryMarkAttachmentDelete(attachmentId: string): boolean {

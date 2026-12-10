@@ -369,7 +369,7 @@ export class CardDetailComponent {
    * (list, lightbox, cover) at once while the DELETE waits for the toast to expire; Undo just
    * clears the id. Keyed locally because the store's rows are owned by the realtime feed.
    */
-  private readonly pendingDeletedAttachmentIds = signal<ReadonlySet<string>>(new Set());
+  readonly pendingDeletedAttachmentIds = signal<ReadonlySet<string>>(new Set());
   readonly visibleAttachments = computed(() => {
     const hidden = this.pendingDeletedAttachmentIds();
     return hidden.size === 0 ? this.attachments() : this.attachments().filter((a) => !hidden.has(a.id));
@@ -1081,7 +1081,12 @@ export class CardDetailComponent {
     });
     this.destroyRef.onDestroy(() => this.onChecklistDragEnded());
     // path is read lazily at send time, so configuring here (before card() resolves) is safe.
-    this.uploads.configure({ path: () => `/cards/${this.card().id}/attachments` });
+    // Apply the upload response directly as well as the realtime echo, so a missed socket event
+    // never leaves a successful upload looking like it failed (its progress row is already gone).
+    this.uploads.configure({
+      path: () => `/cards/${this.card().id}/attachments`,
+      onUploaded: (row) => this.state.applyAttachmentCreated(row as CardAttachmentRow, "upload"),
+    });
 
     document.addEventListener("dragover", this.handleAttachmentDragCapture, { capture: true });
     document.addEventListener("drop", this.handleAttachmentDragCapture, { capture: true });

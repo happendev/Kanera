@@ -164,6 +164,8 @@ export class CardActivityComponent {
   // composer/edit/reaction controls stay mounted across offline blips instead of flashing.
   readonly canEdit = input.required<boolean>();
   readonly members = input<WireBoardMemberUser[]>([]);
+  // Attachments the viewer just deleted whose DELETE waits behind the Undo toast (owned by CardDetail).
+  readonly pendingDeletedAttachmentIds = input<ReadonlySet<string>>(new Set());
   readonly workspaceId = computed(() => this.state.board()?.workspaceId ?? null);
 
   // Live mutation gate: permission AND online. Used for handler guards and the disabled state of
@@ -208,12 +210,28 @@ export class CardActivityComponent {
   //   fields already shows in-flight work, so the feed only carries the outcome (agentRun:ended).
   // - Comments the viewer just deleted stay hidden while their Undo toast is up; the DELETE is
   //   deferred until it expires, so a feed refresh in that window must not bring them back.
+  // - The viewer's own upload row hides with its attachment while that delete is pending, but only
+  //   while the server will still treat the delete as an undone upload (its coalescing window is
+  //   open) and drop the row. Otherwise the upload stays as history, and hiding it would only make
+  //   it flicker back.
   readonly renderableFeedItems = computed(() => {
     const pendingDeleted = this.pendingDeletedCommentIds();
+    const pendingDeletedAttachments = this.pendingDeletedAttachmentIds();
+    const now = Date.now();
     return this.feedItems().filter((item) => item.type === "activity"
       ? item.data.coalesceKey !== "card:mirrorSync" && item.data.action !== "agentRun:started"
+        && !this.isUndoneUploadRow(item.data, pendingDeletedAttachments, now)
       : item.type !== "comment" || !pendingDeleted.has(item.data.id));
   });
+
+  private isUndoneUploadRow(event: ActivityFeedEvent, pendingDeleted: ReadonlySet<string>, now: number): boolean {
+    if (pendingDeleted.size === 0 || event.action !== "attachment_added") return false;
+    // Only the uploader's own delete coalesces the row away; a teammate's upload stays as history.
+    if (event.actorKind !== "user" || event.actorId !== this.currentUserId()?.id) return false;
+    const attachmentId = (event.payload as Record<string, unknown>)["attachmentId"];
+    if (typeof attachmentId !== "string" || !pendingDeleted.has(attachmentId)) return false;
+    return event.coalescedUntil !== null && new Date(event.coalescedUntil).getTime() > now;
+  }
   // The Agents filter only appears once an agent has written a comment on the card; an agent that
   // only changed fields doesn't earn a tab. If that last comment goes away while the tab is
   // selected, the feed falls back to All rather than leaving a hidden filter applied.

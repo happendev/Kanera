@@ -186,7 +186,7 @@
 
     <div class="col-comments" [class.tab-hidden]="activeTab() !== 'comments'">
       @defer (when shouldRenderActivity()) {
-      <k-card-activity [cardId]="card().id" [canEdit]="canEditRole()" [members]="members()" />
+      <k-card-activity [cardId]="card().id" [canEdit]="canEditRole()" [members]="members()" [pendingDeletedAttachmentIds]="pendingDeletedAttachmentIds()" />
       }
     </div>
 
