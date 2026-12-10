@@ -10,6 +10,7 @@ import { loadAssignedChecklistItems } from "../../lib/assigned-checklist-items.j
 import { addDays, isDueDateOverdue, localDateInTimezone } from "../../lib/due-date.js";
 import { notFound } from "../../lib/errors.js";
 import { withSignedMedia } from "../../lib/media-keys.js";
+import { loadStarredBoardIds } from "../board-stars/routes.js";
 import { toWireWorkspace } from "./route-support.js";
 import { eqAnyUuid } from "../../lib/sql-arrays.js";
 
@@ -62,6 +63,8 @@ export async function loadHomeBoardDirectory({ auth }: { auth: AuthClaims }) {
         ? await db.select().from(standaloneBoardGroups).where(eq(standaloneBoardGroups.id, workspaceBoards[0].standaloneGroupId))
         : [],
       dueSoon: [],
+      // A workspace key is not a person, so it has no sidebar and no stars.
+      starredBoardIds: [],
       pendingBoardInvitations: [],
     };
   }
@@ -487,7 +490,12 @@ export async function loadHomeBoardDirectory({ auth }: { auth: AuthClaims }) {
         ? await db.select().from(standaloneBoardGroups).where(inArray(standaloneBoardGroups.id, referencedStandaloneGroupIds)).orderBy(asc(standaloneBoardGroups.title))
         : [];
 
-    return { groups, guestGroups, standaloneBoardGroups: standaloneBoardGroupRows };
+    // Stars span every organisation the user belongs to. Keep only the ones whose board this
+    // directory just proved visible, so a star never discloses a board the viewer cannot open here.
+    const visibleBoardIds = new Set([...groups, ...guestGroups].flatMap((group) => group.boards.map((board) => board.id)));
+    const starredBoardIds = (await loadStarredBoardIds(db, userId)).filter((boardId) => visibleBoardIds.has(boardId));
+
+    return { groups, guestGroups, standaloneBoardGroups: standaloneBoardGroupRows, starredBoardIds };
   }
 
   async function loadDueItems() {

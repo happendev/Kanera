@@ -298,6 +298,27 @@
       "src/app/features/invite/invite.page.ts"
     ]
   },
+  "7418900602989720070": "Couldn't star {$board}. Please try again.",
+  "@7418900602989720070": {
+    "description": "Toast when starring a board fails",
+    "x-files": [
+      "src/app/core/boards/starred-boards.service.ts"
+    ]
+  },
+  "5941153088197547599": "Couldn't unstar {$board}. Please try again.",
+  "@5941153088197547599": {
+    "description": "Toast when unstarring a board fails",
+    "x-files": [
+      "src/app/core/boards/starred-boards.service.ts"
+    ]
+  },
+  "6181239672666066000": "Couldn't save the order of your starred boards. Please try again.",
+  "@6181239672666066000": {
+    "description": "Toast when saving the starred boards order fails",
+    "x-files": [
+      "src/app/core/boards/starred-boards.service.ts"
+    ]
+  },
   "906830631764886304": "You have unsaved work. Are you sure you want to leave?",
   "@906830631764886304": {
     "x-files": [
@@ -10296,6 +10317,20 @@
       "src/app/features/board/board.page.ts",
       "src/app/features/board/table-view/board-table-view.component.ts",
       "src/app/features/global-work/global-work.page.ts"
+    ]
+  },
+  "8170852119459009076": "Star board",
+  "@8170852119459009076": {
+    "description": "Button that adds the board to the user's starred boards in the sidebar",
+    "x-files": [
+      "src/app/features/board/board.page.ts"
+    ]
+  },
+  "3692916675942606918": "Unstar board",
+  "@3692916675942606918": {
+    "description": "Button that removes the board from the user's starred boards",
+    "x-files": [
+      "src/app/features/board/board.page.ts"
     ]
   },
   "623690001845226450": "Board notes",
@@ -24317,6 +24352,20 @@
       "src/app/features/shell/app-shell.component.html"
     ]
   },
+  "5746058389754003822": "Starred",
+  "@5746058389754003822": {
+    "description": "Sidebar section heading: the user's starred boards",
+    "x-files": [
+      "src/app/features/shell/app-shell.component.html"
+    ]
+  },
+  "5163062151174097582": "Starred boards",
+  "@5163062151174097582": {
+    "description": "Accessible name of the sidebar's starred boards list",
+    "x-files": [
+      "src/app/features/shell/app-shell.component.html"
+    ]
+  },
   "8227839719555144024": "Offline copy",
   "@8227839719555144024": {
     "description": "Badge: the sidebar shows cached data while offline",
@@ -24495,11 +24544,32 @@
       "src/app/features/shell/app-shell.component.html"
     ]
   },
+  "1051004961676835323": "Unstar",
+  "@1051004961676835323": {
+    "description": "Context menu item: remove a board from the user's starred boards",
+    "x-files": [
+      "src/app/features/shell/app-shell.component.html"
+    ]
+  },
+  "6664152940140781978": "Star",
+  "@6664152940140781978": {
+    "description": "Context menu item: add a board to the user's starred boards",
+    "x-files": [
+      "src/app/features/shell/app-shell.component.html"
+    ]
+  },
   "2333314224059826550": "Mark all as read",
   "@2333314224059826550": {
     "description": "Context menu item: mark the board's notifications as read",
     "x-files": [
       "src/app/features/shell/app-shell.component.html"
+    ]
+  },
+  "3606199151041482979": "{$board} · {$workspace}",
+  "@3606199151041482979": {
+    "description": "Tooltip on a starred board in the sidebar — the board, then its workspace",
+    "x-files": [
+      "src/app/features/shell/app-shell.component.ts"
     ]
   },
   "580182386007228201": "Could not open the install prompt. Open the account menu for installation steps.",

@@ -743,6 +743,13 @@
       "when": 1796286529772,
       "tag": "0105_demonic_gorgon",
       "breakpoints": true
+    },
+    {
+      "idx": 106,
+      "version": "7",
+      "when": 1796933910317,
+      "tag": "0106_wealthy_bloodaxe",
+      "breakpoints": true
     }
   ]
 }

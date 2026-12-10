@@ -14,6 +14,7 @@ export * from "./board-member.js";
 export * from "./board-mirror.js";
 export * from "./board-separator.js";
 export * from "./global-work-separator.js";
+export * from "./board-star.js";
 export * from "./board-watcher.js";
 export * from "./board.js";
 export * from "./card-assignee.js";

@@ -23,7 +23,7 @@ import { MediaDownloadService } from "../../core/media/media-download.service";
 import { isSignedMediaUrlExpired, visibleSignedMediaUrl } from "../../core/media/signed-media-url";
 import { attachmentIconClass } from "../../shared/attachment-icons";
 import { attachmentPreviewType, type AttachmentPreviewType } from "../../shared/attachment-preview";
-import { avatarFallbackColorStyle, blobatarFallbackUri, documentThemeIsDark } from "../../shared/avatar.component";
+import { avatarFallbackColorStyle, avatarFallbackUri, documentThemeIsDark } from "../../shared/avatar.component";
 import { stripEmptyTaskItems } from "../../shared/markdown-content";
 import { documentMermaidTheme, mermaidCacheKey, mermaidSources, renderMermaid, type MermaidTheme } from "../../shared/mermaid-diagram";
 import { TooltipDirective } from "../../shared/tooltip.directive";
@@ -1173,7 +1173,7 @@ export class DescriptionViewerComponent {
     // Drop an expired signed avatar URL (stale cached member list) so the chip
     // uses the same deterministic fallback as every other person surface.
     const avatarUrl = visibleSignedMediaUrl(member?.avatarUrl);
-    const visibleAvatarUrl = avatarUrl ?? blobatarFallbackUri(userId || displayName.trim().toLocaleLowerCase() || "?", documentThemeIsDark());
+    const visibleAvatarUrl = avatarUrl ?? avatarFallbackUri(userId || displayName.trim().toLocaleLowerCase() || "?", documentThemeIsDark());
     const avatar = `<span class="mention-chip-avatar"><img src="${this.escapeAttr(visibleAvatarUrl)}" alt="" /></span>`;
     return `<span class="mention-chip" data-user-id="${this.escapeAttr(userId)}" style="${this.escapeAttr(style)}">${avatar}<span>@${this.escapeHtml(label)}</span></span>`;
   }

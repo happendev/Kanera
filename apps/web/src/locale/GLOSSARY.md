@@ -51,6 +51,7 @@ Everywhere:
 | standalone board | standalone board | tablero independiente | quadro independente | tableau autonome | eigenständiges Board | 独立ボード | zelfstandig bord | selvstendig tavle | 独立看板 | 獨立看板 |
 | board group | board group | grupo de tableros | grupo de quadros | groupe de tableaux | Board-Gruppe | ボードグループ | bordgroep | tavlegruppe | 看板分组 | 看板分組 |
 | guest board | guest board | tablero de invitado | quadro de convidado | tableau invité | Gast-Board | ゲストボード | gastbord | gjestetavle | 访客看板 | 訪客看板 |
+| star / starred (a board) | star / starred | destacar / destacados | favoritar / favoritos | ajouter aux favoris / favoris | markieren / markiert | スターを付ける / スター付き | ster / met ster | stjernemerke / stjernemerket | 加星标 / 已加星标 | 加上星號 / 已加星號 |
 | list | list | lista | lista | liste | Liste | リスト | lijst | liste | 列表 | 列表 |
 | card | card | tarjeta | cartão | carte | Karte | カード | kaart | kort | 卡片 | 卡片 |
 | card key | card key | clave de tarjeta | chave do cartão | clé de carte | Kartenschlüssel | カードキー | kaartsleutel | kortnøkkel | 卡片标识 | 卡片識別碼 |
