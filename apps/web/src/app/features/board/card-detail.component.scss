@@ -1994,6 +1994,19 @@
   }
 }
 
+// An empty checklist (or one whose items are all hidden) collapses to zero height, and CDK caches
+// each connected list's rect when the drag starts, so a 0px list can never be entered. The body
+// class lands synchronously in cdkDragStarted, before that measurement; CDK's own
+// .cdk-drop-list-receiving class renders too late. The row overlaps the "Add an item" row below
+// (the negative margin and z-index) rather than pushing the card down under the pointer, and lifts
+// off once the placeholder is inside, when the list grows a real row.
+body.is-checklist-item-dragging & .checklist-items:not(:has(.checklist-item)) {
+  position: relative;
+  z-index: 1;
+  min-height: 36px;
+  margin-bottom: -36px;
+}
+
 .checklist-items.cdk-drop-list-dragging .checklist-item:not(.cdk-drag-placeholder),
 .checklists.cdk-drop-list-dragging .checklist-block:not(.cdk-drag-placeholder) {
   transition: transform 120ms cubic-bezier(0.2, 0, 0, 1);

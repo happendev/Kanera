@@ -244,8 +244,12 @@ export class CardDetailComponent {
   private checklistDragPointerY: number | null = null;
   private checklistDragScrollFrame: number | null = null;
 
-  onChecklistDragStarted() {
+  onChecklistDragStarted(kind: "checklist" | "item" = "checklist") {
     document.body.classList.add("is-checklist-dragging");
+    // CDK measures every connected item list as this event returns, before Angular could render a
+    // class from state, so this must be on the DOM synchronously: it gives empty item lists the
+    // height they need to be measured as drop targets (see card-detail.component.scss).
+    if (kind === "item") document.body.classList.add("is-checklist-item-dragging");
     // Drag handles commonly have an open tooltip when the pointer goes down; dismiss it before
     // CDK creates the preview so it cannot obscure the destination rows.
     document.dispatchEvent(new CustomEvent("kanera:drag-start"));
@@ -270,7 +274,7 @@ export class CardDetailComponent {
   }
 
   onChecklistDragEnded() {
-    document.body.classList.remove("is-checklist-dragging");
+    document.body.classList.remove("is-checklist-dragging", "is-checklist-item-dragging");
     this.checklistDragPointerY = null;
     if (this.checklistDragScrollFrame === null) return;
     window.cancelAnimationFrame(this.checklistDragScrollFrame);
