@@ -10,6 +10,7 @@ import { formatTime } from "../../../shared/date-format";
 import { icu } from "../../../core/i18n/icu";
 import { MinuteClockService } from "../../../shared/minute-clock.service";
 import { timeInProgressChip, type TimeInProgressChip } from "../time-in-progress.util";
+import { AgentIconPipe } from "../../../shared/agent-icon.pipe";
 
 export type WorkDoneBoardSummary = { inProgressEnabled?: boolean; id: string; name: string; icon: string | null; iconColor: string | null };
 
@@ -55,7 +56,7 @@ const COUNT_ORDER: { type: WorkDoneEventType; icon: string; tooltip: string }[] 
 @Component({
   selector: "k-work-done-day",
   standalone: true,
-  imports: [AvatarComponent, CardLabelsComponent, TooltipDirective],
+  imports: [AgentIconPipe, AvatarComponent, CardLabelsComponent, TooltipDirective],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: "./work-done-day.component.html",
   styleUrl: "./work-done-day.component.scss",

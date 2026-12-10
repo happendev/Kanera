@@ -93,7 +93,7 @@
     }
     @if (agentRunLabel(); as agentLabel) {
     <span class="card-agent-run" role="img" [class.is-blocked]="agentRunBlocked()" [kTooltip]="agentLabel" [attr.aria-label]="agentLabel">
-      <i aria-hidden="true" class="ti ti-sparkles"></i>
+      <i aria-hidden="true" class="ti" [class]="liveAgentRuns()[0]?.agentName | agentIcon"></i>
     </span>
     }
     <span class="card-title-text">{{ card().title }}</span>

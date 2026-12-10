@@ -120,7 +120,7 @@
           } @else {
           <span class="comment-author">{{ item.data.authorName }}</span>
           @if (item.data.authorKind === 'agent') {
-          <span class="via-agent" [kTooltip]="writtenByAgentTooltip(item.data.agentName, item.data.authorName)"><i aria-hidden="true" class="ti ti-sparkles"></i>{{ viaAgentLabel(item.data.agentName) }}</span>
+          <span class="via-agent" [kTooltip]="writtenByAgentTooltip(item.data.agentName, item.data.authorName)"><i aria-hidden="true" class="ti" [class]="item.data.agentName | agentIcon"></i>{{ viaAgentLabel(item.data.agentName) }}</span>
           }
           @if (copiedSystemAuthorName(item.data); as copiedName) {
           <span class="comment-copied-author">&nbsp;({{ copiedName }})</span>
@@ -200,7 +200,7 @@
             <strong class="activity-actor">{{ item.actorText }}</strong>
             }
             @if (item.data.actorKind === 'agent') {
-            <span class="via-agent" [kTooltip]="doneByAgentTooltip(item.data.agentName, item.data.actorName)"><i aria-hidden="true" class="ti ti-sparkles"></i>{{ viaAgentLabel(item.data.agentName) }}</span>
+            <span class="via-agent" [kTooltip]="doneByAgentTooltip(item.data.agentName, item.data.actorName)"><i aria-hidden="true" class="ti" [class]="item.data.agentName | agentIcon"></i>{{ viaAgentLabel(item.data.agentName) }}</span>
             }
             <span [innerHTML]="item.html"></span>
           </span>

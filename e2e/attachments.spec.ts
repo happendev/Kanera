@@ -239,6 +239,40 @@ test("deleting a cover hides it immediately, supports undo, and labels the origi
   await expect(reopened.locator(".activity-item").filter({ hasText: `attached ${file.name}` })).toContainText("has since been deleted");
 });
 
+test("deleting your own fresh upload removes its activity row with it, and Undo restores both", async ({ page, testWorkspace, signIn, uniqueName }) => {
+  const title = uniqueName("E2E undone upload");
+  const file = upload("docx", "undone-upload");
+  await signIn(page, "amelia");
+  await openBoard(page, testWorkspace.boardName);
+  await createCard(page, title);
+  const detail = await openCard(page, title);
+  await detail.locator(".attach-upload input[type=file]").setInputFiles(file);
+  const row = detail.locator("li.attach-row").filter({ hasText: file.name });
+  const activity = detail.locator(".activity-item").filter({ hasText: `attached ${file.name}` });
+  await expect(row).toHaveCount(1);
+  await expect(activity).toHaveCount(1);
+  const remove = row.locator("button").filter({ has: page.locator(".ti-trash") });
+
+  // The DELETE waits behind the Undo toast, so the activity row must hide locally with the
+  // attachment instead of lingering until the server coalesces it away.
+  await remove.click();
+  await expect(row).toHaveCount(0, { timeout: 1000 });
+  await expect(activity).toHaveCount(0, { timeout: 1000 });
+  await page.getByRole("button", { name: "Undo", exact: true }).click();
+  await expect(row).toHaveCount(1);
+  await expect(activity).toHaveCount(1);
+
+  await remove.click();
+  await expect(activity).toHaveCount(0, { timeout: 1000 });
+  // Once the undo window ends the server drops the row for good.
+  await expect(page.getByRole("button", { name: "Undo", exact: true })).toHaveCount(0, { timeout: 15000 });
+  await page.reload();
+  const reopened = page.getByRole("dialog", { name: `Card detail: ${title}` });
+  await expect(reopened).toBeVisible();
+  await expect(reopened.locator("li.attach-row").filter({ hasText: file.name })).toHaveCount(0);
+  await expect(reopened.locator(".activity-item").filter({ hasText: `attached ${file.name}` })).toHaveCount(0);
+});
+
 test("PDFs render with pdf.js where the browser has no built-in PDF viewer", async ({ page, testWorkspace, signIn, uniqueName }) => {
   // Android Chrome reports pdfViewerEnabled = false and shows a framed PDF as a broken-file icon,
   // so the lightbox draws the pages itself. Force that path whatever this Chromium build reports.

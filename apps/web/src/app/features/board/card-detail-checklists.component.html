@@ -110,7 +110,7 @@
               @let subChecklistProgress = showItemMeta ? vm.subChecklistProgressByItemId().get(item.id) : undefined;
               @let subExpanded = !!subChecklistProgress && vm.isChecklistItemExpanded(item.id);
               <div class="checklist-item" [class.is-expanded]="subExpanded" cdkDrag cdkDragLockAxis="y" cdkDragPreviewContainer="parent" [attr.data-checklist-item-id]="item.id" [cdkDragDisabled]="!vm.canEdit()" [cdkDragData]="item"
-                (cdkDragStarted)="vm.onChecklistDragStarted()" (cdkDragMoved)="vm.onChecklistDragMoved($event)" (cdkDragEnded)="vm.onChecklistDragEnded()">
+                (cdkDragStarted)="vm.onChecklistDragStarted('item')" (cdkDragMoved)="vm.onChecklistDragMoved($event)" (cdkDragEnded)="vm.onChecklistDragEnded()">
                 @if (vm.canEditRole()) {
                 <i aria-hidden="true" class="ti ti-grip-vertical checklist-item-grip" cdkDragHandle kTooltip="Drag item" i18n-kTooltip="Tooltip on the handle that reorders checklist items"></i>
                 }
