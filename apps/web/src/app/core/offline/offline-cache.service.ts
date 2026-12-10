@@ -82,6 +82,8 @@ export type HomeResponse = {
   groups: HomeGroup[];
   guestGroups: GuestHomeGroup[];
   standaloneBoardGroups?: StandaloneBoardGroup[];
+  /** The viewer's starred boards in sidebar order, already limited to boards in this directory. */
+  starredBoardIds?: string[];
   dueSoon: HomeDueSoonCard[];
   // Count of overdue assigned checklist items across accessible boards. Kept separate from the
   // card-based per-board overdue stats so the UI can surface it as its own chip without
@@ -95,6 +97,7 @@ export type OfflineShellEntry = {
   groups: HomeGroup[];
   guestGroups?: GuestHomeGroup[];
   standaloneBoardGroups?: StandaloneBoardGroup[];
+  starredBoardIds?: string[];
   cachedAt: string;
 };
 
@@ -257,8 +260,8 @@ export class OfflineCacheService {
   readonly persistenceError = signal<string | null>(null);
   private dbPromise: Promise<IDBPDatabase<KaneraOfflineDb>> | null = null;
 
-  async saveShell(clientId: string, groups: HomeGroup[], guestGroups: GuestHomeGroup[] = [], standaloneBoardGroups: StandaloneBoardGroup[] = []): Promise<void> {
-    await this.put("shell", { groups, guestGroups, standaloneBoardGroups, cachedAt: new Date().toISOString() }, clientId);
+  async saveShell(clientId: string, groups: HomeGroup[], guestGroups: GuestHomeGroup[] = [], standaloneBoardGroups: StandaloneBoardGroup[] = [], starredBoardIds: string[] = []): Promise<void> {
+    await this.put("shell", { groups, guestGroups, standaloneBoardGroups, starredBoardIds, cachedAt: new Date().toISOString() }, clientId);
   }
 
   async loadShell(clientId: string): Promise<OfflineShellEntry | null> {

@@ -20,6 +20,7 @@ import { appLocale } from "../../core/i18n/locale";
 import { downloadTextFile } from "../../core/browser/download";
 import { UnsavedWorkService } from "../../core/browser/unsaved-work.service";
 import { NotificationsService } from "../../core/notifications/notifications.service";
+import { StarredBoardsService } from "../../core/boards/starred-boards.service";
 import { OfflineCacheService, type OfflineBoardSnapshot } from "../../core/offline/offline-cache.service";
 import { MyPrioritiesService } from "../../core/priorities/my-priorities.service";
 import { RecentBoardsService } from "../../core/recent-boards/recent-boards.service";
@@ -656,6 +657,11 @@ export class BoardPage implements OnDestroy {
   readonly boardFallbackTitle = BOARD_FALLBACK_TITLE;
   readonly viewOnlyHint = $localize`:Tooltip on the disabled New card button:You have view-only access to this board`;
   readonly newCardTooltip = $localize`:Tooltip on the New card button; C is its keyboard shortcut:New card · C`;
+  toggleStar(boardName: string): void {
+    if (!this.state.online()) return;
+    void this.starredBoards.toggle(this.boardId(), boardName);
+  }
+
   readonly boardWatchersLabel = $localize`:Button that opens the list of board watchers:Board watchers`;
   readonly watchBoardLabel = $localize`:Button that starts watching the board:Watch board`;
   readonly noListsAdminText = $localize`Lists are the columns cards move through, and every board in this workspace shares them. Add your first list to start capturing work.`;
@@ -826,6 +832,10 @@ export class BoardPage implements OnDestroy {
     return this.isFiltered();
   });
   readonly isWatchingBoard = computed(() => this.notifications.isWatchingBoard(this.boardId()));
+  private readonly starredBoards = inject(StarredBoardsService);
+  readonly isStarred = computed(() => this.starredBoards.isStarred(this.boardId()));
+  readonly starBoardLabel = $localize`:Button that adds the board to the user's starred boards in the sidebar:Star board`;
+  readonly unstarBoardLabel = $localize`:Button that removes the board from the user's starred boards:Unstar board`;
   readonly offlineBoardCachedAt = signal<string | null>(null);
   private filterLoadSeq = 0;
   /** The current route's serialized board refresh; a no-op once its board context is torn down. */

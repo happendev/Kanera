@@ -15,6 +15,15 @@
 >
   <!-- One projectable root per @if block, so each node reaches the slot its attribute names: an @if
        holding two of them projects only the first (NG8011). -->
+  <!-- Beside the title, where a bookmark reads as part of the board's identity rather than one of
+       its actions. On a phone it folds into the board menu with overview and watch, so the title keeps
+       its width. -->
+  @if (state.board() && !phoneHeader()) {
+  <button phMeta type="button" class="k-toolbar-icon-btn is-ghost board-star-btn" [class.is-starred]="isStarred()" [attr.aria-pressed]="isStarred()" [disabled]="!state.online()"
+    (click)="toggleStar(state.board()!.name)" [attr.aria-label]="isStarred() ? unstarBoardLabel : starBoardLabel" [kTooltip]="isStarred() ? unstarBoardLabel : starBoardLabel">
+    <i aria-hidden="true" class="ti ti-star"></i>
+  </button>
+  }
   @if (headerMembersVisible()) {
   <div phMeta class="board-members-wrap menu-anchor">
     <button type="button" class="board-members-trigger" (click)="toggleMembersPopover()" [attr.aria-label]="membersButtonLabel()" [attr.aria-expanded]="membersPopoverOpen()">
@@ -125,6 +134,10 @@
         <button type="button" class="k-menu-item board-export-item" role="menuitem" (click)="openOverviewFromMenu()">
           <i aria-hidden="true" class="ti ti-radar-2"></i>
           <span i18n="Board menu item">Board overview</span>
+        </button>
+        <button type="button" class="k-menu-item board-export-item" role="menuitem" [disabled]="!state.online()" (click)="toggleStar(board.name); boardMenuOpen.set(false)">
+          <i aria-hidden="true" [class]="isStarred() ? 'ti ti-star-off' : 'ti ti-star'"></i>
+          <span>{{ isStarred() ? unstarBoardLabel : starBoardLabel }}</span>
         </button>
         <button type="button" class="k-menu-item board-export-item" role="menuitem" (click)="openWatchersFromMenu()">
           <i aria-hidden="true" [class]="isWatchingBoard() ? 'ti ti-eye-check' : 'ti ti-eye'"></i>

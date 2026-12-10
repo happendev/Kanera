@@ -1,7 +1,6 @@
 import { NgOptimizedImage } from "@angular/common";
 import { ChangeDetectionStrategy, Component, ElementRef, computed, effect, inject, input, signal } from "@angular/core";
-import type { BlobatarOptions } from "blobatar";
-import { blobatarUri } from "blobatar/uri";
+import { avatarArtUri } from "./avatar-art";
 import { isDarkTheme, type Theme } from "../core/theme/theme.service";
 import { visibleSignedMediaUrl } from "../core/media/signed-media-url";
 import { PresenceService } from "../core/realtime/presence.service";
@@ -25,16 +24,6 @@ export function avatarFallbackColorStyle(userId: string | null | undefined, name
   const colorIndex = avatarColorIndex(userId, name);
   return `--mention-avatar-bg: var(--avatar-color-${colorIndex}-bg); --mention-avatar-fg: var(--avatar-color-${colorIndex}-fg);`;
 }
-
-/**
- * Blobatars render on a transparent backdrop, and the library's tone set spans pastel to near-black, so
- * pale bodies vanish on light themes and ink bodies on dark ones. Each theme family drops only the tones
- * that fail on it: dark keeps the pastels and loses ink, light keeps ink and loses the pale swatches.
- * Positions are swatch midpoints (pastel, grey-pale, vivid, deep, light, ink). A person's tone can change
- * with the theme; hue and shape come from the identity alone, so they stay recognisable.
- */
-const BLOBATAR_DARK_THEME_OPTIONS: BlobatarOptions = { traits: { tone: [0.1, 0.28, 0.5, 0.7, 0.86] } };
-const BLOBATAR_LIGHT_THEME_OPTIONS: BlobatarOptions = { traits: { tone: [0.5, 0.7, 0.96] } };
 
 /**
  * Tracks the `data-theme` attribute ThemeService stamps on <html>, rather than injecting ThemeService:
@@ -62,11 +51,16 @@ export function documentThemeIsDark(): boolean {
 const fallbackUris = new Map<string, string>();
 const FALLBACK_URI_CACHE_LIMIT = 256;
 
-export function blobatarFallbackUri(identity: string, isDark: boolean): string {
+/**
+ * The generated avatar for someone with no photo. It renders on a transparent backdrop, so each theme
+ * family gets its own swatch set (see avatar-art.ts): luminous on dark, deeper on light. Hue and shape
+ * come from the identity alone, so a person stays recognisable when they switch theme.
+ */
+export function avatarFallbackUri(identity: string, isDark: boolean): string {
   const key = `${isDark ? "dark" : "light"}:${identity}`;
   const cached = fallbackUris.get(key);
   if (cached !== undefined) return cached;
-  const uri = blobatarUri(identity, isDark ? BLOBATAR_DARK_THEME_OPTIONS : BLOBATAR_LIGHT_THEME_OPTIONS);
+  const uri = avatarArtUri(identity, isDark ? "dark" : "light");
   if (fallbackUris.size >= FALLBACK_URI_CACHE_LIMIT) fallbackUris.delete(fallbackUris.keys().next().value!);
   fallbackUris.set(key, uri);
   return uri;
@@ -105,7 +99,7 @@ function watchRelativeTimeTicker(): () => void {
       @if (visibleUrl()) {
         <img [ngSrc]="visibleUrl()!" [width]="size()" [height]="size()" [alt]="name()" (error)="markImageFailed()" />
       } @else {
-        <img class="blobatar" [src]="fallbackUrl()" [alt]="name()" />
+        <img class="avatar-art" [src]="fallbackUrl()" [alt]="name()" />
       }
     </span>
     @if (online()) {
@@ -139,6 +133,13 @@ function watchRelativeTimeTicker(): () => void {
       height: 100%;
       object-fit: cover;
       display: block;
+    }
+
+    /* A generated avatar is a transparent figure, not a photo to frame. Its art fills the square
+       (avatar-art.ts crops it close), so the circular clip would only shave the corners of the
+       card and cloud shapes. */
+    :host(.is-fallback) .avatar-body {
+      overflow: visible;
     }
 
     /* Clickable avatars (profile) get a hover ring and a keyboard focus ring on the avatar itself. The
@@ -240,7 +241,7 @@ export class AvatarComponent {
   protected readonly fallbackUrl = computed(() => {
     // Prefer the immutable user id so a rename does not unexpectedly change a person's identity.
     const identity = this.userId()?.trim() || this.name().trim().toLocaleLowerCase() || "?";
-    return blobatarFallbackUri(identity, documentThemeIsDark());
+    return avatarFallbackUri(identity, documentThemeIsDark());
   });
   protected readonly online = computed(() => {
     if (!this.shouldCheckPresence()) return false;

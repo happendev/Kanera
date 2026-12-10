@@ -280,6 +280,16 @@ input.comment-search-input {
   }
 }
 
+// The disc behind an avatar backs a photo while it loads. A generated avatar is a transparent figure,
+// so the disc only framed it as a small blob inside a larger circle; drop it and let the figure fill
+// the slot like it does everywhere else. `:host` lifts this over the light/paper `.activity-avatar`
+// fill below, which :host-context makes more specific than a plain class rule.
+:host .comment-avatar:has(> k-avatar.is-fallback),
+:host .activity-avatar:has(> k-avatar.is-fallback) {
+  background: transparent;
+  border-color: transparent;
+}
+
 .comment-avatar {
   width: 32px;
   height: 32px;
