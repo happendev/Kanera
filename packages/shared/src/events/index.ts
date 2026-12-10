@@ -877,6 +877,13 @@ export interface ServerToClientEvents {
    * earlier event still converges.
    */
   "user:appearance:updated": (payload: { theme: Theme | null; accent: Accent | null }) => void;
+  /**
+   * Starred boards are personal navigation, so this goes to the user room only: a board room would
+   * tell teammates (and webhook subscribers) what someone bookmarks. Carries the user's whole
+   * ordered star list across organisations rather than the change, so star, unstar and reorder share
+   * one convergent event; each session keeps the boards its current directory holds.
+   */
+  "board:stars:changed": (payload: { boardIds: string[] }) => void;
 
   /**
    * Following a card or board, and card reminders, are personal state. Emitted with `emitToUser` for
@@ -1034,6 +1041,7 @@ export const SERVER_EVENTS = {
   CLIENT_ENTITLEMENTS_CHANGED: "client:entitlements:changed",
   USER_PROFILE_UPDATED: "user:profile:updated",
   USER_APPEARANCE_UPDATED: "user:appearance:updated",
+  BOARD_STARS_CHANGED: "board:stars:changed",
   // User-room-only; see the doc comment on the `watch:changed` block in ServerToClientEvents.
   WATCH_CHANGED: "watch:changed",
   CARD_REMINDER_UPDATED: "cardReminder:updated",

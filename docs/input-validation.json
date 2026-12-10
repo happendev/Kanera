@@ -3243,12 +3243,29 @@
         "apps/api/src/modules/sso/routes.ts"
       ],
       "directValidator": "dto.ssoResetLinkBody.parse(req."
+    },
+    "v2e8b2c710597": {
+      "status": "validated",
+      "reason": "Runtime schema: dto.uuidParams(\"id\"). Zod enforces declared fields; unrecognised object keys follow that schema's strip/strict policy.",
+      "references": [
+        "apps/api/src/modules/board-stars/routes.ts"
+      ],
+      "directValidator": "dto.uuidParams(\"id\").parse(req.params"
+    },
+    "v3e96028a5768": {
+      "status": "validated",
+      "reason": "Runtime schema: dto.reorderStarredBoardsBody (1–100 UUIDs); the handler also rejects duplicates and ids that are not the caller's own stars before writing.",
+      "references": [
+        "apps/api/src/modules/board-stars/routes.ts",
+        "packages/shared/src/dto/boards.ts"
+      ],
+      "directValidator": "dto.reorderStarredBoardsBody.parse(req.body"
     }
   },
   "evidenceFiles": {
     "apps/api/src/auth/plugin.ts": "8958d6c58734b5dfb5b390923254af383513b79b8e157aaeb57da1f16919701b",
     "apps/api/src/public-api-server.ts": "f43719873d6b03137063d0bd895e8cab4568ac8f86ccd055f41b9e62786b7d86",
-    "apps/api/src/server.ts": "cf1ec76d806e5adade93e736b6250b85057cf78829e7ab01d93d84fca44ce251",
+    "apps/api/src/server.ts": "5a32bb8dfdf87326a432da7faee66cf65132f728f31f561807f1eef2db8f33a8",
     "apps/api/src/admin/plugin.ts": "285e7dd8ce6eefcd51458f4ab7c68423c884d81645526e6d806616a33a2139da",
     "apps/api/src/auth/routes.ts": "c6ec437c8b4cf09b3fb2e5c091cdc39f22210c4846ccbaf512cfc10e6f452cba",
     "apps/api/src/admin/auth.routes.ts": "b42ac02979a883eeca671cb2b989567c2978db84310b7063730b8de54d44bee2",
@@ -3338,7 +3355,7 @@
     "packages/shared/src/dto/board-export.ts": "f42bfaf4b327b143dc32b967e29628026266008f175cd2039f931c92155d14d1",
     "packages/shared/src/dto/board-invitations.ts": "ba6219296eff3990069572bb849a5141c68de66dba3c88da4a4cd253036790ee",
     "packages/shared/src/dto/board-mirrors.ts": "518625cf3a63f4a866d4bed084a430a1200ae060b241b45f2f676fc11ff37bd2",
-    "packages/shared/src/dto/boards.ts": "abd9b16ea32af88e5d85d01250c11729b0334850b762ce086f5066529fdb66d5",
+    "packages/shared/src/dto/boards.ts": "2b96a8f28b3f47d550e9816b9d6e4a0500be9b52457ae77928741c455b0e5ab1",
     "packages/shared/src/dto/boundary-inputs.ts": "c8c7ba9196a5f7a44323dd1a9b7e986b96884017d218cbcbc45146c5d3df2bbe",
     "packages/shared/src/dto/card-attachments.ts": "1c83e8a3c992a7328d339a8694d16bd4224c0f85be1f6e8538a3897ba5e6449e",
     "packages/shared/src/dto/card-follow.ts": "c1e1bf90019e56b2e8840dd5297bfeb1c2319e1c69ecbea6b4c96af88c79cfa0",
@@ -4425,6 +4442,30 @@
       "params": "ve02b8c63479a",
       "query": "v322750628d67",
       "body": "v322750628d67",
+      "headers": "v990063495562",
+      "cookies": "v66f21e980a63"
+    },
+    "apps/api/src/modules/board-stars/routes.ts#http:DELETE /boards/:id/star": {
+      "handlerSha256": "68ebb80070e1517f9557f89013f03021cedb38a2d87217bf20b16032ec33baf5",
+      "params": "v2e8b2c710597",
+      "query": "v322750628d67",
+      "body": "v322750628d67",
+      "headers": "v990063495562",
+      "cookies": "v66f21e980a63"
+    },
+    "apps/api/src/modules/board-stars/routes.ts#http:PUT /boards/:id/star": {
+      "handlerSha256": "2384115eb4aebb09430f883dcf2619ddae6fceffc268572b3b3a16a50ac2a8b0",
+      "params": "v2e8b2c710597",
+      "query": "v322750628d67",
+      "body": "v322750628d67",
+      "headers": "v990063495562",
+      "cookies": "v66f21e980a63"
+    },
+    "apps/api/src/modules/board-stars/routes.ts#http:PUT /me/starred-boards/order": {
+      "handlerSha256": "563d9598bfdfa9cbd812f2bbf14d28e210e306ae76a0a24d49cf22a2c92b8ebf",
+      "params": "v322750628d67",
+      "query": "v322750628d67",
+      "body": "v3e96028a5768",
       "headers": "v990063495562",
       "cookies": "v66f21e980a63"
     },

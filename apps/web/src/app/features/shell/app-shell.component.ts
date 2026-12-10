@@ -38,6 +38,7 @@ import { OfflineCacheService, type GuestHomeGroup, type HomeGroup, type HomeResp
 import { SocketService } from "../../core/realtime/socket.service";
 import { GlobalSearchService } from "../../core/search/global-search.service";
 import { CommandPaletteService } from "../../core/search/command-palette.service";
+import { StarredBoardsService } from "../../core/boards/starred-boards.service";
 import { RecentBoardsService } from "../../core/recent-boards/recent-boards.service";
 import { WorkspaceService } from "../../core/workspace/workspace.service";
 import { AnchoredPanelDirective } from "../../shared/anchored-panel.directive";
@@ -76,6 +77,7 @@ type SidebarBoardGroup = {
 
 type ShellBoard = Board & { disabledByPlan?: boolean };
 type StandaloneBoardNavItem = { board: ShellBoard; homeGroup: HomeGroup | GuestHomeGroup };
+type StarredBoardNavItem = StandaloneBoardNavItem & { tooltip: string };
 type GuestContainer =
   | { kind: "workspace"; id: string; name: string; workspace: GuestHomeGroup }
   | { kind: "standaloneGroup"; id: string; name: string; boards: StandaloneBoardNavItem[] };
@@ -88,6 +90,8 @@ type GuestOrganisation = {
 
 type NavContextMenu = {
   label: string;
+  /** Set for a board link, which offers Star/Unstar. */
+  boardId?: string;
   url: string;
   canMarkAllRead: boolean;
   clearBoardSearch: boolean;
@@ -143,6 +147,7 @@ export class AppShellComponent implements OnInit, OnDestroy {
   private readonly dialog = inject(Dialog);
   private readonly palette = inject(CommandPaletteService);
   private readonly recentBoards = inject(RecentBoardsService);
+  protected readonly starredBoards = inject(StarredBoardsService);
   protected readonly notifications = inject(NotificationsService);
   private readonly pendingInvitations = inject(PendingInvitationsService);
   protected readonly myPriorities = inject(MyPrioritiesService);
@@ -229,6 +234,29 @@ export class AppShellComponent implements OnInit, OnDestroy {
       return boards.length === 1 ? { ...org, containers: [], ungroupedStandaloneBoards: boards } : org;
     }).filter((org) => org.containers.length > 0 || org.ungroupedStandaloneBoards.length > 0)
       .sort((a, b) => a.clientName.localeCompare(b.clientName, appLocale()));
+  });
+  /**
+   * The starred section, in the user's order. Resolved against the directory the sidebar already
+   * holds, so a star on a board this organisation cannot show (another organisation's board, lost
+   * access, deleted) simply does not render. Held through a drop by `pendingStarOrder` so the row
+   * lands where it was dropped while the write is in flight.
+   */
+  readonly starredNavBoards = computed<StarredBoardNavItem[]>(() => {
+    const byId = new Map<string, StandaloneBoardNavItem>();
+    for (const homeGroup of [...this.groups(), ...this.guestGroups()]) {
+      for (const board of homeGroup.boards as ShellBoard[]) byId.set(board.id, { board, homeGroup });
+    }
+    return this.starredBoards.boardIds().flatMap((boardId) => {
+      const item = byId.get(boardId);
+      if (!item) return [];
+      // Standalone boards live in a hidden one-board workspace named after the board, so only a real
+      // workspace adds anything; it tells two same-named boards apart.
+      const isStandalone = (item.homeGroup.workspace as { kind?: string }).kind === "board";
+      const tooltip = this.isPlanDisabled(item.board) ? this.planDisabledLabel(item.board)
+        : isStandalone ? item.board.name
+          : $localize`:Tooltip on a starred board in the sidebar — the board, then its workspace:${item.board.name}:board: · ${item.homeGroup.workspace.name}:workspace:`;
+      return [{ ...item, tooltip }];
+    });
   });
   readonly usingOfflineShell = signal(false);
   readonly user = this.auth.user;
@@ -1127,7 +1155,8 @@ export class AppShellComponent implements OnInit, OnDestroy {
       });
       this.standaloneBoardGroups.set(response.standaloneBoardGroups ?? []);
       this.usingOfflineShell.set(false);
-      void this.offlineCache.saveShell(user.clientId, response.groups, guestGroups, response.standaloneBoardGroups ?? []).catch(() => undefined);
+      this.starredBoards.setFromDirectory(response.starredBoardIds ?? []);
+      void this.offlineCache.saveShell(user.clientId, response.groups, guestGroups, response.standaloneBoardGroups ?? [], response.starredBoardIds ?? []).catch(() => undefined);
     } catch (error) {
       if (!this.isCurrentShellLoad(version, sessionKey)) return;
       const cached = await this.offlineCache.loadShell(user.clientId).catch(() => null);
@@ -1137,6 +1166,7 @@ export class AppShellComponent implements OnInit, OnDestroy {
       guestGroups = cached.guestGroups ?? [];
       this.pendingInvitations.setFromHome({ guestGroups, pendingBoardInvitations: [] });
       this.standaloneBoardGroups.set(cached.standaloneBoardGroups ?? []);
+      this.starredBoards.setFromDirectory(cached.starredBoardIds ?? []);
       this.usingOfflineShell.set(true);
     }
     this.groups.set(groups.map((g) => ({ ...g, boardGroups: sortBoardGroups(g.boardGroups ?? []), boards: sortBoards(g.boards), members: g.members ?? [] })));
@@ -1162,6 +1192,7 @@ export class AppShellComponent implements OnInit, OnDestroy {
         this.standaloneBoardGroups.update((groups) => [...groups.filter((item) => item.id !== group.id), group]
           .sort((a, b) => a.title.localeCompare(b.title, appLocale())));
       },
+      "board:stars:changed": ({ boardIds }) => this.starredBoards.applyServerChange(boardIds),
       "standaloneBoardGroup:deleted": ({ groupId }) => {
         this.standaloneBoardGroups.update((groups) => groups.filter((group) => group.id !== groupId));
       },
@@ -1417,6 +1448,7 @@ export class AppShellComponent implements OnInit, OnDestroy {
     this.groups.set(groups.map((g) => ({ ...g, boardGroups: sortBoardGroups(g.boardGroups ?? []), boards: sortBoards(g.boards), members: g.members ?? [] })));
     this.guestGroups.set(guestGroups.map((g) => ({ ...g, boardGroups: sortBoardGroups(g.boardGroups ?? []), boards: sortBoards(g.boards) })));
     this.standaloneBoardGroups.set(response.standaloneBoardGroups ?? []);
+    this.starredBoards.setFromDirectory(response.starredBoardIds ?? []);
     for (const g of groups) {
       this.workspaceService.registerBoards(g.workspace.id, g.boards.filter((board) => !this.isPlanDisabled(board)), g.workspace.accentColor);
       this.workspaceService.registerMembers(g.workspace.id, g.members ?? []);
@@ -1436,7 +1468,7 @@ export class AppShellComponent implements OnInit, OnDestroy {
     if (!this.isCurrentShellLoad(version, sessionKey)) return;
     this.usingOfflineShell.set(false);
     this.applyHomeResponse(response);
-    void this.offlineCache.saveShell(clientId, response.groups, response.guestGroups ?? [], response.standaloneBoardGroups ?? []).catch(() => undefined);
+    void this.offlineCache.saveShell(clientId, response.groups, response.guestGroups ?? [], response.standaloneBoardGroups ?? [], response.starredBoardIds ?? []).catch(() => undefined);
   }
 
   private shellSessionKey(): string | null {
@@ -1454,6 +1486,7 @@ export class AppShellComponent implements OnInit, OnDestroy {
     this.scratchpad.teardown();
     this.notifications.teardown();
     this.myPriorities.teardown();
+    this.starredBoards.clear();
     this.workspaceService.clear();
     this.pendingInvitations.setFromHome({ guestGroups: [], pendingBoardInvitations: [] });
     this.search.close();
@@ -1584,6 +1617,29 @@ export class AppShellComponent implements OnInit, OnDestroy {
       this.pendingBoardOrder.set(null);
       this.boardReorderPending.set(false);
     }
+  }
+
+  canReorderStarredBoards(): boolean {
+    return this.online() && !this.usingOfflineShell() && !this.boardSearchTerm();
+  }
+
+  dropStarredBoard(event: CdkDragDrop<unknown>): void {
+    if (!this.canReorderStarredBoards() || event.previousIndex === event.currentIndex) return;
+    const ordered = this.starredNavBoards().map((item) => item.board.id);
+    const [moved] = ordered.splice(event.previousIndex, 1);
+    if (!moved) return;
+    ordered.splice(event.currentIndex, 0, moved);
+    // The service applies the new order synchronously, so the row fills CDK's placeholder slot on
+    // drop rather than snapping back while the request is in flight.
+    void this.starredBoards.reorder(ordered);
+  }
+
+  toggleNavContextStar(): void {
+    const menu = this.navContextMenu();
+    if (!menu?.boardId) return;
+    this.closeNavContextMenu();
+    // The menu's label is the board name for every board link.
+    void this.starredBoards.toggle(menu.boardId, menu.label);
   }
 
   canManageWorkspace(workspace: { role: string }): boolean {

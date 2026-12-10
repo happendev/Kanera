@@ -45,6 +45,20 @@ export interface MoveBoardResponse {
   positions?: Array<{ id: string; position: string }>;
 }
 
+/**
+ * The new order of the stars the caller can see, top first. Stars in other organisations keep their
+ * slots: the server permutes only the positions these boards already hold.
+ */
+export const reorderStarredBoardsBody = z.object({
+  boardIds: z.array(z.uuid()).min(1).max(100),
+});
+export type ReorderStarredBoardsBody = z.infer<typeof reorderStarredBoardsBody>;
+
+/** Every star the user holds, across organisations, in sidebar order. Clients show the ones they know. */
+export interface StarredBoardsResponse {
+  boardIds: string[];
+}
+
 export const createBoardGroupBody = z.object({
   title: z.string().min(1).max(GENERAL_NAME_MAX_LENGTH),
 });

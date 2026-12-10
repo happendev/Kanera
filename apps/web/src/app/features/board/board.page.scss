@@ -658,3 +658,19 @@ k-page-header.is-crowded {
     flex: 1 1 0;
   }
 }
+
+// Tabler's outline font has no filled star, so "starred" is the star in the contrast-checked amber
+// on a warning wash: a lit bookmark, distinct from the accent the watch toggle uses beside it.
+.board-star-btn {
+  color: var(--text-muted);
+}
+
+.board-star-btn.is-starred {
+  color: var(--color-amber-accent, var(--color-amber));
+  background: var(--warning-soft);
+
+  &:hover:not(:disabled) {
+    color: var(--color-amber-accent, var(--color-amber));
+    background: var(--warning-soft);
+  }
+}

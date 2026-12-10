@@ -84,8 +84,7 @@
       </a>
     </div>
 
-    @if (!sidebarCollapsed()) {
-    @if (hasNavBoards()) {
+    @if (!sidebarCollapsed() && hasNavBoards()) {
     <button type="button" class="board-search" [disabled]="!online()" (click)="search.open()" aria-label="Find content" i18n-aria-label="Button: open search">
       <i aria-hidden="true" class="ti ti-search"></i>
       <span i18n="Button: open search">Find content</span>
@@ -94,6 +93,38 @@
       }
     </button>
     }
+    @if (starredNavBoards().length > 0 && !boardSearchTerm()) {
+    <!-- The user's own shortcuts, above everything they belong to. Only rendered once something is
+         starred: the star beside a board's title is how a board gets here, so an empty section would
+         only take room. Reordering is the user's own list, so it needs no workspace role. -->
+    @if (!sidebarCollapsed()) {
+    <div class="section-label starred-section-label">
+      <span i18n="Sidebar section heading: the user's starred boards">Starred</span>
+    </div>
+    } @else {
+    <div class="section-divider" aria-hidden="true"></div>
+    }
+    <div class="nav-board-drop-list starred-board-list" cdkDropList [cdkDropListDisabled]="!canReorderStarredBoards()" (cdkDropListDropped)="dropStarredBoard($event)"
+      aria-label="Starred boards" i18n-aria-label="Accessible name of the sidebar's starred boards list">
+      @for (item of starredNavBoards(); track item.board.id) {
+      @let board = item.board;
+      <a cdkDrag (cdkDragStarted)="onNavBoardDragStarted()" [cdkDragData]="board" [cdkDragDisabled]="!canReorderStarredBoards()" [cdkDragStartDelay]="{ touch: 200, mouse: 0 }" cdkDragLockAxis="y" cdkDragPreviewContainer="parent"
+        class="board-link starred-board-link" [class.has-attention]="!isPlanDisabled(board) && boardAttentionCount(board.id) > 0" [class.is-plan-disabled]="isPlanDisabled(board)" [routerLink]="isPlanDisabled(board) ? null : ['/b', board.id]" routerLinkActive="active"
+        [attr.aria-label]="isPlanDisabled(board) ? planDisabledLabel(board) : boardAttentionLabel(board)" [attr.aria-disabled]="isPlanDisabled(board) ? 'true' : null" [kTooltip]="item.tooltip" [kTooltipTruncationTarget]="item.tooltip === board.name ? '.nav-label' : null" (click)="onBoardLinkClick($event, board)"
+        (contextmenu)="isPlanDisabled(board) ? suppressDisabledBoardEvent($event) : openNavContextMenu($event, { label: board.name, boardId: board.id, url: '/b/' + board.id, canMarkAllRead: true, clearBoardSearch: true })">
+        <i aria-hidden="true" [class]="'ti ti-' + (board.icon || 'layout-kanban')" [style.color]="boardAttentionColor(board, item.homeGroup.workspace.id)"></i>
+        <span class="nav-label">{{ board.name }}</span>
+        @if (isPlanDisabled(board)) {
+        <span class="plan-disabled-badge"><i aria-hidden="true" class="ti ti-lock"></i><span i18n="Badge on a board disabled by the plan">Disabled</span></span>
+        } @else if (boardAttentionCount(board.id) > 0) {
+        <span class="board-attention-dot" aria-hidden="true"></span>
+        <span class="board-attention-count" aria-hidden="true" [kTooltip]="boardAttentionLabel(board)">{{ boardAttentionBadge(board.id) }}</span>
+        }
+      </a>
+      }
+    </div>
+    }
+    @if (!sidebarCollapsed()) {
     <div class="section-label">
       <span i18n="Sidebar section heading">Workspaces</span>
       @if (usingOfflineShell()) {
@@ -172,7 +203,7 @@
           @for (board of collapsedBoardLinks(group); track board.id) {
           <a cdkDrag (cdkDragStarted)="onNavBoardDragStarted()" [cdkDragData]="board" [cdkDragDisabled]="!canReorderBoards(group.workspace) || isPlanDisabled(board)" [cdkDragStartDelay]="{ touch: 200, mouse: 0 }" cdkDragLockAxis="y" cdkDragPreviewContainer="parent" class="board-link" [class.has-attention]="!isPlanDisabled(board) && boardAttentionCount(board.id) > 0" [class.is-plan-disabled]="isPlanDisabled(board)" [routerLink]="isPlanDisabled(board) ? null : ['/b', board.id]" routerLinkActive="active"
             [attr.aria-label]="isPlanDisabled(board) ? planDisabledLabel(board) : boardAttentionLabel(board)" [attr.aria-disabled]="isPlanDisabled(board) ? 'true' : null" [kTooltip]="isPlanDisabled(board) ? planDisabledLabel(board) : board.name" [kTooltipTruncationTarget]="isPlanDisabled(board) ? null : '.nav-label'" (click)="onBoardLinkClick($event, board)"
-            (contextmenu)="isPlanDisabled(board) ? suppressDisabledBoardEvent($event) : openNavContextMenu($event, { label: board.name, url: '/b/' + board.id, canMarkAllRead: true, clearBoardSearch: true })">
+            (contextmenu)="isPlanDisabled(board) ? suppressDisabledBoardEvent($event) : openNavContextMenu($event, { label: board.name, boardId: board.id, url: '/b/' + board.id, canMarkAllRead: true, clearBoardSearch: true })">
             <i aria-hidden="true" [class]="'ti ti-' + (board.icon || 'layout-kanban')"
               [style.color]="boardAttentionColor(board, group.workspace.id)"></i>
             <span class="nav-label">{{ board.name }}</span>
@@ -197,7 +228,7 @@
             @for (board of boardGroup.boards; track board.id) {
             <a cdkDrag (cdkDragStarted)="onNavBoardDragStarted()" [cdkDragData]="board" [cdkDragDisabled]="!canReorderBoards(group.workspace) || isPlanDisabled(board)" [cdkDragStartDelay]="{ touch: 200, mouse: 0 }" cdkDragLockAxis="y" cdkDragPreviewContainer="parent" class="board-link" [class.has-attention]="!isPlanDisabled(board) && boardAttentionCount(board.id) > 0" [class.is-plan-disabled]="isPlanDisabled(board)" [routerLink]="isPlanDisabled(board) ? null : ['/b', board.id]" routerLinkActive="active"
               [attr.aria-label]="isPlanDisabled(board) ? planDisabledLabel(board) : boardAttentionLabel(board)" [attr.aria-disabled]="isPlanDisabled(board) ? 'true' : null" [kTooltip]="isPlanDisabled(board) ? planDisabledLabel(board) : board.name" [kTooltipTruncationTarget]="isPlanDisabled(board) ? null : '.nav-label'" (click)="onBoardLinkClick($event, board)"
-              (contextmenu)="isPlanDisabled(board) ? suppressDisabledBoardEvent($event) : openNavContextMenu($event, { label: board.name, url: '/b/' + board.id, canMarkAllRead: true, clearBoardSearch: true })">
+              (contextmenu)="isPlanDisabled(board) ? suppressDisabledBoardEvent($event) : openNavContextMenu($event, { label: board.name, boardId: board.id, url: '/b/' + board.id, canMarkAllRead: true, clearBoardSearch: true })">
               <i aria-hidden="true" [class]="'ti ti-' + (board.icon || 'layout-kanban')"
                 [style.color]="boardAttentionColor(board, group.workspace.id)"></i>
               <span class="nav-label">{{ board.name }}</span>
@@ -217,7 +248,7 @@
           @for (board of filteredUngroupedBoards(group); track board.id) {
           <a cdkDrag (cdkDragStarted)="onNavBoardDragStarted()" [cdkDragData]="board" [cdkDragDisabled]="!canReorderBoards(group.workspace) || isPlanDisabled(board)" [cdkDragStartDelay]="{ touch: 200, mouse: 0 }" cdkDragLockAxis="y" cdkDragPreviewContainer="parent" class="board-link" [class.has-attention]="!isPlanDisabled(board) && boardAttentionCount(board.id) > 0" [class.is-plan-disabled]="isPlanDisabled(board)" [routerLink]="isPlanDisabled(board) ? null : ['/b', board.id]" routerLinkActive="active"
             [attr.aria-label]="isPlanDisabled(board) ? planDisabledLabel(board) : boardAttentionLabel(board)" [attr.aria-disabled]="isPlanDisabled(board) ? 'true' : null" [kTooltip]="isPlanDisabled(board) ? planDisabledLabel(board) : board.name" [kTooltipTruncationTarget]="isPlanDisabled(board) ? null : '.nav-label'" (click)="onBoardLinkClick($event, board)"
-            (contextmenu)="isPlanDisabled(board) ? suppressDisabledBoardEvent($event) : openNavContextMenu($event, { label: board.name, url: '/b/' + board.id, canMarkAllRead: true, clearBoardSearch: true })">
+            (contextmenu)="isPlanDisabled(board) ? suppressDisabledBoardEvent($event) : openNavContextMenu($event, { label: board.name, boardId: board.id, url: '/b/' + board.id, canMarkAllRead: true, clearBoardSearch: true })">
             <i aria-hidden="true" [class]="'ti ti-' + (board.icon || 'layout-kanban')"
               [style.color]="boardAttentionColor(board, group.workspace.id)"></i>
             <span class="nav-label">{{ board.name }}</span>
@@ -267,7 +298,7 @@
            .ws-group prevents the workspace separator from appearing between every board. -->
       <a cdkDrag (cdkDragStarted)="onNavBoardDragStarted()" [cdkDragData]="board" [cdkDragDisabled]="!canReorderBoards() || isPlanDisabled(board)" [cdkDragStartDelay]="{ touch: 200, mouse: 0 }" cdkDragLockAxis="y" cdkDragPreviewContainer="parent" class="board-link standalone-board-link collapsed-standalone-board-link" [class.has-attention]="!isPlanDisabled(board) && boardAttentionCount(board.id) > 0" [class.is-plan-disabled]="isPlanDisabled(board)" [routerLink]="isPlanDisabled(board) ? null : ['/b', board.id]" routerLinkActive="active"
         [attr.aria-label]="isPlanDisabled(board) ? planDisabledLabel(board) : boardAttentionLabel(board)" [attr.aria-disabled]="isPlanDisabled(board) ? 'true' : null" [kTooltip]="isPlanDisabled(board) ? planDisabledLabel(board) : board.name" [kTooltipTruncationTarget]="isPlanDisabled(board) ? null : '.nav-label'" (click)="onBoardLinkClick($event, board)"
-        (contextmenu)="isPlanDisabled(board) ? suppressDisabledBoardEvent($event) : openNavContextMenu($event, { label: board.name, url: '/b/' + board.id, canMarkAllRead: true, clearBoardSearch: true })">
+        (contextmenu)="isPlanDisabled(board) ? suppressDisabledBoardEvent($event) : openNavContextMenu($event, { label: board.name, boardId: board.id, url: '/b/' + board.id, canMarkAllRead: true, clearBoardSearch: true })">
         <i aria-hidden="true" [class]="'ti ti-' + (board.icon || 'layout-kanban')" [style.color]="navGlyphColor(board.iconColor)"></i>
         <span class="nav-label">{{ board.name }}</span>
         @if (isPlanDisabled(board)) {
@@ -292,7 +323,7 @@
         @let board = item.board;
         <div class="ws-row standalone-board-row" cdkDrag (cdkDragStarted)="onNavBoardDragStarted()" [cdkDragData]="board" [cdkDragDisabled]="!canReorderBoards() || isPlanDisabled(board)" [cdkDragStartDelay]="{ touch: 200, mouse: 0 }" cdkDragLockAxis="y" cdkDragPreviewContainer="parent">
           <a class="board-link standalone-board-link" [class.has-attention]="!isPlanDisabled(board) && boardAttentionCount(board.id) > 0" [class.is-plan-disabled]="isPlanDisabled(board)" [routerLink]="isPlanDisabled(board) ? null : ['/b', board.id]" routerLinkActive="active" [attr.aria-label]="isPlanDisabled(board) ? planDisabledLabel(board) : boardAttentionLabel(board)" [attr.aria-disabled]="isPlanDisabled(board) ? 'true' : null" [kTooltip]="isPlanDisabled(board) ? planDisabledLabel(board) : board.name" [kTooltipTruncationTarget]="isPlanDisabled(board) ? null : '.nav-label'" (click)="onBoardLinkClick($event, board)"
-            (contextmenu)="isPlanDisabled(board) ? suppressDisabledBoardEvent($event) : openNavContextMenu($event, { label: board.name, url: '/b/' + board.id, canMarkAllRead: true, clearBoardSearch: true })">
+            (contextmenu)="isPlanDisabled(board) ? suppressDisabledBoardEvent($event) : openNavContextMenu($event, { label: board.name, boardId: board.id, url: '/b/' + board.id, canMarkAllRead: true, clearBoardSearch: true })">
             <i aria-hidden="true" [class]="'ti ti-' + (board.icon || 'layout-kanban')" [style.color]="navGlyphColor(board.iconColor)"></i>
             <span class="nav-label">{{ board.name }}</span>
             @if (isPlanDisabled(board)) {
@@ -320,7 +351,7 @@
       <div class="ws-group standalone-board-group" cdkDrag (cdkDragStarted)="onNavBoardDragStarted()" [cdkDragData]="board" [cdkDragDisabled]="!canReorderBoards() || isPlanDisabled(board)" [cdkDragStartDelay]="{ touch: 200, mouse: 0 }" cdkDragLockAxis="y" cdkDragPreviewContainer="parent">
       <div class="ws-row">
         <a class="board-link standalone-board-link" [class.has-attention]="!isPlanDisabled(board) && boardAttentionCount(board.id) > 0" [class.is-plan-disabled]="isPlanDisabled(board)" [routerLink]="isPlanDisabled(board) ? null : ['/b', board.id]" routerLinkActive="active" [attr.aria-label]="isPlanDisabled(board) ? planDisabledLabel(board) : boardAttentionLabel(board)" [attr.aria-disabled]="isPlanDisabled(board) ? 'true' : null" [kTooltip]="isPlanDisabled(board) ? planDisabledLabel(board) : board.name" [kTooltipTruncationTarget]="isPlanDisabled(board) ? null : '.nav-label'" (click)="onBoardLinkClick($event, board)"
-          (contextmenu)="isPlanDisabled(board) ? suppressDisabledBoardEvent($event) : openNavContextMenu($event, { label: board.name, url: '/b/' + board.id, canMarkAllRead: true, clearBoardSearch: true })">
+          (contextmenu)="isPlanDisabled(board) ? suppressDisabledBoardEvent($event) : openNavContextMenu($event, { label: board.name, boardId: board.id, url: '/b/' + board.id, canMarkAllRead: true, clearBoardSearch: true })">
           <i aria-hidden="true" [class]="'ti ti-' + (board.icon || 'layout-kanban')" [style.color]="navGlyphColor(board.iconColor)"></i>
           <span class="nav-label">{{ board.name }}</span>
           @if (isPlanDisabled(board)) {
@@ -355,7 +386,7 @@
     @if (sidebarCollapsed()) {
       @for (item of guestCollapsedBoards(org); track item.board.id) {
       <a class="board-link" [class.has-attention]="boardAttentionCount(item.board.id) > 0" [routerLink]="['/b', item.board.id]" routerLinkActive="active" [attr.aria-label]="boardAttentionLabel(item.board)" (click)="clearBoardSearch()"
-        (contextmenu)="openNavContextMenu($event, { label: item.board.name, url: '/b/' + item.board.id, canMarkAllRead: true, clearBoardSearch: true })">
+        (contextmenu)="openNavContextMenu($event, { label: item.board.name, boardId: item.board.id, url: '/b/' + item.board.id, canMarkAllRead: true, clearBoardSearch: true })">
         <i aria-hidden="true" [class]="'ti ti-' + (item.board.icon || 'layout-kanban')" [style.color]="boardAttentionColor(item.board, item.homeGroup.workspace.id)"></i>
         <span class="nav-label">{{ item.board.name }}</span>
         @if (boardAttentionCount(item.board.id) > 0) {
@@ -390,7 +421,7 @@
               </button>
               @if (boardSearchTerm() || !isBoardGroupCollapsed(container.id, boardGroup.id)) {
               @for (board of boardGroup.boards; track board.id) {
-              <a class="board-link" [class.has-attention]="boardAttentionCount(board.id) > 0" [routerLink]="['/b', board.id]" routerLinkActive="active" [attr.aria-label]="boardAttentionLabel(board)" (click)="clearBoardSearch()" (contextmenu)="openNavContextMenu($event, { label: board.name, url: '/b/' + board.id, canMarkAllRead: true, clearBoardSearch: true })">
+              <a class="board-link" [class.has-attention]="boardAttentionCount(board.id) > 0" [routerLink]="['/b', board.id]" routerLinkActive="active" [attr.aria-label]="boardAttentionLabel(board)" (click)="clearBoardSearch()" (contextmenu)="openNavContextMenu($event, { label: board.name, boardId: board.id, url: '/b/' + board.id, canMarkAllRead: true, clearBoardSearch: true })">
                 <i aria-hidden="true" [class]="'ti ti-' + (board.icon || 'layout-kanban')" [style.color]="boardAttentionColor(board, container.workspace.workspace.id)"></i>
                 <span class="nav-label">{{ board.name }}</span>
                 @if (boardAttentionCount(board.id) > 0) { <span class="board-attention-dot" aria-hidden="true"></span><span class="board-attention-count" aria-hidden="true" [kTooltip]="boardAttentionLabel(board)">{{ boardAttentionBadge(board.id) }}</span> }
@@ -400,7 +431,7 @@
             </div>
             }
             @for (board of filteredUngroupedBoards(container.workspace); track board.id) {
-            <a class="board-link guest-board-link" [class.has-attention]="boardAttentionCount(board.id) > 0" [routerLink]="['/b', board.id]" routerLinkActive="active" [attr.aria-label]="boardAttentionLabel(board)" (click)="clearBoardSearch()" (contextmenu)="openNavContextMenu($event, { label: board.name, url: '/b/' + board.id, canMarkAllRead: true, clearBoardSearch: true })">
+            <a class="board-link guest-board-link" [class.has-attention]="boardAttentionCount(board.id) > 0" [routerLink]="['/b', board.id]" routerLinkActive="active" [attr.aria-label]="boardAttentionLabel(board)" (click)="clearBoardSearch()" (contextmenu)="openNavContextMenu($event, { label: board.name, boardId: board.id, url: '/b/' + board.id, canMarkAllRead: true, clearBoardSearch: true })">
               <i aria-hidden="true" [class]="'ti ti-' + (board.icon || 'layout-kanban')" [style.color]="boardAttentionColor(board, container.workspace.workspace.id)"></i>
               <span class="nav-label">{{ board.name }}</span>
               @if (boardAttentionCount(board.id) > 0) { <span class="board-attention-dot" aria-hidden="true"></span><span class="board-attention-count" aria-hidden="true" [kTooltip]="boardAttentionLabel(board)">{{ boardAttentionBadge(board.id) }}</span> }
@@ -408,7 +439,7 @@
             }
           } @else {
             @for (item of container.boards; track item.board.id) {
-            <a class="board-link standalone-board-link guest-standalone-board-group" [class.has-attention]="boardAttentionCount(item.board.id) > 0" [routerLink]="['/b', item.board.id]" routerLinkActive="active" [attr.aria-label]="boardAttentionLabel(item.board)" (click)="clearBoardSearch()" (contextmenu)="openNavContextMenu($event, { label: item.board.name, url: '/b/' + item.board.id, canMarkAllRead: true, clearBoardSearch: true })">
+            <a class="board-link standalone-board-link guest-standalone-board-group" [class.has-attention]="boardAttentionCount(item.board.id) > 0" [routerLink]="['/b', item.board.id]" routerLinkActive="active" [attr.aria-label]="boardAttentionLabel(item.board)" (click)="clearBoardSearch()" (contextmenu)="openNavContextMenu($event, { label: item.board.name, boardId: item.board.id, url: '/b/' + item.board.id, canMarkAllRead: true, clearBoardSearch: true })">
               <i aria-hidden="true" [class]="'ti ti-' + (item.board.icon || 'layout-kanban')" [style.color]="boardAttentionColor(item.board, item.homeGroup.workspace.id)"></i>
               <span class="nav-label">{{ item.board.name }}</span>
               @if (boardAttentionCount(item.board.id) > 0) { <span class="board-attention-dot" aria-hidden="true"></span><span class="board-attention-count" aria-hidden="true" [kTooltip]="boardAttentionLabel(item.board)">{{ boardAttentionBadge(item.board.id) }}</span> }
@@ -422,7 +453,7 @@
       @if (org.ungroupedStandaloneBoards.length > 0) {
       <div class="guest-org-direct-boards">
       @for (item of org.ungroupedStandaloneBoards; track item.board.id) {
-      <a class="board-link standalone-board-link guest-standalone-board-group" [class.has-attention]="boardAttentionCount(item.board.id) > 0" [routerLink]="['/b', item.board.id]" routerLinkActive="active" [attr.aria-label]="boardAttentionLabel(item.board)" (click)="clearBoardSearch()" (contextmenu)="openNavContextMenu($event, { label: item.board.name, url: '/b/' + item.board.id, canMarkAllRead: true, clearBoardSearch: true })">
+      <a class="board-link standalone-board-link guest-standalone-board-group" [class.has-attention]="boardAttentionCount(item.board.id) > 0" [routerLink]="['/b', item.board.id]" routerLinkActive="active" [attr.aria-label]="boardAttentionLabel(item.board)" (click)="clearBoardSearch()" (contextmenu)="openNavContextMenu($event, { label: item.board.name, boardId: item.board.id, url: '/b/' + item.board.id, canMarkAllRead: true, clearBoardSearch: true })">
         <i aria-hidden="true" [class]="'ti ti-' + (item.board.icon || 'layout-kanban')" [style.color]="boardAttentionColor(item.board, item.homeGroup.workspace.id)"></i>
         <span class="nav-label">{{ item.board.name }}</span>
         @if (boardAttentionCount(item.board.id) > 0) { <span class="board-attention-dot" aria-hidden="true"></span><span class="board-attention-count" aria-hidden="true" [kTooltip]="boardAttentionLabel(item.board)">{{ boardAttentionBadge(item.board.id) }}</span> }
@@ -668,6 +699,17 @@
       <i aria-hidden="true" class="ti ti-external-link"></i>
       <span i18n="Context menu item">Open in new tab</span>
     </button>
+    @if (menu.boardId) {
+    <button type="button" class="k-menu-item nav-context-item" role="menuitem" (click)="toggleNavContextStar()" [disabled]="!online()">
+      @if (starredBoards.isStarred(menu.boardId)) {
+      <i aria-hidden="true" class="ti ti-star-off"></i>
+      <span i18n="Context menu item: remove a board from the user's starred boards">Unstar</span>
+      } @else {
+      <i aria-hidden="true" class="ti ti-star"></i>
+      <span i18n="Context menu item: add a board to the user's starred boards">Star</span>
+      }
+    </button>
+    }
     @if (menu.canMarkAllRead) {
     <button type="button" class="k-menu-item nav-context-item" role="menuitem" (click)="markAllNavContextRead()" [disabled]="!notificationsOnline()">
       <i aria-hidden="true" class="ti ti-mail-check"></i>
