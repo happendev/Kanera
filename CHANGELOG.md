@@ -11,6 +11,10 @@ All notable changes to Kanera are documented here.
 - **Reorder a whole list in one call:** AI agents and integrations can rank a board's list in one request, with the `lists.reorder` MCP tool, `kanera list reorder` in the CLI, `lists.reorder()` in the SDK, or `POST /api/v1/boards/{boardId}/lists/{listId}/reorder`. It works like dragging each card and separator you list to the top in turn: they lead the list in that order, everything else stays where it was, and nothing appears in card activity or triggers automations.
 - **Curate Up next from Team overview's panels:** with everyone in view, each person's Up next section lists their whole queue, not just its first few cards, and you can change it right there: drag a card in from their In progress or Assigned cards, drag rows to reorder, and remove one with its ×. The card stays assigned and goes back to Assigned. Selecting one teammate now always shows their queue beside their panel, and **Everyone** puts it away. On phones the queue stays in their panel instead. My overview's Up next section works the same way for your own queue.
 
+### Changed
+
+- **New look for people without a profile photo:** their generated avatar is now Kanera's own design, with brand-gradient colours, card-shaped characters and the odd smile. Everyone keeps a stable avatar of their own, and colours adjust to read well in every theme.
+
 ### Fixed
 
 - Shift+Enter line breaks no longer leave stray `\` characters after saving. Older text with stray backslashes is repaired the next time it's saved.

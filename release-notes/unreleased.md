@@ -12,6 +12,10 @@ When an AI agent works on a card, its card activity now shows the work run by ru
 - [Team Cards] Reorder, add and remove cards in each person's Up next right in Team overview
 - [Security] Single sign-on with your organisation's OpenID Connect identity provider, such as Okta, Microsoft Entra ID or Google Workspace, for people at your verified email domains. On Kanera Cloud it's part of Pro
 
+## Improvements
+
+- [Appearance] People without a profile photo get a new Kanera-designed avatar that reads well in every theme
+
 ## Bug fixes
 
 - [Editor] Shift+Enter line breaks no longer leave stray backslashes after saving
