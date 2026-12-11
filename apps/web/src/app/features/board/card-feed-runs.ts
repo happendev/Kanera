@@ -70,6 +70,10 @@ function findWindow(windows: readonly RunWindow[], item: CardFeedItem): RunWindo
  *
  * `all` must include rows the feed hides (agentRun:started), since start times come from them.
  * Progress notes (agentRun:progress) carry their run id and join that run directly.
+ *
+ * Card moves never join a run. A run starts collapsed, and a card changing list is the one change a
+ * person following the card must always see, whoever made it; the move stays in the main feed at
+ * its own time.
  */
 export function arrangeFeedRuns(visible: readonly CardFeedItem[], all: readonly CardFeedItem[]): FeedRunArrangement[] {
   const startRows = new Map<string, CardFeedItem>();
@@ -101,6 +105,7 @@ export function arrangeFeedRuns(visible: readonly CardFeedItem[], all: readonly 
   for (const item of visible) {
     const ownRunId = payloadRunId(item);
     if (ownRunId && item.type === "activity" && item.data.action !== "agentRun:progress") continue;
+    if (item.type === "activity" && item.data.action === "moved") continue;
     // Progress notes name their run, so they need no time matching.
     const run = ownRunId ? windowById.get(ownRunId) : findWindow(windows, item);
     if (!run) continue;

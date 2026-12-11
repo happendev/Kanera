@@ -57,6 +57,17 @@ describe("arrangeFeedRuns", () => {
     expect(shape(items)).toEqual(["plain:a5", "header:a4", "member:a3", "plain:a2"]);
   });
 
+  it("keeps the agent's card moves in the main feed, so a collapsed run never hides them", () => {
+    seq = 0;
+    const items = [
+      activity(0, "agentRun:started", claude, { runId: "r1" }), // a1
+      activity(1, "updated", claude), // a2
+      activity(2, "moved", claude, { fromListId: "l1", toListId: "l2" }), // a3
+      activity(3, "agentRun:ended", claude, { runId: "r1" }), // a4
+    ];
+    expect(shape(items)).toEqual(["header:a4", "member:a2", "plain:a3"]);
+  });
+
   it("does not mix two agents' runs that overlap in time", () => {
     seq = 0;
     const codex = { kind: "agent" as const, agent: "Codex" };
