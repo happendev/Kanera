@@ -36,6 +36,22 @@ describe("DescriptionViewerComponent mentions", () => {
     };
   }
 
+  it("trims blank paragraphs around comments stored before the API trimmed them", async () => {
+    const padded = "&nbsp;\n\ngreat to hear!\n\n&nbsp;\n\n&nbsp;";
+    // Descriptions keep their deliberate empty paragraphs.
+    const description = await render(padded);
+    expect(description.el.querySelectorAll("p")).toHaveLength(4);
+
+    TestBed.resetTestingModule();
+    const comment = await render(padded);
+    comment.fixture.componentRef.setInput("trimBlank", true);
+    comment.fixture.detectChanges();
+    await comment.fixture.whenStable();
+    const paragraphs = comment.el.querySelectorAll("p");
+    expect(paragraphs).toHaveLength(1);
+    expect(paragraphs[0]?.textContent).toBe("great to hear!");
+  });
+
   it("sanitizes markup around mention labels", async () => {
     const { el } = await render("@[<img src=x onerror=alert(1)>](kanera-user:123e4567-e89b-12d3-a456-426614174000)");
 

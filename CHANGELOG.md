@@ -19,6 +19,7 @@ All notable changes to Kanera are documented here.
 
 ### Fixed
 
+- **No more empty space under short comments:** blank lines typed before or after a comment trimmed.
 - Shift+Enter line breaks no longer leave stray `\` characters after saving. Older text with stray backslashes is repaired the next time it's saved.
 - MCP hosts that leave out the `resource` parameter when refreshing an OAuth token, such as Google Antigravity, no longer disconnect when the access token expires.
 - PDF attachments now open in the preview where the browser has no built-in PDF viewer and showed a broken-file icon.

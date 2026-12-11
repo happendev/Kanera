@@ -16,7 +16,7 @@ import { AutofocusDirective } from "../../shared/autofocus.directive";
 import { AvatarComponent } from "../../shared/avatar.component";
 import { DraftBannerComponent } from "../../shared/draft-banner.component";
 import { formatDate } from "../../shared/date-format";
-import { hasMarkdownContent } from "../../shared/markdown-content";
+import { hasMarkdownContent } from "@kanera/shared/markdown-content";
 import type { PickerGroup } from "../../shared/picker-list.component";
 import { PickerListComponent } from "../../shared/picker-list.component";
 import { TooltipDirective } from "../../shared/tooltip.directive";

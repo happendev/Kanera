@@ -964,3 +964,40 @@ function assertSignedGuestAvatar(value: string | null | undefined, guestClientId
   assert.ok(avatar.searchParams.get("t"));
   assert.ok(avatar.searchParams.get("e"));
 }
+
+void test("comment writes drop the blank paragraphs around the body and reject blank-only bodies", async () => {
+  // The web editor saves an empty paragraph as `&nbsp;`, which `trim()` keeps; stored as-is it
+  // pads every thread, notification quote and email excerpt for that comment.
+  const app = await buildIntegrationServer();
+  const { accessToken: ownerToken, user: owner } = await signupOwner(app, { orgName: "Acme Blank Comment", email: "owner-blank-comment@example.com" });
+  const auth = { authorization: `Bearer ${ownerToken}` };
+  const workspaceCreated = await app.inject({ method: "POST", url: "/workspaces", headers: auth, payload: { name: "Delivery" } });
+  assert.equal(workspaceCreated.statusCode, 201);
+  const workspace = workspaceCreated.json<{ id: string }>();
+  const [list] = await db.select().from(lists).where(eq(lists.workspaceId, workspace.id)).limit(1);
+  assert.ok(list);
+  const [board] = await db.insert(boards).values({ workspaceId: workspace.id, name: "Board", position: "1000.0000000000" }).returning();
+  assert.ok(board);
+  const [card] = await db.insert(cards).values({ listId: list.id, boardId: board.id, title: "Blank lines", position: "1000.0000000000", createdById: owner.id }).returning();
+  assert.ok(card);
+
+  const created = await app.inject({ method: "POST", url: `/cards/${card.id}/comments`, headers: auth, payload: { body: "&nbsp;\n\ngreat to hear!\n\n&nbsp;\n\n&nbsp;\n" } });
+  assert.equal(created.statusCode, 201, created.body);
+  const comment = created.json<{ id: string; body: string }>();
+  assert.equal(comment.body, "great to hear!");
+
+  const edited = await app.inject({ method: "PATCH", url: `/comments/${comment.id}`, headers: auth, payload: { body: "One\n\n&nbsp;\n\n&nbsp;\n\nTwo\n\n<br>" } });
+  assert.equal(edited.statusCode, 200, edited.body);
+  assert.equal(edited.json<{ body: string }>().body, "One\n\n&nbsp;\n\nTwo");
+
+  const bulk = await app.inject({ method: "POST", url: `/boards/${board.id}/comments/bulk/create`, headers: auth, payload: { comments: [{ cardId: card.id, body: "Bulk note\n\n&nbsp;" }] } });
+  assert.equal(bulk.statusCode, 201, bulk.body);
+  assert.equal(bulk.json<{ comments: Array<{ body: string }> }>().comments[0]?.body, "Bulk note");
+
+  const blank = await app.inject({ method: "POST", url: `/cards/${card.id}/comments`, headers: auth, payload: { body: "&nbsp;\n\n\\\n" } });
+  assert.equal(blank.statusCode, 400, blank.body);
+  const stored = await db.select({ body: comments.body }).from(comments).where(eq(comments.cardId, card.id));
+  assert.deepEqual(stored.map((row) => row.body).sort(), ["Bulk note", "One\n\n&nbsp;\n\nTwo"]);
+
+  await app.close();
+});

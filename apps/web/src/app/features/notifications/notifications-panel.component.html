@@ -261,7 +261,7 @@
           }
           @if (n.commentBody) {
           <div class="notif-comment-body">
-            <k-description-viewer [value]="n.commentBody" [workspaceId]="n.workspaceId" [mentionMembers]="mentionMembers()" [compact]="true" [handleImageClicks]="false" />
+            <k-description-viewer [value]="n.commentBody" [trimBlank]="true" [workspaceId]="n.workspaceId" [mentionMembers]="mentionMembers()" [compact]="true" [handleImageClicks]="false" />
           </div>
           }
           @if (n.attachment) {

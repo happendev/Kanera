@@ -3308,7 +3308,7 @@
     "apps/api/src/modules/clients/routes.ts": "7f767544927579df650285af990d2ff0c86d4feed1308f9ac8ed6dcad1774724",
     "apps/api/src/modules/clients/storage.ts": "83ca11d4eadc29c6307f5812f6d7be354add723ea34a524a0cda58fcc3b8b47d",
     "apps/api/src/modules/clients/users.ts": "b40fe28bb8cc067c0844f648b7449d66fc85ebe966ad15920f80d9ca36fc0252",
-    "apps/api/src/modules/comments/routes.ts": "0cb3eb034ff960dec961bc6552784600e19a1d1ea5ed05bde7496f2ef49bac88",
+    "apps/api/src/modules/comments/routes.ts": "2fd90a26b2c62507a4fe61a6a5c868dcc8ff54c298d4317f9a4077f4473eccd4",
     "apps/api/src/modules/custom-fields/routes.ts": "f69fa470ca08e20f4d44188ace0bb40cb60265a704b3433553ed1d33078755bc",
     "apps/api/src/modules/external-links/routes.ts": "741784d68f356d6c405998e0f43b321b0384a14f0d66c9baab37103ff1d5a4f2",
     "apps/api/src/modules/github-links/routes.ts": "26d486c46a5479de890afb741fc88ea555c598eb67eb1fe11fb4f9c393579d61",
@@ -3426,7 +3426,7 @@
     "apps/api/src/modules/imports/kanera-importer.ts": "dbbbb2c94f4b9c56fcc60a40bbd410ecd319ff429ce052cf577c07b2cfe1399c",
     "apps/api/src/modules/imports/csv/derive.ts": "da2ab298f482ae0e0b3f79c185ed2e952681a1b937b9b97bffb50fd5336e5ffa",
     "apps/api/src/modules/imports/trello-attachment-download.ts": "4640eb115653842ee6f0537a0813fc16c61b3dea6880b1f1850aaabe689de040",
-    "apps/web/src/app/features/board/description-viewer.component.ts": "acf6c27c1c87f54c176057e087b6cbd6af57ffa978917821c096dc980c34bb39",
+    "apps/web/src/app/features/board/description-viewer.component.ts": "adbb2637ac7effe9a61bd4915be22aa9148fecfa65e45afef710e8af09ab00cc",
     "apps/api/src/modules/boards/board-queries.ts": "5b8e7c230f94b101c2b5b945293883d8761a4f8b67cb404c3720a904635d4c27",
     "apps/api/src/lib/work-done.ts": "37f26267ba14a39015884d142e92f9ab6cc3cd3539f1e31e80694241b031d24b",
     "packages/shared/src/schema/_icon-text.ts": "67ee8d2ba5512740e9fff3fb38d33c71a6e340b5af09663f527176aa895c3afc",
@@ -5502,7 +5502,7 @@
       "cookies": "v66f21e980a63"
     },
     "apps/api/src/modules/comments/routes.ts#http:PATCH /comments/:id": {
-      "handlerSha256": "3f616ddc91feba2e6ae17f09341dd0826f544653ed1eea7f5ea3700a346774a6",
+      "handlerSha256": "18bb5dfc552aea227eadf5ad1c32d88dde3891904f653753c923e9a9004388b4",
       "params": "va9992c65e65d",
       "query": "v322750628d67",
       "body": "va3e2307d8f27",
@@ -5510,7 +5510,7 @@
       "cookies": "v66f21e980a63"
     },
     "apps/api/src/modules/comments/routes.ts#http:POST /boards/:boardId/comments/bulk/create": {
-      "handlerSha256": "1138bc4d17696a0724c995aafcab49016893bd986936361bca5765f4817d3e26",
+      "handlerSha256": "f29f1ac27c851dc3157cd0ce387c6c663f162b8131b51c32a82bef9d3f382cae",
       "params": "v2142c98f60b6",
       "query": "v322750628d67",
       "body": "vfb18c62b6c28",
@@ -5526,7 +5526,7 @@
       "cookies": "v66f21e980a63"
     },
     "apps/api/src/modules/comments/routes.ts#http:POST /cards/:id/comments": {
-      "handlerSha256": "ee15ca311cb5ce19740566ce475029e6f54fa6702c5a3804692f702404632dec",
+      "handlerSha256": "3e420a9e5b6c877e0884aa35b47c16b3d5013a2c45135a21247328e9172e76c9",
       "params": "va9992c65e65d",
       "query": "v322750628d67",
       "body": "vd58cd0ad1665",

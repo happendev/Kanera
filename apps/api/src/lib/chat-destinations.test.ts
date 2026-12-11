@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { ChatDeliveryPayload, WebhookEndpoint } from "@kanera/shared/schema";
-import { buildChatRequest, encryptChatDestinationConfig } from "./chat-destinations.js";
+import { buildChatRequest, chatContentExcerpt, encryptChatDestinationConfig } from "./chat-destinations.js";
 
 function endpoint(provider: "slack" | "discord" | "telegram" | "zulip", encryptedConfig: string): WebhookEndpoint {
   return {
@@ -113,4 +113,10 @@ void test("chat retries use the queued language and preserve user text across pr
     const legacy = requestBody(buildChatRequest(target, payload).init);
     assert.match(legacy, /commented on a card/);
   }
+});
+
+test("comment excerpts drop the editor's blank-paragraph and line-break markers", () => {
+  // The editor saves an empty paragraph as `&nbsp;` and Shift+Enter as a line-ending backslash;
+  // neither may reach a chat preview as literal text.
+  assert.equal(chatContentExcerpt("great to hear!\\\nsee you\n\n&nbsp;\n\n<br>"), "great to hear! see you");
 });

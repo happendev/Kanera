@@ -1,6 +1,6 @@
 import { sessionStorageBlocked } from "../../core/browser/session-storage";
 import { STORAGE_KEYS } from "../../core/browser/browser-contracts";
-import { hasMarkdownContent } from "../../shared/markdown-content";
+import { hasMarkdownContent } from "@kanera/shared/markdown-content";
 import type { DueDateSlot } from "./due-date.util";
 
 /**

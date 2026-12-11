@@ -191,6 +191,12 @@ export const de: ErrorCatalog = {
     "Anker für die Board-Reihenfolge nicht gefunden.",
   "boardId is required":
     "boardId ist erforderlich.",
+  "boardIds must be unique":
+    "boardIds müssen eindeutig sein.",
+  "starred board limit reached":
+    "Du hast die maximale Anzahl markierter Boards erreicht.",
+  "starred boards changed":
+    "Deine markierten Boards haben sich geändert. Lade neu und versuche es erneut.",
   "callback verification failed":
     "Die Callback-Überprüfung ist fehlgeschlagen.",
   "cannot change an inherited board admin role":
@@ -203,6 +209,8 @@ export const de: ErrorCatalog = {
     "Du kannst nicht auf deinen eigenen Anhang reagieren.",
   "cannot react to your own comment":
     "Du kannst nicht auf deinen eigenen Kommentar reagieren.",
+  "comment body must contain visible text":
+    "Der Kommentar muss sichtbaren Text enthalten.",
   "cannot remove an inherited board admin":
     "Ein geerbter Board-Admin kann nicht entfernt werden.",
   "cannot remove or downgrade the last workspace admin":

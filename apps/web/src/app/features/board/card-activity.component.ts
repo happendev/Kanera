@@ -31,7 +31,7 @@ import { AnchoredPanelDirective } from "../../shared/anchored-panel.directive";
 import { AvatarComponent } from "../../shared/avatar.component";
 import { SystemAvatarComponent } from "../../shared/system-avatar.component";
 import { DraftBannerComponent } from "../../shared/draft-banner.component";
-import { hasMarkdownContent } from "../../shared/markdown-content";
+import { hasMarkdownContent, trimBlankMarkdown } from "@kanera/shared/markdown-content";
 import { TooltipDirective } from "../../shared/tooltip.directive";
 import { ToastService } from "../../shared/toast.service";
 import { BoardState } from "./board-state";
@@ -724,7 +724,7 @@ export class CardActivityComponent {
   }
 
   async submitComment(event: EditorSaveEvent) {
-    const body = event.markdown.trim();
+    const body = trimBlankMarkdown(event.markdown);
     // Blank lines and hard breaks serialise to markdown that survives trim() but renders as nothing.
     if (!hasMarkdownContent(body)) {
       this.newCommentEditor()?.setSaving(false);
@@ -839,7 +839,7 @@ export class CardActivityComponent {
   }
 
   async saveEditComment(id: string, event: EditorSaveEvent) {
-    const body = event.markdown.trim();
+    const body = trimBlankMarkdown(event.markdown);
     // Emptying a comment down to blank lines is not an edit worth saving; keep the editor open.
     if (!hasMarkdownContent(body)) {
       this.editCommentEditor()?.setSaving(false);

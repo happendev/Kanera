@@ -28,6 +28,7 @@
     "./card-relations": "./src/lib/card-relations.ts",
     "./time-in-progress": "./src/lib/time-in-progress.ts",
     "./schedule": "./src/lib/schedule.ts",
+    "./markdown-content": "./src/markdown-content.ts",
     "./activity-summary": "./src/lib/activity-summary.ts",
     "./icons": "./src/tabler-icons.ts",
     "./work-vocabulary": "./src/work-vocabulary.ts",
