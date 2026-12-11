@@ -180,6 +180,29 @@
         }
       </div>
     </div>
+    } @else if (item.kind === 'fold') {
+    <div class="activity-item activity-fold" [class.run-open]="item.expanded">
+      <div class="activity-avatar">
+        <k-avatar [url]="item.data.actorAvatarUrl" [name]="item.data.actorName" [size]="32" [userId]="item.data.actorKind === 'user' ? item.data.actorId : null" [workspaceId]="workspaceId()" [showPresence]="showAuthorPresence(item.data.actorKind, item.data.actorId)" [profile]="true" />
+      </div>
+      <div class="activity-content">
+        <div class="activity-head">
+          <span class="activity-text">
+            @if (item.actorText) {
+            <strong class="activity-actor">{{ item.actorText }}</strong>
+            }
+            @if (item.data.actorKind === 'agent') {
+            <span class="via-agent" [kTooltip]="doneByAgentTooltip(item.data.agentName, item.data.actorName)"><i aria-hidden="true" class="ti" [class]="item.data.agentName | agentIcon"></i>{{ viaAgentLabel(item.data.agentName) }}</span>
+            }
+            <span [innerHTML]="item.html"></span>
+            &ngsp;<button type="button" class="fold-toggle" [attr.aria-expanded]="item.expanded" (click)="toggleFold(item.foldId)">
+              @if (item.expanded) {<ng-container i18n="Button: collapse the long description">Show less</ng-container>} @else {<ng-container i18n="Button: expand the long description">Show more</ng-container>}
+            </button>
+          </span>
+        </div>
+        <span class="activity-date fold-span">{{ item.timeText }}</span>
+      </div>
+    </div>
     } @else {
     <div class="activity-item" [class.is-system]="item.isSystem" [class.is-mirror]="item.isMirror" [class.run-member]="item.runMember" [class.run-last]="item.runMember === 'last'" [class.run-open]="item.runHeader && !item.runHeader.collapsed">
       @if (item.isMirror) {

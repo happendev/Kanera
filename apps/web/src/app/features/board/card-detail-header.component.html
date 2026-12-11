@@ -19,12 +19,13 @@
       <i aria-hidden="true" [class]="vm.card().completedAt ? (vm.completionTickedCardId() === vm.card().id ? 'ti ti-circle-check is-drawing' : 'ti ti-circle-check') : 'ti ti-circle'"></i>
     </button>
     }
+    <!-- Header actions read as two groups: what you do to the card (key, link, watch, reminder, the
+         ··· menu, which also holds Archive) and, past a divider, what you do to this window (expand,
+         close). The key is a chip because it is a value people copy into commits and chat. -->
     @if (vm.showCardKeys()) {
-    <button type="button" class="card-key" (click)="vm.copyCardKey()" [kTooltip]="vm.labels.copyKey(vm.card().key)">{{ vm.card().key }}</button>
-    }
-    @if (vm.canToggle()) {
-    <button class="ghost icon layout-mode-btn" (click)="vm.toggleLayoutMode()" [attr.aria-label]="vm.mode() === 'modal' ? vm.labels.collapseToPanel : vm.labels.expandToModal" [kTooltip]="vm.mode() === 'modal' ? vm.labels.collapseToPanel : vm.labels.expandToModal">
-      <i aria-hidden="true" class="ti" [class.ti-arrows-diagonal-minimize-2]="vm.mode() === 'modal'" [class.ti-arrows-diagonal]="vm.mode() !== 'modal'"></i>
+    <button type="button" class="card-key-chip" (click)="vm.copyCardKey()" [attr.aria-label]="vm.labels.copyKey(vm.card().key)" [kTooltip]="vm.labels.copyKey(vm.card().key)">
+      <span class="card-key-chip-text">{{ vm.card().key }}</span>
+      <i aria-hidden="true" class="ti ti-copy"></i>
     </button>
     }
     <button class="ghost icon share-btn" (click)="vm.copyCardLink()" aria-label="Copy card link" i18n-aria-label kTooltip="Copy card link" i18n-kTooltip>
@@ -111,14 +112,22 @@
         </div>
         }
         }
+        <div class="card-actions-divider" role="separator"></div>
+        <!-- No inline confirm: archiving fires at once and the toast offers Undo. -->
+        <button class="card-actions-item is-danger" (click)="vm.actionsMenuOpen.set(false); vm.setArchived(true)" [disabled]="vm.archiving() || !vm.canEdit()">
+          <i aria-hidden="true" class="ti ti-archive"></i>
+          <span i18n>Archive card</span>
+        </button>
       </div>
       }
     </div>
-    <!-- No inline confirm: archiving fires at once and the toast offers Undo. -->
-    <button class="ghost icon danger" (click)="vm.setArchived(true)" [disabled]="vm.archiving() || !vm.canEdit()" aria-label="Archive card" i18n-aria-label kTooltip="Archive card" i18n-kTooltip>
-      <i aria-hidden="true" class="ti ti-archive"></i>
-    </button>
     }
+    }
+    <span class="header-actions-divider" aria-hidden="true"></span>
+    @if (vm.canToggle()) {
+    <button class="ghost icon layout-mode-btn" (click)="vm.toggleLayoutMode()" [attr.aria-label]="vm.mode() === 'modal' ? vm.labels.collapseToPanel : vm.labels.expandToModal" [kTooltip]="vm.mode() === 'modal' ? vm.labels.collapseToPanel : vm.labels.expandToModal">
+      <i aria-hidden="true" class="ti" [class.ti-arrows-diagonal-minimize-2]="vm.mode() === 'modal'" [class.ti-arrows-diagonal]="vm.mode() !== 'modal'"></i>
+    </button>
     }
     <button class="ghost icon close-btn" (click)="vm.requestClose()" aria-label="Close" i18n-aria-label="Button: close the card detail">
       <i aria-hidden="true" class="ti ti-x"></i>
@@ -140,17 +149,33 @@
   <div class="panel-subheader">
     @if (vm.canEditRole()) {
     <div class="move-list-wrap">
-      <button type="button" class="move-list-btn" [class.is-active]="vm.moveToListOpen()" [disabled]="!vm.canEdit()" (click)="vm.toggleMoveToList($event)" kTooltip="Move to a different list" i18n-kTooltip>
-        <i aria-hidden="true" [class]="'ti ti-' + (vm.currentList()?.icon || 'list')" [style.color]="vm.currentList()?.color ? 'var(--color-' + vm.currentList()?.color + ')' : null"></i>
+      <!-- The list wears its own colour (list-chip) and a caret, so it reads as "move" at a glance. -->
+      <button type="button" class="move-list-btn" [class.is-active]="vm.moveToListOpen()" [disabled]="!vm.canEdit()" (click)="vm.toggleMoveToList($event)" kTooltip="Move to a different list" i18n-kTooltip
+        [style.--list-color]="vm.currentList()?.color ? 'var(--color-' + vm.currentList()?.color + ')' : null" [attr.aria-expanded]="vm.moveToListOpen()">
+        <i aria-hidden="true" [class]="'ti ti-' + (vm.currentList()?.icon || 'list')"></i>
         <span class="move-list-name">{{ vm.currentList()?.name ?? '…' }}</span>
+        <i aria-hidden="true" class="ti ti-chevron-down move-caret"></i>
       </button>
     </div>
     }
     @if (vm.boardSummary(); as board) {
-    <button type="button" class="card-board-badge is-clickable" (click)="vm.goToBoard()" [attr.aria-label]="vm.labels.goToBoard(board.name)">
-      <k-board-icon [icon]="board.icon" [color]="board.iconColor" [size]="16" />
-      <span class="card-board-name">{{ board.name }}</span>
-    </button>
+    <!-- The chip itself opens the board (the way back from Global Work); its caret moves the card,
+         so going to the board and moving off it stay two separate, unambiguous taps. -->
+    <div class="card-board-chip" [class.has-move]="vm.canEditRole() && vm.canMoveToBoard()">
+      <button type="button" class="card-board-badge is-clickable" (click)="vm.goToBoard()" [attr.aria-label]="vm.labels.goToBoard(board.name)">
+        <k-board-icon [icon]="board.icon" [color]="board.iconColor" [size]="16" />
+        <span class="card-board-name">{{ board.name }}</span>
+      </button>
+      @if (vm.canEditRole() && vm.canMoveToBoard()) {
+      <button type="button" class="card-board-move" [class.is-active]="vm.boardMovePickerAt() === 'subheader'" [disabled]="!vm.canEdit()" (click)="vm.toggleBoardMovePicker('subheader', $event)"
+        aria-label="Move to board" i18n-aria-label="Button: move the card to another board" kTooltip="Move to board" i18n-kTooltip="Button: move the card to another board" [attr.aria-expanded]="vm.boardMovePickerAt() === 'subheader'">
+        <i aria-hidden="true" class="ti ti-chevron-down"></i>
+      </button>
+      @if (vm.boardMovePickerAt() === 'subheader') {
+      <k-board-picker [sourceBoardId]="vm.boardId()" [excludeBoardId]="vm.boardId()" title="Move to board" i18n-title="Picker heading" (pick)="vm.moveToBoard($event)" (close)="vm.boardMovePickerAt.set(null)" />
+      }
+      }
+    </div>
     }
   </div>
   }

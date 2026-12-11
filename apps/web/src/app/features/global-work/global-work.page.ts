@@ -4,7 +4,6 @@ import { ToastService } from "../../shared/toast.service";
 import type { OnDestroy, OnInit } from "@angular/core";
 import { ChangeDetectionStrategy, Component, ElementRef, computed, effect, inject, input, signal, untracked, viewChild } from "@angular/core";
 import { NgTemplateOutlet } from "@angular/common";
-import { FitLabelsDirective } from "../../shared/fit-labels.directive";
 import { Router } from "@angular/router";
 import { cardPath } from "@kanera/shared/card-links";
 import type {
@@ -49,6 +48,8 @@ import { BoardState, type AnySeparator } from "../board/board-state";
 import { CardComposerDialogComponent, type CardComposerSeed } from "../board/card-composer.dialog";
 import { formatDueDate, isOverdue } from "../board/due-date.util";
 import { FilterBarComponent } from "../board/table-view/filter-bar.component";
+import { ToolbarMenuComponent } from "../../shared/toolbar-menu.component";
+import { ViewTabsComponent } from "../../shared/view-tabs.component";
 import { ListComponent, type BulkCardMenuPayload, type BulkCardSelectionPayload, type BulkListSelectionPayload, type CardDropPayload, type SeparatorDropPayload, type StartAddPayload } from "../board/list.component";
 import { WorkDoneViewComponent } from "../board/work-done-view/work-done-view.component";
 import { workDoneLayoutState } from "../board/work-done-view/work-done-preferences";
@@ -130,7 +131,7 @@ type TotalsFilter = "overdueOnly" | "dueSoonOnly" | "completedOnly";
 @Component({
   selector: "k-global-work",
   standalone: true,
-  imports: [BoardTimelineViewComponent, EmptyStateComponent, FitLabelsDirective, NgTemplateOutlet,
+  imports: [BoardTimelineViewComponent, EmptyStateComponent, NgTemplateOutlet, ToolbarMenuComponent, ViewTabsComponent,
     AnchoredPanelDirective,
     AnchoredPickerPopover,
     BoardBackgroundPopover,
@@ -269,6 +270,64 @@ export class GlobalWorkPage implements OnInit, OnDestroy {
    */
   /** By template ref, not class, so the deferred Table stays out of this page's eager bundle. */
   protected readonly tableView = viewChild<BoardTableViewComponent>("tableView");
+  /**
+   * The displays whose own controls ride in this page's toolbar (hostRendersControls): their
+   * view-controls and Display-menu templates, read by template ref like the table's.
+   */
+  protected readonly calendarView = viewChild<BoardCalendarViewComponent>("calendarView");
+  protected readonly timelineView = viewChild<BoardTimelineViewComponent>("timelineView");
+  protected readonly dependencyMap = viewChild<DependencyMapComponent>("dependencyMap");
+  protected readonly workDoneView = viewChild<WorkDoneViewComponent>("workDoneView");
+  protected readonly workToolbar = viewChild<PageToolbarComponent>("workToolbarRef");
+  private readonly workChrome = viewChild<ElementRef<HTMLElement>>("workChrome");
+  /**
+   * The pinned chrome's height, as `--work-chrome-height`, so content that pins its own heading
+   * while the page scrolls (Team overview's column heads) stops just under the chrome. It wraps and
+   * folds with the width, so it is measured rather than assumed.
+   */
+  protected readonly chromeHeight = signal(0);
+
+  /**
+   * The phone header (the board's breakpoint): one row of menu, name with its display menu, then
+   * search, filter and the bell, the query bar folded behind those two icons.
+   */
+  readonly phoneHeader = mediaQuerySignal("(max-width: 720px)");
+  /**
+   * Above the phone header the displays hand their controls to the toolbar; on a phone they keep
+   * their own row with the content, which is where a narrow screen has room for them.
+   */
+  readonly viewControlsHosted = computed(() => !this.phoneHeader());
+  /** Phone header: whether the search row is showing. It stays while a query is set. */
+  readonly phoneSearchOpen = signal(false);
+  readonly phoneSearchShown = computed(() => this.phoneSearchOpen() || !!this.state.definition().filters.q);
+
+  /** Displays with something in Display: the kanban's Compact cards, or a hosted display's rows. */
+  readonly displayMenuAvailable = computed(() => {
+    const display = this.effectiveDisplay();
+    if (display === "board") return true;
+    if (display === "table" || display === "overview") return false;
+    return this.viewControlsHosted();
+  });
+
+  readonly completedMenuLabel = computed(() => this.hideCompleted()
+    ? $localize`:Toolbar button - completed cards are hidden from the view; opens the completed menu:Completed: hidden`
+    : $localize`:Toolbar button - recently completed cards show in the view; opens the completed menu:Completed: shown`);
+
+  /** "Group: List", the board's words for the same Timeline grouping trigger. */
+  readonly timelineGroupTriggerLabel = computed(() => {
+    const groupBy = this.timelineGroupByState.groupBy();
+    const option = this.timelineGroupByState.options.find((candidate) => candidate.id === groupBy);
+    return $localize`:Toolbar button showing the current grouping:Group: ${option?.label ?? groupBy}:grouping:`;
+  });
+
+  togglePhoneSearch(): void {
+    if (this.phoneSearchShown() && !this.state.definition().filters.q) {
+      this.phoneSearchOpen.set(false);
+      return;
+    }
+    this.phoneSearchOpen.set(true);
+    requestAnimationFrame(() => this.el.nativeElement.querySelector<HTMLInputElement>("k-page-toolbar k-search-field .sf-input")?.focus());
+  }
   readonly usesTableFrame = computed(() => this.effectiveDisplay() === "table" || this.effectiveDisplay() === "timeline");
   readonly collapsedWorkspaceIds = computed(() =>
     new Set(this.state.definition().collapsedWorkspaceIds)
@@ -1042,6 +1101,13 @@ export class GlobalWorkPage implements OnInit, OnDestroy {
   readonly inProgressEnabled = computed(() => this.state.catalog().boards.some((board) => board.inProgressEnabled !== false));
 
   constructor() {
+    effect((onCleanup) => {
+      const chrome = this.workChrome()?.nativeElement;
+      if (!chrome) return;
+      const observer = new ResizeObserver(() => this.chromeHeight.set(chrome.offsetHeight));
+      observer.observe(chrome);
+      onCleanup(() => observer.disconnect());
+    });
     document.addEventListener("keydown", this.handleDocumentKeydown);
     document.addEventListener("keydown", this.handleSelectionEscape, true);
     effect(() => {
@@ -1209,7 +1275,11 @@ export class GlobalWorkPage implements OnInit, OnDestroy {
     // alone while that modal is open instead of pulling focus back into the page behind it.
     if (this.selectedCard()) return;
     event.preventDefault();
-    // Search stays outside the toolbar's collapsing controls, so it is focusable at every width.
+    // On a phone the search row opens first; elsewhere it is always in the query bar.
+    if (this.phoneHeader() && !this.phoneSearchShown()) {
+      this.togglePhoneSearch();
+      return;
+    }
     const input = this.el.nativeElement.querySelector<HTMLInputElement>('k-search-field .sf-input');
     input?.focus();
   }

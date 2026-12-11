@@ -3,8 +3,10 @@ import path from "node:path";
 import type { APIResponse, Page } from "@playwright/test";
 import { expect, test } from "./support/fixtures";
 
-// A band's own mark-read clears that band and only that band. The day test also checks the user's other open
-// tab drops the band through realtime without reloading. Older days need backdated rows, which only
+// A band's own mark-read clears that band and only that band. Bands belong to the history tabs (the
+// Unread inbox is split by who caused each notification instead), so these run on All, where a cleared
+// band stays listed as read. The day test also checks the user's other open tab follows through
+// realtime without reloading. Older days need backdated rows, which only
 // the database can make, so the setup writes created_at directly.
 
 async function json<T>(response: APIResponse): Promise<T> {
@@ -46,8 +48,10 @@ test("mark day as read clears one day band and the other tab follows live", asyn
     WHERE id IN (${older.map((id) => `'${id}'`).join(",")})`)).toBe("UPDATE 2");
 
   const band = (target: Page, title: string) => target.locator(".notif-group").filter({ hasText: title });
+  const unreadIn = (target: Page, title: string) => band(target, title).locator(".notif-item:not(.is-read)");
   const openDrawer = async (target: Page) => {
     await target.getByRole("button", { name: /^Notifications/ }).click();
+    await target.getByRole("group", { name: "Read state" }).getByRole("button", { name: "All", exact: true }).click();
     await expect(band(target, titles[0]!)).toBeVisible();
   };
 
@@ -63,10 +67,12 @@ test("mark day as read clears one day band and the other tab follows live", asyn
   await expect(band(page, titles[2]!).getByRole("button", { name: "Mark day as read" })).toBeVisible();
   await olderBand.getByRole("button", { name: "Mark day as read" }).click();
 
-  await expect(olderBand).toHaveCount(0);
-  await expect(band(page, titles[2]!)).toBeVisible();
-  await expect(band(sibling, titles[0]!)).toHaveCount(0);
-  await expect(band(sibling, titles[2]!)).toBeVisible();
+  // The band stays on All, read, and loses its button; today's band is untouched.
+  await expect(unreadIn(page, titles[0]!)).toHaveCount(0);
+  await expect(olderBand.getByRole("button", { name: "Mark day as read" })).toHaveCount(0);
+  await expect(unreadIn(page, titles[2]!)).toHaveCount(1);
+  await expect(unreadIn(sibling, titles[0]!)).toHaveCount(0);
+  await expect(unreadIn(sibling, titles[2]!)).toHaveCount(1);
 
   await expect.poll(async () => (await unreadFor()).map((n) => n.id)).toEqual([today]);
 });
@@ -92,13 +98,18 @@ test("grouped by board, mark board as read clears that board's band only", async
 
   await signIn(page, "marcus");
   await page.getByRole("button", { name: /^Notifications/ }).click();
+  await page.getByRole("group", { name: "Read state" }).getByRole("button", { name: "All", exact: true }).click();
+  // Grouping sits behind the Filter button with search and the board and user filters.
+  await page.getByRole("dialog", { name: "Notifications", exact: true }).getByRole("button", { name: "Filter", exact: true }).click();
   await page.getByRole("combobox", { name: "Group notifications" }).selectOption("board");
   const band = (title: string) => page.locator(".notif-group").filter({ hasText: title });
+  const unreadIn = (title: string) => band(title).locator(".notif-item:not(.is-read)");
   await expect(band(titles[0]!)).toContainText(titles[1]!);
   await expect(band(titles[0]!)).not.toContainText(titles[2]!);
 
   await band(titles[0]!).getByRole("button", { name: "Mark board as read" }).click();
-  await expect(band(titles[0]!)).toHaveCount(0);
-  await expect(band(titles[2]!)).toBeVisible();
+  await expect(unreadIn(titles[0]!)).toHaveCount(0);
+  await expect(band(titles[0]!).getByRole("button", { name: "Mark board as read" })).toHaveCount(0);
+  await expect(unreadIn(titles[2]!)).toHaveCount(1);
   await expect.poll(async () => (await unreadFor()).map((n) => n.id)).toEqual([otherBoardRow]);
 });

@@ -1,10 +1,14 @@
 import { CdkTrapFocus } from "@angular/cdk/a11y";
 import { ChangeDetectionStrategy, Component, computed, effect, HostListener, inject, signal, input } from "@angular/core";
 import { Router, RouterLink } from "@angular/router";
+import { ApiClient } from "../../core/api/api.client";
 import { MyPrioritiesService } from "../../core/priorities/my-priorities.service";
+import { AnchoredPickerPopover } from "../../shared/anchored-picker.popover";
+import { CardKeyDisplayService } from "../../shared/card-key-display.service";
 import { BodyScrollLockService } from "../../shared/body-scroll-lock.service";
 import { EmptyStateComponent } from "../../shared/empty-state.component";
-import { PriorityQueueComponent } from "../../shared/priority-queue/priority-queue.component";
+import { priorityAddGroups } from "../../shared/priority-queue/priority-add-cards";
+import { PriorityQueueComponent, type PriorityDatesMoved } from "../../shared/priority-queue/priority-queue.component";
 import { TooltipDirective } from "../../shared/tooltip.directive";
 import { isDueSoon, isOverdue } from "../board/due-date.util";
 import { icu } from "../../core/i18n/icu";
@@ -27,7 +31,7 @@ const CLOSE_ANIMATION_MS = 110;
 @Component({
   selector: "k-my-priorities-panel",
   standalone: true,
-  imports: [CdkTrapFocus, EmptyStateComponent, PriorityQueueComponent, RouterLink, TooltipDirective],
+  imports: [AnchoredPickerPopover, CdkTrapFocus, EmptyStateComponent, PriorityQueueComponent, RouterLink, TooltipDirective],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: "./my-priorities-panel.component.html",
   styleUrl: "./my-priorities-panel.component.scss",
@@ -36,6 +40,8 @@ export class MyPrioritiesPanelComponent {
   private readonly priorities = inject(MyPrioritiesService);
   private readonly router = inject(Router);
   private readonly bodyScrollLock = inject(BodyScrollLockService);
+  private readonly api = inject(ApiClient);
+  private readonly showCardKeys = inject(CardKeyDisplayService).showCardKeys;
 
   readonly open = signal(false);
   /**
@@ -78,6 +84,26 @@ export class MyPrioritiesPanelComponent {
   /** The first load, before anything has ever arrived: loading, not an empty state. */
   readonly showInitialLoading = computed(() => this.loading() && this.queue() === null);
   readonly showRows = computed(() => this.items().length > 0);
+
+  /** "5 cards · 4 overdue" beside the title: the size of the queue and how much of it is late. */
+  readonly headerSummary = computed(() => {
+    const total = this.totalCount();
+    if (total === 0) return null;
+    const cards = icu($localize`:Up next header, how many cards are queued:{count, plural, one {# card} other {# cards}}`, { count: total });
+    const overdue = this.duePressure()?.overdue ?? 0;
+    return overdue
+      ? { cards, overdue: icu($localize`:Up next header, how many queued cards are overdue:{count, plural, other {# overdue}}`, { count: overdue }) }
+      : { cards, overdue: null };
+  });
+
+  /** The header's "+": the same picker the queue's own Add card button opens. */
+  readonly addOpen = signal(false);
+  readonly addGroups = computed(() => priorityAddGroups(this.addableCards(), { showCardKeys: this.showCardKeys() }));
+
+  onAddPicked(cardId: string): void {
+    this.addOpen.set(false);
+    this.onAdded({ cardId, beforeId: null });
+  }
 
   /**
    * How much of the queue is under time pressure, for the strip above the rows. The queue is an
@@ -263,5 +289,28 @@ export class MyPrioritiesPanelComponent {
     void this.priorities.setCardCompleted(event.cardId, event.completed).catch(() => {
       this.actionError.set($localize`We couldn’t update that card. Nothing has changed.`);
     });
+  }
+
+  /**
+   * Move date on the now card, or Reschedule on the overdue banner. One card goes through the card
+   * patch; several go through each board's bulk due-date route, since a queue spans boards. The
+   * queue then reloads, because a card's due date reaches the queue through its card events and the
+   * drawer should not wait on the echo to stop calling the card late.
+   */
+  async onDatesMoved(event: PriorityDatesMoved): Promise<void> {
+    this.actionError.set(null);
+    const body = { dueDateLocalDate: event.dueDateLocalDate || null, dueDateSlot: event.dueDateLocalDate ? event.dueDateSlot : null };
+    try {
+      if (event.cards.length === 1) {
+        await this.api.patch(`/cards/${event.cards[0]!.id}`, body);
+      } else {
+        const byBoard = new Map<string, string[]>();
+        for (const card of event.cards) byBoard.set(card.boardId, [...(byBoard.get(card.boardId) ?? []), card.id]);
+        await Promise.all([...byBoard].map(([boardId, cardIds]) => this.api.patch(`/boards/${boardId}/cards/bulk/due-date`, { cardIds, ...body })));
+      }
+    } catch {
+      this.actionError.set(icu($localize`:Up next error after a due date change failed:{count, plural, one {We couldn’t change that card’s due date.} other {We couldn’t change some of those due dates.}}`, { count: event.cards.length }));
+    }
+    void this.priorities.refresh();
   }
 }

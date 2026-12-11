@@ -83,6 +83,12 @@ test("single and bulk creation save fields and external references through SDK, 
     expect((await sdk.cards.create(boardId, listId, body, { idempotencyKey })).id).toBe(card.id);
     const tile = page.locator("k-card").filter({ hasText: title });
     await expect(tile).toContainText("production-alert");
+    // The card face paints each value beside its field's icon; the field's name lives only in the
+    // tooltip and the accessible name, and an unchecked checkbox paints nothing.
+    const faceFields = tile.locator("k-card-fields");
+    await expect(faceFields.getByLabel("Alert text · production-alert", { exact: true })).toBeVisible();
+    await expect(faceFields).not.toContainText("Alert text");
+    await expect(faceFields.getByLabel("Alert checkbox", { exact: true })).toHaveCount(0);
     await expect.poll(() => frames.some((frame) => frame.includes("card:customFieldValue:set") && frame.includes(card.id) && frame.includes("production-alert"))).toBe(true);
     await page.screenshot({ animations: "disabled", path: testInfo.outputPath("rich-create-desktop.png") });
     await page.setViewportSize({ width: 390, height: 844 });

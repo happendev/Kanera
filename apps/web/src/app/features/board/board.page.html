@@ -4,33 +4,40 @@
 <div class="board-bg" [class.has-gradient]="!!board.backgroundGradient" [style.--board-gradient]="board.backgroundGradient ? 'var(--gradient-' + board.backgroundGradient + ')' : null"></div>
 }
 
-<!-- Row 1 — identity. `loading` renders the skeleton title in place of a second, separately
-     maintained skeleton header: the one this replaced had already drifted, still rendering a legacy
-     filter button where the live header rendered k-filter-bar. -->
+<!-- Row 1, the same on every view: the board's tile, name, star and members, then New card, watch,
+     the board menu and the view switch. `loading` renders the skeleton title in place of a second,
+     separately maintained skeleton header. On a phone (phoneHeader) the row is the menu button, the
+     name with its "Board view ▾" under it, then search, filter and the bell; everything else folds
+     into that view menu, which is anchored to its trigger like every other panel. -->
 <k-page-header
-  [icon]="state.board()?.icon || 'layout-kanban'"
-  [iconColor]="boardIconColor()"
   [title]="state.board()?.name ?? boardFallbackTitle"
   [loading]="state.board() === null"
+  [trailingBell]="phoneHeader()"
 >
   <!-- One projectable root per @if block, so each node reaches the slot its attribute names: an @if
        holding two of them projects only the first (NG8011). -->
+  @if (!phoneHeader()) {
+  <k-board-icon phLead [icon]="state.board()?.icon || 'layout-kanban'" [color]="boardAccentColor()" [size]="28" />
+  }
   <!-- Beside the title, where a bookmark reads as part of the board's identity rather than one of
-       its actions. On a phone it folds into the board menu with overview and watch, so the title keeps
-       its width. -->
+       its actions. On a phone it is a row of the view menu, so the title keeps its width. -->
   @if (state.board() && !phoneHeader()) {
   <button phMeta type="button" class="k-toolbar-icon-btn is-ghost board-star-btn" [class.is-starred]="isStarred()" [attr.aria-pressed]="isStarred()" [disabled]="!state.online()"
     (click)="toggleStar(state.board()!.name)" [attr.aria-label]="isStarred() ? unstarBoardLabel : starBoardLabel" [kTooltip]="isStarred() ? unstarBoardLabel : starBoardLabel">
     <i aria-hidden="true" class="ti ti-star"></i>
   </button>
   }
-  @if (headerMembersVisible()) {
-  <div phMeta class="board-members-wrap menu-anchor">
+
+  <!-- The board's people beside its name and star, the identity cluster, so the right end of the row
+       holds only actions. On a phone the trigger is a row of the view menu and only the popover's
+       anchor stays, in the icon cluster below. -->
+  @if (!phoneHeader() && headerMembersVisible() && state.board(); as board) {
+  <span phMeta class="board-members-wrap menu-anchor">
     <button type="button" class="board-members-trigger" (click)="toggleMembersPopover()" [attr.aria-label]="membersButtonLabel()" [attr.aria-expanded]="membersPopoverOpen()">
       <span class="board-member-stack">
         @for (member of headerMembers(); track member.userId) {
         <span class="board-member-avatar">
-          <k-avatar [url]="member.avatarUrl" [name]="member.displayName" [size]="26" [userId]="member.userId" [workspaceId]="state.board()?.workspaceId ?? null" [showPresence]="true" [lastOnlineAt]="member.lastOnlineAt" />
+          <k-avatar [url]="member.avatarUrl" [name]="member.displayName" [size]="26" [userId]="member.userId" [workspaceId]="board.workspaceId" [showPresence]="true" [lastOnlineAt]="member.lastOnlineAt" />
         </span>
         }
         @if (headerMemberOverflow() > 0) {
@@ -42,38 +49,49 @@
         <span>{{ sortedBoardMembers().length }}</span>
       </span>
     </button>
-    @if (membersPopoverOpen()) {
-    <k-board-members-menu [boardId]="boardId()" [workspaceId]="state.board()?.workspaceId ?? null" [ownerClientId]="state.workspaceClientId() ?? auth.user()?.clientId ?? null" [currentUserId]="currentUserId()" [canManage]="state.viewerIsWorkspaceAdmin()" [members]="sortedBoardMembers()" [boardRoomManaged]="true" (memberAdded)="upsertBoardMemberInView($event)" (memberRemoved)="removeBoardMemberFromView($event)" (dismissed)="membersPopoverOpen.set(false)" />
-    }
-  </div>
-  }
-
-  <!-- The board-level entry to the same composer every column's "+" opens. Hidden on Notes, which
-       holds no cards, and while viewing the archive, where creating into it makes no sense. Labelled,
-       unlike the icon cluster beside it: it is the one action on this row a first-time visitor is
-       looking for. The label collapses to the icon only below the compact breakpoint. -->
-  @if (state.board() !== null && state.canEditRole() && effectiveView() !== 'notes' && !showArchived()) {
-  <!-- A disabled button swallows pointer events, so the reason it is disabled lives on the wrapper. -->
-  <span phActions class="menu-anchor" [kTooltip]="state.canEdit() ? '' : viewOnlyHint">
-    <button type="button" class="k-toolbar-btn k-toolbar-collapsible-label is-primary new-card-btn" [disabled]="!state.canEdit()" (click)="openComposer()" aria-label="New card" i18n-aria-label="Button: create a card" [kTooltip]="state.canEdit() ? newCardTooltip : ''">
-      <i aria-hidden="true" class="ti ti-plus"></i>
-      <span i18n="Button: create a card">New card</span>
-    </button>
+    <ng-container [ngTemplateOutlet]="membersPopover" [ngTemplateOutletContext]="{ $implicit: board }" />
   </span>
   }
+  <ng-template #membersPopover let-board>
+    @if (membersPopoverOpen()) {
+    <k-board-members-menu [boardId]="boardId()" [workspaceId]="board.workspaceId" [ownerClientId]="state.workspaceClientId() ?? auth.user()?.clientId ?? null" [currentUserId]="currentUserId()" [canManage]="state.viewerIsWorkspaceAdmin()" [members]="sortedBoardMembers()" [boardRoomManaged]="true" (memberAdded)="upsertBoardMemberInView($event)" (memberRemoved)="removeBoardMemberFromView($event)" (dismissed)="membersPopoverOpen.set(false)" />
+    }
+  </ng-template>
 
-  <!-- Board-level chrome actions. These moved up from row 2 so that row is purely query controls. -->
+  @if (!phoneHeader()) {
+  <k-view-tabs phViews [options]="viewOptions()" [value]="effectiveView()" ariaLabel="View mode" i18n-ariaLabel (valueChange)="setView($event)" />
+  } @else {
+  <k-view-tabs phTitleSub mode="menu" [options]="viewOptions()" [value]="effectiveView()" ariaLabel="View mode" i18n-ariaLabel (valueChange)="setView($event)">
+    @if (state.board()) {
+    <div class="k-menu-separator" role="separator"></div>
+    <ng-container [ngTemplateOutlet]="boardActionItems" />
+    }
+  </k-view-tabs>
+  }
+
+  <!-- Board-level chrome: watch and the board menu, after the primary action. -->
   @if (state.board(); as board) {
   <span phIcons class="board-icon-cluster">
-    <!-- On a phone the overview and watch triggers move into the board menu so New card and the menu
-         stay on the title's row; their panels still anchor to these (then empty) wrappers, which sit
-         directly beside the menu trigger. -->
+    @if (phoneHeader()) {
+    <!-- The phone row's query triggers: search opens the toolbar's search row, filter its anchored
+         panel (view controls, Filter, Completed, Display). Notes has nothing to filter. -->
+    <button type="button" class="k-toolbar-icon-btn is-ghost phone-search-btn" [class.is-set]="!!searchInputValue() || !!notesSearch()" [attr.aria-expanded]="phoneSearchShown()" (click)="togglePhoneSearch()" aria-label="Search cards" i18n-aria-label="Phone board header button that shows the card search" kTooltip="Search cards" i18n-kTooltip="Phone board header button that shows the card search">
+      <i aria-hidden="true" class="ti ti-search"></i>
+    </button>
+    @if (effectiveView() !== 'notes') {
+    <button type="button" class="k-toolbar-icon-btn is-ghost phone-filter-btn" [class.is-set]="toolbarFilterActive() || (effectiveView() === 'table' && !!tableView()?.hostControlsSet())" [attr.aria-expanded]="pageToolbar()?.panelOpen() ?? false" [attr.aria-controls]="pageToolbar()?.controlsId ?? null" (click)="pageToolbar()?.togglePanel($event)" aria-label="Show filters and sorting" i18n-aria-label="Accessible label for the phone toolbar toggle" kTooltip="Show filters and sorting" i18n-kTooltip="Accessible label for the phone toolbar toggle">
+      <i aria-hidden="true" class="ti ti-filter"></i>
+    </button>
+    }
+    }
+    @if (phoneHeader() && headerMembersVisible()) {
+    <span class="board-members-wrap menu-anchor">
+      <ng-container [ngTemplateOutlet]="membersPopover" [ngTemplateOutletContext]="{ $implicit: board }" />
+    </span>
+    }
+    <!-- The overview opens from the board menu (and the view menu on a phone); its panel anchors
+         here, beside the menu trigger. -->
     <span class="menu-anchor" #overviewAnchor>
-      @if (!phoneHeader()) {
-      <button type="button" class="k-toolbar-icon-btn is-ghost board-overview-trigger" [class.is-open]="overviewOpen()" (click)="toggleOverview()" aria-label="Board overview" i18n-aria-label [attr.aria-expanded]="overviewOpen()" kTooltip="Board overview" i18n-kTooltip>
-        <i aria-hidden="true" class="ti ti-radar-2"></i>
-      </button>
-      }
       @if (overviewOpen()) {
       <section class="board-overview" kAnchoredPanel [apAnchor]="overviewAnchor" [apPlacement]="overviewPlacement" (apDismissed)="overviewOpen.set(false)" aria-label="Board overview" i18n-aria-label>
         @let overview = boardOverview();
@@ -120,150 +138,129 @@
       <k-watcher-popover kind="board" [entityId]="boardId()" [workspaceId]="board.workspaceId" (dismissed)="watcherPopoverOpen.set(false)" />
       }
     </span>
-    <!-- Secondary board actions live behind one menu. Export, mirrors and background each used to be
-         an unlabelled icon of the same weight as the view switch and New card; grouping them leaves the
-         header with one identity cluster (overview, watchers, menu) and one primary action. -->
-    @if (boardMenuAvailable()) {
-    <span class="menu-anchor board-menu-wrap">
+    <!-- Secondary board actions behind one menu, so the row has one identity cluster and one primary
+         action. On a phone its rows are the view menu's, and the background picker anchors here. -->
+    <span class="menu-anchor board-menu-wrap" #boardMenuAnchor>
+      @if (!phoneHeader()) {
       <button #boardMenuTrigger type="button" class="k-toolbar-icon-btn is-ghost board-menu-trigger" [class.is-open]="boardMenuOpen()" (click)="toggleBoardMenu()" aria-label="Board menu" i18n-aria-label [attr.aria-expanded]="boardMenuOpen()" [attr.aria-haspopup]="'menu'" kTooltip="Board menu" i18n-kTooltip>
         <i aria-hidden="true" [class]="exportLoading() ? 'ti ti-loader-2 spin' : 'ti ti-dots'"></i>
       </button>
       @if (boardMenuOpen()) {
       <div kMenu class="board-export-menu board-menu k-scroll-fade" role="menu" aria-label="Board menu" i18n-aria-label kAnchoredPanel [apAnchor]="boardMenuTrigger" [apPlacement]="boardMenuPlacement" (apDismissed)="boardMenuOpen.set(false)">
-        @if (phoneHeader()) {
-        <button type="button" class="k-menu-item board-export-item" role="menuitem" (click)="openOverviewFromMenu()">
-          <i aria-hidden="true" class="ti ti-radar-2"></i>
-          <span i18n="Board menu item">Board overview</span>
-        </button>
-        <button type="button" class="k-menu-item board-export-item" role="menuitem" [disabled]="!state.online()" (click)="toggleStar(board.name); boardMenuOpen.set(false)">
-          <i aria-hidden="true" [class]="isStarred() ? 'ti ti-star-off' : 'ti ti-star'"></i>
-          <span>{{ isStarred() ? unstarBoardLabel : starBoardLabel }}</span>
-        </button>
-        <button type="button" class="k-menu-item board-export-item" role="menuitem" (click)="openWatchersFromMenu()">
-          <i aria-hidden="true" [class]="isWatchingBoard() ? 'ti ti-eye-check' : 'ti ti-eye'"></i>
-          <span>{{ isWatchingBoard() ? boardWatchersLabel : watchBoardLabel }}</span>
-        </button>
-        <!-- The header actions folded in on phones are an unheaded group; a rule keeps them from
-             reading as part of the section below. -->
-        <div class="k-menu-separator" role="separator"></div>
-        }
-        @if (effectiveView() === 'board') {
-        <div class="k-menu-heading board-menu-heading" i18n="Board menu heading">Display</div>
-        <button type="button" class="k-menu-item board-export-item" role="menuitemcheckbox" [attr.aria-checked]="compactCards()" (click)="toggleCompactCards()">
-          <i aria-hidden="true" class="ti ti-baseline-density-small"></i>
-          <span i18n="Board menu checkbox">Compact cards</span>
-          <i aria-hidden="true" class="ti ti-check k-menu-check"></i>
-        </button>
-        }
-        @if (state.canEdit()) {
-        <button type="button" class="k-menu-item board-export-item" role="menuitem" (click)="openBackgroundFromMenu()">
-          <i aria-hidden="true" class="ti ti-palette"></i>
-          <span i18n="Board menu item">Change background</span>
-        </button>
-        }
-        <!-- Table owns its own export control; hide the board-level action so the two do not duplicate
-             each other. -->
-        @if (state.canEditRole() && !viewOwnsChrome()) {
-        <div class="k-menu-heading board-menu-heading" i18n="Board menu heading">Export</div>
-        <button type="button" class="k-menu-item board-export-item" role="menuitem" [disabled]="!!exportLoading()" (click)="exportBoardExcel()">
-          <i aria-hidden="true" class="ti ti-file-spreadsheet"></i>
-          <span i18n="Board menu item: export as an Excel spreadsheet">Excel</span>
-        </button>
-        <button type="button" class="k-menu-item board-export-item" role="menuitem" [disabled]="!!exportLoading()" (click)="exportBoardJson()">
-          <i aria-hidden="true" class="ti ti-braces"></i>
-          <span>JSON</span>
-        </button>
-        }
-        @if (mirrorMenuAvailable()) {
-        <div class="k-menu-heading board-menu-heading" i18n="Board menu heading: boards that sync cards with this one">Mirrors</div>
-        <button type="button" class="k-menu-item board-export-item mirror-menu-trigger" role="menuitem" [disabled]="mirrorCreateBlocked()" (click)="openMirrorCreate()"><i aria-hidden="true" [class]="mirrorCreateBlocked() ? 'ti ti-ban' : 'ti ti-circles-relation'"></i><span>{{ mirrorCreateLabel() }}</span></button>
-        @if (mirrorCount() === 0) {
-        <p class="k-menu-note" role="none">{{ manageMirrorsLabel() }}</p>
-        } @else {
-        <button type="button" class="k-menu-item board-export-item" role="menuitem" (click)="openMirrorsDialog()"><i aria-hidden="true" class="ti ti-circles-relation"></i><span>{{ manageMirrorsLabel() }}</span></button>
-        }
-        }
+        <ng-container [ngTemplateOutlet]="boardActionItems" />
       </div>
       }
+      }
       @if (showBackground()) {
-      <k-board-background [boardId]="board.id" [value]="$any(board.backgroundGradient)" [anchor]="boardMenuTrigger" (close)="showBackground.set(false)" />
+      <k-board-background [boardId]="board.id" [value]="$any(board.backgroundGradient)" [anchor]="boardMenuAnchor" (close)="showBackground.set(false)" />
       }
     </span>
-    }
   </span>
   }
 
-  <k-segmented
-    phViews
-    [options]="viewOptions()"
-    [value]="effectiveView()"
-    ariaLabel="View mode"
-    i18n-ariaLabel
-    [autoLabels]="true"
-    (valueChange)="setView($event)"
-  />
+  <!-- The primary action, first of the row's right-hand controls. Hidden on Notes, which holds no
+       cards, and while viewing the archive. Its shortcut is shown beside the label, as a hint that
+       it has one. -->
+  @if (!phoneHeader() && state.board() !== null && state.canEditRole() && effectiveView() !== 'notes' && !showArchived()) {
+  <!-- A disabled button swallows pointer events, so the reason it is disabled lives on the wrapper. -->
+  <span phActions class="menu-anchor" [kTooltip]="state.canEdit() ? '' : viewOnlyHint">
+    <button type="button" class="k-toolbar-btn k-toolbar-collapsible-label is-primary new-card-btn" [disabled]="!state.canEdit()" (click)="openComposer()" aria-label="New card" i18n-aria-label="Button: create a card" [kTooltip]="state.canEdit() ? newCardTooltip : ''" aria-keyshortcuts="C">
+      <i aria-hidden="true" class="ti ti-plus"></i>
+      <span i18n="Button: create a card">New card</span>
+      <kbd class="k-toolbar-kbd" aria-hidden="true">C</kbd>
+    </button>
+  </span>
+  }
 </k-page-header>
 
+<!-- The board menu's rows, rendered in the desktop ··· menu and, on a phone, under the views in the
+     "Board view ▾" menu, which then also carries what the phone row has no room for. -->
+<ng-template #boardActionItems>
+  @if (state.board(); as board) {
+  @if (phoneHeader()) {
+  @if (state.canEditRole() && effectiveView() !== 'notes' && !showArchived()) {
+  <button type="button" class="k-menu-item board-export-item" role="menuitem" [disabled]="!state.canEdit()" (click)="openComposer()">
+    <i aria-hidden="true" class="ti ti-plus"></i>
+    <span i18n="Button: create a card">New card</span>
+  </button>
+  }
+  @if (headerMembersVisible()) {
+  <button type="button" class="k-menu-item board-export-item" role="menuitem" (click)="toggleMembersPopover()">
+    <i aria-hidden="true" class="ti ti-users"></i>
+    <span>{{ membersButtonLabel() }}</span>
+  </button>
+  }
+  <button type="button" class="k-menu-item board-export-item" role="menuitem" [disabled]="!state.online()" (click)="toggleStar(board.name)">
+    <i aria-hidden="true" [class]="isStarred() ? 'ti ti-star-off' : 'ti ti-star'"></i>
+    <span>{{ isStarred() ? unstarBoardLabel : starBoardLabel }}</span>
+  </button>
+  <button type="button" class="k-menu-item board-export-item" role="menuitem" (click)="openWatchersFromMenu()">
+    <i aria-hidden="true" [class]="isWatchingBoard() ? 'ti ti-eye-check' : 'ti ti-eye'"></i>
+    <span>{{ isWatchingBoard() ? boardWatchersLabel : watchBoardLabel }}</span>
+  </button>
+  }
+  <button type="button" class="k-menu-item board-export-item board-overview-item" role="menuitem" (click)="openOverviewFromMenu()">
+    <i aria-hidden="true" class="ti ti-radar-2"></i>
+    <span i18n="Board menu item">Board overview</span>
+  </button>
+  @if (state.canEdit()) {
+  <button type="button" class="k-menu-item board-export-item" role="menuitem" (click)="openBackgroundFromMenu()">
+    <i aria-hidden="true" class="ti ti-palette"></i>
+    <span i18n="Board menu item">Change background</span>
+  </button>
+  }
+  <!-- Table owns its own export control; hide the board-level action so the two do not duplicate
+       each other. -->
+  @if (state.canEditRole() && !viewOwnsChrome()) {
+  <div class="k-menu-heading board-menu-heading" i18n="Board menu heading">Export</div>
+  <button type="button" class="k-menu-item board-export-item" role="menuitem" [disabled]="!!exportLoading()" (click)="exportBoardExcel()">
+    <i aria-hidden="true" class="ti ti-file-spreadsheet"></i>
+    <span i18n="Board menu item: export as an Excel spreadsheet">Excel</span>
+  </button>
+  <button type="button" class="k-menu-item board-export-item" role="menuitem" [disabled]="!!exportLoading()" (click)="exportBoardJson()">
+    <i aria-hidden="true" class="ti ti-braces"></i>
+    <span>JSON</span>
+  </button>
+  }
+  @if (mirrorMenuAvailable()) {
+  <div class="k-menu-heading board-menu-heading" i18n="Board menu heading: boards that sync cards with this one">Mirrors</div>
+  <button type="button" class="k-menu-item board-export-item mirror-menu-trigger" role="menuitem" [disabled]="mirrorCreateBlocked()" (click)="openMirrorCreate()"><i aria-hidden="true" [class]="mirrorCreateBlocked() ? 'ti ti-ban' : 'ti ti-circles-relation'"></i><span>{{ mirrorCreateLabel() }}</span></button>
+  @if (mirrorCount() === 0) {
+  <p class="k-menu-note" role="none">{{ manageMirrorsLabel() }}</p>
+  } @else {
+  <button type="button" class="k-menu-item board-export-item" role="menuitem" (click)="openMirrorsDialog()"><i aria-hidden="true" class="ti ti-circles-relation"></i><span>{{ manageMirrorsLabel() }}</span></button>
+  }
+  }
+  }
+</ng-template>
+
 <!--
-  Row 2 — the query bar, and nothing else. Search, Filter and Completed apply to every card view,
-  including Table: the table is told [showSearch]="false" [showFilterBar]="false" below so the same
-  two controls are not rendered twice on the same screen with two different scopes. Notes holds no
-  cards, so the whole row stands down there rather than offering a card query over a note tree.
+  Row 2, the same four slots in the same order on every view: Search → the view's own controls →
+  Filter with its chips → Completed and Display, pinned right. A view with nothing for a slot leaves
+  it empty. The Table is told [showSearch]="false" [showFilterBar]="false" below so the same two
+  controls are not rendered twice with two different scopes, and hands its Group and tools to the
+  view-controls slot. Notes keeps the row too, as a note search with its scope switch and New note,
+  so the header does not lose a row on one view.
+
+  On a phone the row collapses: the header's search icon shows the search row, its filter icon opens
+  the rest as one anchored panel. The views' own controls stay with their content there (each view
+  renders its own toolbar when not hosted), since paging a calendar from inside a filter panel is
+  not how anyone looks for it.
 -->
-@if (viewHasQueryBar()) {
-<!-- On a phone the Table's projected Group/Columns/Sort sit behind the ⚙ too, so they light it. -->
-<k-page-toolbar [compactActive]="toolbarFilterActive() || (effectiveView() === 'table' && !!tableView()?.hostControlsSet())" [disabled]="state.board() === null">
-  <div ptSearch class="work-done-search">
-    <k-search-field
-      [value]="searchInputValue()"
-      [disabled]="state.board() === null"
-      placeholder="Search cards"
-      i18n-placeholder
-      (valueChange)="setSearchQuery($event)"
-    />
-    @if (effectiveView() === 'history') {
-    <k-segmented
-      class="pt-inline-switch"
-      [options]="workDoneLayoutOptions()"
-      [value]="workDoneLayout()"
-      [autoLabels]="true"
-      ariaLabel="Work done layout"
-      i18n-ariaLabel
-      (valueChange)="setWorkDoneLayout($event)"
-    />
-    } @else if (effectiveView() === 'dependencies') {
-    <k-segmented
-      [options]="dependencyLayoutState.options"
-      [value]="dependencyLayoutState.layout()"
-      [autoLabels]="true"
-      ariaLabel="Dependencies layout"
-      i18n-ariaLabel
-      (valueChange)="dependencyLayoutState.setLayout($event)"
-    />
-    } @else if (effectiveView() === 'timeline') {
-    <k-segmented
-      [options]="timelineGroupByState.options"
-      [value]="timelineGroupByState.groupBy()"
-      [autoLabels]="true"
-      ariaLabel="Group rows by"
-      i18n-ariaLabel="Label for the timeline grouping switch"
-      (valueChange)="timelineGroupByState.setGroupBy($event)"
-    />
+<k-page-toolbar #boardToolbar [headerTriggers]="phoneHeader()" [searchOpen]="phoneSearchShown()" [compactActive]="toolbarFilterActive() || (effectiveView() === 'table' && !!tableView()?.hostControlsSet())" [disabled]="state.board() === null">
+  <div ptSearch class="board-search">
+    @if (effectiveView() === 'notes') {
+    <k-search-field [value]="notesSearch()" [disabled]="state.board() === null" placeholder="Search notes" i18n-placeholder="Placeholder in the board Notes view's search field" (valueChange)="notesSearch.set($event)" />
+    } @else {
+    <k-search-field [value]="searchInputValue()" [disabled]="state.board() === null" placeholder="Search cards" i18n-placeholder (valueChange)="setSearchQuery($event)" />
     }
   </div>
 
-  <div ptControls class="k-toolbar-group" kFitLabels [class.is-table-controls]="effectiveView() === 'table'">
-    <!-- Kanban-only: the Table owns its own grouping control, and Calendar/Work-done have no
-         columns to group. Grouping by anything but List swaps the list columns for value columns,
-         where a drop writes that value onto the card. -->
-    @if (effectiveView() === 'table') {
-    <!-- The Table's own controls render here rather than in a second row under this one: its Group
-         takes the slot the Kanban Group holds, so switching views never moves it, and its sheet
-         tools follow Completed. The templates still belong to the table, which owns their state. -->
-    @if (tableView()?.hostControls(); as controls) {
-    <ng-container [ngTemplateOutlet]="controls.group" />
-    }
-    } @else if (effectiveView() === 'board') {
+  <div ptControls class="k-toolbar-group view-controls">
+    @switch (effectiveView()) {
+    @case ('board') {
+    <!-- Grouping by anything but List swaps the list columns for value columns, where a drop writes
+         that value onto the card. -->
     <span class="menu-anchor group-by-wrap">
       <!-- `is-set` is the app-wide "away from its default" treatment and `has-clear` its inline reset,
            the same pair the Table's own grouping trigger uses. List columns are the default, so only
@@ -271,6 +268,7 @@
       <button #groupByTrigger type="button" class="k-toolbar-btn k-toolbar-collapsible-label" [class.is-open]="groupByMenuOpen()" [class.is-set]="kanbanGrouped()" [class.has-clear]="kanbanGroupingResettable()" [disabled]="state.board() === null" (click)="toggleGroupByMenu()" [attr.aria-expanded]="groupByMenuOpen()" [attr.aria-label]="kanbanGroupTriggerLabel()" [kTooltip]="columnsTooltip()">
         <i aria-hidden="true" [class]="'ti ti-' + kanbanGroupByIcon()"></i>
         <span>{{ kanbanGroupTriggerLabel() }}</span>
+        <i aria-hidden="true" class="ti ti-chevron-down k-toolbar-caret"></i>
       </button>
       @if (kanbanGroupingResettable()) {
       <button type="button" class="k-toolbar-clear" kTooltip="Reset to list columns" i18n-kTooltip aria-label="Reset to list columns" i18n-aria-label (click)="setKanbanGroupBy('list')">
@@ -293,8 +291,57 @@
       }
     </span>
     }
+    @case ('table') {
+    <!-- The Table's own controls: its Group takes the slot the Kanban Group holds, so switching views
+         never moves it. The templates still belong to the table, which owns their state. -->
+    @if (tableView()?.hostControls(); as controls) {
+    <ng-container [ngTemplateOutlet]="controls.group" />
+    <ng-container [ngTemplateOutlet]="controls.tools" />
+    }
+    }
+    @case ('calendar') {
+    @if (viewControlsHosted() && calendarView()?.hostControls(); as controls) {
+    <ng-container [ngTemplateOutlet]="controls.controls" />
+    }
+    }
+    @case ('timeline') {
+    <k-toolbar-menu icon="layout-rows" [label]="timelineGroupTriggerLabel()" [caret]="true" [set]="timelineGroupByState.groupBy() !== 'list'" [disabled]="state.board() === null">
+      <div class="k-menu-heading" i18n="Menu heading for grouping options">Group by</div>
+      @for (option of timelineGroupByState.options; track option.id) {
+      <button type="button" class="k-menu-item" role="menuitemradio" [attr.aria-checked]="option.id === timelineGroupByState.groupBy()" (click)="timelineGroupByState.setGroupBy(option.id)">
+        <i aria-hidden="true" [class]="'ti ti-' + option.icon"></i>
+        <span>{{ option.label }}</span>
+        <i aria-hidden="true" class="ti ti-check k-menu-check"></i>
+      </button>
+      }
+    </k-toolbar-menu>
+    @if (viewControlsHosted() && timelineView()?.hostControls(); as controls) {
+    <ng-container [ngTemplateOutlet]="controls.controls" />
+    }
+    }
+    @case ('dependencies') {
+    <k-segmented class="k-toolbar-collapsible-label" [options]="dependencyLayoutState.options" [value]="dependencyLayoutState.layout()" [showLabels]="true" ariaLabel="Dependencies layout" i18n-ariaLabel (valueChange)="dependencyLayoutState.setLayout($event)" />
+    @if (viewControlsHosted() && dependencyMap()?.hostControls(); as controls) {
+    <ng-container [ngTemplateOutlet]="controls.controls" />
+    }
+    }
+    @case ('history') {
+    @if (viewControlsHosted() && workDoneView()?.hostControls(); as controls) {
+    <ng-container [ngTemplateOutlet]="controls.controls" />
+    }
+    }
+    @case ('notes') {
+    @if (viewControlsHosted() && notesView()?.hostControls(); as controls) {
+    <ng-container [ngTemplateOutlet]="controls.scope" />
+    }
+    }
+    }
+  </div>
 
+  <div ptFilters class="board-filters">
+    @if (effectiveView() !== 'notes') {
     <k-filter-bar [inProgressEnabled]="state.inProgressEnabled()"
+      [chips]="true"
       [value]="filterValue()"
       [labels]="sortedLabels()"
       [members]="sortedFilterMembers()"
@@ -310,7 +357,7 @@
       [showPrioritySet]="effectiveView() !== 'history'"
       [showReminderSet]="effectiveView() !== 'history'"
       [showBlocked]="effectiveView() !== 'history' && state.dependenciesEnabled()"
-      [showHideCompleted]="effectiveView() !== 'history'"
+      [showHideCompleted]="false"
       [hideCompleted]="hideCompleted()"
       (hideCompletedChange)="onHideCompletedChange($event)"
       [showCompleted]="effectiveView() !== 'history'"
@@ -327,18 +374,63 @@
       (workDoneEventTypeChange)="workDoneEventType.set($event)"
       (clearAll)="clearFilters()"
     />
-
-    @if (effectiveView() !== 'history') {
-    <button type="button" class="k-toolbar-btn k-toolbar-collapsible-label" [disabled]="state.board() === null" (click)="openCompletedHistory()" kTooltip="Completed cards" i18n-kTooltip>
-      <i aria-hidden="true" class="ti ti-circle-check"></i>
-      <span i18n="Toolbar button: open completed cards">Completed</span>
-    </button>
     }
+    <!-- Notes has no card filters, so its Filters slot stays empty. -->
+  </div>
 
-    @if (effectiveView() === 'table') {
-    @if (tableView()?.hostControls(); as controls) {
-    <ng-container [ngTemplateOutlet]="controls.tools" />
+  <div ptEnd class="k-toolbar-group board-end-controls">
+    @if (effectiveView() === 'history') {
+    <k-segmented [options]="workDoneLayoutOptions()" [value]="workDoneLayout()" [showLabels]="true" ariaLabel="Work done layout" i18n-ariaLabel (valueChange)="setWorkDoneLayout($event)" />
+    } @else if (effectiveView() === 'notes') {
+    @if (viewControlsHosted() && notesView()?.hostControls(); as controls) {
+    <ng-container [ngTemplateOutlet]="controls.newNote" />
     }
+    } @else {
+    <!-- Completed on every card view, its tooltip saying "shown" or "hidden": whether recently
+         completed cards stay on screen, and the way into every completed card. -->
+    <k-toolbar-menu icon="circle-check" [label]="completedMenuLabel()" text="Completed" i18n-text="Toolbar button: opens the completed cards menu" [set]="hideCompleted()" [disabled]="state.board() === null">
+      <div class="k-menu-heading" i18n>Completed cards</div>
+      <button type="button" class="k-menu-item" role="menuitemradio" [attr.aria-checked]="!hideCompleted()" (click)="onHideCompletedChange(false)">
+        <i aria-hidden="true" class="ti ti-eye"></i>
+        <span i18n="Menu option: keep recently completed cards on screen">Show completed</span>
+        <i aria-hidden="true" class="ti ti-check k-menu-check"></i>
+      </button>
+      <button type="button" class="k-menu-item" role="menuitemradio" [attr.aria-checked]="hideCompleted()" (click)="onHideCompletedChange(true)">
+        <i aria-hidden="true" class="ti ti-eye-off"></i>
+        <span i18n="Filter option - hide completed cards">Hide completed</span>
+        <i aria-hidden="true" class="ti ti-check k-menu-check"></i>
+      </button>
+      <div class="k-menu-separator" role="separator"></div>
+      <button type="button" class="k-menu-item" role="menuitem" (click)="openCompletedHistory()">
+        <i aria-hidden="true" class="ti ti-history"></i>
+        <span i18n="Menu item: open the panel listing every completed card">Browse completed cards</span>
+      </button>
+    </k-toolbar-menu>
+    }
+    @if (displayMenuAvailable()) {
+    <k-toolbar-menu icon="adjustments-horizontal" label="Display" i18n-label="Menu heading: display settings" [iconOnly]="true" [set]="effectiveView() === 'board' && compactCards()" [disabled]="state.board() === null">
+      @switch (effectiveView()) {
+      @case ('board') {
+      <button type="button" class="k-menu-item" role="menuitemcheckbox" [attr.aria-checked]="compactCards()" (click)="toggleCompactCards()">
+        <i aria-hidden="true" class="ti ti-baseline-density-small"></i>
+        <span i18n="Board menu checkbox">Compact cards</span>
+        <i aria-hidden="true" class="ti ti-check k-menu-check"></i>
+      </button>
+      }
+      @case ('calendar') {
+      @if (calendarView()?.hostControls(); as controls) { <ng-container [ngTemplateOutlet]="controls.display" /> }
+      }
+      @case ('timeline') {
+      @if (timelineView()?.hostControls(); as controls) { <ng-container [ngTemplateOutlet]="controls.display" /> }
+      }
+      @case ('dependencies') {
+      @if (dependencyMap()?.hostControls(); as controls) { <ng-container [ngTemplateOutlet]="controls.display" /> }
+      }
+      @case ('history') {
+      @if (workDoneView()?.hostControls(); as controls) { <ng-container [ngTemplateOutlet]="controls.display" /> }
+      }
+      }
+    </k-toolbar-menu>
     }
   </div>
 
@@ -354,7 +446,6 @@
   </span>
   }
 </k-page-toolbar>
-}
 
 @if (mirrorCreateOpen()) {
 @if (state.board(); as board) {
@@ -385,7 +476,7 @@
 @if (effectiveView() === 'notes') {
   @if (state.board(); as board) {
     @defer (when effectiveView() === 'notes') {
-      <k-notes-view [workspaceId]="board.workspaceId" [boardId]="boardId()" [contextName]="board.name" [noteId]="noteId()" [mentionMembers]="state.members()" [canEditTeamRole]="state.canEditRole()" />
+      <k-notes-view #notesView [hostRendersControls]="viewControlsHosted()" [searchQuery]="notesSearch()" [workspaceId]="board.workspaceId" [boardId]="boardId()" [contextName]="board.name" [noteId]="noteId()" [mentionMembers]="state.members()" [canEditTeamRole]="state.canEditRole()" />
     }
   }
 } @else if (effectiveView() === 'table') {
@@ -405,13 +496,13 @@
 }
 } @else if (effectiveView() === 'calendar') {
 @defer (on immediate) {
-<k-board-calendar-view [cards]="activeCards()" [lists]="state.visibleLists()" [labelsByCard]="state.labelsByCard()" [assigneesByCard]="state.assigneesByCard()" [filteredCardIds]="filteredCardIds()" [selectedCardId]="openCardId()" [canEdit]="state.canEdit() && !showArchived()" [loading]="state.board() === null"
+<k-board-calendar-view #calendarView [hostRendersControls]="viewControlsHosted()" [cards]="activeCards()" [lists]="state.visibleLists()" [labelsByCard]="state.labelsByCard()" [assigneesByCard]="state.assigneesByCard()" [filteredCardIds]="filteredCardIds()" [selectedCardId]="openCardId()" [canEdit]="state.canEdit() && !showArchived()" [loading]="state.board() === null"
   (cardOpened)="openCardDetail($event)" />
 }
 } @else if (effectiveView() === 'timeline') {
 <!-- Bars come from this page's cards; only the blocks edges are read by the view itself. -->
 @defer (on immediate) {
-<k-board-timeline-view [scope]="timelineScope()" [cards]="activeCards()" [lists]="state.visibleLists()" [labelsByCard]="state.labelsByCard()" [assigneesByCard]="state.assigneesByCard()" [filteredCardIds]="filteredCardIds()" [selectedCardId]="openCardId()" [canEdit]="state.canEdit() && !showArchived()" [loading]="state.board() === null"
+<k-board-timeline-view #timelineView [hostRendersControls]="viewControlsHosted()" [scope]="timelineScope()" [cards]="activeCards()" [lists]="state.visibleLists()" [labelsByCard]="state.labelsByCard()" [assigneesByCard]="state.assigneesByCard()" [filteredCardIds]="filteredCardIds()" [selectedCardId]="openCardId()" [canEdit]="state.canEdit() && !showArchived()" [loading]="state.board() === null"
   [dependenciesEnabled]="state.dependenciesEnabled()"
   [hideCompleted]="hideCompleted()" (hideCompletedChange)="onHideCompletedChange($event)"
   [preferenceScope]="'board:' + boardId()" [groupBy]="timelineGroupByState.groupBy()" (cardOpened)="openCardDetail($event)" />
@@ -421,12 +512,12 @@
      filter bar still apply: a chain stays while any of this board's cards in it matches. A
      standalone board's workspace is the board itself, so it offers no workspace scope. -->
 @defer (on immediate) {
-<k-dependency-map [boardId]="boardId()" [workspaceId]="state.workspaceKind() === 'board' ? null : (state.board()?.workspaceId ?? null)" [preferenceScope]="'board:' + boardId()" [layoutMode]="dependencyLayoutState.layout()"
+<k-dependency-map #dependencyMap [hostRendersControls]="viewControlsHosted()" [boardId]="boardId()" [workspaceId]="state.workspaceKind() === 'board' ? null : (state.board()?.workspaceId ?? null)" [preferenceScope]="'board:' + boardId()" [layoutMode]="dependencyLayoutState.layout()"
   [hostCardIds]="showArchived() ? null : filteredCardIds()" [selectedCardId]="openCardId()" (cardOpened)="openDependencyCard($event)" />
 }
 } @else if (effectiveView() === 'history') {
 @defer (on immediate) {
-<k-work-done-view scope="board" [boardId]="boardId()" [workspaceId]="state.board()?.workspaceId ?? null" [timeZonesByWorkspace]="workDoneTimeZones()" [lists]="state.visibleLists()" [selectedCardId]="openCardId()" [searchQuery]="searchQuery()" [filterLabelIds]="filterLabelIds()" [filterMemberIds]="filterMemberIds()" [filterListIds]="filterListIds()" [filterCfConditions]="filterCfConditions()" [eventTypeFilter]="workDoneEventType()" [layout]="workDoneLayout()" [refreshVersion]="workDoneRefreshVersion()" (cardOpened)="openCardDetail($event)" />
+<k-work-done-view #workDoneView [hostRendersControls]="viewControlsHosted()" scope="board" [boardId]="boardId()" [workspaceId]="state.board()?.workspaceId ?? null" [timeZonesByWorkspace]="workDoneTimeZones()" [lists]="state.visibleLists()" [selectedCardId]="openCardId()" [searchQuery]="searchQuery()" [filterLabelIds]="filterLabelIds()" [filterMemberIds]="filterMemberIds()" [filterListIds]="filterListIds()" [filterCfConditions]="filterCfConditions()" [eventTypeFilter]="workDoneEventType()" [layout]="workDoneLayout()" [refreshVersion]="workDoneRefreshVersion()" (cardOpened)="openCardDetail($event)" />
 }
 } @else {
 <k-board #listsEl [tooltip]="offlineTooltip()" (scrolled)="onListsScroll($event)" (backgroundClicked)="onListsBackgroundClick($event)" (cardDragStateChanged)="onCardDragStateChanged($event)" (edgeScrolledRight)="onEdgeScrolledRight()">

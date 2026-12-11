@@ -1,4 +1,5 @@
 import { provideZonelessChangeDetection, signal } from "@angular/core";
+import { ApiClient } from "../../core/api/api.client";
 import { TestBed } from "@angular/core/testing";
 import { ActivatedRoute, Router } from "@angular/router";
 import type { WorkPrioritiesResponse, WorkPriorityItem } from "@kanera/shared/dto";
@@ -88,6 +89,7 @@ function setup(options: {
     providers: [
       provideZonelessChangeDetection(),
       { provide: MyPrioritiesService, useValue: service },
+      { provide: ApiClient, useValue: { patch: vi.fn() } },
       // RouterLink only needs enough Router/ActivatedRoute to build the hrefs in the empty states.
       { provide: Router, useValue: { navigate, createUrlTree: () => ({}), serializeUrl: () => "/my-cards", events: { subscribe: () => ({ unsubscribe() {} }) } } },
       { provide: ActivatedRoute, useValue: {} },
@@ -104,9 +106,9 @@ describe("MyPrioritiesPanelComponent", () => {
   beforeEach(() => TestBed.resetTestingModule());
 
   /**
-   * The strip is a legend for the chips underneath it, so the assertions check both together: the
-   * counts have to equal the number of chips actually rendered in each tone, or the reader is being
-   * told a different story above the fold than below it.
+   * The header's overdue count and the rows' lateness words are checked together: the count has to
+   * equal the number of rows actually marked late, or the header tells a different story from the
+   * queue beneath it.
    */
   it("summarises due pressure, counting exactly what the rows colour", () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
@@ -130,11 +132,11 @@ describe("MyPrioritiesPanelComponent", () => {
       f.fixture.detectChanges();
 
       expect(f.fixture.componentInstance.duePressure()).toEqual({ overdue: 1, dueSoon: 1 });
-      const strip = host(f.fixture).querySelector(".drawer-due-pressure");
-      expect(strip?.textContent?.replace(/\s+/g, " ")).toContain("1 overdue");
-      expect(strip?.textContent?.replace(/\s+/g, " ")).toContain("1 due soon");
-      expect(host(f.fixture).querySelectorAll(".row-due.overdue")).toHaveLength(1);
-      expect(host(f.fixture).querySelectorAll(".row-due.due-soon")).toHaveLength(1);
+      const summary = host(f.fixture).querySelector(".title-summary");
+      expect(summary?.textContent?.replace(/\s+/g, " ").trim()).toBe("4 cards · 1 overdue");
+      // p1 heads the queue, so its lateness is on the now card; p2 is the first next row.
+      expect(host(f.fixture).querySelectorAll(".now-due.overdue, .row-due.is-late")).toHaveLength(1);
+      expect(host(f.fixture).querySelectorAll(".now-due.due-soon, .row-due.is-soon")).toHaveLength(1);
     } finally {
       vi.useRealTimers();
     }

@@ -24,6 +24,12 @@ export type SegmentedOption<T extends string = string> = {
    * word "view" is redundant, while `label` stays the full accessible name. Defaults to `label`.
    */
   shortLabel?: string;
+  /**
+   * A count shown after a visible label as a small badge, never in brackets: the same badge every
+   * other count in the app uses (section counts in card detail, list counts). Omit, or pass nothing
+   * falsy, to show none.
+   */
+  count?: number | string;
   disabled?: boolean;
 };
 
@@ -78,6 +84,9 @@ export type SegmentedOption<T extends string = string> = {
           }
           @if (showLabels()) {
             <span>{{ option.label }}</span>
+            @if (option.count) {
+              <span class="sg-count">{{ option.count }}</span>
+            }
           } @else if (autoLabels()) {
             <span class="sg-auto-label" aria-hidden="true">{{ option.shortLabel ?? option.label }}</span>
           }
@@ -112,6 +121,25 @@ export type SegmentedOption<T extends string = string> = {
         border: 1px solid var(--border);
         border-radius: var(--radius);
         width: var(--sg-fill-width, auto);
+      }
+
+      /* Matches the card-detail section count: a 20px pill, --text-xs, tabular figures. */
+      .sg-count {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        box-sizing: border-box;
+        min-width: 18px;
+        height: 18px;
+        padding: 0 5px;
+        border: 1px solid var(--border);
+        border-radius: 999px;
+        background: var(--surface);
+        color: var(--text-muted);
+        font-size: var(--text-xs);
+        font-weight: 600;
+        font-variant-numeric: tabular-nums;
+        line-height: 1;
       }
 
       .sg-btn {

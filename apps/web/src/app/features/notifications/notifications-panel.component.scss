@@ -1,19 +1,15 @@
 @use "../../shared/drawer-chrome";
 @use "../../shared/card-key" as key;
-@use "../../shared/reactions";
-@use "../../shared/chip";
 @use "../../shared/list-chip";
+@use "../../shared/reactions";
+@use "../../shared/toolbar-styles" as toolbar;
 
-// Colour policy for this file: --bell-accent (the active workspace's accent, bound
-// on the host) marks *unread* and nothing else — the bell, its badge and each row's
-// read-dot. The drawer's own header count is neutral, like the sidebar's badge and the
-// Up next drawer's count, because accent-on-white small text failed contrast. Everything else in the drawer is neutral
-// surface/border/text tokens. The drawer previously washed filters, unread rows,
-// empty-state icons, buttons and mention chips in the same accent, which made a
-// workspace with a strong accent colour read as a themed panel rather than as
-// standard app chrome, and left the actual unread signal with nothing to stand out
-// against. --accent (the app teal) is still used for focus rings, as everywhere else, and for your
-// own thumbs-up, which wears the card activity feed's reaction chip so it reads the same in both.
+// Colour policy for this file: --bell-accent (the active workspace's accent, bound on the host) marks
+// *unread* and nothing else: the bell, its badge and each row's unread dot. Urgency gets the status
+// tokens, and only on the "what happened" line: --danger for late, --warning for stuck. Everything
+// else is neutral surface, border and text tokens, so the unread dot and the late/stuck words are the
+// only colour in a resting list. --accent (the app teal) is still used for focus rings, as everywhere
+// else, and for your own thumbs-up, which wears the card activity feed's reaction chip.
 :host {
   --drawer-width: 500px;
   // Recessed band for the sticky group headers: they read as page-level dividers
@@ -258,89 +254,104 @@
   }
 }
 
+// One header row on a desktop-width drawer: title, the read-state tabs, then Filter, Mark all read and
+// Close. A phone's full-width drawer or four tabs move the tabs onto a second row of their own instead
+// of squeezing the title. That keys on the viewport, not a size container on the drawer: containment
+// would make the drawer the containing block of the rows' anchored pickers and throw them off-screen.
 .drawer-header {
   @include drawer-chrome.drawer-header;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-areas: "title tabs actions";
+  column-gap: 10px;
+  padding: 10px 10px 10px 16px;
 }
 
 .drawer-title {
+  grid-area: title;
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--text);
+  white-space: nowrap;
+}
+
+// Sized to its labels: equal widths would make "Unread (12)" and "All" the same width for nothing.
+.header-tabs {
+  grid-area: tabs;
+  justify-self: start;
+  min-width: 0;
+}
+
+.header-actions {
+  grid-area: actions;
   display: flex;
   align-items: center;
-  gap: 8px;
-
-  i {
-    font-size: 18px;
-    color: var(--text-muted);
-  }
-
-  h2 {
-    margin: 0;
-    font-size: 15px;
-    font-weight: 600;
-    color: var(--text);
-  }
-
-  // Unread count: the neutral capsule the sidebar's badge and the Up next drawer's count use
-  // (features/priorities/my-priorities-panel). Accent fill with white text was ~2.4:1 in light.
-  .title-count {
-    margin-left: 4px;
-    padding: 1px 8px;
-    border: 1px solid var(--border);
-    border-radius: 999px;
-    background: var(--surface-2);
-    color: var(--text-muted);
-    font-size: var(--text-xs);
-    font-weight: 600;
-    font-variant-numeric: tabular-nums;
-  }
+  gap: 2px;
 }
 
-.close-btn {
-  @include drawer-chrome.drawer-close-btn;
+// The toolbar's ghost icon button, at the drawer header's close-button size.
+.header-btn {
+  width: 32px;
+  height: var(--h-md);
 }
 
-.header-mark-all {
-  @include drawer-chrome.drawer-close-btn;
-  display: none;
-  // Sits beside the close button rather than in the middle of the space-between header.
-  margin-left: auto;
-}
-
-.drawer-toolbar {
-  display: grid;
+// Two shell rows: the title on the bar, the tabs on the band under it, so the header's rule lands on
+// the sidebar tools row's beside it.
+.drawer-header.is-crowded {
   grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-rows: var(--shell-bar-height) var(--shell-band-height);
+  grid-template-areas: "title actions" "tabs tabs";
   align-items: center;
+  row-gap: 0;
+  padding-block: 0;
+
+  .header-tabs {
+    justify-self: stretch;
+    --sg-fill-width: 100%;
+    --sg-fill-flex: 1 1 auto;
+  }
+}
+
+@media (max-width: 480px) {
+  .drawer-header {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-rows: var(--shell-bar-height) var(--shell-band-height);
+    grid-template-areas: "title actions" "tabs tabs";
+    align-items: center;
+    row-gap: 0;
+    padding-block: 0;
+  }
+
+  .header-tabs {
+    justify-self: stretch;
+    --sg-fill-width: 100%;
+    --sg-fill-flex: 1 1 auto;
+  }
+}
+
+// Behind the Filter button: search, then the grouping (history tabs) and the board and user filters.
+.drawer-toolbar {
+  display: flex;
+  flex-direction: column;
   gap: 8px;
-  // Aligned with the header and list rows (16px) rather than its own 12px gutter.
   padding: 10px 16px 12px;
   border-bottom: 1px solid var(--border);
-  // Plain --surface, not a translucent wash. Dark mode stacked four near-greys in
-  // this band (wash toolbar, --surface search field, --surface-2 selects, a
-  // segmented track lighter than both with a pill darker than both) which read as
-  // muddy. Chrome and content now share one surface and the borders do the
-  // separating; the segmented's recessed track is the only intentional step.
   background: var(--surface);
-  // The filter row reflows on the toolbar's own width, not the viewport's: on a tablet the drawer
-  // sits beside the rail, so its width is neither 100vw nor --drawer-width.
+  // The selects reflow on the toolbar's own width, not the viewport's: on a tablet the drawer sits
+  // beside the rail, so its width is neither 100vw nor --drawer-width.
   container: notif-toolbar / inline-size;
 }
 
-.toolbar-left {
-  display: contents;
-}
-
 .filter-selects {
-  grid-column: 1 / -1;
-  grid-row: 3;
   display: flex;
   align-items: center;
   gap: 8px;
   min-width: 0;
 }
 
-// The field is k-search-field; only its place in the drawer toolbar's grid belongs here.
+// The field is k-search-field; only its place in the filter row belongs here.
 .notification-search {
-  grid-column: 1 / -1;
-  grid-row: 2;
   display: block;
   width: 100%;
 }
@@ -469,76 +480,14 @@
   }
 }
 
-// Unread / All is k-segmented; only its grid placement belongs here. Coarse pointers get the
-// component's default 44px track, the shared touch floor.
-.toolbar-toggle {
-  grid-column: 1;
-  grid-row: 1;
-  justify-self: start;
-}
-
-// Four tabs with counts ("Mentions (12)", "Agent (3)") overflow the first row beside "Mark all
-// read", even on desktop. The tabs take the whole row and size to their own labels, since equal
-// widths would make all four as wide as the longest one, and mark-all moves up beside search.
-// Phones have their own arrangement below, with mark-all in the header.
-.drawer-toolbar.is-crowded {
-  .toolbar-toggle {
-    grid-column: 1 / -1;
-    justify-self: stretch;
-    --sg-fill-width: 100%;
-    --sg-fill-flex: 1 1 auto;
-  }
-
-  .notification-search {
-    grid-column: 1;
-  }
-
-  .mark-all-btn {
-    grid-row: 2;
-  }
-}
-
-.mark-all-btn {
-  grid-column: 2;
-  grid-row: 1;
-  justify-self: end;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  // Height matches the k-segmented track beside it.
-  height: var(--h-lg);
-  font-size: var(--text-sm);
-  font-weight: 500;
-  color: var(--text-muted);
-  padding: 0 10px;
-  border-radius: var(--radius);
-  cursor: pointer;
-  flex-shrink: 0;
-
-  &:hover:not(:disabled) {
-    color: var(--text);
-    background: var(--surface-2);
-  }
-
-  &:disabled {
-    opacity: 0.5;
-    cursor: default;
-  }
-
-  i {
-    font-size: var(--text-md);
-  }
-}
-
 .drawer-body {
   flex: 1;
   overflow-y: auto;
-  // Keep sticky group headers flush with the toolbar instead of leaving the
-  // scroll container's old top gutter visible above them.
+  overscroll-behavior: contain;
   padding: 0 0 4px;
-  // Recessed, so notification cards float above it and each one reads as a discrete thing rather
-  // than a slab of a continuous list. Deliberately the same token the sticky group headers use:
-  // header and gutter are one background, and only the cards lift off it.
+  // Recessed, so the notification cards float above it and each reads as a discrete thing to work
+  // through rather than a slab of one continuous list. The same token the history tabs' sticky group
+  // headers use: header and gutter are one background, and only the cards lift off it.
   background: var(--drawer-band);
 }
 
@@ -558,8 +507,8 @@
   height: var(--h-md);
   padding: 0 12px;
   font-size: var(--text-base);
-  // Outlined neutral rather than accent text: it still reads as the one action in
-  // an otherwise empty panel without pulling the workspace accent in.
+  // Outlined neutral rather than accent text: it still reads as the one action in an otherwise empty
+  // panel without pulling the workspace accent in.
   color: var(--text);
   border-color: var(--border);
   border-radius: var(--radius);
@@ -569,16 +518,102 @@
   }
 }
 
-.notif-list {
-  margin: 0;
-  list-style: none;
+// What the list shows, and the way out to settings. The filter controls are usually tucked away, so
+// this is where a narrowed list announces itself.
+.drawer-footer {
   display: flex;
-  flex-direction: column;
-  // Cards, not a continuous list: a gap between items and a gutter around them is what stops one
-  // notification — and one card+day block — reading as a continuation of the one above it. The
-  // side gutter is the toolbar's, so card edges line up under the search field above them.
-  gap: 7px;
-  padding: 8px 16px;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  // A footer band, as the sidebar's account row beside it, so their rules meet.
+  min-height: calc(var(--shell-band-height) + 1px + env(safe-area-inset-bottom));
+  padding: 0 16px env(safe-area-inset-bottom);
+  border-top: 1px solid var(--border);
+  background: var(--surface);
+  font-size: var(--text-sm);
+  color: var(--text-muted);
+}
+
+.footer-summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+
+  i {
+    flex: none;
+    color: var(--accent);
+    font-size: var(--text-md);
+  }
+}
+
+.footer-summary-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+// A text link in both forms (anchor and button), so every global button default is undone.
+.footer-link {
+  flex: none;
+  height: auto;
+  min-height: 0;
+  padding: 4px 0;
+  border: 0;
+  background: transparent;
+  color: var(--text-3);
+  font: inherit;
+  font-weight: 500;
+  text-decoration: none;
+  cursor: pointer;
+
+  &:hover:not(:disabled) {
+    background: transparent;
+    color: var(--text);
+    text-decoration: underline;
+    text-underline-offset: 2px;
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+    border-radius: var(--radius-sm);
+  }
+}
+
+// ── The Unread inbox ──────────────────────────────────────────────────────────
+
+.inbox-section {
+  & + & {
+    margin-top: 8px;
+  }
+}
+
+// A quiet overline, not a sticky band: the inbox only ever has two sections, so a heading that stays
+// pinned would spend a line of a phone screen saying what the reader already knows.
+.inbox-heading {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 0;
+  padding: 14px 16px 6px;
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.inbox-empty {
+  margin: 0 16px;
+  padding: 12px;
+  border: 1px dashed var(--border);
+  border-radius: var(--radius);
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+  line-height: 1.45;
 }
 
 .notif-group-header {
@@ -739,275 +774,375 @@
   transform: rotate(-90deg);
 }
 
-.notif-item {
-  position: relative;
-  display: grid;
-  grid-template-columns: 32px minmax(0, 1fr) auto;
-  align-items: start;
-  gap: 12px;
-  padding: 10px 12px 11px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-  cursor: pointer;
-  background: var(--notif-read-bg);
-  transition: background-color var(--motion-fast) ease, border-color var(--motion-fast) ease, box-shadow var(--motion-fast) ease;
-  // Clips a block's full-bleed entry tray to the rounded corners. Safe for the card actions menu,
-  // which is position: fixed and so is not clipped by an ancestor's overflow.
-  overflow: clip;
+// ── Cards ────────────────────────────────────────────────────────────────────
 
-  &:hover {
-    background: var(--notif-read-bg-hover);
+.notif-list {
+  margin: 0;
+  padding: 0 16px 8px;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  // Cards, not a continuous list: the gap and the gutter are what stop one card reading as a
+  // continuation of the one above it. The gutter is the toolbar's, so card edges line up with it.
+  gap: 8px;
+}
+
+// Under a band's header, the same 8px as between its cards, so the first card isn't jammed against
+// the heading; below the band's last card a wider gap, so the next day's heading reads as starting a
+// new group rather than labelling the card above it.
+.notif-group-content > .notif-list {
+  padding-top: 8px;
+  padding-bottom: 16px;
+}
+
+// A raised tile. Unread is the elevated card (fill, crisp edge, --shadow-card); read recedes toward
+// the band in fill and ink, so the two differ at a glance and not only by the dot. --notif-card-bg
+// is the card's current fill, which the hover tools paint behind themselves to cover the time.
+.notif-item {
+  --notif-card-bg: var(--notif-read-bg);
+
+  position: relative;
+  flex: none;
+  padding: 10px 12px 12px;
+  border: 1px solid color-mix(in srgb, var(--border) 65%, transparent);
+  border-radius: var(--radius-md);
+  background: var(--notif-card-bg);
+  cursor: pointer;
+  // Clips the full-bleed update run to the rounded corners. Safe for the card actions menu and the
+  // date picker, which are position: fixed and so not clipped by an ancestor's overflow.
+  overflow: clip;
+  transition: background-color var(--motion-fast) ease, border-color var(--motion-fast) ease, box-shadow var(--motion-fast) ease;
+
+  &:hover,
+  &.has-open-tool {
+    --notif-card-bg: var(--notif-read-bg-hover);
   }
 
-  // Unread cards separate neutrally instead of carrying an accent wash — the solid read-dot is the
-  // accent-coloured unread signal, and one signal is enough. The separation steps through the surface
-  // tokens rather than mixing --text into --surface: dark mode's --text is near-white, so a
-  // percentage wash greyed the card out of the app's blue-toned surface ramp. The hover rule above is
-  // intentionally overridden here so an unread card still responds to hover.
-  //
-  // A plain row and a block's title bar are the same surface, deliberately: only a block's activity
-  // run is shaded, so an ungrouped notification never reads a tint darker than a grouped one's head.
   &:not(.is-read) {
-    background: var(--notif-unread-bg);
+    --notif-card-bg: var(--notif-unread-bg);
+
     border-color: var(--notif-unread-border);
     box-shadow: var(--shadow-card);
 
-    &:hover {
-      background: var(--notif-unread-bg-hover);
+    &:hover,
+    &.has-open-tool {
+      --notif-card-bg: var(--notif-unread-bg-hover);
+
       border-color: var(--border-strong);
       box-shadow: var(--shadow-card-hover);
     }
   }
-
-  // Read cards recede in ink as well as fill, so read and unread differ at a glance in both themes
-  // rather than only by the dot. Tiers, not opacity, so the comment quote and chips stay legible.
-  // The title keeps --text (only its weight drops) and the quoted excerpt steps down a tier: a
-  // full-ink excerpt in a bordered inset otherwise outranked the subject it belongs to.
-  &.is-read {
-    border-color: color-mix(in srgb, var(--border) 65%, transparent);
-
-    .actor-name {
-      color: var(--text-3);
-    }
-
-    .card-title {
-      font-weight: 500;
-    }
-
-    // No fill of its own: any fill made the quote either a darker patch or the brightest box on a
-    // card that is meant to recede. The softened edge alone frames it.
-    .notif-comment-body {
-      background: transparent;
-      border-color: color-mix(in srgb, var(--border) 65%, transparent);
-
-      ::ng-deep .dv-body {
-        color: var(--text-3);
-      }
-    }
-  }
-
-  // No board-colour left strip. It was the app's only left-stripe treatment — Home tints just the
-  // board icon (agenda-item-row) — and once notifications became separate cards the gaps broke the
-  // run of same-board strips that was its whole reason for existing. The board's colour still
-  // reaches the row through the breadcrumb's board icon tile.
 }
 
 .notif-card-link {
   position: absolute;
   inset: 0;
   z-index: 1;
+  border-radius: inherit;
+
+  &:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: -2px;
+  }
 }
 
-.notif-actor,
-.notif-body,
-.notif-aside,
-.notif-cluster-head,
-.notif-cluster-entries {
+// Every visible line sits over the full-bleed card link, so a tap anywhere on the card opens it;
+// only the controls opt back into pointer events.
+.notif-body {
   position: relative;
   z-index: 2;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
   pointer-events: none;
 }
 
 .board-link,
-.read-dot,
-.notif-actions-btn,
-.notif-thumbs,
-.notif-attachment-preview {
+.notif-entries,
+.notif-attachment-preview,
+.notif-tools > * {
   pointer-events: auto;
 }
 
-// A card+day block: more than one unread update on the same card on the same local day, stated as
-// one thing. It keeps .notif-item's chrome — unread lift, full-bleed card link — but drops the
-// three-column row grid, because the header owns those columns and the entries re-indent underneath.
-// Blocks are unread-only by construction, so there is no read variant.
-//
-// Zero padding: the title bar and the entry tray are two full-bleed bands that carry their own, so
-// exactly one of them can be painted edge to edge and the other shows the card's unread --surface-2
-// through it. Which one is painted flips by theme — see the light-mode block below.
-.notif-cluster {
-  display: block;
-  padding: 0;
-}
-
-// Full-width title bar: the card context plus the block's one read dot.
-.notif-cluster-head {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: start;
-  gap: 12px;
-  padding: 10px 12px 9px;
-}
-
-// The day's updates as one run beneath the title bar — the shape Trello's inbox uses. Full width of
-// the card, so the hairline above it reads as a title-bar rule; the card's overflow: hidden takes
-// care of the bottom corners.
-.notif-cluster-entries {
-  list-style: none;
-  margin: 0;
-  // Indented only slightly past the card padding: aligning to the header's text column would spend
-  // ~56px of a 390px drawer on emptiness.
-  padding: 1px 12px 1px 14px;
-  // A shade under the card, never a fill of its own, so the title bar above it is simply the card
-  // showing through and the two stay one step apart in both themes and through hover.
-  background: var(--notif-run-shade);
-  border-top: 1px solid var(--border);
-}
-
-.notif-entry {
-  display: grid;
-  grid-template-columns: 20px minmax(0, 1fr) auto;
-  align-items: start;
-  gap: 8px;
-  padding: 8px 0;
-
-  & + .notif-entry {
-    border-top: 1px solid var(--divider);
-  }
-
-  // The action line already carries the entry's own icon and actor, so it drops a size step from a
-  // plain row's: inside a block the card title above is the anchor, not each update.
-  .notif-action {
-    font-size: var(--text-sm);
-  }
-
-  // Keeps the row branch's own treatment: --surface-subtle is translucent, so it lifts a step off
-  // whatever it sits on. A fixed --surface fill here would have vanished into the tray.
-  .notif-comment-body {
-    margin: 4px 0 0;
-    padding: 6px 8px;
-  }
-
-  // Usually just the timestamp; a mention adds its thumbs-up beside it.
-  .notif-entry-aside {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    height: 18px;
-    padding-top: 2px;
-    box-sizing: content-box;
-  }
-}
-
-.notif-entry-actor {
-  width: 20px;
-  height: 20px;
+.notif-organisation {
   display: flex;
   align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-  // Optically centres the small avatar on the action line's first row of text.
-  margin-top: 1px;
+  gap: 5px;
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  font-weight: 600;
 
-  &--overdue {
-    background: color-mix(in srgb, var(--danger) 12%, var(--surface-2));
-    border: 1px solid color-mix(in srgb, var(--danger) 28%, transparent);
+  img {
+    width: 16px;
+    height: 16px;
+    border-radius: 4px;
+    object-fit: contain;
+  }
+}
+
+// Where the card lives, and when: key, board and list on the left; the time and the unread dot on the
+// right, where the tools appear on hover.
+// Baseline, so the time sits on the breadcrumb's first line of text however tall that line's
+// controls are (the board link and list chip grow on touch) and however many lines it wraps to.
+.notif-head {
+  position: relative;
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+  min-height: var(--h-sm);
+}
+
+// Wraps rather than clipping: on a phone the list chip takes a second line instead of the board and
+// list both shrinking to "Platform…" and "Planning…".
+.notif-breadcrumb {
+  display: flex;
+  flex: 1 1 auto;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  min-width: 0;
+  min-height: var(--h-sm);
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+}
+
+.notif-card-key {
+  @include key.card-key;
+  flex: none;
+}
+
+.notif-list-chip {
+  @include list-chip.list-chip;
+  @include list-chip.list-chip-compact;
+  flex: 0 1 auto;
+  min-width: 0;
+
+  > span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}
+
+.notif-head-aside {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+}
+
+.notif-time {
+  white-space: nowrap;
+}
+
+// The one accent mark on a card, and its read toggle: a solid 10px dot while unread, a 10px ring once
+// read (shown with a mouse only on hover or focus). It sits in a square the size of the hover tools
+// (--h-sm), so on hover it is the last button of that row, spaced like the others. It never moves:
+// the tools stop short of it, so marking card after card is one click in one place. The negative
+// margin lets the square overhang the card's padding, keeping the dot near the corner.
+.read-dot {
+  position: relative;
+  flex: none;
+  width: var(--h-sm);
+  height: var(--h-sm);
+  min-height: 0;
+  margin: calc((var(--h-sm) - 17px) / -2) -4px; // 17px: the time's line box, so the head keeps its height
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+  background: transparent;
+  cursor: pointer;
+  pointer-events: auto;
+  transition: background-color var(--motion-fast), border-color var(--motion-fast);
+
+  &::after {
+    content: "";
+    position: absolute;
+    inset: calc(50% - 5px);
     border-radius: 50%;
-    color: var(--danger);
-
-    i {
-      font-size: var(--text-sm);
-    }
+    background: var(--bell-accent, var(--accent));
+    transition: border-color var(--motion-fast) ease, opacity var(--motion-fast) ease;
   }
 
-  &--reminder {
-    background: color-mix(in srgb, var(--accent) 12%, var(--surface-2));
-    border: 1px solid color-mix(in srgb, var(--accent) 28%, transparent);
-    border-radius: 50%;
-    color: var(--accent);
-
-    i {
-      font-size: var(--text-sm);
-    }
+  // A 34px click target. Short of 44px with a mouse so it doesn't swallow clicks meant to open the
+  // card; touch takes 44px below.
+  &::before {
+    content: "";
+    position: absolute;
+    inset: -5px;
+    border-radius: var(--radius);
   }
+
+  // Hovered, it wears the tools' button chrome.
+  &:hover:not(:disabled) {
+    background: var(--surface-2);
+    border-color: var(--border-strong);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 1px;
+  }
+
+  // Read cards keep a target to click back to unread, as a ring the same size as the dot.
+  &.is-read::after {
+    background: transparent;
+    border: 1.5px solid var(--border-strong);
+  }
+
+  &.is-read:hover::after {
+    transform: none;
+    border-color: var(--text-muted);
+  }
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .read-dot.is-read::after {
+    opacity: 0;
+  }
+
+  .notif-item:hover .read-dot.is-read::after,
+  .read-dot.is-read:focus-visible::after {
+    opacity: 1;
+  }
+}
+
+// The card's title: what the reader recognises, so it is the card's one large line.
+.notif-title {
+  color: var(--text);
+  font-size: var(--text-md);
+  font-weight: 600;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.notif-item.is-read .notif-title {
+  font-weight: 500;
+}
+
+// The card's face column: the latest actor at 32px (or Kanera's tile), level with the key line, and
+// the key, title, sentence and quote beside it. The earlier updates and the touch tools below run
+// the card's full width.
+// Also the hover tools' anchor: it starts at the key line, so the tools sit level with the read dot
+// even when an organisation line heads the card.
+.notif-top {
+  position: relative;
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr);
+  align-items: start;
+  column-gap: 10px;
+}
+
+.notif-main {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.notif-face .notif-actor {
+  width: 32px;
+  height: 32px;
+
+  &.is-state {
+    font-size: var(--text-md);
+  }
+}
+
+.notif-media:empty {
+  display: none;
 }
 
 .notif-actor {
-  width: 32px;
-  height: 32px;
-  display: flex;
+  position: relative;
+  display: inline-flex;
+  width: 24px;
+  height: 24px;
   align-items: center;
   justify-content: center;
-  flex-shrink: 0;
 
-  &--overdue {
-    background: color-mix(in srgb, var(--danger) 12%, var(--surface-2));
-    border: 1px solid color-mix(in srgb, var(--danger) 28%, transparent);
+  &.is-state {
     border-radius: 50%;
+    background: var(--surface-subtle);
+    font-size: var(--text-base);
+  }
+
+  &.is-late {
+    background: var(--danger-soft);
     color: var(--danger);
-
-    i {
-      font-size: var(--text-lg);
-    }
   }
 
-  &--reminder {
-    background: color-mix(in srgb, var(--accent) 12%, var(--surface-2));
-    border: 1px solid color-mix(in srgb, var(--accent) 28%, transparent);
-    border-radius: 50%;
+  &.is-stuck {
+    background: var(--warning-soft);
+    color: var(--warning);
+  }
+
+  &.is-reminder {
+    background: var(--accent-soft);
     color: var(--accent);
-
-    i {
-      font-size: var(--text-lg);
-    }
   }
 }
 
-// Three-step type hierarchy down the row: the breadcrumb is quiet context
-// (11.5px muted), the action line states what happened (12.5px, name in full
-// ink), and the card title is the anchor (14px). Only the title steps up in
-// size, so nothing has to shout in weight to be the primary thing — the old
-// stack ran 600–700 on four consecutive lines, which read as heavy slabs in
-// light mode where --text is near-black.
-.notif-body {
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
+// An agent acting for a person: the person's face, marked with the agent's glyph, so agent work is
+// told apart before the sentence is read.
+.notif-actor-agent {
+  position: absolute;
+  right: -4px;
+  bottom: -4px;
+  display: inline-flex;
+  width: 14px;
+  height: 14px;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--notif-card-bg);
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--accent-contrast, #fff);
+  font-size: 9px; // Glyph sized to the 14px badge; below the type scale on purpose.
 }
 
-// One inline sentence ("Nina Park commented"), not a wrapping flex row: as flex items the actor and
-// the action were blocks, so on a phone the name sat alone on a line with the whole action wrapped
-// under it. Inline, the sentence breaks word by word like any other text.
-.notif-action {
-  font-size: var(--text-base);
+// Kanera's states are words in their urgency colour beside the toned tile, never a filled badge: the
+// colour is the signal, and a badge on every card out-shouted the title it describes.
+.notif-status {
+  font-size: var(--text-sm);
+  font-weight: 600;
   line-height: 1.4;
-  color: var(--text-muted);
+}
+
+.notif-status-text {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.notif-status-extra {
+  font-weight: 500;
+}
+
+.is-late {
+  color: var(--danger);
+}
+
+.is-stuck {
+  color: var(--warning);
+}
+
+.is-reminder {
+  color: var(--accent);
+}
+
+// People's updates read as a sentence ("Nina Park commented"), inline so it wraps word by word.
+.notif-action {
+  font-size: var(--text-sm);
+  line-height: 1.45;
+  color: var(--text-3);
   overflow-wrap: anywhere;
 
-  >i {
-    font-size: var(--text-base);
-    color: var(--text-muted);
-    vertical-align: -1px;
-  }
-
   .actor-name {
-    font-weight: 550;
+    font-weight: 600;
     color: var(--text);
-  }
-
-  // --text-3, a tier above the timestamp and context line: the event is content, not metadata.
-  .action-text {
-    color: var(--text-3);
   }
 
   .action-value {
@@ -1019,113 +1154,246 @@
     white-space: nowrap;
     color: var(--text);
     font-weight: 500;
-    // Translucent so the chip reads on both a read (--surface) and an unread
-    // (--surface-2) row; a fixed --surface-2 fill vanished on the latter.
     background: var(--surface-subtle);
     border: 1px solid var(--border);
     border-radius: var(--radius-sm);
-    padding: 1px 6px;
+    padding: 0 6px;
   }
 }
 
-// The shared state chip (shared/_chip.scss), sized to its text: as a grid item of the row it
-// otherwise stretched across the whole card like a banner.
-.notif-overdue-badge,
-.notif-reminder-badge {
-  @include chip.chip;
-  justify-self: start;
-  padding-inline: 6px;
+.notif-item.is-read .notif-action .actor-name {
+  color: var(--text-3);
 }
 
-.notif-overdue-badge {
-  @include chip.chip-tone(danger);
-}
-
-// Accent rather than danger: a reminder is something the viewer asked for, not something that went
-// wrong.
-.notif-reminder-badge {
-  @include chip.chip-tone(accent);
-}
-
-.notif-card {
-  margin-top: 1px;
-
-  // Unread at 600 and read at 500 (see .notif-item.is-read): a small weight step that backs up the
-  // surface difference without dimming a read title's ink.
-  .card-title {
-    font-size: var(--text-md);
-    font-weight: 600;
-    line-height: 1.35;
-    color: var(--text);
-    display: block;
-    white-space: normal;
-    word-break: break-word;
-  }
-}
-
-// Where the card is, in the app's own vocabulary (shared/priority-queue's context line): the board as
-// its icon tile plus muted text, the list as the list chip at breadcrumb size. The board used to be
-// a tinted capsule, a shape the app reserves for labels, which also sat badly beside the unread dot.
-// The chip's own edge separates the two, so there is no "›" to strand at a line end when it wraps.
-.notif-breadcrumb {
-  display: flex;
-  flex-wrap: wrap;
+// A button styled as text; every global button default is undone.
+.board-link {
+  appearance: none;
+  display: inline-flex;
   align-items: center;
-  gap: 3px 8px;
+  gap: 5px;
   min-width: 0;
+  max-width: 100%;
+  height: auto;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
   color: var(--text-muted);
-  font-size: var(--text-sm);
+  font: inherit;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
 
-  // A button (it opens the board), so every global button default is reset here.
-  .board-link {
-    appearance: none;
-    display: inline-flex;
-    align-items: center;
-    gap: 5px;
-    min-width: 0;
-    max-width: 100%;
-    width: fit-content;
-    height: auto;
-    min-height: 0;
-    padding: 0;
-    border: 0;
-    border-radius: var(--radius-sm);
+  &:hover:not(:disabled) {
     background: transparent;
-    color: var(--text-muted);
-    font: inherit;
-    font-size: var(--text-sm);
-    font-weight: 500;
-    line-height: 18px;
-    text-align: left;
-    white-space: nowrap;
-    cursor: pointer;
+    color: var(--text);
+  }
 
-    span {
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
-    }
-
-    &:hover {
-      background: transparent;
-      color: var(--text);
-
-      span {
-        text-decoration: underline;
-        text-underline-offset: 2px;
-      }
-    }
-
-    &:focus-visible {
-      outline: 2px solid var(--accent);
-      outline-offset: 2px;
-    }
+  &:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
   }
 }
 
-.notif-list-chip {
-  @include list-chip.list-chip;
-  @include list-chip.list-chip-compact;
+.board-link {
+  flex: 0 1 auto;
+
+  k-board-icon {
+    flex: none;
+  }
+
+  .board-link-name {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  &:hover:not(:disabled) .board-link-name {
+    text-decoration: underline;
+    text-underline-offset: 2px;
+  }
+}
+
+// The card's earlier updates, always shown: a shaded run across the card's full width under its
+// head, each with who and when. The original grouped rows' --notif-run-shade and --border rule, so
+// the run stands a clear step below the card in every theme; a 4% tint of the text colour all but
+// vanished on a dark card.
+.notif-entries {
+  list-style: none;
+  margin: 2px -12px -12px;
+  padding: 4px 12px;
+  border-top: 1px solid var(--border);
+  background: var(--notif-run-shade);
+  cursor: default;
+}
+
+.notif-entry {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 8px;
+  padding: 8px 0;
+
+  & + .notif-entry {
+    border-top: 1px solid var(--divider);
+  }
+
+  .notif-comment-body {
+    margin-top: 6px;
+    padding: 6px 8px;
+  }
+
+  // Kanera's own entries (overdue, a reminder) have no name before the sentence, which then opened
+  // in lower case: "card is overdue".
+  .notif-action::first-letter {
+    text-transform: uppercase;
+  }
+}
+
+.notif-entry-body {
+  min-width: 0;
+  min-height: 24px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+
+.notif-entry-aside {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 24px;
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+}
+
+// ── Card tools ────────────────────────────────────────────────────────────────
+// With a mouse the tools cover the time at the head's right end, stopping 4px short of the read dot's
+// square (--h-sm less its 4px overhang, plus the tools' own 4px gap), only while the card is hovered or something in it has focus, so a resting list is just cards and news and
+// revealing them moves nothing. A tool with a popover open keeps them up (.has-open-tool). They paint
+// the card's own fill behind them, so the time never shows through.
+// Placed with top and right, not a transform: a transformed ancestor would become the containing
+// block of the Move date picker and throw it off its anchor.
+.notif-tools {
+  position: absolute;
+  top: 0;
+  right: calc(var(--h-sm) - 4px + 4px);
+  height: var(--h-sm);
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding-left: 8px;
+  background: var(--notif-card-bg);
+  // Faded, not hidden: the buttons stay in the accessibility tree and take keyboard focus (which
+  // reveals them), and a pointer can only reach them by hovering the card, which reveals them too.
+  opacity: 0;
+  transition: opacity var(--motion-fast) ease;
+}
+
+.notif-item:hover .notif-tools,
+.notif-item:focus-within .notif-tools,
+.notif-item.has-open-tool .notif-tools {
+  opacity: 1;
+}
+
+.notif-tool-anchor {
+  position: relative;
+  display: inline-flex;
+}
+
+.notif-tool {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: var(--h-sm);
+  min-height: 0;
+  padding: 0 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
+  font-size: var(--text-xs);
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color var(--motion-fast), border-color var(--motion-fast);
+
+  i {
+    flex: none;
+    font-size: var(--text-base);
+    color: var(--text-muted);
+  }
+
+  &:hover:not(:disabled),
+  &.is-open {
+    background: var(--surface-2);
+    border-color: var(--border-strong);
+    color: var(--text);
+  }
+
+  &:disabled {
+    cursor: not-allowed;
+    opacity: 0.5;
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 1px;
+  }
+
+  &.is-icon {
+    width: var(--h-sm);
+    padding: 0;
+    justify-content: center;
+  }
+}
+
+// With a mouse every tool is an icon (its tooltip names it); the label stays for screen readers.
+@media (hover: hover) and (pointer: fine) {
+  .notif-tool {
+    width: var(--h-sm);
+    padding: 0;
+    justify-content: center;
+  }
+
+  .notif-tool-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+
+// The card activity feed's thumbs-up: a bare icon until you react, then your tinted chip. Inside the
+// tools it is already only shown on hover, so the bare icon needs no reveal of its own.
+.notif-thumbs.reaction-add {
+  @include reactions.reaction-add;
+  opacity: 1;
+}
+
+.notif-thumbs.reaction-chip {
+  @include reactions.reaction-chip;
+}
+
+.notif-entry .notif-thumbs.reaction-add {
+  opacity: 0;
+}
+
+.notif-entry:hover .notif-thumbs.reaction-add,
+.notif-thumbs.reaction-add:focus-visible {
+  opacity: 1;
+}
+
+.drawer-scroll-sentinel {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  min-height: 40px;
+  padding: 8px 14px;
+  color: var(--text-muted);
 }
 
 .notif-comment-body {
@@ -1217,460 +1485,6 @@
     white-space: nowrap;
   }
 }
-
-// Time and dot share the first line, and the aside is a fixed height so the dot lands on exactly the
-// same spot in a plain row (time + dot) and a block's title bar (dot alone). People clear the unread
-// feed by clicking the dot down the list without moving the pointer; a dot stacked under the time
-// sat lower on rows than on blocks, so the next click opened the card instead.
-//
-// The height is the actions button's (24px, 28px on touch), set whether or not a row has the button,
-// and the negative margin centres it on the context line's 18px first line rather than on the whole
-// line, which wraps on narrow drawers. So time, dot and the key share one centre in every row and
-// block alike; the overhang goes into the card's top padding.
-.notif-aside {
-  display: flex;
-  align-self: start;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 8px;
-  height: var(--notif-aside-h, 24px);
-  margin-top: calc((18px - var(--notif-aside-h, 24px)) / 2);
-  flex-shrink: 0;
-}
-
-.notif-time-slot {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  justify-content: flex-end;
-}
-
-// Leads the context line (key, board, list), in the card tile's tone.
-.notif-card-key {
-  @include key.card-key;
-  line-height: 18px;
-}
-
-.notif-organisation {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  margin-bottom: 3px;
-  color: var(--text-muted);
-  font-size: var(--text-xs);
-  font-weight: 600;
-
-  img {
-    width: 16px;
-    height: 16px;
-    border-radius: 4px;
-    object-fit: contain;
-  }
-}
-
-.notif-time {
-  font-size: var(--text-xs);
-  color: var(--text-muted);
-  white-space: nowrap;
-}
-
-// The one accent-coloured mark left inside the drawer: this dot is the unread signal, so it keeps the
-// workspace accent the bell and its badge use. The button is a fixed 14px box and the mark is drawn
-// inside it, so a dot and a read ring sit on exactly the same spot (see .notif-aside).
-.read-dot {
-  position: relative;
-  flex-shrink: 0;
-  width: 14px;
-  height: 14px;
-  min-height: 0;
-  padding: 0;
-  border: none;
-  border-radius: 50%;
-  background: transparent;
-  cursor: pointer;
-
-  &::after {
-    content: '';
-    position: absolute;
-    inset: 2px;
-    border-radius: 50%;
-    background: var(--bell-accent, var(--accent));
-    transition: transform var(--motion-fast) ease, border-color var(--motion-fast) ease, opacity var(--motion-fast) ease;
-  }
-
-  // Enlarge the click target (to 34px) without changing the visible dot size. Short of 44px on fine
-  // pointers: the overlay sits over the row's full-bleed card link, and a bigger circle would start
-  // swallowing clicks meant to open the card. Coarse pointers take 44px below.
-  &::before {
-    content: '';
-    position: absolute;
-    inset: -10px;
-    border-radius: 50%;
-  }
-
-  &:hover:not(:disabled) {
-    background: transparent;
-  }
-
-  &:hover::after {
-    transform: scale(1.25);
-  }
-
-  // Read rows keep a target to click back to unread, but a quiet one: a full-size hollow ring read
-  // as an empty radio button on every read row. --border-strong, since --border all but vanished on
-  // a dark row.
-  &.is-read::after {
-    inset: 3px;
-    background: transparent;
-    border: 1.5px solid var(--border-strong);
-  }
-
-  &.is-read:hover::after {
-    transform: none;
-    border-color: var(--text-muted);
-  }
-}
-
-// With a mouse the read ring appears only where the pointer or focus is, so read rows carry no mark
-// at rest. Touch has no hover to reveal it, so it stays visible there.
-@media (hover: hover) and (pointer: fine) {
-  .read-dot.is-read::after {
-    opacity: 0;
-  }
-
-  .notif-item:hover .read-dot.is-read::after,
-  .read-dot.is-read:focus-visible::after {
-    opacity: 1;
-  }
-}
-
-// The card tile's actions button (features/board/card.component.scss): quiet until the row is
-// hovered or the button focused, always shown on touch, where it is the only way to the menu a
-// right-click opens. Every declaration down to the radius undoes the global button reset.
-.notif-actions-btn {
-  position: relative;
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  justify-content: center;
-  width: 24px;
-  min-width: 0;
-  height: 24px;
-  min-height: 0;
-  padding: 0;
-  // Raised, never recessed: --surface sat as a dark pit on a dark unread card (--surface-2).
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius-sm);
-  background: var(--surface-3);
-  color: var(--text-muted);
-  cursor: pointer;
-  opacity: 0;
-  transition: opacity var(--motion-fast), background-color var(--motion-fast), color var(--motion-fast);
-
-  i {
-    font-size: var(--text-md);
-    line-height: 1;
-  }
-
-  &:hover,
-  &.is-active {
-    background: var(--surface-hover);
-    color: var(--text);
-  }
-
-  &.is-active {
-    opacity: 1;
-  }
-}
-
-.notif-item:hover .notif-actions-btn,
-.notif-actions-btn:focus-visible {
-  opacity: 1;
-}
-
-// A plain row's button appears just left of the timestamp, overlaid so revealing it moves nothing
-// and the time stays readable. It may cover the end of a long context line while the row is hovered;
-// its opaque fill makes that read as a hover tool rather than a collision.
-.notif-actions-btn--slot {
-  position: absolute;
-  top: 50%;
-  right: calc(100% + 6px);
-  transform: translateY(-50%);
-}
-
-// The touch copy under the avatar; see the coarse-pointer block.
-.notif-actions-btn--rail {
-  display: none;
-}
-
-// The card activity feed's thumbs-up, unchanged: a bare icon until you react, revealed on hover
-// (always shown on touch), then your tinted chip. No count: the drawer only says whether *you*
-// reacted.
-.notif-thumbs.reaction-add {
-  @include reactions.reaction-add;
-}
-
-.notif-thumbs.reaction-chip {
-  @include reactions.reaction-chip;
-}
-
-.notif-item:hover .notif-thumbs.reaction-add,
-.notif-thumbs.reaction-add:focus-visible {
-  opacity: 1;
-}
-
-.drawer-scroll-sentinel {
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  min-height: 40px;
-  padding: 8px 14px;
-  color: var(--text-muted);
-}
-
-// Coarse pointers: the selects take the shared 44px touch floor (they are the toolbar's only
-// small targets a thumb aims at between scrolls); the segmented and mark-all keep the --h-lg
-// height they share on row one.
-@media (hover: none), (pointer: coarse), (any-pointer: coarse) {
-  .filter-select {
-    height: 44px;
-  }
-
-  .mark-all-btn {
-    height: var(--h-lg);
-  }
-
-  // 44px for a thumb. It takes the card's top-right corner, where nothing else is tappable. The
-  // plain 8px gap only meets the timestamp, which takes no taps; beside another control the dot
-  // gets the extra room its 15px overhang needs (thumbs-up reaches 5px, actions 8px), so no two hit
-  // areas meet. Scoped that way so identical context lines wrap identically whatever the time's width.
-  .read-dot::before {
-    inset: -15px;
-  }
-
-  .notif-thumbs + .read-dot {
-    margin-left: 12px;
-  }
-
-  .notif-actions-btn + .read-dot {
-    margin-left: 15px;
-  }
-
-  .notif-actions-btn {
-    width: 28px;
-    height: 28px;
-    opacity: 1;
-    // Borderless and transparent at rest, like the table's and queue's touch tools.
-    border-color: transparent;
-    background: transparent;
-
-    &::after {
-      content: "";
-      position: absolute;
-      inset: -8px;
-    }
-  }
-
-  // Touch swaps the timestamp's hover copy for the one under the avatar: no hover to reveal it, and
-  // beside the time it squeezed the context line onto three lines on a phone. 8px below the avatar,
-  // so its hit area just meets the avatar, which takes no taps.
-  .notif-actions-btn--slot {
-    display: none;
-  }
-
-  .notif-actions-btn--rail {
-    display: inline-flex;
-    grid-column: 1;
-    grid-row: 1 / span 8;
-    align-self: start;
-    justify-self: center;
-    position: relative;
-    z-index: 2;
-    margin-top: 40px;
-    pointer-events: auto;
-  }
-
-  .drawer-body {
-    --notif-aside-h: 28px;
-  }
-
-  .notif-group-header,
-  .notif-group-toggle {
-    min-height: 44px;
-  }
-
-  .notif-group-header {
-    --group-read-size: 44px;
-  }
-
-
-  // Same invisible hit area as card activity's thumbs-up, short of 44px wide so it can't swallow
-  // taps on the read dot beside it.
-  .notif-thumbs {
-    position: relative;
-
-    &.reaction-add {
-      opacity: 1;
-    }
-
-    &::after {
-      content: "";
-      position: absolute;
-      inset: -12px -5px;
-    }
-  }
-}
-
-// A plain row's time-and-dot column must not run the card's full height: every line below the
-// first would be squeezed beside empty space under the timestamp. The body's lines join the row
-// grid instead: the first (card key, organisation or breadcrumb) shares its line with
-// the time and dot, and the rest run the full width beneath. Each line takes over the body's
-// stacking, so the card link stays underneath and the board chip stays clickable.
-//
-// The actor column spans every line (a fixed span over the body's at most seven lines; the spare
-// implicit rows are empty and, with line spacing done in margins rather than row-gap, cost no height),
-// so the touch actions button can sit under the avatar. Neither sticks: sticky avatars sheared away
-// from their card's text while scrolling on a phone.
-.notif-item:not(.notif-cluster) {
-  row-gap: 0;
-
-  .notif-actor {
-    grid-column: 1;
-    grid-row: 1 / span 8;
-    align-self: start;
-  }
-
-  .notif-aside {
-    grid-column: 3;
-    grid-row: 1;
-  }
-
-  .notif-body {
-    display: contents;
-  }
-
-  .notif-body > * {
-    position: relative;
-    z-index: 2;
-    grid-column: 2 / -1;
-    min-width: 0;
-    pointer-events: none;
-  }
-
-  .notif-body > * + * {
-    margin-top: 3px;
-  }
-
-  .notif-body > .notif-card {
-    margin-top: 4px;
-  }
-
-  .notif-body > .notif-comment-body {
-    margin-top: 6px;
-  }
-
-  .notif-body > .notif-attachment {
-    margin-top: 5px;
-  }
-
-  .notif-body > :first-child {
-    grid-column: 2;
-    grid-row: 1;
-  }
-}
-
-// The same for an entry inside a card+day block: its action line shares the timestamp's line and
-// a comment or attachment beneath uses the full width. The entry tray already sits above the card
-// link, so the lines need no stacking of their own.
-.notif-entry {
-  row-gap: 4px;
-
-  .notif-entry-body {
-    display: contents;
-  }
-
-  .notif-entry-body > * {
-    grid-column: 2 / -1;
-    min-width: 0;
-  }
-
-  .notif-entry-body > :first-child {
-    grid-column: 2;
-    grid-row: 1;
-  }
-
-  > .notif-entry-aside {
-    grid-column: 3;
-    grid-row: 1;
-  }
-
-  // The grid's row gap now separates the action line from the comment.
-  .notif-comment-body {
-    margin-top: 0;
-  }
-}
-
-@media (max-width: 480px) {
-  :host {
-    --drawer-width: 100vw;
-  }
-
-  // Tighter padding and gaps: header and toolbar took ~210px before the first group. The controls
-  // themselves keep their 44px touch heights.
-  .drawer-toolbar {
-    align-items: flex-start;
-    gap: 6px;
-    padding: 8px 12px;
-  }
-
-  // At 100vw the drawer has no width to spare, so the card gutter, the block's header gap and its
-  // entry indent all give width back before any entry line is allowed to wrap or overflow. The
-  // gutter is the toolbar's, so card edges stay under the search field.
-  .notif-list {
-    padding: 7px 12px;
-  }
-
-  .notif-group-toggle {
-    padding-inline: 12px;
-  }
-
-  .filter-selects {
-    gap: 6px;
-  }
-
-  .notif-cluster-head {
-    gap: 9px;
-  }
-
-
-  .notif-cluster-entries {
-    padding-left: 12px;
-  }
-
-  // Mark all read lives in the header here, so the tabs and search each get a full-width row.
-  .header-mark-all {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-  }
-
-  .mark-all-btn {
-    display: none;
-  }
-
-  .toolbar-toggle {
-    grid-column: 1 / -1;
-    justify-self: stretch;
-    --sg-fill-width: 100%;
-    --sg-fill-flex: 1 1 auto;
-  }
-
-  // Undoes the crowded layout's room for mark-all beside search.
-  .drawer-toolbar.is-crowded .notification-search {
-    grid-column: 1 / -1;
-  }
-}
-
 // "via <agent>" marker beside the actor name on agent-attributed rows: same treatment as the card
 // activity feed so agent work reads identically everywhere it appears.
 .via-agent {
@@ -1688,4 +1502,136 @@
   vertical-align: baseline;
 
   i { font-size: var(--text-sm); }
+}
+
+// Touch: no hover to reveal anything, so the row tools become a wrapping line of their own under the
+// meta line, always shown, and every target takes the 44px floor (in hit area; the tool buttons keep
+// their drawn size so a row of four still fits a phone).
+@media (hover: none), (pointer: coarse), (any-pointer: coarse) {
+  .filter-select {
+    height: 44px;
+  }
+
+  // 44px for a thumb, in the card's top-right corner, where only the time sits beside it.
+  .read-dot::before {
+    inset: -9px;
+  }
+
+  .header-btn {
+    width: 44px;
+    height: 44px;
+  }
+
+  // The head keeps its time and dot; the tools are a labelled line at the foot of the card.
+  // A full-width row of the card's top grid, under the face and the text (the 6px the card's column
+  // gap gave it before, plus 4px).
+  .notif-tools {
+    position: static;
+    grid-column: 1 / -1;
+    flex-wrap: wrap;
+    height: auto;
+    gap: 8px;
+    margin-top: 10px;
+    padding-left: 0;
+    background: none;
+    opacity: 1;
+  }
+
+  .notif-tool {
+    position: relative;
+    height: var(--h-md);
+    padding: 0 10px;
+    font-size: var(--text-sm);
+
+    &.is-icon {
+      width: var(--h-md);
+    }
+
+    &::after {
+      content: "";
+      position: absolute;
+      inset: -7px -4px;
+    }
+  }
+
+  .board-link {
+    position: relative;
+
+    &::after {
+      content: "";
+      position: absolute;
+      inset: -13px -4px;
+    }
+  }
+
+  .notif-thumbs {
+    position: relative;
+
+    &.reaction-add {
+      opacity: 1;
+    }
+
+    &::after {
+      content: "";
+      position: absolute;
+      inset: -11px -5px;
+    }
+  }
+
+  .notif-group-header,
+  .notif-group-toggle {
+    min-height: 44px;
+  }
+
+  .notif-group-header {
+    --group-read-size: 44px;
+  }
+
+  .footer-link {
+    padding: 13px 0;
+  }
+}
+
+@media (max-width: 480px) {
+  :host {
+    --drawer-width: 100vw;
+  }
+
+  // Full width, so its edge would only draw a line down the screen's own edge.
+  .drawer {
+    border-right: 0;
+  }
+
+  // The phone gutter, the same as the cards, the section headings and the footer below.
+  .drawer-header {
+    padding-left: 12px;
+  }
+
+  .drawer-toolbar {
+    padding: 8px 12px;
+  }
+
+  .filter-selects {
+    gap: 6px;
+  }
+
+  .notif-list {
+    padding-inline: 12px;
+  }
+
+  .inbox-heading {
+    padding-inline: 12px;
+  }
+
+  .inbox-empty {
+    margin-inline: 12px;
+  }
+
+  .notif-group-toggle {
+    padding-inline: 12px;
+  }
+
+  .drawer-footer {
+    padding-inline: 12px;
+  }
 }

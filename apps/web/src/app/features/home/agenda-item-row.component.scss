@@ -4,33 +4,38 @@
   display: block;
 }
 
+// The row is two siblings, not one button: the open-the-card button and, on overdue rows, the quick
+// actions beside it (a button cannot hold buttons). The wrapper carries the hover, so the actions
+// read as part of the row they act on.
+.agenda-item {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  border-radius: var(--radius);
+
+  &.has-actions {
+    padding-right: var(--space-3);
+  }
+
+  &:hover,
+  &.is-active {
+    background: var(--surface-hover);
+  }
+}
+
 .agenda-row {
-  // The global button reset (styles.scss) pins every <button> to height: 36px, which is both too
-  // short for a two-line row and below the 44px touch target this needs on mobile.
+  // The global button reset (styles.scss) pins every <button> to height: 36px, which is too short
+  // for a two-line row and below the 44px touch target this needs on mobile.
   height: auto;
   min-height: 44px;
-  width: 100%;
+  flex: 1;
+  min-width: 0;
   display: grid;
-  // Column priority, and it is load-bearing: the title is the row.
-  //
-  // `minmax(0, 1fr)` on the title was wrong — 1fr is a share of *leftover* space, so the
-  // content-sized labels/board/due tracks took what they wanted first and long-labelled rows
-  // rendered with the title crushed to nothing. A hard floor keeps it legible, and the two
-  // supporting tracks are `minmax(0, auto)` so they clip (rather than the title) when space runs
-  // out. Guest and due stay content-sized: both are short and both must stay whole.
-  grid-template-columns:
-    22px
-    minmax(200px, 1fr)
-    minmax(0, auto)
-    minmax(0, auto)
-    auto
-    auto;
+  // Icon, then the title block, which is the row, then the due text on its right edge so the dates
+  // line up from row to row.
+  grid-template-columns: 22px minmax(0, 1fr) auto;
   align-items: center;
-  // Every element below is placed explicitly. Labels and the guest chip are conditional, and with
-  // auto-placement a row missing one of them shifted every later element a column left — leaving
-  // empty trailing tracks whose column gaps pulled the due date inward, so dates never lined up
-  // between rows. Each row is its own grid, so the only thing that can align them is the due date
-  // always occupying the last track.
   gap: 10px;
   padding: 8px 12px;
   color: var(--text);
@@ -40,8 +45,8 @@
   border: 0;
   border-radius: var(--radius);
 
-  &:hover {
-    background: var(--surface-hover);
+  &:hover:not(:disabled) {
+    background: transparent;
   }
 
   &:focus-visible {
@@ -51,7 +56,6 @@
 }
 
 .agenda-kind {
-  grid-column: 1;
   display: flex;
   justify-content: center;
   color: var(--text-muted);
@@ -59,130 +63,117 @@
 }
 
 .agenda-main {
-  grid-column: 2;
   display: grid;
-  gap: 1px;
+  gap: 2px;
   min-width: 0;
 }
 
 .agenda-title {
   overflow: hidden;
   font-size: var(--text-base);
-  font-weight: 550;
+  font-weight: 600;
   line-height: 1.35;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+// Card key · board · list, as one muted line. Each part clips on its own so a long board name never
+// pushes the list off the end.
+.agenda-meta {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-3);
+  font-size: var(--text-xs);
+  white-space: nowrap;
+
+  > * {
+    flex: none;
+  }
+
+  // Restated here because the rule above outranks each part's own rule: the parent title, the board
+  // and the list give way, with an ellipsis, rather than being clipped mid-letter at the row's edge.
+  > .agenda-parent,
+  > .agenda-board,
+  > .agenda-list {
+    flex: 0 1 auto;
+  }
+
+  > * + *::before {
+    content: "·";
+    margin: 0 6px;
+    color: var(--text-muted);
+  }
 }
 
 .agenda-parent {
   display: inline-flex;
   align-items: center;
   gap: 4px;
+  flex: 0 1 auto;
+  min-width: 0;
   overflow: hidden;
-  color: var(--text-muted);
-  font-size: var(--text-xs);
   text-overflow: ellipsis;
-  white-space: nowrap;
 
   i {
+    flex: none;
     font-size: var(--text-sm);
   }
 }
 
+// Its own box: an ellipsis only applies to text in a block, not loose text in a flex row.
+.agenda-parent-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .agenda-card-key {
   @include key.card-key;
-
-  margin-left: 4px;
 }
-
-// ─── Labels ─────────────────────────────────────────────────────────────────
-
-.agenda-labels {
-  grid-column: 3;
-  // Labels are supporting context, not the headline: cap the run so a heavily-labelled card cannot
-  // squeeze the title, and clip the overflow rather than wrapping the row onto a second line.
-  // Clicking any chip compresses every label to a dot (the shared board preference), which is the
-  // escape hatch when a card carries more labels than the row can show.
-  //
-  // The caps are ceilings for a row that has room, not budgets: the track is minmax(0, auto), so on
-  // a narrow panel the run still shrinks and clips before the title does. Generous on purpose — the
-  // agenda panel is usually far wider than its text, and a page full of "Launch bloc…" chips spends
-  // that space saying nothing.
-  max-width: 320px;
-  min-width: 0;
-  overflow: hidden;
-  // k-card-labels' bar is built for a kanban card, where it sits above the title with a gap and
-  // wraps freely. Inline on one row it must do neither.
-  --label-bar-gap: 0;
-  --label-bar-wrap: nowrap;
-  // A shade smaller than on a kanban card. There the chips are the card's only colour and sit in
-  // open space; in a dense agenda row at full size they out-shout the title they belong to.
-  --label-chip-height: 18px;
-  --label-chip-font-size: var(--text-xs);
-  --label-chip-padding-x: 6px;
-  --label-chip-max-width: 200px;
-  --label-chip-text-max-width: 184px;
-}
-
-// ─── Board chip ─────────────────────────────────────────────────────────────
 
 .agenda-board {
-  grid-column: 4;
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  // A ceiling, not a budget (see .agenda-labels): the list name is flex: none and stays whole, so
-  // this must leave the board name real room beside it or long board names collapse to "Autu…".
-  max-width: 360px;
+  gap: 4px;
+  flex: 0 1 auto;
   min-width: 0;
   overflow: hidden;
-  padding: 3px 9px 3px 7px;
-  background: var(--surface-2);
-  border: 1px solid var(--border);
-  border-radius: 999px;
-  font-size: var(--text-xs);
-  white-space: nowrap;
 
   i {
     flex: none;
     color: var(--board-color);
-    font-size: var(--text-md);
+    font-size: var(--text-sm);
   }
 }
 
 .agenda-board-name {
   overflow: hidden;
-  color: var(--text);
-  font-weight: 600;
   text-overflow: ellipsis;
 }
 
 .agenda-list {
-  flex: none;
-  padding-left: 6px;
-  border-left: 1px solid var(--border);
-  color: var(--text-muted);
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .agenda-guest {
-  grid-column: 5;
-  padding: 2px 7px;
+  padding: 0 6px;
   color: var(--text-muted);
   background: var(--surface-2);
   border: 1px solid var(--border);
   border-radius: 999px;
-  font-size: var(--text-xs);
-  white-space: nowrap;
 }
 
 .agenda-due {
-  grid-column: 6;
   justify-self: end;
   color: var(--text-muted);
   font-size: var(--text-xs);
   font-weight: 600;
   font-variant-numeric: tabular-nums;
-  // Dates vary in width ("Jul 28" vs "Jul 28 · 17:00"), so they align on their right edge.
   text-align: right;
   white-space: nowrap;
 
@@ -191,31 +182,90 @@
   }
 }
 
+// ─── Quick actions ──────────────────────────────────────────────────────────
+
+// Out of the way until the row is pointed at or focused. `display: none` rather than opacity so the
+// row's due text keeps the right edge on every other row; focus-within still reveals them for the
+// keyboard, because the row's own button comes first in tab order.
+.agenda-actions {
+  display: none;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+
+  .agenda-item:hover &,
+  .agenda-item:focus-within &,
+  .agenda-item.is-active & {
+    display: flex;
+  }
+}
+
+.agenda-move {
+  display: inline-flex;
+}
+
+.agenda-action {
+  height: var(--h-sm);
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0 9px;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  white-space: nowrap;
+
+  &:hover:not(:disabled),
+  &.is-active {
+    color: var(--text);
+    background: var(--surface-2);
+    border-color: var(--border-strong);
+  }
+
+  &:disabled {
+    cursor: not-allowed;
+    opacity: 0.5;
+  }
+
+  i {
+    font-size: var(--text-sm);
+  }
+}
+
+// Touch has no hover to reveal them, so the actions stay on screen and grow to touch size.
+@media (hover: none), (pointer: coarse), (any-pointer: coarse) {
+  .agenda-actions {
+    display: flex;
+  }
+
+  .agenda-action {
+    height: 44px;
+    padding: 0 14px;
+  }
+}
+
 @container (max-width: 640px) {
-  // Three explicit rows rather than one stacked column per element. Stacking everything gave five
-  // near-identical left-aligned lines with no scan path; pairing the board with the due date on a
-  // single justified line cuts a row and gives the block an obvious bottom edge.
-  //
-  //   [icon]  title
-  //           parent
-  //           labels
-  //           board chip                    due
+  // A narrow row stacks: the title wraps to two lines, and the actions take a line of their own
+  // under it (they are always visible here on a phone), rather than squeezing the title to nothing.
+  .agenda-item {
+    flex-wrap: wrap;
+
+    &.has-actions {
+      padding: 0 0 10px;
+    }
+  }
+
   .agenda-row {
-    grid-template-columns: 26px minmax(0, 1fr) auto;
-    row-gap: 6px;
-    column-gap: 8px;
+    flex-basis: 100%;
     align-items: start;
     padding: 11px 10px;
   }
 
   .agenda-kind {
-    grid-area: 1 / 1 / 4 / 2;
     margin-top: 1px;
-  }
-
-  .agenda-main {
-    grid-area: 1 / 2 / 2 / 4;
-    gap: 2px;
   }
 
   .agenda-title {
@@ -225,38 +275,32 @@
     -webkit-box-orient: vertical;
     -webkit-line-clamp: 2;
     line-clamp: 2;
-    font-size: 13.5px;
-    font-weight: 600;
     white-space: normal;
   }
 
-  .agenda-parent {
-    white-space: normal;
-  }
+  // Room to wrap here, and the list is often the part worth reading.
+  // Wrapping, the separator trails each part instead of leading the next, so a line never starts
+  // with a stray "·".
+  .agenda-meta {
+    flex-wrap: wrap;
+    row-gap: 2px;
 
-  .agenda-labels {
-    grid-area: 2 / 2 / 3 / 4;
-    // On its own line there is room to wrap, so restore the component's default behaviour.
-    max-width: none;
-    --label-bar-wrap: wrap;
-    --label-bar-gap: 0;
-  }
+    > * + *::before {
+      content: none;
+    }
 
-  .agenda-board {
-    grid-area: 3 / 2 / 4 / 3;
-    justify-self: start;
-    max-width: 100%;
-    min-width: 0;
+    > :not(:last-child)::after {
+      content: "·";
+      margin: 0 6px;
+      color: var(--text-muted);
+    }
   }
 
   .agenda-due {
-    grid-area: 3 / 3 / 4 / 4;
-    justify-self: end;
-    align-self: center;
+    margin-top: 1px;
   }
 
-  .agenda-guest {
-    grid-area: 4 / 2 / 5 / 4;
-    justify-self: start;
+  .agenda-actions {
+    margin-left: calc(10px + 22px + 10px);
   }
 }

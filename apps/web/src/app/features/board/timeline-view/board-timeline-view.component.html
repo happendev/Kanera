@@ -1,5 +1,9 @@
 <section class="timeline-view" (keydown)="onKeydown($event)" (click)="clearSelection()">
   @if (offlineCopyLabel()) { <div class="offline-banner" role="status"><i aria-hidden="true" class="ti ti-cloud-off"></i>{{ offlineCopyLabel() }}</div> }
+  <!-- A host with a page toolbar of its own (the board) sets hostRendersControls and places the two
+       templates below in its view-controls slot and Display menu; the counts then sit in the sheet's
+       corner, with the cards they count, rather than in a third header row. -->
+  @if (!hostRendersControls()) {
   <div class="timeline-toolbar" kFitLabels (click)="$event.stopPropagation()">
     <div class="timeline-toolbar-left">
       <button type="button" class="k-toolbar-btn k-toolbar-collapsible-label" (click)="scrollToToday()" kTooltip="Scroll to today" i18n-kTooltip="Tooltip on the Timeline view's Today button">
@@ -53,6 +57,44 @@
       }
     </div>
   </div>
+  }
+
+  <ng-template #hostControlsTemplate>
+    <span class="tl-host-controls">
+      <button type="button" class="k-toolbar-btn k-toolbar-collapsible-label" (click)="scrollToToday()" kTooltip="Scroll to today" i18n-kTooltip="Tooltip on the Timeline view's Today button">
+        <i class="ti ti-calendar-event" aria-hidden="true"></i>
+        <span i18n="Button - scroll the timeline to today">Today</span>
+      </button>
+      <span class="tl-zoom" role="group" aria-label="Timeline zoom" i18n-aria-label="Label for the Timeline view's zoom controls">
+        <button type="button" class="k-toolbar-icon-btn" (click)="zoomOut()" [disabled]="pxPerDay() <= minPxPerDay" aria-label="Zoom out" i18n-aria-label kTooltip="Zoom out (Ctrl + scroll)" i18n-kTooltip="Tooltip on the Timeline view's zoom out button">
+          <i class="ti ti-zoom-out" aria-hidden="true"></i>
+        </button>
+        <button type="button" class="k-toolbar-icon-btn" (click)="zoomIn()" [disabled]="pxPerDay() >= maxPxPerDay" aria-label="Zoom in" i18n-aria-label kTooltip="Zoom in (Ctrl + scroll)" i18n-kTooltip="Tooltip on the Timeline view's zoom in button">
+          <i class="ti ti-zoom-in" aria-hidden="true"></i>
+        </button>
+      </span>
+    </span>
+  </ng-template>
+
+  <!-- Display menu rows. Hide completed is not here: the host's Completed menu already says it. -->
+  <ng-template #hostDisplayTemplate>
+    <button type="button" class="k-menu-item" role="menuitem" [disabled]="!canFit()" (click)="fitAll()">
+      <i class="ti ti-arrows-horizontal" aria-hidden="true"></i>
+      <span i18n="Button - zoom the timeline so every scheduled card is on screen">Fit all</span>
+    </button>
+    @if (dependenciesEnabled()) {
+    <button type="button" class="k-menu-item" role="menuitemcheckbox" [attr.aria-checked]="showDependencies()" (click)="toggleDependencies()">
+      <i class="ti ti-git-merge" aria-hidden="true"></i>
+      <span i18n="Toggle button - show dependency wires on the timeline">Dependencies</span>
+      <i class="ti ti-check k-menu-check" aria-hidden="true"></i>
+    </button>
+    <button type="button" class="k-menu-item" role="menuitemcheckbox" [attr.aria-checked]="critical()" (click)="toggleCritical()">
+      <i class="ti ti-route" aria-hidden="true"></i>
+      <span i18n="Toggle button - highlight the critical path on the timeline">Critical path</span>
+      <i class="ti ti-check k-menu-check" aria-hidden="true"></i>
+    </button>
+    }
+  </ng-template>
 
   @if (loading()) {
   <div class="tl-skeleton" aria-hidden="true">
@@ -71,8 +113,19 @@
       <!-- Header: the name pane's corner stays put in both directions; the tiers scroll with the chart. -->
       <div class="tl-header" role="presentation">
         <div class="tl-corner">
-          @if (coarsePointer && editingEnabled()) {
-          <span class="tl-corner-hint" i18n="Hint in the Timeline view header on touch devices">Change dates from the card</span>
+          <!-- Hosted, the counts live here, the corner of the sheet they describe. -->
+          @if (hostRendersControls() || (coarsePointer && editingEnabled())) {
+          <span class="tl-corner-notes">
+            @if (hostRendersControls()) {
+            <span class="tl-corner-count">{{ scheduledLabel() }}</span>
+            @if (summary().conflicts) {
+            <span class="tl-corner-count is-warning"><i class="ti ti-alert-triangle" aria-hidden="true"></i>{{ conflictsLabel() }}</span>
+            }
+            }
+            @if (coarsePointer && editingEnabled()) {
+            <span class="tl-corner-hint" i18n="Hint in the Timeline view header on touch devices">Change dates from the card</span>
+            }
+          </span>
           }
           @if (!narrow()) {
           <span

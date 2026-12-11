@@ -1,0 +1,85 @@
+// One wrapping row of icon + value under the labels. Neutral metadata is bare icon + text on the
+// tertiary tier, never a framed box: a bordered chip per fact stacked into tiers of boxes that
+// out-shouted the title. 12px between values (against 5px between wrapped lines) so neighbouring
+// facts with look-alike icons stay apart without separators, which would open any wrapped line.
+:host {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px 12px;
+  min-width: 0;
+  font-size: var(--text-sm);
+  line-height: 1.5;
+  color: var(--text-3);
+}
+
+// Each value shrinks to the row and ellipsizes there, so a long one (a branch name) takes a line of
+// its own and cuts short instead of widening the tile; the full value is in the tooltip.
+.cf-badge {
+  display: inline-flex;
+  flex: 0 1 auto;
+  align-items: center;
+  gap: 3px;
+  min-width: 0;
+  max-width: 100%;
+  white-space: nowrap;
+
+  > .ti {
+    flex: none;
+    color: var(--text-muted);
+    font-size: 1em;
+  }
+}
+
+.cf-value {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.cf-count {
+  font-variant-numeric: tabular-nums;
+}
+
+// A checkbox badge only exists while checked: the green glyph says "set", the name says which flag.
+.cf-badge--flag > .ti {
+  color: var(--success);
+}
+
+// A select reads like every other value: options as text, comma-separated. A coloured option keeps
+// its identity through the label ink recipe alone, which the theme tokens tune for both grounds.
+.cf-chip {
+  &.has-color {
+    color: color-mix(in srgb, var(--option-color) var(--label-chip-ink-weight), var(--label-chip-ink-base));
+    font-weight: 500;
+  }
+
+  &:not(:last-child)::after {
+    content: ", ";
+    color: var(--text-3);
+    font-weight: 400;
+  }
+}
+
+// The link opens in a new tab; the rest of the badge still opens the card.
+.cf-url-link {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  color: var(--text-muted);
+  text-decoration: none;
+
+  &:hover {
+    color: var(--accent);
+  }
+
+  i {
+    font-size: var(--text-sm);
+    line-height: 1;
+  }
+}
+
+:host-context([data-density="compact"]) {
+  gap: 2px 10px;
+  font-size: var(--text-xs);
+  line-height: 1.45;
+}

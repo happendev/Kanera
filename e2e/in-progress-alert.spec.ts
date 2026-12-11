@@ -106,7 +106,9 @@ test("a board flags work in progress too long and filters to work in progress", 
 
   // Board overview counts the running clocks and, of those, the ones past the alert; "Too long"
   // drills the board down to exactly the amber card.
-  await page.getByRole("button", { name: "Board overview", exact: true }).click();
+  // Board overview lives in the board's ··· menu.
+  await page.getByRole("button", { name: "Board menu", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Board overview", exact: true }).click();
   const overview = page.getByRole("region", { name: "Board overview", exact: true });
   const tooLongTile = overview.getByRole("button", { name: "Too long 1", exact: true });
   await expect(overview.getByRole("button", { name: "In progress 2", exact: true })).toBeVisible();
@@ -127,7 +129,8 @@ test("a board flags work in progress too long and filters to work in progress", 
   await expect(tile(page, waiting)).toHaveCount(0);
   await expect(tile(page, aged)).toHaveCount(1);
   await expect(tile(page, fresh)).toHaveCount(1);
-  await page.getByRole("button", { name: "Clear filters" }).click();
+  // With active filter chips showing, the bar's "Clear all" replaces the trigger's attached x.
+  await page.locator("k-filter-bar").getByRole("button", { name: "Clear all", exact: true }).click();
   await expect(tile(page, waiting)).toHaveCount(1);
 
   // Turning the alert off in General settings clears the flag live.

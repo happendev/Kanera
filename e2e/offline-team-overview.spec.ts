@@ -38,7 +38,7 @@ test("Team overview and a teammate's queue survive offline reloads, stay read-on
     const overview = page.locator("k-team-overview");
     const dock = page.locator("k-up-next-panel");
     const personPanel = overview.locator("section.person").filter({ has: page.locator(".person-name", { hasText: person.displayName }) });
-    await expect(personPanel.locator(".tone-recent")).toContainText(active.title);
+    await expect(personPanel.locator(".tone-assigned")).toContainText(active.title);
     await expect(overview.locator("section.unowned")).toContainText(unowned.title);
     await overview.getByRole("button", { name: `Show only ${person.displayName}`, exact: true }).first().click();
     await expect(dock).toContainText(queued.title);
@@ -67,7 +67,7 @@ test("Team overview and a teammate's queue survive offline reloads, stay read-on
     // One "saved copy" message: the page's banner, not a second note inside the overview.
     await expect(page.locator(".offline-banner")).toHaveCount(1);
     await expect(overview.locator(".overview-offline")).toHaveCount(0);
-    await expect(personPanel.locator(".tone-recent")).toContainText(active.title);
+    await expect(personPanel.locator(".tone-assigned")).toContainText(active.title);
     await expect(overview.locator("section.unowned")).toContainText(unowned.title);
     await expect(personPanel.locator(".tone-next")).toContainText(queued.title);
     await overview.getByRole("button", { name: `Show only ${person.displayName}`, exact: true }).first().click();

@@ -26,10 +26,47 @@
     <div class="drawer-title">
       <i aria-hidden="true" class="ti ti-list-numbers"></i>
       <h2 i18n="Name of the personal priority queue drawer">Up next</h2>
-      @if (totalCount() > 0) {
-        <span class="title-count">{{ totalCount() }}</span>
+      @if (headerSummary(); as summary) {
+        <span class="title-summary">
+          {{ summary.cards }}
+          @if (summary.overdue) {
+            · <span class="is-overdue">{{ summary.overdue }}</span>
+          }
+        </span>
       }
     </div>
+    @if (showRows() && canEdit()) {
+      <span class="add-anchor">
+        <button
+          type="button"
+          class="ghost icon close-btn add-btn"
+          [disabled]="addableCards().length === 0"
+          aria-label="Add card"
+          i18n-aria-label="Button: add a card to the Up next queue"
+          kTooltip="Add card"
+          i18n-kTooltip="Button: add a card to the Up next queue"
+          [attr.aria-expanded]="addOpen()"
+          (click)="addOpen.set(!addOpen())"
+        >
+          <i aria-hidden="true" class="ti ti-plus"></i>
+        </button>
+        @if (addOpen()) {
+          <k-anchored-picker
+            title="Add to Up next"
+            i18n-title="Picker heading; Up next is the personal priority queue"
+            [groups]="addGroups()"
+            [width]="420"
+            align="end"
+            searchPlaceholder="Search cards…"
+            i18n-searchPlaceholder
+            emptyLabel="No cards can be added"
+            i18n-emptyLabel="Picker empty state"
+            (picked)="onAddPicked($event)"
+            (closed)="addOpen.set(false)"
+          />
+        }
+      </span>
+    }
     <button type="button" class="ghost icon close-btn" aria-label="Close Up next" i18n-aria-label cdkFocusInitial (click)="close()">
       <i aria-hidden="true" class="ti ti-x"></i>
     </button>
@@ -41,32 +78,9 @@
     <p class="drawer-error"><i aria-hidden="true" class="ti ti-alert-circle"></i>{{ message }}</p>
   }
 
-  <!-- A legend, not a filter: tapping it would have to filter by due date, which deletes the ranks
-       that are the only content here, and scrolling the reader off rank #1 fights the rule that the
-       top is what you do next. The right response to "overdue at rank 12" is to move it up, and
-       static text is what says that.
-
-       `showRows()` is already `items().length > 0`, so this one condition also excludes
-       the initial skeleton and empty states. Kept out of `.drawer-header`, which is
-       already four elements at 56px in a drawer that goes full-width under 520px. -->
-  @if (showRows() && duePressure(); as pressure) {
-    <p class="drawer-due-pressure">
-      <i aria-hidden="true" class="ti ti-clock-exclamation"></i>
-      <span>
-        @if (pressure.overdue) {
-          <ng-container i18n="Count of overdue cards in the Up next queue"><strong class="is-overdue">{{ pressure.overdue // i18n(ph="count") }}</strong> overdue</ng-container>
-        }
-        @if (pressure.overdue && pressure.dueSoon) {
-          <span class="pressure-sep">·</span>
-        }
-        @if (pressure.dueSoon) {
-          <!-- Say what "soon" means: the row chips use a rolling 24-hour window, not "today". -->
-          <ng-container i18n="Count of cards due in the next 24 hours in the Up next queue"><strong class="is-due-soon" kTooltip="Due in the next 24 hours" i18n-kTooltip>{{ pressure.dueSoon // i18n(ph="count") }}</strong> due soon</ng-container>
-        }
-      </span>
-    </p>
-  }
-
+  <!-- No due-pressure legend any more: the header says how many are overdue, each row says how late
+       it is in words, and when most of the queue is late the queue's own banner offers to reschedule
+       them together. -->
   <div class="drawer-body">
     @if (!online() && queue()) {
       <p class="drawer-due-pressure"><i aria-hidden="true" class="ti ti-wifi-off"></i>{{ offlineMessage() }}</p>
@@ -89,6 +103,8 @@
         [dueReferenceTime]="dueReferenceTime()"
         [showEmptyState]="false"
         [showDragHint]="false"
+        layout="focus"
+        [canMoveDates]="canEdit()"
         dropListId="my-priorities-drawer-drop"
         dragLaneId="my-priorities-drawer"
         [multiSelect]="true"
@@ -97,6 +113,7 @@
         (removed)="onRemoved($event)"
         (added)="onAdded($event)"
         (completed)="onCompleted($event)"
+        (datesMoved)="onDatesMoved($event)"
         (cardOpened)="openCard($event)"
       />
     } @else if (online() && addCandidatesLoading()) {

@@ -77,7 +77,7 @@ test("single and bulk assignments preserve automation results and reach open boa
       }
       const tile = cardTile(page, card.title);
       await expect(tile.locator(".label-chip-text")).toHaveText([triggerLabel.name, automaticLabel.name]);
-      await expect(tile.locator(".assignee-avatar")).toHaveCount(2);
+      await expect(tile.locator(".assignee-avatar:not(.is-condensed)")).toHaveCount(2);
       await expect(inbox.locator(".notif-item").filter({ hasText: card.title }).first()).toBeVisible();
       const persisted = await result<{ labelIds: string[]; assigneeIds: string[] }>(await api.get(`/api/cards/${card.id}/detail`));
       expect(persisted.labelIds.sort()).toEqual([triggerLabel.id, automaticLabel.id].sort());
@@ -110,7 +110,7 @@ test("single and bulk assignments preserve automation results and reach open boa
         await result(await publicApi.patch(`${base}/boards/${board.id}/cards/bulk/assignees`, { data: { cardIds: [card.id], mode: "remove", userIds: [teammate.id, owner.id] } }));
       }
       await expect(cardTile(page, card.title).locator(".label-chip")).toHaveCount(0);
-      await expect(cardTile(page, card.title).locator(".assignee-avatar")).toHaveCount(0);
+      await expect(cardTile(page, card.title).locator(".assignee-avatar:not(.is-condensed)")).toHaveCount(0);
     }
     await testInfo.attach("assignment-events.json", { body: JSON.stringify(received, null, 2), contentType: "application/json" });
   } finally {

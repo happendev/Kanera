@@ -26,7 +26,8 @@ export class AppTitleService {
 
   constructor() {
     effect(() => {
-      const unreadCount = this.notifications.unreadCount();
+      // Counts cards, like the bell: two updates on one card are one thing to deal with.
+      const unreadCount = this.notifications.unreadCardCount();
       const baseTitle = this.compose(...this.parts());
       const prefix = unreadCount > 0 ? `(${unreadCount}) ` : "";
       this.title.setTitle(`${prefix}${baseTitle}`);

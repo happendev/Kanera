@@ -6,6 +6,25 @@ import { localDateKey } from "../../shared/day-key.util";
 // watched-activity push bodies. Re-exported so drawer consumers keep importing it from here.
 export type { ActivityChangeSummary };
 
+/**
+ * Which half of the Unread inbox a notification belongs to. The question is only "did a person do
+ * this, or did time (or Kanera itself) do it?": people's notifications always lead, and Kanera's
+ * own nudges sit below them as reminders.
+ */
+export type InboxSection = "people" | "kanera";
+
+/**
+ * `reminder`, `overdue` and `checklist_item_overdue` have no actor at all; they exist because a clock
+ * passed. Anything else Kanera writes under its own name ("flagged this card as in progress for
+ * more than 7 days", a scheduling conflict, an automation) carries the `system` actor kind. There is
+ * no dedicated "in progress too long" reason: that flag is a `system` activity, so the actor check
+ * is what files it here.
+ */
+export function notificationSection(row: NotificationRow): InboxSection {
+  if (row.reason === "reminder" || row.reason === "overdue" || row.reason === "checklist_item_overdue") return "kanera";
+  return row.activity?.actorKind === "system" ? "kanera" : "people";
+}
+
 export interface NotificationClusterEntry {
   notification: NotificationRow;
   /**
@@ -17,98 +36,91 @@ export interface NotificationClusterEntry {
   summary: ActivityChangeSummary;
 }
 
-export interface NotificationCluster {
+/**
+ * One rendered row in the drawer: everything currently grouped about one card. A notification that
+ * joins nothing is a row with a single entry, so the template has one row shape, not two.
+ */
+export interface NotificationCardRow {
   key: string;
-  /** Newest entry. Supplies the card, board, list and organisation context the header states once. */
+  /**
+   * The entry the row leads with: the newest one from the row's own section, so a card that sits
+   * under "From people" because someone commented leads with that comment rather than with an
+   * overdue nudge that happened to arrive later. Supplies the card, board and organisation context.
+   */
   head: NotificationRow;
-  /** Newest first, always length >= 2 — a lone notification must not gain block chrome. */
+  /** `head`'s precomputed summary. */
+  summary: ActivityChangeSummary;
+  /** Every grouped notification, newest first, `head` included. */
   entries: NotificationClusterEntry[];
   /**
-   * Every notification id in the block. All unread by construction (only unread rows cluster), so
-   * opening the card or hitting the block's dot marks exactly these in one request.
+   * The unread ids among `entries`. Opening the card, Mark read and Snooze all clear exactly these
+   * in one request, so a reader never clears one update of a card and leaves the rest.
    */
   unreadIds: string[];
+  /** People if any entry came from a person: a person's update outranks Kanera's nudge on the same card. */
+  section: InboxSection;
 }
 
 /**
- * One rendered position in the drawer's feed: either a plain notification row, or a card+day block.
- *
- * The unused side of each member is declared `?: undefined` so the template can read
- * `entry.cluster` / `entry.notification` and narrow with `@if (…; as x)`, rather than relying on
- * discriminant narrowing inside Angular control-flow blocks.
+ * Decides which rows share a row in the drawer: rows with the same non-null key join; a null key
+ * always renders alone.
  */
-export type NotificationFeedEntry =
-  | { kind: "row"; key: string; notification: NotificationRow; summary: ActivityChangeSummary; cluster?: undefined }
-  | { kind: "cluster"; key: string; cluster: NotificationCluster; notification?: undefined };
-
-/** Rows sharing one card on one local day, in the stream position of their newest member. */
-interface Bucket {
-  /** `<cardId>|<YYYY-MM-DD>`, or null for a row that can never join a block. */
-  key: string | null;
-  rows: NotificationRow[];
-}
+export type NotificationBucketKey = (row: NotificationRow) => string | null;
 
 /**
- * Projects a newest-first notification stream onto rendered feed entries, collapsing a run of unread
- * updates on the same card and the same local day into one block.
- *
- * Input must already be sorted newest first (the panel sorts before grouping): the first row seen for
- * a card+day is the block's head, and the block takes that row's position in the stream so relative
- * ordering by recency survives while later members are pulled up out of the flat list.
+ * The Unread inbox: one row per card, however many days its unread updates span, so the inbox reads
+ * as a list of cards to deal with and its count can match the bell's (which counts cards). Read rows
+ * and card-less rows (a person leaving a board) never join.
  */
-export function buildFeedEntries(
+export const byCard: NotificationBucketKey = (row) => (row.readAt || !row.cardId ? null : row.cardId);
+
+/**
+ * The history tabs (All, Mentions, Agent): unread updates on one card on one local day join, and read
+ * rows stay individual, because those tabs are a timeline and their day bands must not swallow a
+ * week of activity into the band of its newest member. Local day, never UTC: an evening notification
+ * stays on the day the reader lived through, the same boundary the drawer's day bands use.
+ */
+export const byCardAndDay: NotificationBucketKey = (row) =>
+  row.readAt || !row.cardId ? null : `${row.cardId}|${localDateKey(new Date(row.createdAt as unknown as string))}`;
+
+/**
+ * Projects a newest-first notification stream onto rendered rows. Each row takes the stream position
+ * of its newest member, so relative ordering by recency survives while older members are pulled up
+ * out of the flat list.
+ *
+ * Input must already be sorted newest first (the panel sorts before grouping).
+ */
+export function buildCardRows(
   rows: readonly NotificationRow[],
   summarise: (row: NotificationRow) => ActivityChangeSummary,
-): NotificationFeedEntry[] {
-  const slots: Bucket[] = [];
-  const byKey = new Map<string, Bucket>();
+  bucketKey: NotificationBucketKey,
+): NotificationCardRow[] {
+  const slots: { key: string; rows: NotificationRow[] }[] = [];
+  const byKey = new Map<string, NotificationRow[]>();
 
   for (const row of rows) {
-    // Read rows keep rendering individually — the All tab is a history, not a burst — and a row
-    // without a card has no card context to state once.
-    if (row.readAt || !row.cardId) {
-      slots.push({ key: null, rows: [row] });
-      continue;
-    }
-    // Local day, never UTC: an evening notification must stay on the day the reader lived through,
-    // and this is the same boundary the drawer's day headers use.
-    const key = `${row.cardId}|${localDateKey(new Date(row.createdAt as unknown as string))}`;
-    const existing = byKey.get(key);
+    const key = bucketKey(row);
+    const existing = key === null ? undefined : byKey.get(key);
     if (existing) {
-      existing.rows.push(row);
+      existing.push(row);
       continue;
     }
-    const bucket: Bucket = { key, rows: [row] };
-    byKey.set(key, bucket);
-    slots.push(bucket);
+    const members = [row];
+    if (key !== null) byKey.set(key, members);
+    slots.push({ key: key === null ? `row:${row.id}` : `card:${key}`, rows: members });
   }
 
-  return slots.map((bucket) =>
-    // A bucket that ended up with a single member degrades back to a plain row.
-    bucket.key && bucket.rows.length > 1
-      ? clusterEntry(bucket.key, bucket.rows, summarise)
-      : rowEntry(bucket.rows[0]!, summarise),
-  );
-}
-
-/** Summarised up front for the same reason as a block's entries (see `NotificationClusterEntry.summary`). */
-function rowEntry(notification: NotificationRow, summarise: (row: NotificationRow) => ActivityChangeSummary): NotificationFeedEntry {
-  return { kind: "row", key: `row:${notification.id}`, notification, summary: summarise(notification) };
-}
-
-function clusterEntry(
-  bucketKey: string,
-  rows: NotificationRow[],
-  summarise: (row: NotificationRow) => ActivityChangeSummary,
-): NotificationFeedEntry {
-  return {
-    kind: "cluster",
-    key: `cluster:${bucketKey}`,
-    cluster: {
-      key: `cluster:${bucketKey}`,
-      head: rows[0]!,
-      entries: rows.map((notification) => ({ notification, summary: summarise(notification) })),
-      unreadIds: rows.map((row) => row.id),
-    },
-  };
+  return slots.map(({ key, rows: members }) => {
+    const entries = members.map((notification) => ({ notification, summary: summarise(notification) }));
+    const section: InboxSection = members.some((row) => notificationSection(row) === "people") ? "people" : "kanera";
+    const lead = entries.find((entry) => notificationSection(entry.notification) === section) ?? entries[0]!;
+    return {
+      key,
+      head: lead.notification,
+      summary: lead.summary,
+      entries,
+      unreadIds: members.filter((row) => !row.readAt).map((row) => row.id),
+      section,
+    };
+  });
 }

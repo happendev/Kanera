@@ -4,7 +4,6 @@ import { ToastService } from "../../shared/toast.service";
 import type { OnDestroy} from "@angular/core";
 import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, computed, effect, inject, input, signal, untracked, viewChild } from "@angular/core";
 import { NgTemplateOutlet } from "@angular/common";
-import { FitLabelsDirective } from "../../shared/fit-labels.directive";
 import { Router } from "@angular/router";
 import { cardPath } from "@kanera/shared/card-links";
 import type { CompactCardCustomFieldValue, CompactCardSummary, ServerToClientEvents, WireAgentRun, WireBoardMemberUser, WireCard, WireCardSummary, WireChecklistTemplate, WireSeparator } from "@kanera/shared/events";
@@ -32,6 +31,7 @@ import { AnchoredPanelDirective } from "../../shared/anchored-panel.directive";
 import { PanelStackService } from "../../shared/panel-stack.service";
 import { mediaQuerySignal } from "../../shared/media-query.signal";
 import { AvatarComponent } from "../../shared/avatar.component";
+import { BoardIconComponent } from "../../shared/board-icon.component";
 import { PageHeaderComponent } from "../../shared/page-header.component";
 import { PageToolbarComponent } from "../../shared/page-toolbar.component";
 import { SearchFieldComponent } from "../../shared/search-field.component";
@@ -40,6 +40,8 @@ import { StatusBarComponent, type StatusBarSegment } from "../../shared/status-b
 import { ToastComponent } from "../../shared/toast.component";
 import { StatBarComponent, StatComponent } from "../../shared/stat-bar.component";
 import { TooltipDirective } from "../../shared/tooltip.directive";
+import { ToolbarMenuComponent } from "../../shared/toolbar-menu.component";
+import { ViewTabsComponent } from "../../shared/view-tabs.component";
 import { BoardBackgroundPopover } from "./board-background.popover";
 import { BoardCanvasComponent } from "./board-canvas.component";
 import { BoardMembersMenu } from "../shared/board-members-menu.popover";
@@ -135,7 +137,7 @@ function sameIdSet(a: string[], b: string[]): boolean {
 @Component({
   selector: "k-board-page",
   standalone: true,
-  imports: [EmptyStateComponent, FitLabelsDirective, NgTemplateOutlet, RouterLink, MenuDirective, AnchoredPanelDirective, AvatarComponent, BoardBackgroundPopover, BoardCalendarViewComponent, BoardTimelineViewComponent, BoardCanvasComponent, DependencyMapComponent, BoardGroupColumnComponent, BoardMembersMenu, BoardMirrorsDialogComponent, BoardTableViewComponent, BulkCardActionsMenuPopover, BulkCustomFieldsDialogComponent, CardComposerDialogComponent, CardDetailComponent, CompletedCardsPanelComponent, FilterBarComponent, ListComponent, MirrorCreateDialogComponent, NotesViewComponent, PageHeaderComponent, PageToolbarComponent, SearchFieldComponent, SegmentedComponent, StatBarComponent, StatComponent, StatusBarComponent, ToastComponent, TooltipDirective, WatcherPopoverComponent, WorkDoneViewComponent],
+  imports: [EmptyStateComponent, BoardIconComponent, NgTemplateOutlet, RouterLink, MenuDirective, AnchoredPanelDirective, AvatarComponent, BoardBackgroundPopover, BoardCalendarViewComponent, BoardTimelineViewComponent, BoardCanvasComponent, DependencyMapComponent, BoardGroupColumnComponent, BoardMembersMenu, BoardMirrorsDialogComponent, BoardTableViewComponent, BulkCardActionsMenuPopover, BulkCustomFieldsDialogComponent, CardComposerDialogComponent, CardDetailComponent, CompletedCardsPanelComponent, FilterBarComponent, ListComponent, MirrorCreateDialogComponent, NotesViewComponent, PageHeaderComponent, PageToolbarComponent, SearchFieldComponent, SegmentedComponent, StatBarComponent, StatComponent, StatusBarComponent, ToastComponent, ToolbarMenuComponent, TooltipDirective, ViewTabsComponent, WatcherPopoverComponent, WorkDoneViewComponent],
   providers: [BoardState, BoardSocketBridge, BoardMenuCoordinator],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: "./board.page.html",
@@ -169,6 +171,14 @@ export class BoardPage implements OnDestroy {
   private readonly listsEl = viewChild<BoardCanvasComponent>('listsEl');
   /** By template ref, not class, so the deferred Table stays out of the page's eager bundle. */
   protected readonly tableView = viewChild<BoardTableViewComponent>('tableView');
+  // The views that hand their own controls to the page toolbar (hostRendersControls). Each is
+  // deferred, so each query resolves once its view has loaded.
+  protected readonly calendarView = viewChild<BoardCalendarViewComponent>('calendarView');
+  protected readonly timelineView = viewChild<BoardTimelineViewComponent>('timelineView');
+  protected readonly dependencyMap = viewChild<DependencyMapComponent>('dependencyMap');
+  protected readonly workDoneView = viewChild<WorkDoneViewComponent>('workDoneView');
+  protected readonly notesView = viewChild<NotesViewComponent>('notesView');
+  protected readonly pageToolbar = viewChild<PageToolbarComponent>('boardToolbar');
 
   readonly boardId = input.required<string>();
   readonly cardId = input<string | undefined>();
@@ -211,11 +221,49 @@ export class BoardPage implements OnDestroy {
   readonly viewOwnsChrome = computed(() => this.effectiveView() === "table");
 
   /**
-   * Notes is the one view that holds no cards, so the query bar has nothing to query: "Search cards",
-   * a card Filter and Completed all applied to a collection that is not on screen. Notes brings its
-   * own tree, tabs and New note control instead.
+   * Every view keeps the query bar, so the header is the same height and shape everywhere. Notes
+   * holds no cards, so there it searches notes, shows its Team / My notes scope and New note, and
+   * has no card Filter or Completed.
    */
-  readonly viewHasQueryBar = computed(() => this.effectiveView() !== "notes");
+  readonly viewHasQueryBar = computed(() => true);
+
+  /**
+   * Above the phone width the views hand their own controls (a calendar's month, a timeline's zoom,
+   * Work done's period, the notes scope) to the page toolbar's view-controls slot and their display
+   * toggles to Display, so no view grows a third header row. On a phone those controls stay with
+   * the view's content, where the toolbar's collapsed panel would hide something people page with.
+   */
+  readonly viewControlsHosted = computed(() => !this.phoneHeader());
+
+  /** The note search, kept apart from the card search so switching views keeps each query whole. */
+  readonly notesSearch = signal("");
+
+  /** Phone header: whether the search row under the header is showing. */
+  readonly phoneSearchOpen = signal(false);
+  /** It stays while a query or a bulk selection would otherwise be invisible. */
+  readonly phoneSearchShown = computed(() =>
+    this.phoneSearchOpen() || !!this.searchInputValue() || !!this.notesSearch() || this.bulkSelectedCount() > 0);
+
+  /** Only views with something to show in Display get the button; Table and Notes have none. */
+  readonly displayMenuAvailable = computed(() => {
+    const view = this.effectiveView();
+    if (view === "board") return true;
+    if (view === "table" || view === "notes") return false;
+    return this.viewControlsHosted();
+  });
+
+  readonly completedMenuLabel = computed(() => this.hideCompleted()
+    ? $localize`:Toolbar button - completed cards are hidden from the view; opens the completed menu:Completed: hidden`
+    : $localize`:Toolbar button - recently completed cards show in the view; opens the completed menu:Completed: shown`);
+
+  /** "Group: List", the same words as the board's and the table's grouping triggers. */
+  readonly timelineGroupTriggerLabel = computed(() => {
+    const groupBy = this.timelineGroupByState.groupBy();
+    const name = groupBy === "none"
+      ? GROUP_BY_OPTIONS.find((option) => option.value === "none")?.label
+      : GROUP_BY_OPTIONS.find((option) => option.value === groupBy)?.label;
+    return $localize`:Toolbar button showing the current grouping:Group: ${name ?? groupBy}:grouping:`;
+  });
 
   /**
    * The view switch (Notes, Timeline and Dependencies drop out when the workspace has them off). Disabled as a set while the board loads — the switch stays mounted (it is
@@ -376,15 +424,11 @@ export class BoardPage implements OnDestroy {
   readonly mirrorMenuAvailable = computed(() =>
     this.state.canEditRole() && this.boardLinkingEnabled() && (this.boardSyncAvailable() || this.state.hasMirrorsAtHydration()));
   /**
-   * Compact width ($bp-compact). The title row cannot hold the title, members, New card and four icons,
-   * so it wrapped the actions onto a row of their own; folding overview and watch into the board
-   * menu keeps everything on one row.
+   * Compact width ($bp-compact): the one-row phone header (menu, name with "Board view ▾" under it,
+   * search, filter, bell). Everything else folds into the view menu, and row 2 collapses into the
+   * header's search and filter icons (k-page-toolbar headerTriggers).
    */
   readonly phoneHeader = mediaQuerySignal("(max-width: 720px)");
-  /** The menu renders only when at least one of its sections would; an empty menu is worse than none. */
-  readonly boardMenuAvailable = computed(() =>
-    this.state.board() !== null
-    && (this.phoneHeader() || this.effectiveView() === "board" || this.state.canEdit() || (this.state.canEditRole() && !this.viewOwnsChrome()) || this.mirrorMenuAvailable()));
   readonly boardSyncAvailable = computed(() => {
     if (!this.state.boardSyncAllowed()) return false;
     // The board-open value describes the board owner and is essential for guest boards. When the
@@ -1988,9 +2032,29 @@ export class BoardPage implements OnDestroy {
 
   /** `/` puts the caret in the card search without the mouse; the field is the page's own, not the global one. */
   focusCardSearch() {
-    const input = this.el.nativeElement.querySelector<HTMLInputElement>("k-search-field input");
+    // On a phone the field lives in a row the header's search icon shows; open it first.
+    if (this.phoneHeader() && !this.phoneSearchShown()) {
+      this.phoneSearchOpen.set(true);
+      requestAnimationFrame(() => this.focusCardSearch());
+      return;
+    }
+    const input = this.el.nativeElement.querySelector<HTMLInputElement>("k-page-toolbar k-search-field input");
     input?.focus();
     input?.select();
+  }
+
+  /** The phone header's search icon: shows the search row and puts the caret in it, or hides it. */
+  togglePhoneSearch() {
+    if (this.phoneSearchShown() && !this.searchInputValue() && !this.notesSearch()) {
+      this.phoneSearchOpen.set(false);
+      return;
+    }
+    if (this.phoneSearchShown()) {
+      this.focusCardSearch();
+      return;
+    }
+    this.phoneSearchOpen.set(true);
+    requestAnimationFrame(() => this.focusCardSearch());
   }
 
   toggleBoardMenu() {

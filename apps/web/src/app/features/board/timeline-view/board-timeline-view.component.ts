@@ -1,5 +1,5 @@
 import { GettingStartedService } from "../../../core/getting-started/getting-started.service";
-import type { OnInit } from "@angular/core";
+import type { OnInit, TemplateRef } from "@angular/core";
 import { ApplicationRef, ChangeDetectionStrategy, Component, DestroyRef, Injector, ElementRef, afterNextRender, afterRenderEffect, computed, effect, inject, input, output, signal, untracked, viewChild } from "@angular/core";
 import type { CardRelationSummary, DependencyGraphEdge, ScheduleResponse } from "@kanera/shared/dto";
 import { SERVER_EVENTS } from "@kanera/shared/events";
@@ -175,6 +175,20 @@ export class BoardTimelineViewComponent implements OnInit {
   readonly filteredCardIds = input<Set<string> | null>(null);
   /** The host owns completion filtering so the toolbar and shared Filter panel stay in sync. */
   readonly hideCompleted = input(false);
+  /**
+   * On where the host places this view's controls in its own page toolbar: `controls` (Today and
+   * zoom) in its view-controls slot and `display` (Fit all, Dependencies, Critical path) in its
+   * Display menu. The view's own toolbar row then stands down and its counts move to the sheet's
+   * corner. Grouping is the host's control either way (it owns that preference).
+   */
+  readonly hostRendersControls = input(false);
+  private readonly hostControlsTemplate = viewChild.required<TemplateRef<unknown>>("hostControlsTemplate");
+  private readonly hostDisplayTemplate = viewChild.required<TemplateRef<unknown>>("hostDisplayTemplate");
+  private readonly hostRendered = signal(false);
+  /** Null until rendered once, so the host never renders the templates before the inputs are bound. */
+  readonly hostControls = computed(() =>
+    this.hostRendered() ? { controls: this.hostControlsTemplate(), display: this.hostDisplayTemplate() } : null,
+  );
   readonly hideCompletedChange = output<boolean>();
   readonly selectedCardId = input<string | null>(null);
   readonly canEdit = input(true);
@@ -498,6 +512,7 @@ export class BoardTimelineViewComponent implements OnInit {
   readonly conflictsLabel = computed(() => icu($localize`:Timeline view toolbar count - cards whose blocker finishes after they start:{count, plural, one {1 scheduling conflict} other {# scheduling conflicts}}`, { count: this.summary().conflicts }));
 
   constructor() {
+    afterNextRender(() => this.hostRendered.set(true));
     effect(() => {
       if (!this.editingEnabled()) untracked(() => {
         this.drag.set(null);

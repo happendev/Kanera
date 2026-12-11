@@ -5,6 +5,7 @@ import { provideRouter } from "@angular/router";
 import type { WireCardSummary } from "@kanera/shared/events";
 import { describe, expect, it } from "vitest";
 import { NotificationsService } from "../../core/notifications/notifications.service";
+import { MinuteClockService } from "../../shared/minute-clock.service";
 import { WorkspaceService } from "../../core/workspace/workspace.service";
 import { BoardState } from "./board-state";
 import { BoardMenuCoordinator } from "./board-menu-coordinator.service";
@@ -107,5 +108,36 @@ describe("CardComponent", () => {
     fixture.componentRef.setInput("card", card({ completedAt: new Date("2026-05-21T10:00:00.000Z") }));
 
     expect(fixture.componentInstance.dueDateOverdue()).toBe(false);
+  });
+
+  // Days late counts calendar days, not elapsed 24-hour periods: an "any time" due date only falls
+  // due at the end of its day, so elapsed time alone reads one day short.
+  it("says how many calendar days late an overdue card is", () => {
+    const now = signal(new Date(2026, 4, 20, 9, 0).getTime());
+    TestBed.configureTestingModule({
+      providers: [
+        provideZonelessChangeDetection(),
+        BoardMenuCoordinator,
+        { provide: BoardState, useValue: boardStateStub() },
+        { provide: MinuteClockService, useValue: { now } },
+        { provide: NotificationsService, useValue: { isWatchingCard: () => false, reminderFor: () => null, isWatchingBoard: () => false, cardUnreadCount: () => 0 } },
+        { provide: WorkspaceService, useValue: { workspaceIdForBoard: () => "workspace-1" } },
+      ],
+    })
+      .overrideComponent(CardComponent, { set: { template: "" } });
+
+    const fixture = createComponentFixture(CardComponent);
+    const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    fixture.componentRef.setInput("card", card({ dueDateLocalDate: "2026-05-10", dueDateSlot: "anyTime", dueDateTimezone: timezone }));
+    expect(fixture.componentInstance.dueLabel()).toBe("10 days late");
+    expect(fixture.componentInstance.dueTooltip()).toContain("Due ");
+
+    fixture.componentRef.setInput("card", card({ dueDateLocalDate: "2026-05-19", dueDateSlot: "anyTime", dueDateTimezone: timezone }));
+    expect(fixture.componentInstance.dueLabel()).toBe("1 day late");
+
+    // Not yet due: the date itself, with no tooltip repeating it.
+    fixture.componentRef.setInput("card", card({ dueDateLocalDate: "2026-05-25", dueDateSlot: "anyTime", dueDateTimezone: timezone }));
+    expect(fixture.componentInstance.dueLabel()).not.toMatch(/late/);
+    expect(fixture.componentInstance.dueTooltip()).toBeNull();
   });
 });

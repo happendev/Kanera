@@ -1,7 +1,8 @@
 import { CdkDrag, type CdkDragDrop, CdkDropList, CdkDropListGroup } from "@angular/cdk/drag-drop";
 import { CdkScrollable } from "@angular/cdk/scrolling";
 import { NgTemplateOutlet } from "@angular/common";
-import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, afterNextRender, computed, inject, input, output, signal } from "@angular/core";
+import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, afterNextRender, computed, inject, input, output, signal, viewChild } from "@angular/core";
+import type { TemplateRef } from "@angular/core";
 import type { Card, List } from "@kanera/shared/schema";
 import type { WireCard, WireCardSummary, WireList } from "@kanera/shared/events";
 import { ApiClient } from "../../../core/api/api.client";
@@ -154,6 +155,23 @@ export class BoardCalendarViewComponent {
   readonly editableCardIds = input<Set<string> | null>(null);
   readonly loading = input<boolean>(false);
   readonly navigation = input<"paged" | "stacked">("paged");
+  /**
+   * On where the host places this view's controls in its own page toolbar: `controls` (paging and
+   * Month / Week) in its view-controls slot and `display` (Slim cards) in its Display menu. The
+   * templates are declared here, so their bindings still belong to this component wherever they
+   * render; the calendar's own toolbar row then stands down.
+   */
+  readonly hostRendersControls = input(false);
+  private readonly hostControlsTemplate = viewChild.required<TemplateRef<unknown>>("hostControlsTemplate");
+  private readonly hostDisplayTemplate = viewChild.required<TemplateRef<unknown>>("hostDisplayTemplate");
+  private readonly hostRendered = signal(false);
+  /**
+   * Null until this component has rendered once: the host toolbar sits before the calendar in the
+   * DOM, and handing the templates over before then would render them before the inputs are bound.
+   */
+  readonly hostControls = computed(() =>
+    this.hostRendered() ? { controls: this.hostControlsTemplate(), display: this.hostDisplayTemplate() } : null,
+  );
 
   readonly cardOpened = output<string>();
 
@@ -202,6 +220,7 @@ export class BoardCalendarViewComponent {
 
   constructor() {
     const destroyRef = inject(DestroyRef);
+    afterNextRender(() => this.hostRendered.set(true));
     afterNextRender(() => {
       if (typeof ResizeObserver === "undefined") return;
       const host = this.element.nativeElement;
@@ -222,7 +241,8 @@ export class BoardCalendarViewComponent {
   readonly title = computed(() => {
     const anchor = this.anchorDate();
     if (this.mode() === "month") {
-      return monthLabel(anchor);
+      // The phone toolbar's 44px buttons leave the title ~100px: "December 2026" ellipsised.
+      return this.layout() === "phone" ? formatDate(anchor, "monthYearShort") : monthLabel(anchor);
     }
     const start = startOfWeek(anchor);
     const end = addDays(start, 6);

@@ -110,11 +110,13 @@ k-support-session-banner {
   align-items: center;
   justify-content: space-between;
   gap: 4px;
-  // Top safe-area inset is handled once on k-app-shell (see styles.scss).
-  padding: 10px 12px 10px;
-  border-bottom: 1px solid var(--border);
+  // Top safe-area inset is handled once on k-app-shell (see styles.scss). No rule beneath: the
+  // tools row under it carries the one divider, so logo and tools read as one header block.
+  padding: 6px 8px 6px 14px;
   flex-shrink: 0;
-  min-height: 56px;
+  // The page header's height, so the logo centres on the page title's line and the tools row's rule
+  // below lands on the page toolbar's.
+  min-height: var(--shell-bar-height);
 }
 
 .brand {
@@ -206,10 +208,15 @@ k-support-session-banner {
   align-items: center;
   justify-content: space-between;
   gap: 6px;
-  font-size: var(--text-sm);
-  font-weight: 600;
+  // Small caps-style headings, so section names read as structure rather than as one more row.
+  font-size: var(--text-xs);
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
   color: var(--text-muted);
-  padding: 12px 0 4px 10px;
+  padding: 10px 0 2px 10px;
+  min-height: 28px;
+  flex: none;
 
   .offline-copy {
     margin-left: auto;
@@ -243,74 +250,6 @@ k-support-session-banner {
 
 .guest-section-label {
   padding-top: 16px;
-}
-
-// Opens search, so it wears the page's search field (k-search-field): --surface with a hairline
-// border, --radius and the same 36px height. It used to be a --bg fill, which against the sidebar's
-// --surface read as a grey well beside the white bordered "Search cards" on the page next to it,
-// two treatments for one kind of control. A field does not fill on hover; only its border firms up.
-.board-search {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  flex: 0 0 auto;
-  width: calc(100% - 8px);
-  min-height: var(--h-lg);
-  margin: 4px 4px 8px;
-  padding: 0 10px;
-  color: var(--text-muted);
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  cursor: pointer;
-  font: inherit;
-  text-align: left;
-  transition: border-color var(--motion-fast), box-shadow var(--motion-fast), color var(--motion-fast);
-
-  &:hover:not(:disabled) {
-    color: var(--text);
-    background: var(--surface);
-    border-color: var(--border-strong);
-  }
-
-  &:focus-visible {
-    outline: 0;
-    border-color: var(--accent);
-    box-shadow: 0 0 0 3px var(--ring);
-  }
-
-  >i {
-    color: var(--text-muted);
-    flex-shrink: 0;
-    font-size: 15px;
-  }
-
-  >span {
-    flex: 1;
-    min-width: 0;
-    font-size: var(--text-base);
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-
-  .search-kbd {
-    flex-shrink: 0;
-    font-size: var(--text-xs);
-    color: var(--text-muted);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-sm);
-    padding: 1px 5px;
-  }
-}
-
-// The label is chosen from the user agent (readSearchShortcutLabel), which a touch-only device with a
-// desktop agent (an iPad in desktop mode, a Chromebook tablet) gets wrong. The same query that hides
-// the shared .k-kbd hints (styles.scss), so a hybrid with a keyboard keeps it.
-@media (any-hover: none) and (pointer: coarse) {
-  .board-search .search-kbd {
-    display: none;
-  }
 }
 
 .board-search-empty {
@@ -348,7 +287,9 @@ k-support-session-banner {
   gap: 8px;
   flex: 1;
   min-width: 0;
-  padding: 6px 10px;
+  // Compact rows (30px): the three personal views are fixed, so they give their height to the tree.
+  min-height: var(--h-md);
+  padding: 0 10px;
   border-radius: var(--radius);
   color: var(--nav-text-strong);
   // --text-base, a step under the page title (--text-lg): at --text-md the sidebar's rows were the
@@ -383,18 +324,88 @@ k-support-session-banner {
   }
 }
 
-// Revealed on hover or keyboard focus with a fine pointer; always present for touch. A gear on every
-// workspace header was chrome repeated once per workspace, and the destination is one click away
-// from the header itself.
+// A workspace row's actions (notes, settings, add board). With a fine pointer they float over the end
+// of the row and appear on hover or keyboard focus, so a long workspace name keeps the whole row at
+// rest; the fill behind them masks the name they cover. Touch has no hover and no context menu, so
+// there they sit in the row's flow, always visible (apps/web/AGENTS.md).
+.ws-actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex: none;
+
+  &:empty {
+    display: none;
+  }
+}
+
+// The same 28px square as the collapse button and a standalone board's gear (.ws-settings).
+.ws-row .ws-action {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  flex: none;
+  border-radius: var(--radius);
+  color: var(--text-muted);
+  font-size: var(--text-md);
+  transition: background-color var(--motion-fast), color var(--motion-fast);
+
+  // --surface-3, one step past the row's own --surface-2 hover, so the button still reads on it.
+  &:hover:not([aria-disabled="true"]) {
+    background: var(--surface-3);
+    color: var(--text);
+    text-decoration: none;
+  }
+
+  // After `:hover` on purpose: both weigh the same, so source order keeps the current page accented.
+  &.active {
+    color: var(--accent);
+  }
+}
+
 @media (hover: hover) and (pointer: fine) {
-  .ws-group .ws-settings {
+  .ws-group > .ws-row {
+    position: relative;
+  }
+
+  .ws-group > .ws-row > .ws-actions {
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    padding: 0 2px 0 6px;
+    border-radius: var(--radius);
+    background: var(--surface);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity var(--motion-fast);
+  }
+
+  .ws-group > .ws-row:hover > .ws-actions {
+    background: var(--surface-2);
+  }
+
+  .ws-group > .ws-row:hover > .ws-actions,
+  .ws-group > .ws-row:focus-within > .ws-actions,
+  .ws-group > .ws-row > .ws-actions:has(.active) {
+    opacity: 1;
+    pointer-events: auto;
+  }
+}
+
+// A standalone board's gear: revealed on hover or keyboard focus with a fine pointer, always present
+// for touch.
+@media (hover: hover) and (pointer: fine) {
+  .standalone-board-group .ws-settings {
     opacity: 0;
     transition: opacity var(--motion-fast);
   }
 
-  .ws-group:hover .ws-settings,
-  .ws-group:focus-within .ws-settings,
-  .ws-settings.active {
+  .standalone-board-group:hover .ws-settings,
+  .standalone-board-group:focus-within .ws-settings,
+  .standalone-board-group .ws-settings.active {
     opacity: 1;
   }
 }
@@ -456,8 +467,11 @@ k-support-session-banner {
   }
 }
 
+// Shrinks past its name (which ellipsises) rather than pushing the row's actions out of the sidebar:
+// on touch the actions are three 44px buttons in the row's flow.
 .ws-toggle {
   flex: 1;
+  min-width: 0;
   display: flex;
   align-items: center;
   gap: 6px;
@@ -481,9 +495,18 @@ k-support-session-banner {
     flex-shrink: 0;
   }
 
-  .ws-icon i {
-    font-size: var(--text-lg);
-    color: var(--accent);
+  // The workspace's bare glyph, in its colour (set inline); the 20px box keeps the name where the
+  // boards' tiles put theirs.
+  .ws-icon {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    width: 20px;
+
+    i {
+      font-size: var(--text-lg);
+    }
   }
 
   .ws-name {
@@ -591,19 +614,20 @@ k-support-session-banner {
   padding: 2px 0 4px;
 }
 
-.ws-me {
-  display: flex;
-  flex-direction: column;
-  padding: 2px 0 0;
-}
-
-// Compact tree nesting leaves room for names: workspace children sit near the workspace glyph,
+// Compact tree nesting leaves room for names: a board's tile sits under the workspace's tile,
 // and grouped boards add just one 8px step. Indent through leading padding rather than narrowing
 // the row, so selected links keep the same full-width pill as Home.
 // Guest and standalone offsets follow their own iconless disclosure rows.
 .ws-me,
 .ws-boards {
   --nav-indent: var(--space-4);
+}
+
+// Notes' glyph in the board tiles' 20px box, so its label starts where the boards' names do.
+.ws-me .board-link > i {
+  flex: none;
+  width: 20px;
+  text-align: center;
 }
 
 .ws-boards .board-nav-group .board-link {
@@ -724,6 +748,7 @@ k-support-session-banner {
   display: flex;
   align-items: center;
   gap: 8px;
+  // 32px with the 20px board tile: one notch taller than the 30px personal views, for the tile.
   padding: 6px 10px 6px calc(10px + var(--nav-indent, 0px));
   border-radius: var(--radius);
   color: var(--text-3);
@@ -753,23 +778,22 @@ k-support-session-banner {
   }
 }
 
+// A board with unread cards: an accent dot at the end of its row, the rail's mark too (see the
+// collapsed rail below, which pins it to the tile's corner instead).
 .board-attention-dot {
-  display: none;
+  flex: none;
+  width: 8px;
+  height: 8px;
+  margin: 0 6px 0 auto;
+  border-radius: 50%;
+  background: var(--accent);
 }
 
-// The sidebar's one count badge: board rows and the utility buttons wear the same neutral capsule,
-// so a number reads the same wherever it sits. Two distinctions remain, each because it means
-// something different:
-// - Unread board cards against a plain total (Up next): the same capsule, the number in full ink
-//   rather than --text-3; the board row's stronger, heavier name carries the rest.
-// - The bell's unread count is the exception: it fills with the accent (see .utility-badge.is-unread).
-// Each count's meaning is in its button's or row's accessible name ("Notifications (1 unread)"),
-// and a board row's count also explains itself in a tooltip.
-//
-// Otherwise not the accent: a board re-tints the page with its own accent (accent-scope.ts) but the shell sits
-// outside that scope, so accent badges put the app's teal beside a blue board — two accents in one
-// viewport. Board rows used to fill theirs with the board's own colour, which said nothing the
-// board's glyph had not already said.
+// The sidebar's count capsule. Its colour carries the meaning, and the button's or row's accessible
+// name and tooltip say it in words ("Up next (5 cards, 4 overdue)"):
+// - grey: a plain count (Up next with nothing overdue);
+// - red (.is-urgent): it needs you, overdue Up next cards or unread notifications;
+// - accent: news that is not a demand, Up next re-ordered by someone else (a board's unread is a dot).
 @mixin nav-count {
   display: inline-flex;
   align-items: center;
@@ -789,16 +813,8 @@ k-support-session-banner {
   line-height: 1;
 }
 
-@mixin nav-count-unread {
-  color: var(--text);
-}
-
-.board-attention-count {
-  @include nav-count;
-  @include nav-count-unread;
-  margin-left: auto;
-}
-
+// "3 new": the tree's one accent mark, for new activity on a board. Red is kept for what needs you
+// (the tools row), grey for a plain count, so the three never look alike.
 .board-link.has-attention {
   color: var(--nav-text-strong);
 
@@ -817,7 +833,7 @@ k-support-session-banner {
     color: var(--text-muted);
   }
 
-  > i {
+  > k-board-icon {
     filter: grayscale(1);
   }
 }
@@ -869,20 +885,20 @@ k-support-session-banner {
   }
 }
 
+// One band tall, so its rule continues the page toolbar's and an open notifications drawer's tabs.
 .utility-row {
   display: flex;
   align-items: center;
   gap: var(--space-2);
-  padding: var(--space-2) var(--space-3);
+  min-height: calc(var(--shell-band-height) + 1px);
+  padding: 0 var(--space-3);
   border-bottom: 1px solid var(--border);
   flex-shrink: 0;
 }
 
-// Ghost icon buttons at rest, a fill on hover and the accent tile when open. Three bordered 72px
-// tiles under the logo were the heaviest thing in the sidebar and read as a row of empty fields;
-// what marks these as controls now is the hover fill, the tooltip and the count on the glyph. Each
-// stretches to a third of the row so the hit area stays generous, and sits at the toolbar control
-// height so it lines up with the collapse button beside the logo (44px on touch, below).
+// Ghost icon buttons at rest, a fill on hover and the accent tile when open. What marks these as
+// controls is the hover fill, the tooltip and the count on the glyph. The four share the row equally
+// so the hit areas stay generous (44px tall on touch, below).
 .utility-btn {
   position: relative;
   display: inline-flex;
@@ -960,15 +976,22 @@ k-support-session-banner {
   box-shadow: inset 0 0 0 1px var(--border), 0 0 0 2px var(--surface);
   pointer-events: none;
 
-  // The bell's count is the one badge that fills with the accent. Its ink-only unread state matched
-  // the neutral board counts so closely that a pending notification went unnoticed. The accent is
-  // spent here, on the shell's single inbox, and nowhere else in the sidebar: board rows keep the
-  // neutral capsule, as does Up next, whose count is a queue rather than news (overdue is in its
-  // tooltip and accessible name, not a colour).
+  // News: Up next changed by someone else. It breathes (see .is-alert) in the same hue.
   &.is-unread {
+    --badge-halo: var(--accent);
     background: var(--accent);
     box-shadow: 0 0 0 2px var(--surface);
     color: var(--accent-fg);
+  }
+
+  // Needs you: unread notifications, overdue Up next cards. After .is-unread so it wins when both
+  // apply. The ink is the sidebar's own surface, which clears contrast on --danger in every theme
+  // (near-black on the dark themes' light red, white on the light theme's deep red).
+  &.is-urgent {
+    --badge-halo: var(--danger);
+    background: var(--danger);
+    box-shadow: 0 0 0 2px var(--surface);
+    color: var(--surface);
   }
 
   // Up next changed by someone else but now empty: nothing to count, still news.
@@ -1028,9 +1051,14 @@ k-support-session-banner {
   }
 }
 
+// A footer band, the same as an open drawer's footer beside it, so the two rules meet.
 .user-block {
   position: relative;
-  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-height: calc(var(--shell-band-height) + 1px);
+  padding: 0 8px;
   border-top: 1px solid var(--border);
   flex-shrink: 0;
 }
@@ -1544,37 +1572,7 @@ k-support-session-banner {
     }
   }
 
-  .ws-icon-link {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    width: 40px;
-    height: 40px;
-    border-radius: var(--radius);
-    color: var(--nav-text-strong);
-    margin: 0 auto;
-
-    i {
-      font-size: 18px;
-      color: var(--accent);
-    }
-
-    &:hover:not([aria-disabled="true"]) {
-      background: var(--surface-2);
-      text-decoration: none;
-    }
-
-    &.active {
-      background: var(--surface-hover);
-    }
-  }
-
-  .ws-me {
-    padding: 0;
-    align-items: center;
-    width: 100%;
-  }
-
+  .ws-me,
   .ws-boards {
     padding: 0;
     align-items: center;
@@ -1590,14 +1588,6 @@ k-support-session-banner {
     justify-content: center;
     margin: 0 auto;
     border-radius: var(--radius);
-
-    i {
-      font-size: var(--text-lg);
-    }
-  }
-
-  .board-attention-count {
-    display: none;
   }
 
   // The rail has no label to carry the selection, so the expanded sidebar's quiet raised pill (a
@@ -1607,8 +1597,7 @@ k-support-session-banner {
   // scope, so on a tablet, where the rail is always beside the page, a teal tile sat next to a blue
   // board. Board glyphs keep their own board colour.
   .nav-item.active,
-  .board-link.active,
-  .ws-icon-link.active {
+  .board-link.active {
     background: var(--surface-hover);
     box-shadow: inset 0 0 0 1px var(--border-strong), var(--shadow-sm);
   }
@@ -1643,15 +1632,13 @@ k-support-session-banner {
     width: 8px;
     height: 8px;
     border-radius: 50%;
-    // Neutral, like the expanded sidebar's count it stands in for (see nav-count); a dot has no
-    // number to darken, so it takes --text-muted to stay visible on the rail.
-    background: var(--text-muted);
+    // The accent, like the expanded tree's "N new" it stands in for.
+    background: var(--accent);
     box-shadow: 0 0 0 2px var(--surface);
   }
 
   // Bump avatar size in collapsed mode so it's easier to recognise and click.
-  .nav-item.user-link k-avatar,
-  .ws-me .board-link k-avatar {
+  .nav-item.user-link k-avatar {
     width: 22px;
     height: var(--h-xs);
     font-size: var(--text-xs);
@@ -1711,6 +1698,9 @@ k-support-session-banner {
   // eighth of a 390px phone for six icons, which narrowed every header, toolbar and card column and
   // left the drawers opening beside it rather than across the screen.
   :host {
+    // Kept in step with SIDEBAR_WIDTH_MOBILE / SIDEBAR_MOBILE_GUTTER in the component, which the
+    // swipe follows.
+    --sidebar-width: min(300px, 100vw - 56px);
     --sidebar-width-collapsed: 0px;
     // The drawers' triggers are inside the nav drawer here, which closes as a panel opens, so the
     // panels take the full width instead of stopping at a rail.
@@ -1803,8 +1793,21 @@ k-support-session-banner {
 // Every shell control gets the 44px touch floor (apps/web/AGENTS.md). After the 640px block on
 // purpose, so nothing it sets can undercut the floor.
 @media (hover: none), (pointer: coarse), (any-pointer: coarse) {
+  // Touch shows a workspace's three buttons in the row at all times and has no tooltip to read a cut
+  // name from, so the name takes a second line (the 44px row holds two) before it ellipsises.
+  .ws-toggle .ws-name {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    white-space: normal;
+    line-height: 1.25;
+    overflow-wrap: break-word;
+  }
+
   .collapse-btn,
   .ws-settings,
+  .ws-row .ws-action,
   .section-label .new-ws-btn,
   .section-label .new-board-btn {
     width: 44px;
@@ -1819,9 +1822,9 @@ k-support-session-banner {
   }
 
   // The 44px collapse button fills the row instead of adding to its padding, so the brand row
-  // stays the 56px every drawer header and the page's top bar share.
+  // keeps its 52px.
   .sidebar:not(.collapsed) .brand-row {
-    padding-block: 5px;
+    padding-block: 4px;
   }
 
   .nav-item,
@@ -1840,10 +1843,6 @@ k-support-session-banner {
     height: 44px;
   }
 
-  .board-search {
-    min-height: 44px;
-  }
-
   // 3px of inline padding keeps a 44px target inside the collapsed tablet rail whatever its
   // fine-pointer padding. Phones have no rail (the 640px block above).
   .sidebar.collapsed {
@@ -1856,7 +1855,6 @@ k-support-session-banner {
     }
 
     .nav-item,
-    .ws-icon-link,
     .board-link,
     .new-ws-icon,
     .utility-btn {
@@ -1867,10 +1865,10 @@ k-support-session-banner {
   }
 }
 
-// The accent halo grows outside the badge's 2px surface ring, which holds throughout.
+// The badge's own hue (--badge-halo) grows outside the badge's 2px surface ring, which holds throughout.
 @keyframes utility-badge-breathe {
-  0%, 100% { box-shadow: 0 0 0 2px var(--surface), 0 0 0 2px color-mix(in srgb, var(--accent) 0%, transparent); }
-  45% { box-shadow: 0 0 0 2px var(--surface), 0 0 0 5px color-mix(in srgb, var(--accent) 35%, transparent); }
+  0%, 100% { box-shadow: 0 0 0 2px var(--surface), 0 0 0 2px color-mix(in srgb, var(--badge-halo, var(--accent)) 0%, transparent); }
+  45% { box-shadow: 0 0 0 2px var(--surface), 0 0 0 5px color-mix(in srgb, var(--badge-halo, var(--accent)) 35%, transparent); }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -1920,7 +1918,7 @@ k-support-session-banner {
 
 // Keep unavailable navigation visible, including the normally hover-only settings gears.
 .sidebar .ws-settings[aria-disabled="true"],
-.sidebar .ws-icon-link[aria-disabled="true"],
+.sidebar .ws-action[aria-disabled="true"],
 .sidebar button:disabled {
   opacity: 0.5;
   cursor: default;

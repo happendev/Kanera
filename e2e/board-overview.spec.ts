@@ -40,7 +40,9 @@ test("overview filters retain overdue, unassigned and inactive drill-downs", asy
   await expect(inactiveField).toHaveValue("0");
   await page.goto(`/b/${boardId}`);
   await expect(page.getByRole("heading", { level: 1, name: boardName })).toBeVisible();
-  await page.getByRole("button", { name: "Board overview", exact: true }).click();
+  // Board overview lives in the board's ··· menu.
+  await page.getByRole("button", { name: "Board menu", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Board overview", exact: true }).click();
   const overview = page.getByRole("region", { name: "Board overview", exact: true });
   const overdue = overview.getByRole("button", { name: "Overdue 1", exact: true });
   const unassigned = overview.getByRole("button", { name: "Unassigned 1", exact: true });

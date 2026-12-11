@@ -130,3 +130,39 @@ export function arrangeFeedRuns(visible: readonly CardFeedItem[], all: readonly 
   }
   return arranged;
 }
+
+export type FoldSegment<T> = { kind: "single"; item: T } | { kind: "fold"; items: T[] };
+
+/**
+ * Folds back-to-back items that share a fold key into one segment, keeping feed order.
+ *
+ * A person adding five checklists in a row leaves five near-identical rows that push the comments
+ * out of view; the feed shows them as one "added 5 checklists" row instead. Only consecutive items
+ * fold: anything in between (a comment, another person's change) ends the run, so the feed never
+ * reorders history. A null key never folds, and runs shorter than `minSize` stay as single rows,
+ * because folding two rows saves nothing.
+ */
+export function foldRepeats<T>(items: readonly T[], keyOf: (item: T) => string | null, minSize = 3): FoldSegment<T>[] {
+  const segments: FoldSegment<T>[] = [];
+  let run: T[] = [];
+  let runKey: string | null = null;
+  const flush = () => {
+    if (run.length >= minSize) segments.push({ kind: "fold", items: run });
+    else for (const item of run) segments.push({ kind: "single", item });
+    run = [];
+    runKey = null;
+  };
+  for (const item of items) {
+    const key = keyOf(item);
+    if (key === null) {
+      flush();
+      segments.push({ kind: "single", item });
+      continue;
+    }
+    if (key !== runKey) flush();
+    run.push(item);
+    runKey = key;
+  }
+  flush();
+  return segments;
+}

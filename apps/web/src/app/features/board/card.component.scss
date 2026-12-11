@@ -228,12 +228,12 @@
 // The hover affordances (actions dots, "+ Up next") float over the top-right corner, which on a
 // cover-less tile (:first-child, the cover being the first child otherwise) is this row's right
 // end. Reserve their width only while they are actually painted and there is something at that
-// end to cover, so the inactivity glyph sits flush right at rest and slides clear, still readable
+// end to cover, so the rank pill and inactivity glyph sit flush right at rest and slides clear, still readable
 // and reachable, when the controls appear. "+ Up next" stays visible on coarse pointers, so there
 // it always reserves; the dots never show on touch, so touch reserves nothing for them. The board
 // line under it ellipsizes a little further while reserved rather than wrapping, so a hover never
 // grows the tile under the pointer.
-.card-key-row:first-child:has(.card-attention, .card-unread-dot, .card-board-badge) {
+.card-key-row:first-child:has(.card-priority-indicator, .card-attention, .card-unread-dot, .card-board-badge) {
   padding-right: var(--card-key-row-reserve, 0px);
 
   @media (pointer: coarse) {
@@ -246,7 +246,7 @@
 @media (hover: hover) {
   :host(:hover),
   :host(:focus-within) {
-    .card-key-row:first-child:has(.card-attention, .card-unread-dot, .card-board-badge) {
+    .card-key-row:first-child:has(.card-priority-indicator, .card-attention, .card-unread-dot, .card-board-badge) {
       &.reserve-actions,
       &.reserve-priority-add {
         --card-key-row-reserve: 28px;
@@ -259,29 +259,19 @@
   }
 }
 
-// The card's place in the focused person's Up next queue: the shared accent chip (the in-progress
-// timer's tone, the same kind of "where does this stand" fact), label then number. Exempt from the
-// key's resting fade: the rank is a signal, not identification chrome. Always labelled, so the rank
-// keeps its meaning when keys are hidden.
+
+// The card's place in the focused person's Up next queue ("Up next #2"): the shared accent chip (the
+// in-progress timer's tone, the same kind of "where does this stand" fact), pushed with the other
+// status marks to the row's right end. Exempt from the key's resting fade: the rank is a signal, not
+// identification chrome. Rank heat (shared/priority-rank.ts, 1 at #1 fading to 0 by #5) deepens the
+// ink, so the head of the queue reads in full accent and deeper ranks settle toward --text-3.
 .card-priority-indicator {
   @include chip.chip;
   @include chip.chip-tone(accent);
-  gap: 4px;
+  margin-left: auto;
   padding-inline: 6px;
-}
-
-.card-priority-label {
-  color: var(--text-3);
-  font-weight: 500;
-}
-
-// Rank heat (shared/priority-rank.ts, 1 at #1 fading to 0 by #5) lives on the number's ink alone:
-// the head of the queue reads in full accent, deeper ranks settle toward the label's --text-3. The
-// shared _rank-pill fill would put a second, nested chip inside this one.
-.card-priority-rank {
   color: color-mix(in srgb, var(--accent) calc(55% + var(--rank-heat, 0) * 45%), var(--text-3));
-  font-weight: 650;
-  font-variant-numeric: tabular-nums;
+  font-weight: 600;
 }
 
 :host:hover {
@@ -544,7 +534,9 @@
   }
 }
 
-// With the inactivity glyph present, that glyph takes the push to the row's end and the dot follows it.
+// The first status mark takes the push to the row's end; the others follow it.
+.card-priority-indicator ~ .card-attention,
+.card-priority-indicator ~ .card-unread-dot,
 .card-attention + .card-unread-dot {
   margin-left: 0;
 }
@@ -609,6 +601,16 @@ k-card-labels {
   --label-bar-gap: 0;
 }
 
+// Under the labels (or the title): the fields' own row. Its margin lives here so a tile with no
+// visible field keeps no dead space (the host is empty and :empty collapses it).
+k-card-fields {
+  margin-top: 6px;
+
+  &:empty {
+    display: none;
+  }
+}
+
 // Unread titles carry the weight, the way an unread row does in a mail client. This is the neutral
 // half of the signal — it survives a board whose accent is a pale custom colour — and the table view
 // reuses it (see .tv-row.is-unread) so a card reads the same in either view.
@@ -635,153 +637,6 @@ k-card-labels {
   @include tick.tick-draw("\ea6b"); // ti-circle
 }
 
-// A badge is the field's *value* with its icon; the field name is a tooltip. Showing icon, name,
-// separator and value gave every field its own full-width row and made a populated lane fit two
-// cards. Badges now flow inline with the due date and indicators, one metadata row that wraps only
-// when it must. Neutral metadata is bare icon + text on the tertiary tier, never a framed box: a
-// bordered chip per fact stacked into tiers of boxes that out-shouted the title. Frames are kept
-// for the states that need action (overdue, due soon, Blocked, a running timer).
-//
-// The badges are the footer's second tier, under the schedule and activity facts. Same size as
-// them (the footer's --text-sm; at --text-xs on --text-muted they were too faint to scan) at regular
-// weight on --text-3, where the schedule facts keep 500, so a branch name or a client still steps
-// back from a due date. Field names, and a value cut short, are in the tooltip.
-//
-// Each badge is its own flex item in the footer's flow, so the indicators can lead a fields line
-// and the assignees can close the last one. No middle-dot separators: in a wrapping flow a dot
-// would open any wrapped line, and a wrapper box able to hide it stops the indicators and avatars
-// from sharing its lines, which makes tiles taller. Each value leads with its field's icon, which
-// already separates it.
-.cf-badge {
-  display: inline-flex;
-  flex: 0 1 auto;
-  align-items: center;
-  gap: 3px;
-  // A long value (a branch, a client's full name) ellipsizes at about two thirds of the footer, so
-  // the next value can share its line instead of every long value taking a row of its own.
-  max-width: 64%;
-  min-width: 0;
-  color: var(--text-3);
-  line-height: 1.5;
-  overflow: hidden;
-  white-space: nowrap;
-
-  // 8px between neighbouring values (the footer's 6px gap plus this), against 6px between the count
-  // indicators: separate facts with icons that look alike need the wider gutter to stay apart. A
-  // trailing margin, so a value that wraps to the start of a line is not indented.
-  &:not(.cf-badge--wide) {
-    margin-inline-end: 2px;
-  }
-}
-
-// A long text value (a branch, a reference; isWideBadge in card.component.ts) on a line of its own,
-// so it never shares one with an unrelated short value: beside a branch cut at two thirds, "3" read
-// as part of it. badgeFields() puts these last, after a break (.cf-wide-break) when short values
-// precede them, so the assignees can still close the line: the value takes what they leave and
-// ellipsizes there. The 96px basis is the least it shares a line with (the counts, when it is the
-// only field) before wrapping to a line of its own.
-.cf-badge--wide {
-  flex: 1 1 96px;
-  max-width: 100%;
-}
-
-.cf-label,
-.cf-sep {
-  display: none;
-}
-
-.cf-badge>.ti {
-  color: var(--text-muted);
-  font-size: 1em;
-  flex-shrink: 0;
-}
-
-.cf-label {
-  color: var(--text-muted);
-  font-weight: 500;
-}
-
-.cf-sep {
-  color: var(--border-strong);
-}
-
-// Field values: regular weight, where the schedule facts above keep 500.
-.cf-value {
-  color: var(--text-3);
-  font-weight: 400;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  min-width: 0;
-}
-
-// A checkbox badge only exists while checked, so its name *is* the value ("Approved"). A second
-// checkbox glyph beside the field icon read as two empty controls and never said which flag was set.
-.cf-badge--flag {
-  .cf-label {
-    display: inline;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    min-width: 0;
-    color: var(--text-3);
-    font-weight: 400;
-  }
-
-  >.ti {
-    color: var(--success);
-  }
-}
-
-.cf-badge>.ti.cf-value {
-  color: var(--text-muted);
-  flex: 0 0 auto;
-  overflow: visible;
-}
-
-// Clickable icon for URL-type custom field badges.
-.cf-url-link {
-  display: inline-flex;
-  align-items: center;
-  color: var(--text-muted);
-  text-decoration: none;
-
-  &:hover {
-    color: var(--accent, var(--text));
-  }
-
-  i {
-    font-size: var(--text-sm);
-    line-height: 1;
-  }
-}
-
-// Select options read like every other badge: field icon, then the value as text. A pill per option
-// put a second badge shape (999px capsule beside a bare icon) on a row of square ones. A coloured
-// option keeps its identity through the label chip's deepened ink alone, which the theme tokens tune
-// for legibility on both grounds; several options separate with a comma, as a value list would.
-.cf-badge--chips {
-  gap: 3px;
-}
-
-.cf-chip {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  font-weight: 400;
-
-  // 500, not the 600 it had: the hue alone marks the option, and at 600 a coloured value out-weighed
-  // the due date on the tier above it.
-  &.has-color {
-    color: color-mix(in srgb, var(--option-color) var(--label-chip-ink-weight), var(--label-chip-ink-base));
-    font-weight: 500;
-  }
-
-  &:not(:last-child)::after {
-    content: ",";
-    color: var(--text-3);
-    font-weight: 400;
-  }
-}
-
 // Waiting on another open card: the shared danger chip (shared/_chip.scss), the same shape the due
 // chip beside it takes when overdue. Both say "this can't move yet", and a chip of its own would
 // read as a label.
@@ -790,7 +645,12 @@ k-card-labels {
   @include chip.chip-tone(danger);
 }
 
-// Every due date keeps the same chip metrics; urgency changes its colour, never its size or shape.
+// The due date keeps the state chips' metrics (shared/_chip.scss: --text-xs at 500, 20px tall) so it
+// lines up with Blocked and the timer as it always has, but without a fill: urgency is its ink alone,
+// so "10 days late" reads as a sentence about the card rather than one more box. Danger and warning
+// use the chips' ink recipe, which clears 4.5:1 on the tile in every theme.
+// The deadline keeps its chip, as before the footer redesign: a date is the fact people scan the
+// board for, so it is highlighted rather than plain metadata, in red overdue and amber due soon.
 .card-due {
   @include chip.due-chip;
 }
@@ -819,52 +679,164 @@ k-card-labels {
   }
 }
 
-// Facts under the title, one wrapping flow (see the template comment for the two groups). The clear
-// gap above it separates "what is this" from "what about it". Spacing groups the facts in a fixed
-// order: state (blocked, due, timer), then counts (description, checklist, comments, attachments),
-// then custom fields. 6px between facts of a group, 12px where a group starts mid-line: one even
-// 8px gap ran every fact together, so the eye could not tell where the counts ended and the fields
-// began. Every fact inherits the row's size, so neutral text and the filled risk chips share a
-// baseline.
+// One line of facts closing the tile, never wrapped (see the template comment). No rule above it:
+// the spacing alone separates it from the fields, as it always has. The footer is a size container so
+// each fact's text can compare the footer's width with the width footerFit() says it needs.
 .card-footer {
-  --footer-group-gap: 6px; // added to the 6px column gap: 12px between groups
-  --footer-row-gap: 4px;
+  --footer-gap: 8px;
 
+  container-type: inline-size;
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: center;
-  column-gap: 6px;
-  margin-top: calc(8px - var(--footer-row-gap));
+  column-gap: var(--footer-gap);
+  min-width: 0;
+  margin-top: 8px;
   font-size: var(--text-sm);
 }
 
-// Put row spacing on the facts, so a zero-height forced break does not add a gap on both sides.
-// Subtract the first row's margin from the footer's top spacing to keep its distance from the title.
-.card-footer > :not(.card-footer-break, .card-indicators),
-.card-indicators > * {
-  margin-top: var(--footer-row-gap);
+// Facts keep their (condensed) size; only the due date may shrink, ellipsizing its short form, so an
+// estimate that runs short still never wraps the line or pushes the assignees out. Clipped with a
+// margin so focus rings stay visible.
+.card-footer > :is(.card-blocked, .card-due, .card-time-in-progress, .card-indicator, .card-mark) {
+  flex: none;
+  overflow: clip;
+  overflow-clip-margin: 3px;
 }
 
-// Group starts. Only when an earlier group shares the line: the counts after a state fact, and the
-// first field when the counts lead the fields line (with a state fact the break below starts the
-// fields on a line of their own instead). A margin indents a fact that wraps to the start of a
-// line, which is why the break, not a margin, separates the state line from the fields; the counts
-// follow at most three short state facts, so they rarely wrap.
-.card-footer > :is(.card-blocked, .card-due, .card-time-in-progress) ~ .card-indicators > :first-child,
-.card-indicators:has(> *) + .cf-badge {
-  margin-left: var(--footer-group-gap);
+.card-footer > .card-due {
+  flex: 0 1 auto;
+  min-width: 0;
 }
 
-// Contents, not a box: each indicator is its own flex item, so the indicators share the footer's
-// single gap and can wrap one by one instead of as a block that jumps to the next line whole.
-.card-indicators {
-  display: contents;
+// The icon-to-text space travels with the text (a clipped ::before), not the item's gap, so a fact
+// condensed to its icon keeps no stray gap.
+.card-footer > :is(.card-blocked, .card-due, .card-time-in-progress, .card-indicator) {
+  gap: 0;
 }
 
-// End the line without adding height: the following facts supply the same spacing as a normal wrap.
-.card-footer-break {
-  flex-basis: 100%;
-  height: 0;
+.card-fact-text::before,
+.card-due-texts::before {
+  content: "";
+  display: inline-block;
+  width: 3px;
+}
+
+.card-due-texts {
+  display: inline-flex;
+  min-width: 0;
+  overflow: hidden;
+}
+
+// A fact's text shows only while the footer's width is in one of the ranges footerFit() worked out
+// for it (--fit-*: an expression of 100cqi that is positive inside a range and negative outside).
+// The x1000 in it turns the difference into an on/off switch: any shortfall clamps to 0, any room to
+// the cap. All or nothing, because a clipped count ("1/2" of "1/24") would misstate the fact.
+.card-fact-text {
+  max-width: clamp(0px, var(--fit), 20em);
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.card-blocked {
+  --fit: var(--fit-blocked);
+}
+
+.card-time-in-progress {
+  --fit: var(--fit-timer);
+}
+
+.card-checklist-toggle {
+  --fit: var(--fit-checklist);
+}
+
+.card-comments {
+  --fit: var(--fit-comments);
+}
+
+// The due text gives way last: whole while the line has room for it, then the short form
+// ("10d late") in whatever the line has left, ellipsized there.
+.card-due-text {
+  min-width: 0;
+  max-width: clamp(0px, (100cqi - var(--fit-due-full)) * 1000, 20em);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+
+  &.is-short {
+    max-width: clamp(0px, (var(--fit-due-full) - 100cqi) * 1000, 20em);
+  }
+}
+
+// The assignees close up to one face and a "+n" once the line needs their room (--fit-people). The
+// extra faces (and the "+n" of the full stack) collapse to nothing, overlap included, and the
+// condensed count takes their place.
+.card-footer .assignee-avatar.is-extra {
+  max-width: clamp(0px, (100cqi - var(--fit-people)) * 1000, 24px);
+  // The -6px overlap while shown, 0 once collapsed, switching at the same width.
+  margin-left: clamp(-6px, (var(--fit-people) - 100cqi) * 1000, 0px);
+  // A border-box keeps its border at any width: drop it with the face, or a 4px stub would remain.
+  border-width: clamp(0px, (100cqi - var(--fit-people)) * 1000, 2px);
+  overflow: hidden;
+}
+
+.assignee-avatar.is-condensed {
+  display: none;
+}
+
+.card-footer .assignee-avatar.is-condensed {
+  display: inline-flex;
+  max-width: clamp(0px, (var(--fit-people) - 100cqi) * 1000, 24px);
+  margin-left: clamp(-6px, (100cqi - var(--fit-people)) * 1000, 0px);
+  overflow: hidden;
+}
+
+// Whole facts that drop out when the line needs their room (--hide-at), gap included: the negative
+// margin cancels the column gap once the fact has no width. The viewer's own watch and reminder marks
+// go after the texts; the comment and then the checklist icons go only after the due text has
+// shortened, so even a footer with every fact and several people keeps "10d late" whole.
+.card-footer > :is(.card-mark, .card-comments, .card-checklist-toggle) {
+  max-width: clamp(0px, (100cqi - var(--hide-at)) * 1000, 20em);
+  margin-left: calc(clamp(0px, (100cqi - var(--hide-at)) * 1000, var(--footer-gap)) - var(--footer-gap));
+}
+
+.card-footer > .card-mark {
+  --hide-at: var(--fit-marks);
+}
+
+.card-footer > .card-comments {
+  --hide-at: var(--fit-comments-icon);
+}
+
+.card-footer > .card-checklist-toggle {
+  --hide-at: var(--fit-checklist-icon);
+
+  // Its hover padding goes with it, or a hidden toggle would still leave a sliver.
+  padding-inline: clamp(0px, (100cqi - var(--hide-at)) * 1000, 3px);
+}
+
+// No facts: the fields row, with the reference marks and assignees closing it on the right. The
+// assignees sit on its last line; with no fields they stand alone at the right, as they always did.
+.card-tail {
+  --footer-gap: 8px;
+
+  display: flex;
+  align-items: flex-end;
+  column-gap: var(--footer-gap);
+  min-width: 0;
+  margin-top: 6px;
+  font-size: var(--text-sm);
+
+  k-card-fields {
+    flex: 0 1 auto;
+    margin-top: 0;
+  }
+}
+
+// Nothing to show: no row, so no dead spacing. On a mouse the reference marks only appear on hover,
+// so alone they do not hold a row open either.
+.card-tail:not(:has(.cf-badge, .assignee-stack, .card-reference)) {
+  display: none;
 }
 
 // Icons on --text-muted, values (the counts) on --text-3: the same two tiers as the field badges and
@@ -878,6 +850,36 @@ k-card-labels {
 
   i {
     font-size: var(--text-base);
+  }
+}
+
+// The description and attachment marks always show, as they did before the footer redesign. They sit
+// before the assignees and only ever take the line's free space: a zero basis means they never push a
+// fact or the avatars, and a mark without room is left out whole.
+.card-reference {
+  display: inline-flex;
+  flex: 1 1 0;
+  flex-wrap: wrap; // a mark without room wraps onto the clipped second line: whole or not at all
+  align-self: center;
+  align-items: center;
+  gap: 0 var(--footer-gap);
+  min-width: 0;
+  max-width: max-content;
+  height: 20px;
+  overflow: hidden;
+}
+
+// A zero-width item still takes the row's column gap: the wrapper's negative margin gives it back,
+// and an empty first item restores the gap inside the clipped box, where it only shows with the
+// marks. Being first, it is also what stays on the visible line when no mark has room (a flex line
+// always keeps its first item, even one that overflows).
+.card-reference {
+  margin-left: calc(-1 * var(--footer-gap));
+
+  // Full height, so it sets the visible line's height and a wrapped mark lands below the clip.
+  &::before {
+    content: "";
+    height: 100%;
   }
 }
 
@@ -907,8 +909,20 @@ k-card-labels {
   }
 }
 
+// A conic fill masked to a 2px ring: the progress mark and the count beside it say the same thing
+// at two distances. Pure CSS, so it needs no icon and paints in the tile's own tokens.
+.card-checklist-ring {
+  flex: none;
+  width: 13px;
+  height: 13px;
+  border-radius: 50%;
+  background: conic-gradient(var(--accent) calc(var(--progress, 0) * 1turn), color-mix(in srgb, var(--text-muted) 35%, transparent) 0);
+  mask: radial-gradient(farthest-side, transparent calc(100% - 2.5px), #000 calc(100% - 2px));
+}
+
 .card-watch-indicator,
-.card-reminder-indicator {
+.card-reminder-indicator,
+.card-checklist-toggle.is-complete {
   color: var(--accent);
 
   // A complete checklist wears this accent whole, count included.
@@ -920,22 +934,6 @@ k-card-labels {
 .card-watcher-wrap {
   position: relative;
   display: inline-flex;
-}
-
-// An inset pill inside the tile's padding, not a full-bleed strip on its bottom edge: flush with the
-// edge it stacked on the unread and selection rings as one thick double bar.
-.checklist-progress-bar {
-  margin-top: 8px;
-  height: 3px;
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--accent) 18%, var(--border));
-  overflow: hidden;
-}
-
-.checklist-progress-fill {
-  height: 100%;
-  background: var(--accent);
-  transition: width var(--motion-base) ease;
 }
 
 .card-checklists {
@@ -1144,11 +1142,13 @@ k-card-labels {
 }
 
 // Closes the footer's last line on the right; wraps to its own right-aligned line only when the
-// line is full.
+// line is full. The negative margin lets the 24px stack sit in the row without making it taller
+// than its text.
 .assignee-stack {
   display: flex;
   justify-content: flex-end;
   flex-shrink: 0;
+  margin-block: -2px;
   margin-left: auto;
 }
 
@@ -1200,9 +1200,10 @@ k-card-labels {
 // date and assignees are what a lane is scanned for, the badges and indicators are what made a
 // populated lane fit two cards.
 :host-context(.compact-cards) {
-  .cf-badge,
-  .card-indicators,
-  .card-footer-break {
+  k-card-fields,
+  .card-indicator,
+  .card-reference,
+  .card-watcher-wrap {
     display: none;
   }
 
@@ -1245,19 +1246,22 @@ k-card-labels {
     --label-chip-height: 18px;
   }
 
-  .cf-badge {
-    line-height: 1.45;
+  k-card-fields {
+    margin-top: 4px;
   }
 
   .card-footer {
-    --footer-row-gap: 3px;
+    --footer-gap: 6px;
 
-    margin-top: calc(6px - var(--footer-row-gap));
+    margin-top: 6px;
     font-size: var(--text-xs);
   }
 
-  .checklist-progress-bar {
-    margin-top: 6px;
+  .card-tail {
+    --footer-gap: 6px;
+
+    margin-top: 4px;
+    font-size: var(--text-xs);
   }
 
   .assignee-avatar {

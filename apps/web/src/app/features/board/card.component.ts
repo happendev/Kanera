@@ -1,13 +1,12 @@
-import { NgOptimizedImage } from "@angular/common";
+import { NgOptimizedImage, NgTemplateOutlet } from "@angular/common";
 import { ChangeDetectionStrategy, Component, ElementRef, HostBinding, computed, effect, inject, input, output, signal } from "@angular/core";
 import type { OnChanges, OnDestroy, SimpleChanges } from "@angular/core";
-import type { WireBoardMemberUser, WireCard, WireCardDetail, WireCardChecklist, WireCardChecklistItem, WireCardSummary, WireCustomFieldOption } from "@kanera/shared/events";
+import type { WireBoardMemberUser, WireCard, WireCardDetail, WireCardChecklist, WireCardChecklistItem, WireCardSummary } from "@kanera/shared/events";
 import type { Card, CardCustomFieldValue } from "@kanera/shared/schema";
 import type { AnyCustomField, AnyList } from "./board-state";
 import { ApiClient } from "../../core/api/api.client";
 import { hasCoarsePointer } from "../../core/browser/input-modality";
 import { icu } from "../../core/i18n/icu";
-import { appLocale } from "../../core/i18n/locale";
 import { NotificationsService } from "../../core/notifications/notifications.service";
 import { unreadMarkLabel } from "../../core/notifications/unread-mark";
 import { WorkspaceService } from "../../core/workspace/workspace.service";
@@ -22,10 +21,12 @@ import { CardDragCoordinator } from "./card-drag-coordinator.service";
 import { CardMotionService } from "./card-motion.service";
 import { CardActionsMenuPopover } from "./card-actions-menu.popover";
 import { priorityRankHeat } from "../../shared/priority-rank";
+import { CardFieldsComponent } from "./card-fields.component";
 import { CardLabelsComponent, type CardLabelPresentation } from "./card-labels.component";
 import { openCardDetailInNewTab } from "./card-navigation.util";
-import { formatDueDate, isDueSoon, isOverdue } from "./due-date.util";
-import { formatDate, formatDateTime } from "../../shared/date-format";
+import { dueDateTimestamp, formatDueDate, isDueSoon, isOverdue } from "./due-date.util";
+import { formatDateTime } from "../../shared/date-format";
+import { localDateKey, parseDateKey } from "../../shared/day-key.util";
 import { hasTimeInProgress, timeInProgressChip, type TimeInProgressChip } from "./time-in-progress.util";
 import { MinuteClockService } from "../../shared/minute-clock.service";
 import { DensityService } from "../../core/theme/density.service";
@@ -52,14 +53,26 @@ export interface CardBulkMenuIntent {
 
 // The .card-cover max-height: a legacy cover with no stored size fills the cap.
 const COVER_HEIGHT_FALLBACK_PX = "128px";
-// About two thirds of a tile line at --text-sm: past this a text value is the branch-like kind that
-// ellipsizes, so it takes a badge row of its own.
-const WIDE_BADGE_MIN_CHARS = 14;
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+// Footer width estimates (px, regular density at --text-sm; compact is smaller, so these only make
+// it condense a little early). Deliberately generous: an estimate that runs long condenses a fact a
+// step early, one that runs short is caught by the flex shrink and clip, which never wraps either.
+const FOOTER_GAP_PX = 8;
+const FOOTER_ICON_PX = 13;
+const FOOTER_CHIP_ICON_PX = 23; // the state chip's padding plus its icon
+// Text widths: 3px from the icon, then per character at the chips' --text-xs and the counts' --text-sm
+// (a space is narrower). Rounded up from Inter's widest common glyphs.
+const textPx = (text: string, perChar: number) => 3 + [...text].reduce((sum, char) => sum + (char === " " ? 3 : perChar), 0);
+const chipTextPx = (text: string) => textPx(text, 6.6);
+const countTextPx = (text: string) => textPx(text, 7.2);
+// Slack for sub-pixel rounding and wide glyphs, so a step condenses a little early rather than late.
+const FOOTER_SLACK_PX = 6;
 
 @Component({
   selector: "k-card",
   standalone: true,
-  imports: [AgentIconPipe, CardActionsMenuPopover, CardLabelsComponent, NgOptimizedImage, AvatarComponent, BoardIconComponent, TooltipDirective, WatcherPopoverComponent],
+  imports: [AgentIconPipe, CardActionsMenuPopover, CardFieldsComponent, CardLabelsComponent, NgOptimizedImage, NgTemplateOutlet, AvatarComponent, BoardIconComponent, TooltipDirective, WatcherPopoverComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: "./card.component.html",
   styleUrl: "./card.component.scss",
@@ -160,6 +173,8 @@ export class CardComponent implements OnChanges, OnDestroy {
    */
   readonly blockedLabel = computed(() => blockedChipLabel(this.card()));
   readonly showCardWatchIndicator = computed(() => this.isWatchingCard() && !this.notifications.isWatchingBoard(this.card().boardId));
+  // In TS rather than the template so the footer can size it (footerFit()); same message as before.
+  readonly blockedText = $localize`:card state|Tile chip - the card waits on another open card:Blocked`;
   readonly markCompleteLabel = $localize`:Aria label on a checklist item checkbox:Mark complete`;
   readonly markIncompleteLabel = $localize`:Aria label on a checklist item checkbox:Mark incomplete`;
   readonly actionsMenuOpen = signal(false);
@@ -455,38 +470,6 @@ export class CardComponent implements OnChanges, OnDestroy {
     return (name || "?").charAt(0).toUpperCase();
   }
 
-  urlFor(fieldId: string): string | null {
-    return this.customFieldValuesByField().get(fieldId)?.valueUrl?.trim() || null;
-  }
-
-  hasVisibleCustomFieldBadges(): boolean {
-    return this.badgeFields().length > 0;
-  }
-
-  /**
-   * The card-front field badges, long text values (a branch, a long reference) last. A long value gets
-   * a line of its own (.cf-badge--wide) so it never shares one with an unrelated short field, where
-   * "3" read as the next word of a branch name. Last, so the short values wrap together above it and
-   * the long one shares the closing line with the assignees: the same line count as when it sat
-   * beside a short value. Otherwise the workspace's field order.
-   */
-  readonly badgeFields = computed(() => {
-    const visible = this.customFields().filter((field) => field.showOnCard && this.hasBadge(field));
-    const wide = visible.filter((field) => this.isWideBadge(field));
-    return wide.length ? [...visible.filter((field) => !wide.includes(field)), ...wide] : visible;
-  });
-
-  /** Where the long values start, when short ones precede them: the footer breaks the line there. */
-  readonly wideBadgeBreakIndex = computed(() => {
-    const index = this.badgeFields().findIndex((field) => this.isWideBadge(field));
-    return index > 0 ? index : -1;
-  });
-
-  /** A text value long enough that, ellipsized beside other badges, it would read as a fragment. */
-  isWideBadge(field: AnyCustomField): boolean {
-    return field.type === "text" && this.valueFor(field.id).trim().length > WIDE_BADGE_MIN_CHARS;
-  }
-
   hasDescription(): boolean {
     const card = this.card();
     return "hasDescription" in card ? card.hasDescription : Boolean(card.description);
@@ -519,65 +502,143 @@ export class CardComponent implements OnChanges, OnDestroy {
     return formatDueDate(card.dueDateLocalDate, card.dueDateSlot, card.dueDateTimezone);
   });
 
+  // Both read the shared minute clock so a tile left open turns due-soon, then late, in place.
   readonly dueDateOverdue = computed(() => {
     const card = this.card();
-    return !card.archivedAt && !card.completedAt && isOverdue(card.dueDateLocalDate, card.dueDateSlot, card.dueDateTimezone);
+    if (!card.dueDateLocalDate || card.archivedAt || card.completedAt) return false;
+    return isOverdue(card.dueDateLocalDate, card.dueDateSlot, card.dueDateTimezone, new Date(this.clock.now()));
   });
 
   readonly dueDateDueSoon = computed(() => {
     const card = this.card();
-    return !card.archivedAt && !card.completedAt && isDueSoon(card.dueDateLocalDate, card.dueDateSlot, card.dueDateTimezone);
+    if (!card.dueDateLocalDate || card.archivedAt || card.completedAt) return false;
+    return isDueSoon(card.dueDateLocalDate, card.dueDateSlot, card.dueDateTimezone, new Date(this.clock.now()));
   });
 
-  valueFor(fieldId: string): string {
-    const v = this.customFieldValuesByField().get(fieldId);
-    if (v?.valueCheckbox != null) return v.valueCheckbox ? "true" : "false";
-    return v?.valueText ?? v?.valueNumber ?? v?.valueDate ?? v?.valueUrl ?? "";
-  }
+  /**
+   * "10 days late" for overdue work, otherwise the date. Days are counted between the viewer's
+   * calendar days (the day the tile would have shown for the slot, and today), so a card due
+   * yesterday is one day late whatever its slot. Overdue today (a slot that has passed) has no day
+   * count yet.
+   */
+  private readonly dueDaysLate = computed(() => {
+    if (!this.dueDateOverdue()) return null;
+    const card = this.card();
+    const dueAt = dueDateTimestamp(card.dueDateLocalDate, card.dueDateSlot, card.dueDateTimezone);
+    const dueKey = (card.dueDateSlot ?? "anyTime") === "anyTime" || dueAt === null ? card.dueDateLocalDate! : localDateKey(new Date(dueAt));
+    const todayKey = localDateKey(new Date(this.clock.now()));
+    return Math.max(0, Math.round((parseDateKey(todayKey).getTime() - parseDateKey(dueKey).getTime()) / DAY_MS));
+  });
 
-  checkboxFor(fieldId: string): boolean {
-    const v = this.customFieldValuesByField().get(fieldId);
-    return v?.valueCheckbox === true;
-  }
+  readonly dueLabel = computed(() => {
+    const days = this.dueDaysLate();
+    if (days === null) return this.dueDateText();
+    return icu($localize`:Due date on a card tile once it has passed; # is whole calendar days since the due day:{days, plural, =0 {Due earlier today} one {# day late} other {# days late}}`, { days });
+  });
 
-  /** Whether a field has any value worth rendering as a card-front badge. */
-  hasBadge(field: AnyCustomField): boolean {
-    if (field.type === "checkbox") return this.checkboxFor(field.id);
-    const v = this.customFieldValuesByField().get(field.id);
-    if (!v) return false;
-    switch (field.type) {
-      case "select":
-        return Boolean(v.valueOptionIds?.length);
-      case "user":
-        return Boolean(v.valueUserIds?.length);
-      default:
-        return Boolean(this.valueFor(field.id));
+  /**
+   * The due text a crowded footer falls back to before it ellipsizes: "10d late", or the date without
+   * its slot time.
+   */
+  readonly dueShortLabel = computed(() => {
+    const days = this.dueDaysLate();
+    if (days === null) return this.dueDateText().split(" · ")[0]!;
+    return icu($localize`:Short due date on a crowded card tile once it has passed; # is whole calendar days since the due day, d abbreviates days:{days, plural, =0 {Late} other {#d late}}`, { days });
+  });
+
+  /** The date itself, for late work whose tile shows how late it is instead. */
+  readonly dueTooltip = computed(() => this.dueDateOverdue()
+    ? $localize`:Attention row detail - when the card is due:Due ${this.dueDateText()}:date:`
+    : null);
+
+  /**
+   * Whether the card has facts for a footer line. Assignees and the reference marks alone do not
+   * make one: they close the fields row instead, so a quiet card stays quiet.
+   */
+  readonly hasFooterFacts = computed(() =>
+    Boolean(this.blockedLabel() || this.hasDueDate() || this.timeInProgress() || this.checklistTotalCount() || this.commentCount()
+      || this.showCardWatchIndicator() || this.reminderLabel()));
+
+  /**
+   * The footer widths at which each condensing step kicks in, as custom properties the footer's CSS
+   * compares with its own width (see .card-fact-text). The facts condense in a fixed order, least
+   * telling first: the comment count, checklist count, timer text and Blocked text drop to their
+   * icons; the viewer's own watch and reminder marks go; the assignees close up to one face and a
+   * "+n"; the due text shortens ("10d late", or the date without its time); the comment icon, then
+   * the checklist ring, drop out; and last the short due text ellipsizes.
+   * Each value is the width the footer needs to keep that step undone, given every earlier step has
+   * been taken.
+   */
+  readonly footerFit = computed<Record<string, string>>(() => {
+    const facts: { key: string; icon: number; text: number }[] = [];
+    if (this.blockedLabel()) facts.push({ key: "blocked", icon: FOOTER_CHIP_ICON_PX, text: chipTextPx(this.blockedText) });
+    if (this.hasDueDate()) facts.push({ key: "due", icon: FOOTER_CHIP_ICON_PX, text: 0 });
+    const timer = this.timeInProgress();
+    if (timer) facts.push({ key: "timer", icon: FOOTER_CHIP_ICON_PX, text: chipTextPx(timer.text) });
+    if (this.checklistTotalCount()) facts.push({ key: "checklist", icon: FOOTER_ICON_PX + 6, text: countTextPx(`${this.checklistDoneCount()}/${this.checklistTotalCount()}`) });
+    if (this.commentCount()) facts.push({ key: "comments", icon: FOOTER_ICON_PX, text: countTextPx(String(this.commentCount())) });
+    const dueText = this.hasDueDate() ? chipTextPx(this.dueLabel()) : 0;
+    const dueShortText = this.hasDueDate() ? chipTextPx(this.dueShortLabel()) : 0;
+    const marks = ((this.showCardWatchIndicator() ? 1 : 0) + (this.reminderLabel() ? 1 : 0)) * (FOOTER_GAP_PX + FOOTER_ICON_PX);
+    const avatar = this.avatarSize();
+    const shown = Math.min(this.assignees().length, CardComponent.MAX_VISIBLE_ASSIGNEES) + (this.assigneeOverflow() ? 1 : 0);
+    const stack = (faces: number) => (faces ? FOOTER_GAP_PX + avatar + (faces - 1) * (avatar - 6) : 0);
+    const peopleFull = stack(shown);
+    const peopleMin = stack(Math.min(this.assignees().length, 2));
+    const icons = facts.reduce((sum, fact) => sum + fact.icon, 0) + Math.max(0, facts.length - 1) * FOOTER_GAP_PX;
+    const px = (value: number) => `${Math.ceil(value + FOOTER_SLACK_PX)}px`;
+    const fit: Record<string, string> = {
+      "--fit-marks": px(icons + dueText + peopleFull + marks),
+      "--fit-people": px(icons + dueText + peopleFull),
+      "--fit-due-full": px(icons + dueText + peopleMin),
+    };
+    // Past the short due text, the comment icon and then the checklist ring drop out whole.
+    let iconsLeft = icons;
+    for (const key of ["comments", "checklist"]) {
+      const fact = facts.find((candidate) => candidate.key === key);
+      if (!fact) continue;
+      fit[`--fit-${key}-icon`] = px(iconsLeft + dueShortText + peopleMin);
+      iconsLeft -= fact.icon + FOOTER_GAP_PX;
     }
-  }
-
-  /** Selected options for a select field, resolved against the field's options. */
-  selectedOptions(field: AnyCustomField): WireCustomFieldOption[] {
-    const options = "options" in field ? field.options : [];
-    const ids = this.customFieldValuesByField().get(field.id)?.valueOptionIds ?? [];
-    return ids.map((id) => options.find((o) => o.id === id)).filter((o): o is WireCustomFieldOption => Boolean(o));
-  }
-
-  /** The card-front text for a text, number or date field, in the viewer's language. */
-  badgeValueFor(field: AnyCustomField): string {
-    const value = this.valueFor(field.id);
-    if (field.type === "date") return formatDate(value, "short") || value;
-    if (field.type === "number" && value !== "" && Number.isFinite(Number(value))) {
-      return new Intl.NumberFormat(appLocale(), { maximumFractionDigits: 20 }).format(Number(value));
+    // The texts fill whatever room the line has past its icons, most telling first: Blocked, the
+    // timer, the checklist count, the comment count. A text that doesn't fit is skipped, not the end
+    // of the fill, so a long "Blocked" never costs a one-digit comment count that would fit. Which
+    // texts show only changes where the room equals some sum of their widths, so the footer gets, per
+    // text, the width ranges it shows in, as a CSS expression of its own width (see .card-fact-text).
+    const base = icons + dueText + peopleFull + marks + FOOTER_SLACK_PX;
+    const byPriority = ["blocked", "timer", "checklist", "comments"]
+      .map((key) => facts.find((fact) => fact.key === key))
+      .filter((fact) => fact !== undefined);
+    const sums = new Set([0]);
+    for (const fact of byPriority) for (const sum of [...sums]) sums.add(sum + fact.text);
+    // Half a pixel early, so the line is never one pixel short at an edge.
+    const edges = [...sums].map((sum) => Math.ceil(base + sum) - 0.5).sort((a, b) => a - b);
+    const shownAt = (width: number) => {
+      let room = width - base;
+      const shown = new Set<string>();
+      for (const fact of byPriority) {
+        if (fact.text > room) continue;
+        shown.add(fact.key);
+        room -= fact.text;
+      }
+      return shown;
+    };
+    for (const fact of byPriority) {
+      const ranges: [number, number][] = [];
+      edges.forEach((edge, index) => {
+        if (!shownAt(edge + 0.5).has(fact.key)) return;
+        const end = edges[index + 1] ?? Infinity;
+        const last = ranges.at(-1);
+        if (last && last[1] === edge) last[1] = end;
+        else ranges.push([edge, end]);
+      });
+      const terms = ranges.map(([from, to]) =>
+        to === Infinity ? `(100cqi - ${from}px) * 1000` : `min((100cqi - ${from}px) * 1000, (${to}px - 100cqi) * 1000)`,
+      );
+      fit[`--fit-${fact.key}`] = terms.length > 1 ? `max(${terms.join(", ")})` : (terms[0] ?? "-1px");
     }
-    return value;
-  }
-
-  /** The field name, plus the value wherever the badge can ellipsize it on a narrow tile. */
-  badgeTooltip(field: AnyCustomField): string {
-    if (field.type === "checkbox" || field.type === "url" || field.type === "user") return field.name;
-    const value = field.type === "select" ? this.selectedOptions(field).map((option) => option.label).join(", ") : this.badgeValueFor(field);
-    return value ? `${field.name} · ${value}` : field.name;
-  }
+    return fit;
+  });
 
   goToBoardLabel(name: string): string {
     return $localize`:Aria label on a card's board badge:Go to board ${name}:board:`;
@@ -594,23 +655,12 @@ export class CardComponent implements OnChanges, OnDestroy {
       : icu($localize`:Tooltip on the checklist indicator of a collapsed card:{total, plural, one {Expand checklist: {done} of # item complete} other {Expand checklist: {done} of # items complete}}`, values);
   }
 
-  checklistProgressLabel(): string {
-    return icu(
-      $localize`:Tooltip on a card's checklist progress bar:{total, plural, one {{done} of # checklist item complete} other {{done} of # checklist items complete}}`,
-      { done: this.checklistDoneCount(), total: this.checklistTotalCount() },
-    );
-  }
-
   commentCountLabel(): string {
     return icu($localize`:Tooltip on a card's comment count:{count, plural, one {# comment} other {# comments}}`, { count: this.commentCount() });
   }
 
   assigneeOverflowLabel(): string {
     return icu($localize`:Tooltip on the +N assignee avatar:{count, plural, other {+# more}}`, { count: this.assigneeOverflow() });
-  }
-
-  userCountFor(fieldId: string): number {
-    return this.customFieldValuesByField().get(fieldId)?.valueUserIds?.length ?? 0;
   }
 
 }

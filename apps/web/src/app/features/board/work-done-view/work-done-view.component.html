@@ -1,5 +1,9 @@
 <section class="work-done-view">
   @if (offlineCopyLabel()) { <div class="offline-banner" role="status"><i aria-hidden="true" class="ti ti-cloud-off"></i>{{ offlineCopyLabel() }}</div> }
+  <!-- A host with a page toolbar of its own (the board) sets hostRendersControls and places the two
+       templates below: the period in its view-controls slot, Copy in its Display menu. The summary
+       then sits with the activity it counts, above the stream. -->
+  @if (!hostRendersControls()) {
   <div class="wd-toolbar" (click)="$event.stopPropagation()">
     <div class="wd-toolbar-left">
       <!-- Presets cover the common reads; the range picker handles anything else. Calendar periods
@@ -111,6 +115,60 @@
       }
     </div>
   </div>
+  } @else if (!loading() && eventCount() > 0) {
+  <div class="wd-host-summary">{{ summaryParts() }}</div>
+  }
+
+  <!-- One period control: previous, the period (its presets and a custom range behind it), next. -->
+  <ng-template #hostControlsTemplate>
+    <span class="wd-host-nav">
+      <button type="button" class="k-toolbar-icon-btn is-ghost" aria-label="Previous period" i18n-aria-label kTooltip="Previous period" i18n-kTooltip (click)="shiftRange(-1)">
+        <i aria-hidden="true" class="ti ti-chevron-left"></i>
+      </button>
+      <span class="menu-anchor">
+        <button #periodTrigger type="button" class="k-toolbar-btn wd-host-period" [class.is-open]="periodMenuOpen() || rangePickerOpen()" [attr.aria-expanded]="periodMenuOpen()" aria-haspopup="menu" aria-label="Pick a period" i18n-aria-label [kTooltip]="periodTriggerLabel()" (click)="$event.stopPropagation(); periodMenuOpen.set(!periodMenuOpen())">
+          <i aria-hidden="true" class="ti ti-calendar-event"></i>
+          <span class="wd-host-period-text">{{ rangeLabel() }}@if (periodPresetName(); as name) {<span class="wd-host-period-preset"> · {{ name }}</span>}</span>
+          <i aria-hidden="true" class="ti ti-chevron-down k-toolbar-caret"></i>
+        </button>
+        @if (periodMenuOpen()) {
+        <div kMenu class="wd-period-menu" role="menu" aria-label="Pick a period" i18n-aria-label kAnchoredPanel [apAnchor]="periodTrigger" [apPlacement]="periodMenuPlacement" (apDismissed)="periodMenuOpen.set(false)">
+          @for (option of presetMenuOptions; track option.id) {
+          <button type="button" class="k-menu-item" role="menuitemradio" [attr.aria-checked]="preset() === option.id" (click)="periodMenuOpen.set(false); applyPreset(option.id)">
+            <span>{{ option.tooltip ?? option.label }}</span>
+            <i aria-hidden="true" class="ti ti-check k-menu-check"></i>
+          </button>
+          }
+          <div class="k-menu-separator" role="separator"></div>
+          <button type="button" class="k-menu-item" role="menuitemradio" [attr.aria-checked]="preset() === 'custom'" (click)="$event.stopPropagation(); periodMenuOpen.set(false); rangePickerOpen.set(true)">
+            <i aria-hidden="true" class="ti ti-calendar-search"></i>
+            <span i18n="Work done period menu item: choose any start and end date">Custom range…</span>
+            <i aria-hidden="true" class="ti ti-check k-menu-check"></i>
+          </button>
+        </div>
+        }
+        @if (rangePickerOpen()) {
+        <k-date-range-picker
+          [from]="fromInputValue()"
+          [to]="toInputValue()"
+          (applyRange)="onRangeApplied($event)"
+          (clear)="rangePickerOpen.set(false)"
+          (dismiss)="rangePickerOpen.set(false)"
+        />
+        }
+      </span>
+      <button type="button" class="k-toolbar-icon-btn is-ghost" [disabled]="!canGoNext()" aria-label="Next period" i18n-aria-label kTooltip="Next period" i18n-kTooltip (click)="shiftRange(1)">
+        <i aria-hidden="true" class="ti ti-chevron-right"></i>
+      </button>
+    </span>
+  </ng-template>
+
+  <ng-template #hostDisplayTemplate>
+    <button type="button" class="k-menu-item" role="menuitem" [disabled]="!(cardCount() || report())" (click)="copyRange()">
+      <i aria-hidden="true" class="ti ti-copy"></i>
+      <span i18n="Copy period as text">Copy period as text</span>
+    </button>
+  </ng-template>
 
   <!-- The report draws its own daily chart over the visible period, so the navigator strip stands down. -->
   @if (layout() !== 'report') {

@@ -97,7 +97,7 @@
   (cdkDropListDropped)="onDrop($event)" (cdkDropListEntered)="onDropListEntered()" (cdkDropListExited)="receiving.set(false); draggingOut.set(true)">
   @for (item of renderedItems(); track item.kind === 'card' ? 'card:' + item.card.id : 'separator:' + item.separator.id) {
   @if (item.kind === 'card') {
-  <k-card cdkDrag kCloseCardChecklistsBeforeDrag #cardDrag="cdkDrag" [cdkDragStartDelay]="dragStartDelay" [cdkDragDisabled]="!canDragCard(item.card.id)" [cdkDragData]="item" (cdkDragStarted)="onDragStarted(cardDrag)" (cdkDragMoved)="onDragMoved($event)" (cdkDragEnded)="onDragEnded()" [card]="item.card" [customFields]="customFields()"
+  <k-card cdkDrag kCloseCardChecklistsBeforeDrag #cardDrag="cdkDrag" [cdkDragStartDelay]="dragStartDelay" [cdkDragDisabled]="!canDragCard(item.card.id)" [cdkDragData]="item" (cdkDragStarted)="onDragStarted(cardDrag, $event)" (cdkDragMoved)="onDragMoved($event)" (cdkDragReleased)="onDragReleased(cardDrag)" (cdkDragEnded)="onDragEnded()" [card]="item.card" [customFields]="customFields()"
     [customFieldValuesByField]="customFieldValuesForCard(item.card.id)" [labels]="labelsForCard(item.card.id)" [assignees]="assigneesForCard(item.card.id)" [coverUrl]="coverUrlForCard(item.card)" [attachmentCount]="attachmentCountForCard(item.card.id)"
     [commentCount]="commentCountForCard(item.card.id)" [coverPriority]="$first" [selected]="isSelectedCard(item.card.id)" [showActions]="showCardActions()" [allowDuplicate]="allowCardDuplicate()" [allowCopyToBoard]="allowCardCopyToBoard()" [allowMoveToBoard]="allowCardMoveToBoard()"
     [allowBoardNavigation]="allowBoardNavigation()" [bulkSelected]="isBulkSelectedCard(item.card.id)" [boardSummary]="boardSummaryForCard(item.card)"

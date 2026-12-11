@@ -155,3 +155,21 @@ h3 {
   }
 }
 
+
+// Touch drag lift and drop-bar dismissal, as in list.component.scss (where the reasoning lives).
+@media (hover: none), (pointer: coarse) {
+  .card-drag-preview-frame.cdk-drag-preview:not(.cdk-drag-animating) > .card-drag-preview {
+    rotate: -2.5deg;
+    border-color: var(--accent);
+    box-shadow: var(--shadow-drag) !important;
+  }
+}
+
+.card-drag-preview-frame.is-over-drop-bar {
+  opacity: 0.3;
+}
+
+.card-drag-preview-frame.is-dropped-elsewhere {
+  opacity: 0;
+  transition: none !important;
+}

@@ -109,6 +109,22 @@
   gap: 6px;
 }
 
+// A phone header trigger whose row lives in the display menu: out of sight and out of the tab order
+// (tabindex -1, aria-hidden: its menu row is the control), but still laid out, so
+// the popover anchored to it opens from the header's right edge rather than the viewport's corner.
+.is-phone-anchor {
+  position: absolute;
+  right: 0;
+  width: 1px;
+  min-width: 0;
+  height: 1px;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+
 // Mirrors the board's .board-export-menu: kAnchoredPanel supplies the fixed-position variables.
 .display-menu {
   position: fixed;
@@ -157,20 +173,13 @@
 .work-search {
   display: flex;
   align-items: center;
-  gap: 8px;
   width: 100%;
   min-width: 0;
 
-  // The field keeps the toolbar's fixed width; the switch sizes itself beside it. On a phone the
-  // field is 100% of the slot and is the one that gives way, so the switch stays on screen.
   k-search-field {
-    flex: 0 1 auto;
+    flex: 1 1 auto;
     min-width: 0;
   }
-}
-
-.work-done-layout-switch {
-  flex: none;
 }
 
 /* ── Up next dock ──────────────────────────────────────────────────────────────
@@ -289,6 +298,8 @@
 
     .work-main {
       min-height: 0;
+      // This column scrolls on its own below the chrome, so what pins inside it pins to its top.
+      --work-chrome-height: 0px;
       // The page's bottom padding (and the chrome's clearance, above) move in here: the scroll
       // container owns the space its own content needs at either end.
       padding-top: 12px;
@@ -625,25 +636,6 @@ k-work-done-view {
   .work-table-view {
     min-height: max(420px, calc(100dvh - 170px));
   }
-}
-
-// The table's controls ride in the query bar on the table display (global-work.page.html), which
-// makes that row too wide for a laptop. Rather than let the whole group drop under search as a
-// second row, it takes the rest of search's line and wraps inside itself, which is what kFitLabels
-// watches for: labels drop from the end until the group fits on one line again. Table only, and
-// desktop only: on other displays the toolbar's `is-roomy` check measures this group at its natural
-// width, and below the collapse the group is a column in the ⚙ panel.
-@media (min-width: toolbar.$bp-collapse + 1) {
-  .k-toolbar-group.is-table-controls {
-    flex: 1 1 0;
-  }
-}
-
-// Team Cards carries two scope pickers beside the table's controls, more than one row holds at a
-// laptop width even with every label dropped, so search gives some of its fixed width back there.
-// Table display only: its search slot has no switch, so the toolbar's room check is not involved.
-k-page-toolbar.is-table-toolbar {
-  --pt-search-width: clamp(200px, 22vw, 340px);
 }
 
 // One level below `.section-toggle`: a due-date bucket inside the checklist section, not another

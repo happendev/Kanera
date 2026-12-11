@@ -10,10 +10,8 @@
   //
   // The z-index makes this a stacking context, so every fixed picker opened from a control in here is
   // capped at --z-sticky whatever --z-panel says. That is the contract: **nothing a page renders below
-  // its toolbar may claim --z-sticky or more.** A view toolbar that also took 20 (.tv-toolbar,
-  // .calendar-toolbar) won on DOM order and painted across open Filter/Group panels; both now sit at
-  // 10. Anything that legitimately covers a picker (the card drawer, dialogs, toasts) is above 20 by
-  // token and still works.
+  // its toolbar may claim --z-sticky or more.** Anything that legitimately covers a picker (the card
+  // drawer, dialogs, toasts) is above 20 by token and still works.
   position: sticky;
   top: 0;
   z-index: var(--z-sticky);
@@ -23,12 +21,9 @@
   border-bottom: 1px solid var(--border);
 }
 
-// Grid, not flex, and this is the load-bearing part. Two tracks: a shrink-to-nothing query column and
-// an auto-sized tail column. Flex got this wrong twice — wrapping on the bar pushed the tail onto a
-// line of its own and an auto margin shoved it to the far right (an empty row for one control), and a
-// nowrap bar made the tail's width the outcome of a shrink negotiation against a wrapping sibling,
-// which let it overrun the bar's right padding and touch the page edge. A grid track cannot: `auto`
-// takes the tail's max-content and `minmax(0, 1fr)` gives up everything else first.
+// Two tracks: the query row, which gives up everything first, and an auto-sized tail (the phone ⚙
+// and a bulk-selection bar). A grid track cannot let the tail overrun the bar's padding the way a
+// flex shrink negotiation did.
 .pt-bar {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
@@ -38,26 +33,12 @@
   padding: 8px var(--pt-gutter, 16px);
 }
 
-// Compact, the chrome header above ends in its view row and 6px of padding over a bottom border
-// (page-header.component.scss). The toolbar always follows that header, so it overlaps both: the
-// header, view switch and search read as one block on a phone instead of two bands split by a rule,
-// and the 7px go back to content. 6px of block padding here for the same reason; the toolbar's own
-// border still closes the block. Sticky, so the overlap never matters once the header has scrolled.
-@media (max-width: bp.$bp-compact) {
-  :host {
-    margin-top: -7px;
-  }
-
-  .pt-bar {
-    padding-block: 6px;
-  }
-}
-
-// The query controls wrap inside their own track, so a second line of controls never moves the tail.
+// One row, never wrapping (see "One row, always" on PageToolbarComponent). kFitLabels on this row
+// drops labels once it overflows; the chips row inside the filters slot gives way before that.
 .pt-main {
   display: flex;
   align-items: center;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   gap: var(--space-2);
   min-width: 0;
 }
@@ -65,26 +46,70 @@
 .pt-search {
   display: flex;
   align-items: center;
-  // The same width in every view. The slot used to flex between the controls on its row, and widen
-  // further for a view whose switch shares it, so the field measured 167px on one view and 416px on
-  // the next. Now the field is fixed and the slot is only as wide as what it holds; a switch beside
-  // it sizes itself (and drops its labels via `is-roomy`) instead of eating into search.
-  flex: 0 1 auto;
-  min-width: 0;
-  // Mirrored as SEARCH_WIDTH in page-toolbar.component.ts, which counts it in the room check.
-  --search-field-width: var(--pt-search-width, 340px);
+  // The same width in every view, narrowing only once the row is out of room, and never below a
+  // width that still shows a few words of the query.
+  //
+  // The slot carries the width and the field fills it, as on a phone (below). A width on the field
+  // itself could not shrink with the slot: on a tablet the slot narrowed to its floor while the
+  // field kept its full width and ran under the controls beside it.
+  flex: 0 1 var(--pt-search-width, 320px);
+  min-width: 180px;
+  --search-field-width: 100%;
 
-  // A page can omit search entirely (a page of counts has no cards to search); without this
-  // the gap after it would still be held open.
+  // The page's wrapper around its field (projected, so it carries the page's scope: ::ng-deep).
+  ::ng-deep > * {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+
+  // A page can omit search entirely; without this the gap after it would still be held open.
   &:empty {
     display: none;
   }
 }
 
-// Not a box at all on desktop, so the projected control groups stay direct flex children of the
-// wrapping row.
+// Not a box at all on a wide row, so the three slots are direct flex items of the row.
 .pt-controls {
   display: contents;
+}
+
+// The current view's own controls. Never shrinks: its labels drop instead (kFitLabels).
+.pt-view {
+  display: flex;
+  align-items: center;
+  flex: none;
+  gap: var(--space-2);
+
+  &:empty {
+    display: none;
+  }
+}
+
+// Filter and its chips. The flexible item: a large shrink factor so it gives way before search, and
+// the chip row inside clips and folds into "+n" (k-filter-bar).
+.pt-filters {
+  display: flex;
+  align-items: center;
+  flex: 0 1000 auto;
+  // Shrinks to its content's floor (the filter bar keeps its trigger; only the chips give way).
+  gap: var(--space-2);
+
+  &:empty {
+    display: none;
+  }
+}
+
+// Completed and Display, pinned right whatever the view puts before them.
+.pt-end {
+  display: flex;
+  align-items: center;
+  flex: none;
+  gap: var(--space-2);
+  margin-left: auto;
+
+  &:empty {
+    display: none;
+  }
 }
 
 .pt-tail {
@@ -92,16 +117,50 @@
   align-items: center;
   gap: var(--space-2);
   min-width: 0;
+
+  &:empty {
+    display: none;
+  }
 }
 
-// No compact trigger on desktop; every control is inline.
+.pt-bar:has(> .pt-tail:empty) {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+// A page projects each slot as a .k-toolbar-group, whose shared default wraps. In this row a wrap
+// is the third row the header must never grow, so the groups stay on one line and give way by
+// folding chips and dropping labels instead (kFitLabels sees the overflow). The phone panel
+// stacks them as columns below, where wrapping is moot.
+@media (min-width: bp.$bp-collapse + 1) {
+  .pt-main ::ng-deep .k-toolbar-group {
+    flex-wrap: nowrap;
+  }
+}
+
+// No compact trigger on a wide row; every control is inline.
 .pt-compact {
   display: none;
 }
 
-// ─── Collapsed ────────────────────────────────────────────────────────────────
+// ─── Tablet ───────────────────────────────────────────────────────────────────
+//
+// A deliberate condense rather than a collapse: the full slot row stays, so a tablet reads like the
+// desktop. Search narrows first, which a tablet's shorter queries can afford, and the floor drops
+// with it; past that the chips fold and labels drop as on any row.
+@media (max-width: 1024px) and (min-width: bp.$bp-collapse + 1) {
+  .pt-search {
+    flex-basis: var(--pt-search-width-tablet, 220px);
+    min-width: 140px;
+  }
+}
+
+// ─── Phones ───────────────────────────────────────────────────────────────────
 
 @media (max-width: bp.$bp-collapse) {
+  .pt-bar {
+    padding-block: 6px;
+  }
+
   .pt-compact {
     display: inline-flex;
     align-items: center;
@@ -142,79 +201,48 @@
   }
 
   // Search takes the rest of the bar rather than collapsing with the others: it is the one control
-  // people reach for on a phone, and hiding it behind the trigger was the original complaint. The
-  // desktop width goes: with everything else behind the ⚙ there is nothing to share the row with.
+  // people reach for on a phone.
   .pt-search {
     flex: 1 1 160px;
+    min-width: 0;
     --search-field-width: 100%;
   }
 
-  // A view whose switch shares the search slot puts the switch on a full-width row of its own
-  // rather than beside the field. Side by side, the field was what gave way, down to 41px beside
-  // the timeline's four-way switch, and a different width again in every other view. The switch
-  // fills its row like the page header's compact view row, and names its segments whenever that
-  // row has room for all of them (k-segmented measures it in fill mode).
-  //
-  // ::ng-deep because the wrapper is projected and carries the host page's scoping attribute.
-  // The ⚙ and tail stay level with the field instead of centring on the two rows.
-  .pt-bar:has(.pt-search k-segmented) {
-    align-items: start;
-  }
-
-  :host ::ng-deep .pt-search > :has(> k-segmented) {
-    flex-wrap: wrap;
-    row-gap: var(--space-2);
-
-    > k-search-field {
-      flex: 1 1 100%;
-    }
-
-    // 1 1 auto, not 1 1 0: each segment starts from its own label's width and shares only the room
-    // left over, so a longer name ("By week" beside "Map") is never cut at its right edge to keep
-    // the segments equal.
-    > k-segmented {
-      flex: 1 1 100%;
-      margin: 0;
-      --sg-fill-width: 100%;
-      --sg-fill-flex: 1 1 auto;
-    }
-  }
-
-  // Opt-in exception for a two-way switch (Work done's List / Report): icon-only it is two 44px
-  // squares, which leaves the field most of the row, so it stays beside the field instead of
-  // spending a full row of a phone's chrome on two icons. The four-way switches that motivated the
-  // row above still take it. Not filling, the switch keeps its labels collapsed to their tooltips.
-  :host ::ng-deep .pt-search > :has(> k-segmented.pt-inline-switch) {
-    flex-wrap: nowrap;
-
-    > k-search-field {
-      flex: 1 1 auto;
-    }
-
-    > k-segmented {
-      flex: none;
-      --sg-fill-width: initial;
-      --sg-fill-flex: initial;
-    }
-  }
-
-  // Collapsed, the search field is the only thing left in .pt-main. A page without one (a page of
-  // counts has nothing to search) was left with an empty query track pushing
-  // the ⚙ and the tail to the far right of an otherwise blank row. Swapping which track flexes puts
-  // the pair at the leading edge instead, where it reads as one group.
+  // A page without search was left with an empty query track pushing the ⚙ and the tail to the far
+  // right of an otherwise blank row. Swapping which track flexes puts the pair at the leading edge.
   .pt-bar:has(.pt-search:empty) {
     grid-template-columns: auto minmax(0, 1fr);
+  }
+
+  // The phone header carries search and filter (`headerTriggers`): the bar shows only while search
+  // is open, and is otherwise a zero-height anchor the panel drops from, without a second border
+  // under the header's own.
+  :host(.has-header-triggers:not(.is-search-open)) {
+    border-bottom: 0;
+
+    .pt-bar {
+      display: block;
+      height: 0;
+      padding: 0;
+    }
+
+    .pt-main {
+      display: block;
+      height: 0;
+    }
+
+    .pt-search,
+    .pt-tail {
+      display: none;
+    }
   }
 
   .pt-controls {
     display: none;
 
     // Anchored to :host, which is already position: sticky and therefore positioned, so
-    // `top: calc(100% + 8px)` resolves against the bar with none of the static/relative juggling
-    // the board's two header rows used to need.
-    //
-    // Full-bleed rather than `right: 0; min-width: 280px`: on a narrow column a 280px card is
-    // nearly the full width anyway, and a fixed minimum would overhang it.
+    // `top: calc(100% + 8px)` resolves against the bar (or, with the bar hidden, the header's foot).
+    // Full-bleed rather than a fixed minimum width, which would overhang a narrow column.
     //
     // No transform, filter, backdrop-filter, will-change, contain or container-type here, ever —
     // see the class comment on PageToolbarComponent.
@@ -241,14 +269,20 @@
     }
   }
 
+  // The three slots stack in the panel, in the row's order, each a column of full-width rows.
+  .pt-controls.is-open > .pt-view,
+  .pt-controls.is-open > .pt-filters,
+  .pt-controls.is-open > .pt-end {
+    flex-direction: column;
+    align-items: stretch;
+    margin: 0;
+    gap: 6px;
+  }
+
   // Controls reflow vertically inside the panel, where full-width rows are what the space is for.
-  // Kept inside the collapse query, not global: `is-open` can survive a resize back to desktop,
-  // where these are full-width rows in a bar that is not a panel.
-  //
-  // ::ng-deep is unavoidable here — the control groups are projected, so they carry the *host page's*
+  // ::ng-deep is unavoidable — the control groups are projected, so they carry the *host page's*
   // scoping attribute and no rule emitted by this component would otherwise reach them.
   :host ::ng-deep .pt-controls.is-open {
-
     .k-toolbar-group {
       flex-direction: column;
       align-items: stretch;
@@ -260,7 +294,8 @@
     .k-toolbar-trigger,
     .k-toolbar-btn,
     k-search-field,
-    k-filter-bar {
+    k-filter-bar,
+    k-toolbar-menu {
       width: 100%;
       max-width: none;
     }
@@ -268,6 +303,12 @@
     .k-toolbar-trigger,
     .k-toolbar-btn {
       justify-content: flex-start;
+    }
+
+    // A switch in the panel fills its row and names its segments when they fit.
+    k-segmented {
+      --sg-fill-width: 100%;
+      --sg-fill-flex: 1 1 auto;
     }
   }
 }

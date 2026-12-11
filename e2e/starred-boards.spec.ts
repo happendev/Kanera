@@ -60,19 +60,33 @@ test("starred boards: star from the header, live sync, reorder by drag and unsta
     await expect(starred).toHaveText(["Launch", "Roadmap"]);
     await page.screenshot({ path: testInfo.outputPath("starred-boards-desktop.png"), animations: "disabled" });
 
+    // Collapsed, the rail lists the starred boards first and only once: the workspace's own tiles
+    // below leave them out. "[" toggles the sidebar both ways, so the second press restores it.
+    await page.keyboard.press("[");
+    await expect(page.locator("aside.sidebar")).toHaveClass(/collapsed/);
+    await expect(starred).toHaveText(["Launch", "Roadmap"]);
+    const railTile = (boardName: string) => page.locator(`aside.sidebar .ws-group a.board-link[href="/b/${ids[boardName]}"]`);
+    await expect(railTile("Support")).toHaveCount(1);
+    await expect(railTile("Launch")).toHaveCount(0);
+    await expect(railTile("Roadmap")).toHaveCount(0);
+    await page.screenshot({ path: testInfo.outputPath("starred-boards-rail.png"), animations: "disabled" });
+    await page.keyboard.press("[");
+    await expect(page.locator("aside.sidebar")).not.toHaveClass(/collapsed/);
+
     // The context menu offers the opposite action, and unstarring updates the header star live.
     await row("Roadmap").click({ button: "right" });
     await page.getByRole("menuitem", { name: "Unstar" }).click();
     await expect(starred).toHaveText(["Launch"]);
     await expect(page.getByRole("button", { name: "Star board" })).toHaveAttribute("aria-pressed", "false");
 
-    // Phones fold the star into the board menu, beside overview and watch, so the title keeps its width.
+    // Phones fold the star into the "Board view ▾" menu under the title, beside overview and watch,
+    // so the title keeps its width.
     await page.setViewportSize({ width: 390, height: 844 });
     await expect(page.getByRole("button", { name: "Star board" })).toHaveCount(0);
-    await page.getByRole("button", { name: "Board menu" }).click();
+    await page.getByRole("button", { name: "Board view", exact: true }).click();
     await page.getByRole("menuitem", { name: "Star board" }).click();
     await expect(starred).toHaveText(["Launch", "Roadmap"]);
-    await page.getByRole("button", { name: "Board menu" }).click();
+    await page.getByRole("button", { name: "Board view", exact: true }).click();
     await expect(page.getByRole("menuitem", { name: "Unstar board" })).toBeVisible();
     await page.keyboard.press("Escape");
     await page.screenshot({ path: testInfo.outputPath("starred-boards-phone.png"), animations: "disabled" });

@@ -4,7 +4,7 @@ import type { CdkDragDrop } from "@angular/cdk/drag-drop";
 import type { WorkCard, WorkPrioritiesResponse, WorkPriorityItem } from "@kanera/shared/dto";
 import { beforeEach, describe, expect, it } from "vitest";
 import type { PriorityAddableCard } from "./priority-add-cards";
-import { PriorityQueueComponent, type PriorityReorder } from "./priority-queue.component";
+import { PriorityQueueComponent, type PriorityDatesMoved, type PriorityReorder } from "./priority-queue.component";
 
 function card(id: string, title: string): WorkCard {
   return {
@@ -404,4 +404,36 @@ describe("PriorityQueueComponent", () => {
   // arrive from the server's `context` — Home mounts this component with no work catalog to resolve a
 
 
+
+  /**
+   * The focus layout's banner offers to move every late card at once. Failure modes: offering it for
+   * a single late card (the now card's Move date covers that), counting a done card as late, or
+   * rescheduling cards that were not late.
+   */
+  it("offers the overdue banner only when most of the queue is late, and reschedules just those cards", () => {
+    const late = (rank: number, overrides: Partial<WorkCard> = {}): WorkPriorityItem => {
+      const item = entry(`p${rank}`, rank, true);
+      return { ...item, card: { ...item.card!, dueDateLocalDate: "2026-01-05", dueDateSlot: "anyTime", dueDateTimezone: "UTC", ...overrides } as WorkCard };
+    };
+    const fixture = setup({ items: [late(1), entry("p2", 2, true), late(3, { completedAt: new Date("2026-07-01T00:00:00.000Z") })], totalCount: 3, hiddenCount: 0 });
+    fixture.componentRef.setInput("layout", "focus");
+    fixture.componentRef.setInput("canMoveDates", true);
+    fixture.componentRef.setInput("dueReferenceTime", Date.parse("2026-08-01T12:00:00.000Z"));
+    fixture.detectChanges();
+    const host = fixture.nativeElement as HTMLElement;
+
+    // One open card late (the done one carries no pressure): no banner.
+    expect(host.querySelector(".panel-row.is-now")).not.toBeNull();
+    expect(fixture.componentInstance.showOverdueBanner()).toBe(false);
+
+    fixture.componentRef.setInput("priorities", { ...queue, items: [late(1), late(2), entry("p3", 3, true)], totalCount: 3, hiddenCount: 0 });
+    fixture.detectChanges();
+    expect(host.querySelector(".overdue-banner")?.textContent).toContain("2 of 3 queued cards are overdue.");
+
+    const emitted: PriorityDatesMoved[] = [];
+    fixture.componentInstance.datesMoved.subscribe((event) => emitted.push(event));
+    fixture.componentInstance.onDatePicked(fixture.componentInstance.overdueCards(), { value: "2026-08-10", slot: "anyTime" });
+    expect(emitted[0]?.cards.map((card) => card.id)).toEqual([entry("p1", 1, true).card!.id, entry("p2", 2, true).card!.id]);
+    expect(emitted[0]).toMatchObject({ dueDateLocalDate: "2026-08-10", dueDateSlot: "anyTime" });
+  });
 });

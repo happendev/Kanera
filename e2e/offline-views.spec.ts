@@ -57,7 +57,10 @@ for (const scope of ["board", "my-cards", "team-cards"] as const) {
       await expect(bar).toBeVisible();
       await expect(wire).toHaveCount(1);
       await expect(bar).toHaveClass(/has-conflict/);
-      await select("Critical path");
+      // Critical path is a Display menu toggle in the board's toolbar.
+      await select("Display");
+      await page.getByRole("menuitemcheckbox", { name: "Critical path", exact: true }).click();
+      await page.keyboard.press("Escape");
       await expect(bar).toHaveClass(/is-critical/);
       await select("Dependencies view");
       await expect(map).toContainText(dependent.title);
@@ -127,7 +130,14 @@ for (const scope of ["board", "my-cards", "team-cards"] as const) {
       await expect(timeline.locator(".tl-wire-remove")).toHaveCount(0);
       for (const width of [1280, 390]) {
         await page.setViewportSize({ width, height: 900 });
-        await timeline.locator(".tl-zoom button").filter({ has: page.locator(".ti-arrows-horizontal") }).click();
+        // Wide, the page toolbar hosts the timeline's controls and Fit all is a Display menu row; on a
+        // phone (720px and under) the timeline keeps its own toolbar with Fit all beside the zoom.
+        if (width > 720) {
+          await select("Display");
+          await page.getByRole("menuitem", { name: "Fit all", exact: true }).click();
+        } else {
+          await timeline.locator(".tl-zoom button").filter({ has: page.locator(".ti-arrows-horizontal") }).click();
+        }
         await expect(bar).toBeInViewport();
         await page.screenshot({ path: testInfo.outputPath(`offline-timeline-${width}.png`), animations: "disabled" });
       }
@@ -151,10 +161,11 @@ for (const scope of ["board", "my-cards", "team-cards"] as const) {
       }
       await page.setViewportSize({ width: 1280, height: 900 });
       // An unseen range must not display the previous query's events as if they belonged to it.
-      await history.getByRole("button", { name: "Previous period", exact: true }).click();
+      // The period controls sit in the board's toolbar, outside the Work done view itself.
+      await page.getByRole("button", { name: "Previous period", exact: true }).click();
       await expect(history).toContainText("Work history could not be loaded.");
       await expect(history.locator(".wd-row")).toHaveCount(0);
-      await history.getByRole("button", { name: "Next period", exact: true }).click();
+      await page.getByRole("button", { name: "Next period", exact: true }).click();
       await expect(history.locator(".wd-card-title").filter({ hasText: dependent.title })).toBeVisible();
       await page.getByRole("group", { name: "Work done layout", exact: true }).getByRole("button", { name: "Report", exact: true }).click();
       // History and its comparison are immutable here; the dependency edits above legitimately

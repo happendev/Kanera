@@ -4,8 +4,9 @@ import { expect, test } from "./support/scenario";
 import { boardHref } from "./support/ui";
 
 // Team Cards → Team overview: a manager (Amelia, owner) reads what a teammate (Marcus) is working
-// on and what is next for him, from in-progress lists, his own activity, his queue and his other
-// assigned cards, and drills into one set of his cards from the panel's stats.
+// on and what is next for him, in one lane per person: in progress, his queue, his other assigned
+// cards (with his own recent touches noted on them) and his completed grid, and drills into one set
+// of his cards from the lane's counts.
 
 // Each test owns its accounts and workspace; archive cards before workspace teardown as well.
 const createdCardIds: string[] = [];
@@ -52,19 +53,38 @@ function personPanel(page: Page, name: string): Locator {
   return page.locator("k-team-overview section.person").filter({ has: page.locator(".person-name", { hasText: name }) });
 }
 
-function section(panel: Locator, title: "In progress" | "Recently active" | "Up next" | "Assigned" | "Recently done"): Locator {
+// Wide lanes hide each section's heading under the shared column row, but it is still in the DOM
+// (and read by screen readers), so it still names the section.
+function section(panel: Locator, title: "In progress" | "Up next" | "Assigned" | "Completed"): Locator {
   return panel.locator(".section").filter({ has: panel.page().locator(".section-title", { hasText: title }) });
 }
 
+// The lane's counts, each a toggle for its drill-down: "2 overdue", "4 open", "2 in progress", and
+// the Completed caption "1 done in the last 7 days".
 function stat(panel: Locator, label: "Open" | "In progress" | "Overdue" | "Done 7d"): Locator {
-  return panel.locator(".person-stats button.stat").filter({ has: panel.page().locator(".stat-label", { hasText: label }) });
+  if (label === "Done 7d") return panel.locator("button.completed-caption");
+  if (label === "In progress") return panel.locator(".person-stats button.person-load");
+  return panel.locator(".person-stats button.person-stat").filter({ hasText: label === "Open" ? / open$/ : / overdue$/ });
+}
+
+/**
+ * Each section lists three rows with everyone showing. Assigned's "+n more" opens the person's lane
+ * alone, which lists every card at once: no second press. Leaves the person focused.
+ */
+async function unfoldAssigned(panel: Locator) {
+  const assigned = section(panel, "Assigned");
+  const more = assigned.getByRole("button", { name: /^\+\d+ more$/ });
+  if (!await more.count()) return;
+  await more.click();
+  await expect(panel.page().locator("k-team-overview section.person")).toHaveCount(1);
+  await expect(more).toHaveCount(0);
 }
 
 function row(scope: Locator, title: string): Locator {
   return scope.locator("button.row").filter({ has: scope.page().locator(".row-title", { hasText: title }) });
 }
 
-test("Team overview shows each teammate's in-progress work, own activity, queue and agenda, live", async ({ page, signIn, apiAs, uniqueName }) => {
+test("Team overview shows each teammate's in-progress work, queue, agenda with own activity, and completions, live", async ({ page, signIn, apiAs, uniqueName }) => {
   const amelia = await apiAs("amelia");
   const marcus = await apiAs("marcus");
   await signIn(page, "amelia");
@@ -126,33 +146,40 @@ test("Team overview shows each teammate's in-progress work, own activity, queue 
   await expect(row(inProgressSection, workedOn).locator(".row-time.is-running")).toHaveText(/^\s*(<1|\d+)m\s*$/);
   await expect(row(inProgressSection, workedOn).locator(".row-context")).toContainText("In Progress");
   await expect(row(inProgressSection, triaged).locator(".row-time.is-running")).toBeVisible();
-  await expect(stat(panel, "In progress").locator(".stat-value")).toHaveText("2");
-
-  const recent = section(panel, "Recently active");
-  await expect(row(recent, handedOff).locator(".row-note")).toHaveText(/^Moved /);
-  await expect(row(recent, handedOff).locator(".row-context")).toContainText("Ready for QA");
-  await expect(row(recent, managerHandoff)).toHaveCount(0);
-  // An in-progress card is not repeated under "Recently active" even though Marcus moved it.
-  await expect(row(recent, workedOn)).toHaveCount(0);
+  await expect(stat(panel, "In progress")).toHaveText(/\b2 in progress$/);
 
   const upNext = section(panel, "Up next");
   await expect(row(upNext, queued).locator(".row-rank")).toHaveText("1");
 
-  // "Assigned" (formerly "Coming up"): the rest of his open cards, soonest due first.
+  // "Assigned": the rest of his open cards (not in progress, not queued), soonest due first. His own
+  // recent touches are noted on them; the manager's are not his activity.
   const assigned = section(panel, "Assigned");
+  // With everyone showing, his queue is the lane's own Up next section, so Assigned counts only his
+  // other four open cards (hand-offs, overdue, live move).
+  await expect(assigned.locator(".section-count")).toHaveText("4");
+  await expect(row(assigned, queued)).toHaveCount(0);
+  await unfoldAssigned(panel);
+  await expect(row(assigned, handedOff).locator(".row-note")).toHaveText(/^Moved /);
+  await expect(row(assigned, handedOff).locator(".row-context")).toContainText("Ready for QA");
+  await expect(row(assigned, managerHandoff).locator(".row-note")).toHaveCount(0);
+  // Picked on his own, his queue docks beside the lane instead, so the queued card stays under
+  // Assigned rather than dropping out of the lane.
+  await expect(row(assigned, queued)).toBeVisible();
   // The overdue count names both cards: one under "Assigned", the other flagged where it is shown.
-  await expect(stat(panel, "Overdue").locator(".stat-value")).toHaveText("2");
-  await expect(row(inProgressSection, workedOn).locator(".row-due.overdue")).toBeVisible();
+  await expect(stat(panel, "Overdue")).toHaveText(/^\s*2 overdue$/);
+  await expect(row(inProgressSection, workedOn).locator(".row-due.overdue")).toHaveText(/\d+d late/);
   await expect(row(assigned, workedOn)).toHaveCount(0);
 
-  // Chips share the wrapping meta line under the title (after board · list), never beside the title.
+  // Lateness shares the wrapping meta line under the title, never beside the title.
   const chip = row(inProgressSection, workedOn).locator(".row-context .row-due");
   await expect(chip).toBeVisible();
   const chipBox = await chip.boundingBox();
   const titleBox = await row(inProgressSection, workedOn).locator(".row-title").boundingBox();
   expect(chipBox!.y).toBeGreaterThanOrEqual(titleBox!.y + titleBox!.height - 1);
 
-  await expect(row(section(panel, "Recently done"), shipped)).toBeVisible();
+  // Completed: the 12-week grid, and the caption that lists the week's completions.
+  await expect(section(panel, "Completed").locator("k-activity-week-grid")).toBeVisible();
+  await expect(stat(panel, "Done 7d")).toHaveText(/^\s*1 done in the last 7 days$/);
 
   // The stats are toggles: Overdue swaps the summary for every overdue card, and back again.
   await stat(panel, "Overdue").click();
@@ -164,11 +191,21 @@ test("Team overview shows each teammate's in-progress work, own activity, queue 
   await expect(row(drillDown, queued)).toHaveCount(0);
   await expect(section(panel, "Assigned")).toHaveCount(0);
   await page.screenshot({ path: test.info().outputPath("team-overview-overdue.png"), fullPage: true });
+  await stat(panel, "Overdue").click();
+  await expect(stat(panel, "Overdue")).toHaveAttribute("aria-pressed", "false");
+  await expect(drillDown).toHaveCount(0);
+  // The Completed caption is part of the summary the drill-down replaces, so Done opens from the
+  // summary and closes with the drill-down's own Back to summary.
   await stat(panel, "Done 7d").click();
+  await expect(drillDown.locator(".section-title")).toContainText("Done");
   await expect(row(drillDown, shipped)).toBeVisible();
-  await stat(panel, "Done 7d").click();
+  await drillDown.getByRole("button", { name: "Back to summary", exact: true }).click();
   await expect(drillDown).toHaveCount(0);
   await expect(section(panel, "Assigned")).toBeVisible();
+
+  // Unfolding Assigned picked Marcus; everyone again for the panels below.
+  await page.getByRole("button", { name: "Everyone", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Everyone", exact: true })).toHaveAttribute("aria-pressed", "true");
 
   // In-progress work nobody owns gets its own panel instead of disappearing.
   const unownedPanel = page.locator("k-team-overview section.unowned");
@@ -178,7 +215,7 @@ test("Team overview shows each teammate's in-progress work, own activity, queue 
   // Realtime: Marcus starts another card while the overview is open, and it arrives without a reload.
   await moveToList(marcus, liveId, inProgress);
   await expect(row(inProgressSection, live).locator(".row-time.is-running")).toBeVisible();
-  await expect(stat(panel, "In progress").locator(".stat-value")).toHaveText("3");
+  await expect(stat(panel, "In progress")).toHaveText(/\b3 in progress$/);
   await page.screenshot({ path: test.info().outputPath("team-overview.png"), fullPage: true });
   // A row opens the card over the overview.
   await row(inProgressSection, workedOn).click();
@@ -193,7 +230,7 @@ test("Team overview shows each teammate's in-progress work, own activity, queue 
   await expect(page.locator("button.k-toolbar-trigger.is-set").filter({ hasText: "Marcus Cole" })).toBeVisible();
 });
 
-test("Team overview docks the selected teammate's Up next with no close, curated from Not queued, live for them", async ({ page, signIn, apiAs, pageAs, uniqueName }) => {
+test("Team overview docks the selected teammate's Up next with no close, curated from his Assigned cards, live for them", async ({ page, signIn, apiAs, pageAs, uniqueName }) => {
   const amelia = await apiAs("amelia");
   const marcus = await apiAs("marcus");
   await signIn(page, "amelia");
@@ -249,48 +286,52 @@ test("Team overview docks the selected teammate's Up next with no close, curated
   // The dock is part of the selection, so it offers no close of its own.
   await expect(dock.getByRole("button", { name: "Close Up next" })).toHaveCount(0);
   const queueRow = (title: string) => dock.locator("k-priority-queue .panel-row").filter({ hasText: title });
-  const notQueuedRow = (title: string) => dock.locator(".not-queued-row").filter({ hasText: title });
-  await expect(queueRow(head).locator(".row-rank")).toHaveText("1");
+  const assigned = section(panel, "Assigned");
+  // The dock lists the queue in the focus layout: its head is the "Now" card, the rest are numbered.
+  await expect(queueRow(head)).toHaveClass(/\bis-now\b/);
 
-  // Not queued ignores the overview's search (the queue does too), and puts the sooner due first.
-  await expect(notQueuedRow(sooner)).toBeVisible();
-  // The search entered above can still be settling. During that foreground refresh the dock
-  // disables editing and hides candidates; boundingBox itself does not wait for them to return.
+  // The lane beside it already lists his unqueued cards under Assigned, soonest due first, so the
+  // dock carries no Not queued list of its own.
+  await expect(dock.locator(".not-queued")).toHaveCount(0);
   await expect.poll(async () => {
-    const soonerBox = await notQueuedRow(sooner).boundingBox();
-    const laterBox = await notQueuedRow(later).boundingBox();
+    const soonerBox = await row(assigned, sooner).boundingBox();
+    const laterBox = await row(assigned, later).boundingBox();
     return !!soonerBox && !!laterBox && soonerBox.y < laterBox.y;
   }).toBe(true);
-  await expect(notQueuedRow(head)).toHaveCount(0);
   await page.screenshot({ path: test.info().outputPath("team-overview-dock.png") });
 
-  // + appends: last in the dock, counted in the overview's queue head, and live in Marcus's drawer.
-  await notQueuedRow(sooner).getByRole("button", { name: "Add to Up next" }).click();
+  // The head's + appends without a drag: last in the dock, marked "Up next #4" in the lane, and live
+  // in Marcus's drawer.
+  const addButton = dock.getByRole("button", { name: "Add card to Up next", exact: true });
+  // The search entered above can still be settling; the dock disables adding during that refresh.
+  await expect(addButton).toBeEnabled();
+  await addButton.click();
+  await page.locator("k-anchored-picker").getByRole("option").filter({ hasText: sooner }).click();
   await expect(queueRow(sooner).locator(".row-rank")).toHaveText(String(queueSize + 1));
-  await expect(notQueuedRow(sooner)).toHaveCount(0);
+  await expect(row(assigned, sooner).locator(".row-queue-rank")).toHaveText(`Up next #${queueSize + 1}`);
   // While docked, his panel's own Up next section steps aside: the dock is the one list of it.
   await expect(section(panel, "Up next")).toHaveCount(0);
   await expect(marcusQueue.locator(".panel-row").filter({ hasText: sooner }).locator(".row-rank")).toHaveText(String(queueSize + 1));
 
-  // Dragging a Not queued card onto the head of the queue ranks it first.
-  const source = notQueuedRow(later);
-  const target = queueRow(head);
+  // Dragging a card from his Assigned onto the head of the queue ranks it first.
+  // A lane row is a copy source in another drop list, so the drag crosses into the dock's rows (as
+  // in the drag test below) rather than sliding down one list.
+  const source = row(assigned, later);
   const from = (await source.boundingBox())!;
-  const to = (await target.boundingBox())!;
+  const to = (await dock.locator(".panel-rows").boundingBox())!;
   await page.mouse.move(from.x + 40, from.y + from.height / 2);
   await page.mouse.down();
-  for (let step = 1; step <= 12; step += 1) {
-    await page.mouse.move(from.x + 40, from.y + from.height / 2 + ((to.y + 4) - (from.y + from.height / 2)) * (step / 12));
-  }
+  await page.mouse.move(from.x + 50, from.y + from.height / 2);
+  await page.mouse.move(to.x + 60, to.y + 8, { steps: 20 });
   await page.mouse.up();
-  await expect(queueRow(later).locator(".row-rank")).toHaveText("1");
+  await expect(queueRow(later)).toHaveClass(/\bis-now\b/);
   await expect(queueRow(head).locator(".row-rank")).toHaveText("2");
-  await expect(marcusQueue.locator(".panel-row").filter({ hasText: later }).locator(".row-rank")).toHaveText("1");
+  await expect(marcusQueue.locator(".panel-row").filter({ hasText: later })).toHaveClass(/\bis-now\b/);
 
-  // Removing returns the card to Not queued.
+  // Removing takes the rank off his Assigned row.
   await queueRow(sooner).hover();
   await queueRow(sooner).getByRole("button", { name: "Remove from Up next" }).click();
-  await expect(notQueuedRow(sooner)).toBeVisible();
+  await expect(row(assigned, sooner).locator(".row-queue-rank")).toHaveCount(0);
   await expect(marcusQueue.locator(".panel-row").filter({ hasText: sooner })).toHaveCount(0);
 
   // Everyone again is what puts the dock away.
@@ -417,7 +458,7 @@ test("My overview shows only the viewer's panel, live, and docks their own Up ne
   // Realtime: someone else moves one of the viewer's cards in, and it arrives without a reload.
   await moveToList(amelia, liveId, inProgress);
   await expect(row(inProgressSection, live).locator(".row-time.is-running")).toBeVisible();
-  await expect(stat(panel, "In progress").locator(".stat-value")).toHaveText("2");
+  await expect(stat(panel, "In progress")).toHaveText(/\b2 in progress$/);
 
   // The toolbar's Up next docks the viewer's own queue beside the panel, and the dock's Close puts
   // it away again. The section itself has no button for it.
@@ -465,25 +506,33 @@ test("Overview credits an automation's completion to the card's assignees, live"
   const marcusPanel = personPanel(page, "Marcus Cole");
   // The searched view has settled once the card is listed as his open work.
   await expect(row(section(marcusPanel, "Assigned"), shipped)).toBeVisible();
-  await expect(section(marcusPanel, "Recently done")).toHaveCount(0);
+  await expect(stat(marcusPanel, "Done 7d")).toHaveText(/^\s*None done in the last 7 days$/);
 
   // Amelia drags Marcus's card into Done: the completion is Marcus's delivery, not Amelia's.
   await moveToList(amelia, shippedId, done);
   const detail = await amelia.get(`/api/cards/${shippedId}/detail`);
   expect((await detail.json() as { card: { completedAt: string | null } }).card.completedAt).not.toBeNull();
-  await expect(row(section(marcusPanel, "Recently done"), shipped)).toBeVisible();
-  await expect(stat(marcusPanel, "Done 7d").locator(".stat-value")).toHaveText("1");
+  await expect(stat(marcusPanel, "Done 7d")).toHaveText(/^\s*1 done in the last 7 days$/);
+  await stat(marcusPanel, "Done 7d").click();
+  await expect(row(marcusPanel.locator(".section.drill-down"), shipped)).toBeVisible();
   expect(await completedTotal()).toBe(completedBefore + 1);
-  const ameliaPanel = personPanel(page, "Amelia");
-  await expect(row(section(ameliaPanel, "Recently done"), shipped)).toHaveCount(0);
   await page.screenshot({ path: test.info().outputPath("team-overview-automated-done.png"), fullPage: true });
+
+  // Team overview leaves the viewer out, so Amelia's side shows in her own My overview: moving the
+  // card into Done did not credit the completion to her.
+  await page.goto("/my-cards");
+  await page.getByRole("button", { name: "My overview", exact: true }).click();
+  await page.getByRole("searchbox", { name: "Search cards" }).fill(suffix);
+  await expect(stat(personPanel(page, "Amelia Hart"), "Done 7d")).toHaveText(/^\s*None done in the last 7 days$/);
 
   // The My lens reads the same feed through the viewer's own filter.
   const marcusPage = await pageAs("marcus");
   await marcusPage.goto("/my-cards");
   await marcusPage.getByRole("button", { name: "My overview", exact: true }).click();
   await marcusPage.getByRole("searchbox", { name: "Search cards" }).fill(suffix);
-  await expect(row(section(personPanel(marcusPage, "Marcus Cole"), "Recently done"), shipped)).toBeVisible();
+  const marcusOwn = personPanel(marcusPage, "Marcus Cole");
+  await stat(marcusOwn, "Done 7d").click();
+  await expect(row(marcusOwn.locator(".section.drill-down"), shipped)).toBeVisible();
 });
 
 test("Team overview curates a teammate's Up next in place, adding, reordering and removing, without focusing them", async ({ page, signIn, apiAs, pageAs, uniqueName }, testInfo) => {
@@ -499,7 +548,7 @@ test("Team overview curates a teammate's Up next in place, adding, reordering an
   await createCard(amelia, board, assignedTitle, [marcusId]);
   const queued = await marcus.post(`/api/work/priorities/${marcusId}/cards`, { data: { cardId: queuedId, afterId: null } });
   expect(queued.ok(), await queued.text()).toBe(true);
-  // Three more behind it, so the queue runs past the three rows the section used to stop at.
+  // Three more behind it, so the queue runs past the three rows each lane section shows.
   for (let index = 0; index < 3; index++) {
     const cardId = await createCard(amelia, board, uniqueName(`E2E inline background ${index}`), [marcusId]);
     const appended = await marcus.post(`/api/work/priorities/${marcusId}/cards`, { data: { cardId, beforeId: null } });
@@ -518,9 +567,9 @@ test("Team overview curates a teammate's Up next in place, adding, reordering an
   const panel = personPanel(page, "Marcus Cole");
   const upNext = section(panel, "Up next");
   const upNextRows = upNext.locator("button.row");
-  // The whole queue, with no "+N more" standing in for the rest of it.
-  await expect(upNextRows).toHaveCount(4);
-  await expect(upNext.locator(".section-more")).toHaveCount(0);
+  // The head of the queue, with "+1 more" opening his lane for the rest.
+  await expect(upNextRows).toHaveCount(3);
+  await expect(upNext.getByRole("button", { name: "+1 more" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Everyone", exact: true })).toHaveAttribute("aria-pressed", "true");
 
   const drag = async (source: Locator, target: Locator) => {
@@ -538,7 +587,8 @@ test("Team overview curates a teammate's Up next in place, adding, reordering an
   const source = row(section(panel, "Assigned"), assignedTitle);
   await expect(source).not.toHaveClass(/cdk-drag-disabled/);
   await drag(source, row(upNext, queuedTitle));
-  await expect(upNextRows).toHaveCount(5);
+  await expect(upNextRows).toHaveCount(3);
+  await expect(upNext.getByRole("button", { name: "+2 more" })).toBeVisible();
   await expect(upNextRows.first()).toContainText(assignedTitle);
   await expect(upNextRows.first().locator(".row-rank")).toHaveText("1");
   await expect(liveRows.first()).toContainText(assignedTitle);
@@ -559,11 +609,18 @@ test("Team overview curates a teammate's Up next in place, adding, reordering an
   await expect(upNextRows.first()).toContainText(queuedTitle);
   await expect(upNextRows.nth(1)).toContainText(assignedTitle);
 
-  // Each row's x takes it out of the queue; the card stays his and is back under Assigned.
-  const removed = upNext.locator(".up-next-item").filter({ hasText: assignedTitle });
-  await removed.hover();
-  await removed.getByRole("button", { name: "Remove from Up next" }).click();
-  await expect(upNextRows).toHaveCount(4);
+  // Each row's ··· menu moves it without a drag: to the bottom, and back to the top.
+  const menuFor = (title: string) => upNext.locator(".up-next-item").filter({ hasText: title }).locator(".row-menu-btn");
+  const rowMenu = page.locator(".row-menu");
+  await menuFor(queuedTitle).click();
+  await expect(rowMenu.getByRole("menuitem", { name: "Move to top" })).toBeDisabled();
+  await rowMenu.getByRole("menuitem", { name: "Move to bottom" }).click();
+  await expect(upNextRows.first()).toContainText(assignedTitle);
+  await expect(liveRows.last()).toContainText(queuedTitle);
+
+  // ··· → Remove from Up next takes it out of the queue; the card stays his and is back under Assigned.
+  await menuFor(assignedTitle).click();
+  await rowMenu.getByRole("menuitem", { name: "Remove from Up next" }).click();
   await expect(row(upNext, assignedTitle)).toHaveCount(0);
   await expect(row(section(panel, "Assigned"), assignedTitle)).toBeVisible();
   await expect(liveRows.filter({ hasText: assignedTitle })).toHaveCount(0);

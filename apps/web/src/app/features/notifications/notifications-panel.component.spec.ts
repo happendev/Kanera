@@ -80,6 +80,7 @@ describe("NotificationsPanelComponent", () => {
   let service: {
     items: ReturnType<typeof signal<NotificationRow[]>>;
     unreadCount: ReturnType<typeof signal<number>>;
+    unreadCardCount: ReturnType<typeof signal<number>>;
     includeRead: ReturnType<typeof signal<boolean>>;
     feedMode: ReturnType<typeof signal<"unread" | "mentions" | "agent" | "all">>;
     agentCounts: ReturnType<typeof signal<{ total: number; unread: number }>>;
@@ -146,6 +147,7 @@ describe("NotificationsPanelComponent", () => {
     service = {
       items: signal<NotificationRow[]>([]),
       unreadCount: signal(0),
+      unreadCardCount: signal(0),
       includeRead: signal(false),
       feedMode: signal<"unread" | "mentions" | "agent" | "all">("unread"),
       agentCounts: signal({ total: 0, unread: 0 }),

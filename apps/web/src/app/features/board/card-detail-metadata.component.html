@@ -10,9 +10,11 @@
           &ngsp;<ng-container i18n="Card detail section heading: the list the card is in">List</ng-container>
         </div>
         <div class="move-list-wrap">
-          <button type="button" class="move-list-btn" [class.is-active]="vm.moveToListOpen()" [disabled]="!vm.canEdit()" (click)="vm.toggleMoveToList($event)" kTooltip="Move to a different list" i18n-kTooltip>
-            <i aria-hidden="true" [class]="'ti ti-' + (vm.currentList()?.icon || 'list')" [style.color]="vm.currentList()?.color ? 'var(--color-' + vm.currentList()?.color + ')' : null"></i>
+          <button type="button" class="move-list-btn" [class.is-active]="vm.moveToListOpen()" [disabled]="!vm.canEdit()" (click)="vm.toggleMoveToList($event)" kTooltip="Move to a different list" i18n-kTooltip
+            [style.--list-color]="vm.currentList()?.color ? 'var(--color-' + vm.currentList()?.color + ')' : null" [attr.aria-expanded]="vm.moveToListOpen()">
+            <i aria-hidden="true" [class]="'ti ti-' + (vm.currentList()?.icon || 'list')"></i>
             <span class="move-list-name">{{ vm.currentList()?.name ?? '…' }}</span>
+            <i aria-hidden="true" class="ti ti-chevron-down move-caret"></i>
           </button>
         </div>
       </section>
@@ -97,10 +99,13 @@
             @if (vm.canEditRole()) {
             <button type="button" class="due-badge due-badge-btn" [class.overdue]="vm.dueDateOverdue()" [class.due-soon]="vm.dueDateDueSoon()" [class.is-active]="vm.dueDatePickerOpen()" [disabled]="!vm.canEdit()" (click)="vm.toggleDueDatePicker($event)" aria-label="Change due date" i18n-aria-label kTooltip="Change due date" i18n-kTooltip>
               <i aria-hidden="true" class="ti ti-calendar-event"></i>
-              @if (vm.hasStartDate()) {
+              @if (vm.hasStartDate() || vm.dueDateLateText()) {
               <span class="due-badge-kind" i18n="Prefix on the card's due date badge when a start date is also shown, e.g. Due 16 Oct">Due</span>
               }
               {{ vm.dueDateText() }}
+              @if (vm.dueDateLateText(); as late) {
+              <span class="due-late"><span aria-hidden="true">·</span> {{ late }}</span>
+              }
               <span type="button" class="due-clear" (click)="vm.setDueDate(''); $event.stopPropagation()" kTooltip="Clear due date" i18n-kTooltip>
                 <i aria-hidden="true" class="ti ti-x"></i>
               </span>
@@ -108,10 +113,13 @@
             } @else {
             <span class="due-badge" [class.overdue]="vm.dueDateOverdue()" [class.due-soon]="vm.dueDateDueSoon()">
               <i aria-hidden="true" class="ti ti-calendar-event"></i>
-              @if (vm.hasStartDate()) {
+              @if (vm.hasStartDate() || vm.dueDateLateText()) {
               <span class="due-badge-kind" i18n="Prefix on the card's due date badge when a start date is also shown, e.g. Due 16 Oct">Due</span>
               }
               {{ vm.dueDateText() }}
+              @if (vm.dueDateLateText(); as late) {
+              <span class="due-late"><span aria-hidden="true">·</span> {{ late }}</span>
+              }
             </span>
             }
             } @else if (vm.canEditRole()) {
@@ -170,10 +178,22 @@
           <i aria-hidden="true" class="ti ti-layout-kanban"></i>
           &ngsp;<ng-container i18n="Card detail section heading: the board the card belongs to">Board</ng-container>
         </div>
-        <button type="button" class="card-board-badge is-clickable" (click)="vm.goToBoard()" [attr.aria-label]="vm.labels.goToBoard(board.name)">
-          <k-board-icon [icon]="board.icon" [color]="board.iconColor" [size]="16" />
-          <span class="card-board-name">{{ board.name }}</span>
-        </button>
+        <!-- Same split chip as the compact subheader: the chip opens the board, the caret moves the card. -->
+        <div class="card-board-chip" [class.has-move]="vm.canEditRole() && vm.canMoveToBoard()">
+          <button type="button" class="card-board-badge is-clickable" (click)="vm.goToBoard()" [attr.aria-label]="vm.labels.goToBoard(board.name)">
+            <k-board-icon [icon]="board.icon" [color]="board.iconColor" [size]="16" />
+            <span class="card-board-name">{{ board.name }}</span>
+          </button>
+          @if (vm.canEditRole() && vm.canMoveToBoard()) {
+          <button type="button" class="card-board-move" [class.is-active]="vm.boardMovePickerAt() === 'section'" [disabled]="!vm.canEdit()" (click)="vm.toggleBoardMovePicker('section', $event)"
+            aria-label="Move to board" i18n-aria-label="Button: move the card to another board" kTooltip="Move to board" i18n-kTooltip="Button: move the card to another board" [attr.aria-expanded]="vm.boardMovePickerAt() === 'section'">
+            <i aria-hidden="true" class="ti ti-chevron-down"></i>
+          </button>
+          @if (vm.boardMovePickerAt() === 'section') {
+          <k-board-picker [sourceBoardId]="vm.boardId()" [excludeBoardId]="vm.boardId()" title="Move to board" i18n-title="Picker heading" (pick)="vm.moveToBoard($event)" (close)="vm.boardMovePickerAt.set(null)" />
+          }
+          }
+        </div>
       </section>
       }
     </div>

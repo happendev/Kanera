@@ -392,7 +392,8 @@ test("the Blocked quick filter in Global Work keeps only cards waiting on an ope
     await page.locator(".fb-row").filter({ hasText: /^Blocked/ }).click();
     await page.keyboard.press("Escape");
     await expect(cardTile(page, waiting.title)).toHaveCount(0);
-    await page.getByRole("button", { name: "Clear filters" }).click();
+    // With active filter chips showing, the bar's "Clear all" replaces the trigger's attached x.
+    await page.locator("k-filter-bar").getByRole("button", { name: "Clear all", exact: true }).click();
     await expect(cardTile(page, waiting.title)).toHaveCount(1);
   } finally {
     for (const card of [waiting, free, blocker]) {

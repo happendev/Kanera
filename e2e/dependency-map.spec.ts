@@ -124,11 +124,17 @@ test("the dependencies map adds and removes dependencies in place, with critical
 
     // The critical path lights every longest open run: here first → middle, first → last and
     // other → last tie at two cards, so all four cards are on it.
-    await map.getByRole("button", { name: "Critical path" }).click();
+    // Critical path is a Display menu toggle in the board's toolbar.
+    await page.getByRole("button", { name: "Display", exact: true }).click();
+    await page.getByRole("menuitemcheckbox", { name: "Critical path", exact: true }).click();
+    await page.keyboard.press("Escape");
     const chain = map.locator(".dm-chain").filter({ hasText: last.title });
     await expect(chain.locator(".dm-pill.is-critical")).toHaveText("4 cards on the critical path");
     await expect(mapTile(page, last.title)).toHaveClass(/is-critical/);
-    await map.getByRole("button", { name: "Critical path" }).click();
+    // Critical path is a Display menu toggle in the board's toolbar.
+    await page.getByRole("button", { name: "Display", exact: true }).click();
+    await page.getByRole("menuitemcheckbox", { name: "Critical path", exact: true }).click();
+    await page.keyboard.press("Escape");
 
     // The unlink button stays out of the way until either card is hovered; one click removes the
     // dependency without opening a card, reaches the other viewer, and Undo puts it back.

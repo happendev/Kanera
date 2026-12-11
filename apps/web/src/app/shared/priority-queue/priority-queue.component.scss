@@ -15,6 +15,33 @@
 
 // Embedded in a page section rather than filling a drawer or dock: size to the rows, and let the
 // hover toolbar's shadow fall outside instead of being cut off at the host edge.
+:host {
+  // The drawer's and the dock's tiles (see "Tiles" at the end), with the notifications drawer's
+  // tokens: dark elevates a tile upward off --surface, light has nothing lighter than --surface to
+  // elevate into, so there the tile takes --surface with a crisp edge and lifts by its shadow.
+  // The drawers' recessed band (both declare --drawer-band); the dock has none, so the same mix.
+  --pq-band: var(--drawer-band, color-mix(in srgb, var(--bg) 65%, var(--surface)));
+  --pq-tile: var(--surface-2);
+  --pq-tile-hover: var(--surface-3);
+  --pq-tile-border: var(--border);
+}
+
+:host-context([data-theme="light"]),
+:host-context([data-theme="paper"]) {
+  --pq-tile: var(--surface);
+  --pq-tile-hover: var(--surface);
+  --pq-tile-border: var(--border-strong);
+}
+
+// Scoped to <html>, where data-theme lives: a bare :not([data-theme]) also matches <body>.
+@media (prefers-color-scheme: light) {
+  :host-context(html:not([data-theme])) {
+    --pq-tile: var(--surface);
+    --pq-tile-hover: var(--surface);
+    --pq-tile-border: var(--border-strong);
+  }
+}
+
 :host(.is-compact-host) {
   flex: none;
   overflow: visible;
@@ -61,9 +88,8 @@
   // plain text did — at the old 7px the two lines and the chips read as one squashed block.
   padding: 9px 10px;
   min-height: 48px;
-  // A flat row, the same recipe as the Home agenda and the other personal lists: no fill or border at
-  // rest, a hover fill to show the hit area. The host's panel supplies the edge. Bordered tiles made
-  // this the one list on the site that looked like a stack of cards.
+  // Flat at rest here, the recipe Home's embedded list keeps; the drawer and the dock lift each row
+  // into a tile on a recessed band instead (see "Tiles" at the end), like the notifications drawer.
   background: transparent;
   border: 1px solid transparent;
   border-radius: var(--radius);
@@ -761,5 +787,414 @@ k-anchored-picker {
   .row-tools,
   .row-tools button {
     transition: none;
+  }
+}
+
+// ── Focus layout ──────────────────────────────────────────────────────────────
+// The head of the queue as a "now" card, the rest as a compact "next" list (see `layout`). Every
+// rank used to get the same weight and the same four lines, so #1 looked no different from #5.
+
+.panel-row.is-now {
+  display: block;
+  padding: 0;
+  background: none;
+  border: 0;
+
+  &:hover {
+    background: none;
+  }
+
+  // The now card wears the selection and completion rings itself.
+  &.is-selected .now-card {
+    border-color: color-mix(in srgb, var(--accent) 60%, var(--border));
+  }
+
+  &.is-completed .now-card {
+    background: color-mix(in srgb, var(--success) 8%, var(--surface));
+    border-color: color-mix(in srgb, var(--success) 30%, var(--border));
+  }
+
+  // The tools float over the card's top-right corner rather than the middle of a tall card.
+  .row-tools {
+    top: 8px;
+    right: 8px;
+    transform: translateX(4px);
+  }
+
+  &:hover .row-tools,
+  &:focus-within .row-tools {
+    transform: none;
+  }
+
+  &.cdk-drag-preview .next-label {
+    display: none;
+  }
+}
+
+// An accent edge, not a fill: it marks "this one" without competing with the title for attention.
+.now-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 14px 14px;
+  background: var(--surface-2);
+  border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--border));
+  border-radius: var(--radius-lg);
+  transition: background-color var(--motion-fast) ease, border-color var(--motion-fast) ease;
+
+  .can-curate & {
+    cursor: grab;
+  }
+}
+
+.now-eyebrow {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  min-width: 0;
+  // Room for the hover tools in the corner.
+  padding-right: 4px;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+}
+
+.now-label {
+  flex: none;
+  color: var(--accent);
+  font-size: var(--text-xs);
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.now-where {
+  display: inline-flex;
+  flex: 1 1 auto;
+  gap: 6px;
+  align-items: center;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.now-key {
+  @include key.card-key-row;
+}
+
+// Lateness in words: "9 days late" says both that it is late and by how much.
+.now-due {
+  flex: none;
+  color: var(--text-3);
+  font-weight: 600;
+  white-space: nowrap;
+
+  &.overdue {
+    color: var(--danger);
+  }
+
+  &.due-soon {
+    color: var(--warning);
+  }
+}
+
+// The card's title as its own button, at the size of a heading: it is the one thing to do now.
+.now-title {
+  display: block;
+  width: 100%;
+  height: auto;
+  min-height: 0;
+  padding: 0;
+  color: var(--text);
+  font: inherit;
+  font-size: var(--text-lg);
+  font-weight: 700;
+  line-height: 1.3;
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  background: none;
+  border: 0;
+
+  &:hover:not(:disabled) {
+    color: var(--text);
+    background: none;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+}
+
+.panel-row.is-completed .now-title {
+  color: var(--text-muted);
+}
+
+.now-status {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  align-items: center;
+  color: var(--text-3);
+  font-size: var(--text-sm);
+}
+
+.now-age.is-long {
+  color: var(--warning);
+  font-weight: 500;
+}
+
+.now-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin-top: 4px;
+}
+
+// Undoes the global button reset into the app's outlined control; the first verb is the accent one.
+.now-btn {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  height: var(--h-md);
+  padding: 0 12px;
+  color: var(--text);
+  font-size: var(--text-sm);
+  font-weight: 500;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+
+  &:hover:not(:disabled) {
+    color: var(--text);
+    background: var(--surface-hover);
+  }
+
+  &.is-primary {
+    color: var(--accent-fg);
+    font-weight: 600;
+    background: var(--accent);
+    border-color: var(--accent);
+
+    &:hover:not(:disabled) {
+      color: var(--accent-fg);
+      background: color-mix(in srgb, var(--accent) 88%, #000);
+    }
+  }
+
+  &.is-ghost {
+    color: var(--text-muted);
+    background: none;
+    border-color: transparent;
+
+    &:hover:not(:disabled) {
+      color: var(--text);
+      background: var(--surface-hover);
+    }
+  }
+
+  @media (hover: none), (pointer: coarse), (any-pointer: coarse) {
+    height: 44px;
+  }
+}
+
+.next-label {
+  display: flex;
+  justify-content: space-between;
+  padding: 16px 4px 4px;
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.next-hint {
+  font-weight: 500;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+// Next is a list: grip, rank, one title line over key and list, and the due date in words.
+.panel-row.is-next {
+  grid-template-columns: 12px 22px minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: center;
+  min-height: 44px;
+  padding: 7px 10px 7px 4px;
+
+  .row-main {
+    gap: 2px;
+  }
+
+  .row-context {
+    font-size: var(--text-xs);
+  }
+}
+
+.row-grip {
+  color: var(--text-4);
+  font-size: var(--text-base);
+  cursor: grab;
+}
+
+.panel-row.is-next:hover .row-grip {
+  color: var(--text-muted);
+}
+
+// One line: the queue's length is what has to fit, and the now card carries the long title.
+.row-title.is-single {
+  display: block;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  -webkit-line-clamp: unset;
+  line-clamp: none;
+}
+
+.next-key {
+  @include key.card-key-row;
+}
+
+// Lateness in words ("10d late", "Due 14 Dec"), so a late date no longer looks like a plain one.
+.row-due.is-words {
+  align-self: center;
+  font-size: var(--text-sm);
+  font-weight: 600;
+
+  &.is-late {
+    color: var(--danger);
+  }
+
+  &.is-soon {
+    color: var(--warning);
+  }
+}
+
+.overdue-banner {
+  display: flex;
+  flex: none;
+  gap: 10px;
+  align-items: center;
+  margin: 8px 6px 6px;
+  padding: 9px 12px;
+  color: var(--danger);
+  font-size: var(--text-sm);
+  background: var(--danger-soft);
+  border: 1px solid color-mix(in srgb, var(--danger) 25%, transparent);
+  border-radius: var(--radius-md);
+}
+
+.overdue-banner-text {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.overdue-banner-anchor {
+  display: inline-flex;
+  flex: none;
+}
+
+.overdue-banner-btn {
+  height: auto;
+  padding: 4px 6px;
+  color: var(--text);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  background: none;
+  border: 0;
+  border-radius: var(--radius-sm);
+
+  &:hover:not(:disabled) {
+    color: var(--text);
+    background: color-mix(in srgb, var(--danger) 12%, transparent);
+  }
+
+  @media (hover: none), (pointer: coarse), (any-pointer: coarse) {
+    min-height: 44px;
+  }
+}
+
+@media (hover: none), (pointer: coarse), (any-pointer: coarse) {
+  // The next rows keep the grip column, so their second line shifts one track right.
+  .panel-row.is-next {
+    grid-template-columns: 12px 22px minmax(0, 1fr);
+
+    .row-due,
+    .row-tools {
+      grid-area: 2 / 3 / 3 / 4;
+    }
+  }
+
+  // The now card keeps its tools in its corner on touch too, always visible. At 44px a button they
+  // are wider than a phone can spare beside the key, board and date, so "Now" takes the first line
+  // beside them alone and the rest of the eyebrow wraps to a full-width line under it.
+  // Centred on the "Now" line: the card's 12px top padding plus half that line's 44px.
+  .panel-row.is-now .row-tools,
+  .panel-row.is-now:is(:hover, :focus-within) .row-tools {
+    position: absolute;
+    top: 34px;
+    right: 8px;
+    transform: translateY(-50%);
+  }
+
+  .panel-row.is-now .now-eyebrow {
+    flex-wrap: wrap;
+    row-gap: 4px;
+  }
+
+  .panel-row.is-now .now-label {
+    flex-basis: 100%;
+    display: flex;
+    align-items: center;
+    min-height: 44px;
+  }
+}
+
+// ── Tiles ─────────────────────────────────────────────────────────────────────
+// In the shell drawer and the Team overview dock each queued card is a raised tile on a recessed band,
+// as the notifications drawer lays out its cards: what to do next should read as a set of distinct
+// things to pick up, not one grey list. Home's embedded section (.is-compact) stays flat inside its
+// own panel. Selection and completion keep their rings, restated here because these rules outrank
+// the base ones.
+.panel-rows:not(.is-compact) {
+  gap: 8px;
+  // The notifications drawer's gutter: 16px, and 12px on a phone.
+  padding: 10px 16px 12px;
+  background: var(--pq-band);
+
+  @media (max-width: 520px) {
+    padding-inline: 12px;
+  }
+
+  .panel-row:not(.is-now) {
+    background: var(--pq-tile);
+    border-color: var(--pq-tile-border);
+    border-radius: var(--radius-md);
+    box-shadow: var(--shadow-card);
+    transition: background-color var(--motion-fast) ease, border-color var(--motion-fast) ease, box-shadow var(--motion-fast) ease;
+
+    &:hover {
+      background: var(--pq-tile-hover);
+      border-color: var(--border-strong);
+      box-shadow: var(--shadow-card-hover);
+    }
+
+    &.is-selected {
+      background: color-mix(in srgb, var(--accent) 6%, var(--pq-tile));
+      border-color: color-mix(in srgb, var(--accent) 42%, var(--border));
+    }
+
+    &.is-completed {
+      background: color-mix(in srgb, var(--success) 8%, var(--pq-tile));
+      border-color: color-mix(in srgb, var(--success) 30%, var(--border));
+    }
+
+    // Tiles separate by their gap and edge; the flat list's hairlines would double them.
+    &::before {
+      display: none;
+    }
+  }
+
+  .now-card {
+    background: var(--pq-tile);
+    box-shadow: var(--shadow-card);
   }
 }

@@ -7,12 +7,15 @@
 // toolbar vocabulary gets them for free; `k-page-header` / `k-page-toolbar` use this file directly
 // so they do not emit a component-scoped copy of the whole toolbar vocabulary just to read a number.
 
-/// Toolbar query controls collapse behind the `⚙` trigger.
+/// Toolbar query controls collapse behind the `⚙` trigger (or the phone header's filter icon).
 ///
-/// 1024 is the already-coordinated value: k-filter-bar forces itself full-width below it
-/// (filter-bar.component.ts), so collapsing at the same width is what stops the filter bar going
-/// full-width mid-row while its neighbours stay auto-sized.
-$bp-collapse: 1024px;
+/// Phones only, the same width as $bp-compact. Tablets keep the full slot row (search, view controls,
+/// filters, Completed and Display) and condense it in place instead: labels drop to icons from the
+/// end, filter chips fold into the Filter count and search narrows (page-toolbar.component.scss).
+/// The redesign's rule is one header everywhere, and hiding a tablet's filters behind a trigger
+/// with half the row empty broke it. k-filter-bar goes full-width below this same value
+/// (filter-bar.component.ts), so it cannot go full-width mid-row while its neighbours stay inline.
+$bp-collapse: 720px;
 
 /// The identity row stacks into two rows, and control labels drop to icon-only.
 $bp-compact: 720px;

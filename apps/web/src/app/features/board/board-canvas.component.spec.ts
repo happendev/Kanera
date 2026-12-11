@@ -33,7 +33,9 @@ describe("BoardCanvasComponent", () => {
         configurable: true,
         value: { ...originalCss, escape: (value: string) => value },
       });
-      Object.defineProperty(window, "matchMedia", { configurable: true, value: () => ({ matches: true }) });
+      // A narrow window with a fine pointer: phone-only (coarse) layouts stay off, so centring keeps
+      // the tablet/narrow-window "center" alignment.
+      Object.defineProperty(window, "matchMedia", { configurable: true, value: (query: string) => ({ matches: !query.includes("pointer: coarse") }) });
     });
 
     afterEach(() => {

@@ -166,16 +166,23 @@ h3 {
 // sidebar and, being a stacking context, no --z-panel on the panels themselves could lift them out.
 // Nothing needs it — this is the only positioned child of .list-header, so it already paints above
 // the title.
+// Spans the name band's height (the header's 2px top and 8px bottom padding) and centres the button
+// in it, 2px in from the band's rounded corner. A flush 28px button overhung the 26px band, which
+// showed as a box sticking out of a tinted list header on hover.
 .list-menu-wrap {
   position: absolute;
   top: 2px;
-  right: 4px;
+  right: 6px;
+  bottom: 8px;
+  display: flex;
+  align-items: center;
   flex-shrink: 0;
 }
 
 .list-menu-btn {
-  width: 28px;
-  height: 28px;
+  width: var(--h-xs);
+  height: var(--h-xs);
+  border-radius: var(--radius-sm);
   opacity: 0;
   pointer-events: none;
   transition: opacity var(--motion-fast), color var(--motion-fast), background-color var(--motion-fast);
@@ -587,10 +594,20 @@ h3 {
     opacity: 1;
     pointer-events: auto;
 
+    // A tap leaves :hover stuck on touch, and the ghost hover fill then sat on the header as a grey
+    // box after the menu closed. The open menu still marks it through .is-active.
+    @media (hover: none) {
+      &:hover:not(:disabled):not(.is-active) {
+        background: transparent;
+        color: var(--text-muted);
+      }
+    }
+
+    // 22px button plus 11px each side: the 44px touch target.
     &::after {
       content: "";
       position: absolute;
-      inset: -8px;
+      inset: -11px;
     }
   }
 
@@ -621,4 +638,31 @@ h3 {
 // screen without any tile losing content; the tile's own padding tightens in card.component.scss.
 :host-context([data-density="compact"]) .cards {
   gap: 4px;
+}
+
+// ─── Drag preview on touch ────────────────────────────────────────────────────
+
+// A finger covers most of the tile it lifts, so on touch the lift has to read from its edges: a
+// clearer tilt, the drag shadow and an accent ring. The preview frame and tile are declared in this
+// template, so these encapsulated rules reach them in the body-level CDK preview; the attribute
+// they carry is also what outranks styles.scss's shadowless-preview rule. Not while the frame
+// settles (.cdk-drag-animating), where the global rule straightens the tile as it lands.
+@media (hover: none), (pointer: coarse) {
+  .card-drag-preview-frame.cdk-drag-preview:not(.cdk-drag-animating) > .card-drag-preview:not(.is-multi) {
+    rotate: -2.5deg;
+    border-color: var(--accent);
+    box-shadow: var(--shadow-drag) !important;
+  }
+}
+
+// Dropped on a list name in the phone drop bar: the card is going to another list, so the preview
+// vanishes instead of flying back to the slot it left (see dismissDragPreview).
+// Over the phone drop bar the preview fades so the list name under the finger shows through.
+.card-drag-preview-frame.is-over-drop-bar {
+  opacity: 0.3;
+}
+
+.card-drag-preview-frame.is-dropped-elsewhere {
+  opacity: 0;
+  transition: none !important;
 }

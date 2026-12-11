@@ -306,6 +306,19 @@ k-list.is-drop-target {
   --h-md: 30px; // dense toolbars, sidebar toggles, compact selects
   --h-lg: 36px; // default controls (the global reset)
 
+  // The shell's horizontal rules, shared so they run straight across the sidebar, an open drawer and
+  // the page beside them. The bar is the page header's row, a drawer's title row and the sidebar's
+  // brand row; the band is the row of tools under it (the sidebar's tools row, the page toolbar's
+  // 36px controls in their padding, a drawer's tabs) and also the footer bands (the sidebar's
+  // account row, a drawer's footer). Each rule is 1px on top of these.
+  --shell-bar-height: 56px;
+  --shell-band-height: 52px;
+
+  // Touch controls are 44px, and the page toolbar grows to hold them; the band grows with it.
+  @media (hover: none), (pointer: coarse), (any-pointer: coarse) {
+    --shell-band-height: 60px;
+  }
+
   // Colour, opacity and border changes on hover; --motion-base for panels sliding or fading in.
   // Layout properties are never transitioned.
   --motion-fast: 120ms;

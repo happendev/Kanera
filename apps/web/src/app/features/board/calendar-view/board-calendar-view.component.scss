@@ -1198,3 +1198,22 @@ k-card-labels.cal-label-row {
   line-clamp: 1;
   -webkit-line-clamp: 1;
 }
+
+// The paging controls as the board's page toolbar renders them (hostRendersControls). The period's
+// name holds a fixed width so paging from "May 2026" to "September 2026" does not shift Month / Week
+// and the slots after it along the row.
+.cal-host-controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+
+  k-segmented {
+    margin-left: 4px;
+  }
+}
+
+.cal-host-title {
+  min-width: 9.5em;
+  text-align: center;
+  white-space: nowrap;
+}

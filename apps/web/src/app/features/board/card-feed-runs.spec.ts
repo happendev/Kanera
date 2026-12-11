@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { CardFeedItem } from "@kanera/shared/events";
-import { arrangeFeedRuns } from "./card-feed-runs";
+import { arrangeFeedRuns, foldRepeats } from "./card-feed-runs";
 
 const PERSON = "00000000-0000-0000-0000-000000000001";
 let seq = 0;
@@ -125,5 +125,28 @@ describe("arrangeFeedRuns", () => {
     ];
     const rows = arrangeFeedRuns(newestFirst(items.slice(1)), newestFirst(items));
     expect(rows.map((row) => (row.role === "member" ? row.last : null))).toEqual([null, false, true]);
+  });
+});
+
+describe("foldRepeats", () => {
+  const keyOf = (value: string) => (value === "-" ? null : value);
+  const shape = (values: string[], minSize = 3) =>
+    foldRepeats(values, keyOf, minSize).map((segment) => (segment.kind === "fold" ? `fold(${segment.items.join("")})` : segment.item));
+
+  it("folds a run of at least minSize consecutive items with the same key", () => {
+    expect(shape(["a", "a", "a", "b"])).toEqual(["fold(aaa)", "b"]);
+  });
+
+  it("leaves runs shorter than minSize as single rows", () => {
+    expect(shape(["a", "a", "b", "b", "b"])).toEqual(["a", "a", "fold(bbb)"]);
+  });
+
+  it("never folds across an item in between, so history keeps its order", () => {
+    expect(shape(["a", "a", "b", "a", "a"])).toEqual(["a", "a", "b", "a", "a"]);
+    expect(shape(["a", "a", "-", "a", "a"], 2)).toEqual(["fold(aa)", "-", "fold(aa)"]);
+  });
+
+  it("never folds items without a key", () => {
+    expect(shape(["-", "-", "-"])).toEqual(["-", "-", "-"]);
   });
 });

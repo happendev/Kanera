@@ -11,6 +11,10 @@
   (keydown.escape)="clearSelection()"
 >
   @for (row of rows(); track row.entry.id) {
+    <!-- In the focus layout the head of the queue is a "now" card and the rest a compact "next" list.
+         Both stay rows of this one drop list, so dragging a next row above the card makes it the new
+         #1 exactly as on the dense surfaces. -->
+    @let isNow = focus() && $first && !!row.card;
     <!-- `is-completed` is driven purely by `card.completedAt`, so the treatment appears the instant
          the optimistic patch lands and disappears with a rollback. The row leaves for real when the
          server's queue arrives without it — no tombstone is held here, or a stale rank would sit
@@ -21,6 +25,8 @@
       [attr.data-queue]="dropListId()"
       [cdkDragDisabled]="!isDraggable(row.entry)"
       [class.locked]="!row.card"
+      [class.is-now]="isNow"
+      [class.is-next]="focus() && !isNow && !!row.card"
       [class.is-selected]="row.card?.id === selectedCardId()"
       [class.is-completed]="!!row.card?.completedAt"
       [class.can-curate]="isDraggable(row.entry)"
@@ -34,6 +40,113 @@
       (cdkDragEnded)="onDragEnded()"
       (contextmenu)="onRowContextMenu(row, $event)"
     >
+      @if (isNow && row.card; as card) {
+        @let due = dueWordsFor(card);
+        <div class="now-card">
+          <div class="now-eyebrow">
+            <span class="now-label" i18n="Up next focus card heading: the card to work on now">Now</span>
+            <span class="now-where">
+              @if (showCardKeys()) { <span class="now-key">{{ card.key }}</span> }
+              @if (row.boardName) {
+                <span class="row-board">
+                  <k-board-icon [icon]="row.boardIcon" [color]="row.boardColor" [size]="16" />
+                  <span class="row-context-part">{{ row.boardName }}</span>
+                </span>
+              }
+            </span>
+            @if (due) {
+              <span class="now-due" [class.overdue]="due.tone === 'overdue'" [class.due-soon]="due.tone === 'soon'">{{ due.long }}</span>
+            }
+          </div>
+          <button type="button" class="now-title" (click)="onRowMainClick(row, card, $event)" (auxclick)="onCardOpened(card, $event)">
+            @if (card.completedAt) {
+              <i aria-hidden="true" class="ti ti-circle-check row-complete-icon"></i>
+            }
+            {{ card.title }}
+          </button>
+          <div class="now-status">
+            @if (row.listName) {
+              <span class="row-list" [style.--list-color]="row.listColor">
+                <i aria-hidden="true" [class]="row.listIconClass"></i>
+                <span>{{ row.listName }}</span>
+              </span>
+            }
+            @if (timeInStatus(card); as span) {
+              <span class="now-age" [class.is-long]="span.long">{{ span.text }}</span>
+            }
+            @if (row.labels.length) {
+              <k-card-labels class="row-labels" [labels]="row.labels" [limit]="3" [showOverflow]="true" [interactive]="false" />
+            }
+          </div>
+          <div class="now-actions">
+            @if (allowQuickComplete()) {
+              <button type="button" class="now-btn is-primary" (click)="onQuickComplete(card, $event)">
+                <i aria-hidden="true" class="ti" [class.ti-check]="!card.completedAt" [class.ti-arrow-back-up]="!!card.completedAt"></i>
+                {{ card.completedAt ? markIncompleteLabel : markCompleteLabel }}
+              </button>
+            }
+            @if (canMoveDates() && !card.completedAt) {
+              <button type="button" class="now-btn" [attr.aria-expanded]="datePickerFor() === 'now'" (click)="toggleDatePicker('now')">
+                <i aria-hidden="true" class="ti ti-calendar-event"></i>
+                <span i18n="Up next focus card button: change the card's due date">Move date</span>
+              </button>
+              <!-- Anchored to the whole actions row (its parent), so the calendar's right edge lines up
+                   with the card's rather than hanging off the drawer's left edge. -->
+              @if (datePickerFor() === "now") {
+                <k-date-picker
+                  [value]="card.dueDateLocalDate ?? ''"
+                  [slot]="card.dueDateSlot ?? 'anyTime'"
+                  (applyDate)="onDatePicked([card], $event)"
+                  (clear)="onDatePicked([card], { value: '', slot: 'anyTime' })"
+                  (close)="datePickerFor.set(null)"
+                />
+              }
+            }
+            <button type="button" class="now-btn is-ghost" (click)="onCardOpened(card, $event)" i18n>Open card</button>
+          </div>
+        </div>
+        <ng-container *ngTemplateOutlet="toolsTpl; context: { $implicit: row, card: card, first: $first }" />
+        @if (rows().length > 1) {
+          <!-- Inside the head row so it moves with the queue rather than sitting loose between drag items. -->
+          <div class="next-label" aria-hidden="true">
+            <span i18n="Up next heading over the cards after the first">Next</span>
+            @if (canReorder()) {
+              <span class="next-hint" i18n="Team overview Up next column hint">Drag to reorder</span>
+            }
+          </div>
+        }
+      } @else if (focus() && row.card; as card) {
+        @let due = dueWordsFor(card);
+        @if (isDraggable(row.entry)) {
+          <!-- A visible grip on every row says the order is the reader's to change. -->
+          <i aria-hidden="true" class="ti ti-grip-vertical row-grip"></i>
+        } @else {
+          <span></span>
+        }
+        <span class="row-rank" [style.--rank-heat]="rankHeat(row.entry.rank)">{{ row.entry.rank }}</span>
+        <!-- Next is a list, not a stack of cards: one title line, then the key and list. -->
+        <button type="button" class="row-main" (click)="onRowMainClick(row, card, $event)" (auxclick)="onCardOpened(card, $event)">
+          <span class="row-title is-single">
+            @if (card.completedAt) {
+              <i aria-hidden="true" class="ti ti-circle-check row-complete-icon"></i>
+            }
+            {{ card.title }}
+          </span>
+          <span class="row-context">
+            @if (showCardKeys()) { <span class="next-key">{{ card.key }}</span> }
+            @if (row.listName) {
+              <span class="row-list" [style.--list-color]="row.listColor">
+                <i aria-hidden="true" [class]="row.listIconClass"></i>
+                <span>{{ row.listName }}</span>
+              </span>
+            }
+          </span>
+        </button>
+        @if (due) {
+          <span class="row-due is-words" [class.is-late]="due.tone === 'overdue'" [class.is-soon]="due.tone === 'soon'">{{ due.short }}</span>
+        }
+        <ng-container *ngTemplateOutlet="toolsTpl; context: { $implicit: row, card: card, first: $first }" />
+      } @else {
       <!-- Numbered over the target's whole queue, never renumbered per viewer: a manager who can
            see 3 of 5 entries reads 1, 2, 5, so they and the assignee quote the same numbers. -->
       <span class="row-rank" [style.--rank-heat]="rankHeat(row.entry.rank)">{{ row.entry.rank }}</span>
@@ -92,40 +205,7 @@
             @if (dueOverdue(card) || dueSoon(card)) { <i aria-hidden="true" class="ti ti-calendar-event"></i> }{{ due }}
           </span>
         }
-        @if (isDraggable(row.entry) || allowQuickComplete()) {
-          <span class="row-tools">
-            <!-- Completing is the queue's real verb: the fastest way to change what is next is to
-                 finish what is first. Offered wherever the host turns it on rather than per board
-                 role, because the queue response carries no role — a card the viewer may only
-                 observe is refused server-side and the host surfaces that as an error. -->
-            @if (allowQuickComplete()) {
-              <button
-                type="button"
-                class="row-complete"
-                [attr.aria-label]="card.completedAt ? markIncompleteLabel : markCompleteLabel"
-                [kTooltip]="card.completedAt ? markIncompleteLabel : markCompleteLabel"
-                (click)="onQuickComplete(card, $event)"
-              >
-                <i aria-hidden="true" class="ti ti-circle-check"></i>
-              </button>
-            }
-            @if (isDraggable(row.entry)) {
-              <!-- On a selected row this lifts the whole selection, in its current order. -->
-              <button type="button" [disabled]="isAtTop(row.entry)" aria-label="Move to top" i18n-aria-label="Button: move this card (or the selected cards) to the front of the queue" kTooltip="Move to top" i18n-kTooltip="Button: move this card (or the selected cards) to the front of the queue" (click)="moveToTop(row.entry)">
-                <i aria-hidden="true" class="ti ti-arrow-bar-to-up"></i>
-              </button>
-              <button type="button" [disabled]="$first" aria-label="Move up" i18n-aria-label="Button: move this card one place earlier in the queue" kTooltip="Move up" i18n-kTooltip="Button: move this card one place earlier in the queue" (click)="moveBy(row.entry, -1)">
-                <i aria-hidden="true" class="ti ti-chevron-up"></i>
-              </button>
-              <button type="button" [disabled]="isLastInQueue(row.entry)" aria-label="Move down" i18n-aria-label="Button: move this card one place later in the queue" kTooltip="Move down" i18n-kTooltip="Button: move this card one place later in the queue" (click)="moveBy(row.entry, 1)">
-                <i aria-hidden="true" class="ti ti-chevron-down"></i>
-              </button>
-              <button type="button" class="row-remove" aria-label="Remove from Up next" i18n-aria-label="Button; Up next is the personal priority queue" kTooltip="Remove from Up next" i18n-kTooltip="Button; Up next is the personal priority queue" (click)="removed.emit({ priorityId: row.entry.id })">
-                <i aria-hidden="true" class="ti ti-x"></i>
-              </button>
-            }
-          </span>
-        }
+        <ng-container *ngTemplateOutlet="toolsTpl; context: { $implicit: row, card: card, first: $first }" />
       } @else {
         <!-- Ranked but invisible to this viewer, and a whole run of them is one row. A locked
              placeholder, never a draggable row, and numbered with the run's first rank so the
@@ -134,6 +214,7 @@
           <i aria-hidden="true" class="ti ti-lock"></i>
           <span i18n="Placeholder row for one or more queued cards the viewer cannot see">{ row.entries.length, plural, =1 {A card you don’t have access to} other {{{ row.entries.length }} cards you don’t have access to} }</span>
         </span>
+      }
       }
     </div>
   } @empty {
@@ -209,6 +290,65 @@
     </div>
   }
 </div>
+
+<!-- A row's tools, shared by the dense rows and the focus layout's now card and next rows. -->
+<ng-template #toolsTpl let-row let-card="card" let-first="first">
+  @if (isDraggable(row.entry) || allowQuickComplete()) {
+    <span class="row-tools">
+      <!-- Completing is the queue's real verb: the fastest way to change what is next is to
+           finish what is first. Offered wherever the host turns it on rather than per board
+           role, because the queue response carries no role — a card the viewer may only
+           observe is refused server-side and the host surfaces that as an error. The now card
+           carries it as a labelled button of its own. -->
+      @if (allowQuickComplete() && !(focus() && first)) {
+        <button
+          type="button"
+          class="row-complete"
+          [attr.aria-label]="card.completedAt ? markIncompleteLabel : markCompleteLabel"
+          [kTooltip]="card.completedAt ? markIncompleteLabel : markCompleteLabel"
+          (click)="onQuickComplete(card, $event)"
+        >
+          <i aria-hidden="true" class="ti ti-circle-check"></i>
+        </button>
+      }
+      @if (isDraggable(row.entry)) {
+        <!-- On a selected row this lifts the whole selection, in its current order. -->
+        <button type="button" [disabled]="isAtTop(row.entry)" aria-label="Move to top" i18n-aria-label="Button: move this card (or the selected cards) to the front of the queue" kTooltip="Move to top" i18n-kTooltip="Button: move this card (or the selected cards) to the front of the queue" (click)="moveToTop(row.entry)">
+          <i aria-hidden="true" class="ti ti-arrow-bar-to-up"></i>
+        </button>
+        <button type="button" [disabled]="first" aria-label="Move up" i18n-aria-label="Button: move this card one place earlier in the queue" kTooltip="Move up" i18n-kTooltip="Button: move this card one place earlier in the queue" (click)="moveBy(row.entry, -1)">
+          <i aria-hidden="true" class="ti ti-chevron-up"></i>
+        </button>
+        <button type="button" [disabled]="isLastInQueue(row.entry)" aria-label="Move down" i18n-aria-label="Button: move this card one place later in the queue" kTooltip="Move down" i18n-kTooltip="Button: move this card one place later in the queue" (click)="moveBy(row.entry, 1)">
+          <i aria-hidden="true" class="ti ti-chevron-down"></i>
+        </button>
+        <button type="button" class="row-remove" aria-label="Remove from Up next" i18n-aria-label="Button; Up next is the personal priority queue" kTooltip="Remove from Up next" i18n-kTooltip="Button; Up next is the personal priority queue" (click)="removed.emit({ priorityId: row.entry.id })">
+          <i aria-hidden="true" class="ti ti-x"></i>
+        </button>
+      }
+    </span>
+  }
+</ng-template>
+
+<!-- Most of the queue late: one banner offers to move them together rather than card by card. -->
+@if (showOverdueBanner() && overdueCards(); as late) {
+  <div class="overdue-banner" role="status">
+    <i aria-hidden="true" class="ti ti-alert-triangle"></i>
+    <span class="overdue-banner-text">{{ overdueBannerText() }}</span>
+    <span class="overdue-banner-anchor">
+      <button type="button" class="overdue-banner-btn" [attr.aria-expanded]="datePickerFor() === 'overdue'" (click)="toggleDatePicker('overdue')" i18n="Up next banner button: move the due date of every overdue queued card">Reschedule…</button>
+      @if (datePickerFor() === "overdue") {
+        <k-date-picker
+          [slot]="'anyTime'"
+          [panelPlacement]="{ side: 'top', align: 'end', gap: 6 }"
+          (applyDate)="onDatePicked(late, $event)"
+          (clear)="datePickerFor.set(null)"
+          (close)="datePickerFor.set(null)"
+        />
+      }
+    </span>
+  </div>
+}
 
 <!-- The same card actions menu a table row or board tile opens, anchored at the cursor, so a
      queue row is a first-class citizen of the card vocabulary: open in new tab, quick edit,

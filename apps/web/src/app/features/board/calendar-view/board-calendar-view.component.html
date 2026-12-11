@@ -7,6 +7,10 @@
 >
   <!-- A stacked calendar (My Cards, Team Cards) scrolls through months and takes its range from the
        page, so its toolbar carries only the Slim cards toggle. -->
+  <!-- A host with a page toolbar of its own (the board) sets hostRendersControls and places the two
+       templates below in its view-controls slot and Display menu, so the calendar adds no row of
+       its own under the header. -->
+  @if (!hostRendersControls()) {
   <div class="calendar-toolbar" (click)="$event.stopPropagation()">
     @if (navigation() === "paged") {
     <div class="calendar-toolbar-left">
@@ -54,7 +58,44 @@
       }
     </div>
   </div>
+  }
 
+  <!-- Paging: Today, previous, the period's name and next, then Month / Week. -->
+  <ng-template #hostControlsTemplate>
+    @if (navigation() === "paged") {
+    <span class="cal-host-controls">
+      <button type="button" class="k-toolbar-btn k-toolbar-collapsible-label" (click)="today()" [attr.aria-label]="todayButtonLabel" [kTooltip]="todayButtonLabel">
+        <i aria-hidden="true" class="ti ti-calendar-event"></i>
+        <span i18n="Button - jump the calendar to today">Today</span>
+      </button>
+      <button type="button" class="k-toolbar-icon-btn is-ghost" (click)="previous()" aria-label="Previous" i18n-aria-label="Button - go to the previous month or week" kTooltip="Previous" i18n-kTooltip="Button - go to the previous month or week">
+        <i aria-hidden="true" class="ti ti-chevron-left"></i>
+      </button>
+      <span class="cal-toolbar-title cal-host-title">{{ title() }}</span>
+      <button type="button" class="k-toolbar-icon-btn is-ghost" (click)="next()" aria-label="Next" i18n-aria-label="Button - go to the next month or week" kTooltip="Next" i18n-kTooltip="Button - go to the next month or week">
+        <i aria-hidden="true" class="ti ti-chevron-right"></i>
+      </button>
+      <k-segmented
+        class="k-toolbar-collapsible-label"
+        [options]="modeOptions"
+        [value]="mode()"
+        [showLabels]="true"
+        ariaLabel="Calendar range"
+        i18n-ariaLabel="Label for the month/week switch"
+        (valueChange)="setMode($any($event))"
+      />
+    </span>
+    }
+  </ng-template>
+
+  <!-- Display menu rows (k-toolbar-menu in the host's toolbar). -->
+  <ng-template #hostDisplayTemplate>
+    <button type="button" class="k-menu-item" role="menuitemcheckbox" [attr.aria-checked]="slim()" (click)="toggleSlim()">
+      <i class="ti ti-baseline-density-small" aria-hidden="true"></i>
+      <span>{{ slimLabel }}</span>
+      <i class="ti ti-check k-menu-check" aria-hidden="true"></i>
+    </button>
+  </ng-template>
 
   <!-- One drop-list group across every month panel, so a stacked calendar can carry a card from one
        month's grid into another's. cdkScrollable lets CDK auto-scroll the pane while dragging. -->

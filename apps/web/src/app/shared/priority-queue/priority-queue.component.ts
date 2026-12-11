@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, effect, ElementRef, inject, input, output, signal } from "@angular/core";
 import { CdkDrag, type CdkDragDrop, type CdkDragMove, CdkDropList } from "@angular/cdk/drag-drop";
+import { NgTemplateOutlet } from "@angular/common";
 import type { WorkCatalog, WorkPrioritiesResponse, WorkPriorityItem } from "@kanera/shared/dto";
 import { expandCardSummary, type WireCardSummary } from "@kanera/shared/events";
 import type { BoardLaneItem } from "../../features/board/board-state";
@@ -7,7 +8,9 @@ import { CardActionsMenuPopover } from "../../features/board/card-actions-menu.p
 import { CardDragCoordinator } from "../../features/board/card-drag-coordinator.service";
 import { CardLabelsComponent, type CardLabelPresentation } from "../../features/board/card-labels.component";
 import { suppressDropCommitTransitions } from "../../features/board/drop-commit-transition";
-import { formatDueDate, isDueSoon, isOverdue } from "../../features/board/due-date.util";
+import { DatePickerPopover } from "../../features/board/date-picker.popover";
+import { formatDueDate, isDueSoon, isOverdue, type DueDateSlotSelection } from "../../features/board/due-date.util";
+import { isInProgressRunning } from "../../features/board/time-in-progress.util";
 import { AnchoredPickerPopover } from "../anchored-picker.popover";
 import { BoardIconComponent } from "../board-icon.component";
 import { CardKeyDisplayService } from "../card-key-display.service";
@@ -17,9 +20,17 @@ import { TooltipDirective } from "../tooltip.directive";
 import { icu } from "../../core/i18n/icu";
 import { priorityAddGroups, type PriorityAddableCard } from "./priority-add-cards";
 import { priorityAnchorAt, type PriorityAnchor } from "./priority-queue-math";
+import { dueWords, type DueWords } from "./due-words";
 
 export type { PriorityAnchor, PriorityAddableCard };
 export type PriorityReorder = PriorityAnchor & { priorityId: string };
+/** New due dates for queued cards, from the now card's Move date or the overdue banner's Reschedule. */
+export type PriorityDatesMoved = {
+  cards: { id: string; boardId: string }[];
+  /** Empty clears the date. */
+  dueDateLocalDate: string;
+  dueDateSlot: DueDateSlotSelection;
+};
 
 /** A queue entry with everything a dense row renders, resolved once per queue change. */
 type QueueRow = {
@@ -75,7 +86,7 @@ type QueueActionsMenu = {
 @Component({
   selector: "k-priority-queue",
   standalone: true,
-  imports: [AnchoredPickerPopover, BoardIconComponent, CardActionsMenuPopover, CardLabelsComponent, CdkDrag, CdkDropList, TooltipDirective],
+  imports: [AnchoredPickerPopover, BoardIconComponent, CardActionsMenuPopover, CardLabelsComponent, CdkDrag, CdkDropList, DatePickerPopover, NgTemplateOutlet, TooltipDirective],
   templateUrl: "./priority-queue.component.html",
   styleUrl: "./priority-queue.component.scss",
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -159,6 +170,19 @@ export class PriorityQueueComponent {
    * Null preserves the ordinary render-time behavior used by standalone queue surfaces.
    */
   readonly dueReferenceTime = input<number | null>(null);
+  /**
+   * "rows" is the dense list every queue surface used to share. "focus" gives the head of the queue
+   * a card of its own (larger title, lateness and time in status in words, its verbs as labelled
+   * buttons) and turns the rest into a compact list with visible grips: when every rank looks the
+   * same, #1 reads no differently from #5, and saying which card is *now* is this surface's job.
+   * Home's compact block keeps the dense rows.
+   */
+  readonly layout = input<"rows" | "focus">("rows");
+  /**
+   * Offer Move date on the now card and Reschedule on the overdue banner. The host performs the
+   * write (`datesMoved`); only a host that can write due dates turns it on.
+   */
+  readonly canMoveDates = input(false);
 
   // Drives the rank pill's --rank-heat: the top of the queue wears a deeper accent tint.
   protected readonly rankHeat = priorityRankHeat;
@@ -179,6 +203,7 @@ export class PriorityQueueComponent {
   readonly added = output<PriorityAnchor & { cardId: string; dropped?: boolean }>();
   readonly cardOpened = output<{ cardId: string; boardId: string; event: MouseEvent }>();
   readonly completed = output<{ cardId: string; completed: boolean }>();
+  readonly datesMoved = output<PriorityDatesMoved>();
 
   /**
    * Which of the two Add card affordances the picker is anchored to: a host-rendered "+" (via
@@ -276,6 +301,72 @@ export class PriorityQueueComponent {
   protected readonly allAddedTooltip = $localize`:Tooltip on a disabled add button; Up next is the personal priority queue:Every card you can add is already in Up next`;
   protected readonly addCardTooltip = $localize`:Tooltip; Up next is the personal priority queue:Add a card to Up next`;
 
+  readonly focus = computed(() => this.layout() === "focus" && !this.compact());
+
+  private referenceNow(): Date {
+    const reference = this.dueReferenceTime();
+    return reference === null ? new Date() : new Date(reference);
+  }
+
+  dueWordsFor(card: WireCardSummary): DueWords | null {
+    return dueWords(card, this.referenceNow());
+  }
+
+  /**
+   * "In Progress for 10 days" on the now card: how long it has sat in its In progress list, in
+   * words. Only while that clock runs; the client is never told when a card entered any other list,
+   * so for those the list chip stands alone rather than guessing. `long` past two days, which is
+   * when the line turns from a fact into a question.
+   */
+  timeInStatus(card: WireCardSummary): { text: string; long: boolean } | null {
+    if (!isInProgressRunning(card) || !card.inProgressSince) return null;
+    const ms = Math.max(0, this.referenceNow().getTime() - new Date(card.inProgressSince).getTime());
+    const hours = Math.floor(ms / 3_600_000);
+    const span = hours >= 48
+      ? icu($localize`:Time a card has spent in progress, in words:{count, plural, one {# day} other {# days}}`, { count: Math.floor(hours / 24) })
+      : hours >= 1
+        ? icu($localize`:Tracked time in words:{count, plural, one {# hour} other {# hours}}`, { count: hours })
+        : icu($localize`:Tracked time in words:{count, plural, one {# minute} other {# minutes}}`, { count: Math.floor(ms / 60_000) });
+    return { text: $localize`:Up next focus card, how long the card has sat in its In progress list, e.g. In Progress for 10 days:In progress for ${span}:span:`, long: hours >= 48 };
+  }
+
+  /** Open, visible cards past their due instant, by the same predicate as every row's due words. */
+  readonly overdueCards = computed(() => {
+    const now = this.referenceNow();
+    return this.items().flatMap((item) => {
+      const card = item.card;
+      if (!card || card.completedAt || card.archivedAt) return [];
+      return isOverdue(card.dueDateLocalDate, card.dueDateSlot, card.dueDateTimezone, now) ? [{ id: card.id, boardId: card.boardId }] : [];
+    });
+  });
+  private readonly openCount = computed(() => this.items().filter((item) => item.card && !item.card.completedAt && !item.card.archivedAt).length);
+
+  /**
+   * When most of the queue is late, rescheduling card by card is the wrong tool. At least two, and at
+   * least half of what is open: one late card is the now card's own Move date.
+   */
+  readonly showOverdueBanner = computed(() => {
+    const late = this.overdueCards().length;
+    return this.focus() && this.canMoveDates() && !this.readOnly() && late >= 2 && late * 2 >= this.openCount();
+  });
+  readonly overdueBannerText = computed(() => icu(
+    $localize`:Up next banner when most queued cards are overdue:{overdue, plural, other {# of {total} queued cards are overdue.}}`,
+    { overdue: this.overdueCards().length, total: this.openCount() },
+  ));
+
+  /** Which date picker is open: the now card's Move date, or the banner's Reschedule. */
+  readonly datePickerFor = signal<"now" | "overdue" | null>(null);
+
+  toggleDatePicker(at: "now" | "overdue"): void {
+    this.datePickerFor.update((current) => current === at ? null : at);
+  }
+
+  onDatePicked(cards: readonly { id: string; boardId: string }[], picked: { value: string; slot: DueDateSlotSelection }): void {
+    this.datePickerFor.set(null);
+    if (!cards.length) return;
+    this.datesMoved.emit({ cards: cards.map(({ id, boardId }) => ({ id, boardId })), dueDateLocalDate: picked.value, dueDateSlot: picked.slot });
+  }
+
   readonly hiddenByLimit = computed(() =>
     Math.max(0, this.totalCount() - this.rows().reduce((count, row) => count + row.entries.length, 0))
   );
@@ -289,6 +380,7 @@ export class PriorityQueueComponent {
       if (!this.readOnly()) return;
       this.closeActionsMenu();
       this.addOpenAt.set(null);
+      this.datePickerFor.set(null);
       this.clearSelection();
     });
   }

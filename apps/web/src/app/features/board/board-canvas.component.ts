@@ -1,13 +1,17 @@
 import { CdkDropListGroup } from "@angular/cdk/drag-drop";
-import type { OnDestroy } from "@angular/core";
-import { ChangeDetectionStrategy, Component, ElementRef, HostListener, effect, inject, output } from "@angular/core";
+import type { ComponentRef, OnDestroy } from "@angular/core";
+import { ChangeDetectionStrategy, Component, ElementRef, HostListener, Injector, ViewContainerRef, afterNextRender, effect, inject, output } from "@angular/core";
 import { APP_DOM_EVENTS } from "../../core/browser/browser-contracts";
 import { TooltipDirective } from "../../shared/tooltip.directive";
+import { BoardLaneNavigator } from "./board-lane-navigator";
+import { BoardLaneStripComponent } from "./board-lane-strip.component";
 import { CardDragCoordinator } from "./card-drag-coordinator.service";
 import { cardDragEdgeScrollStep } from "./card-drag-scroll";
 
 /** Below this width the lanes use centered snap points, which is what makes centring worth doing. */
 const MOBILE_KANBAN_QUERY = "(max-width: 768px)";
+/** How long a strip tap waits for the board to mount a list it has not rendered yet. */
+const REVEAL_TIMEOUT_MS = 2000;
 
 /**
  * The reusable kanban surface used by the board route and consolidated work views.
@@ -28,6 +32,9 @@ const MOBILE_KANBAN_QUERY = "(max-width: 768px)";
     { directive: TooltipDirective, inputs: ["kTooltip: tooltip"] },
   ],
   host: { class: "lists" },
+  // Canvas-scoped: the lists projected into this canvas register with it, and the phone strip the
+  // canvas renders reads it. Consolidated pages mount one canvas per section, each with its own.
+  providers: [BoardLaneNavigator],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: "<ng-content />",
   styles: `
@@ -125,8 +132,8 @@ const MOBILE_KANBAN_QUERY = "(max-width: 768px)";
          neighbours. ::ng-deep because lists arrive as projected content, outside this component's
          emulated encapsulation — the surrounding page cannot be relied on to declare it, and a page
          that does declare it only repeats this value. A board grouped by something other than its
-         lists projects k-board-group-column instead, and snaps identically. */
-      :host ::ng-deep :is(k-list, k-board-group-column) {
+         lists projects k-board-group-column instead, and snaps identically; loading skeletons too. */
+      :host ::ng-deep :is(k-list, k-board-group-column, .skeleton-list) {
         scroll-snap-align: center;
       }
 
@@ -141,6 +148,12 @@ const MOBILE_KANBAN_QUERY = "(max-width: 768px)";
 export class BoardCanvasComponent implements OnDestroy {
   private readonly element = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly dragCoordinator = inject(CardDragCoordinator);
+  private readonly laneNav = inject(BoardLaneNavigator);
+  private readonly viewContainer = inject(ViewContainerRef);
+  private readonly injector = inject(Injector);
+  private strip: ComponentRef<BoardLaneStripComponent> | null = null;
+  private measureFrame: number | null = null;
+  private revealFrame: number | null = null;
   private scrollDrag: { startX: number; startScrollLeft: number } | null = null;
   readonly scrolled = output<HTMLElement>();
   readonly backgroundClicked = output<MouseEvent>();
@@ -159,6 +172,8 @@ export class BoardCanvasComponent implements OnDestroy {
 
   constructor() {
     document.addEventListener(APP_DOM_EVENTS.CARD_DROP_TARGET, this.onCardDropTarget);
+    this.laneNav.connect({ reveal: (id) => this.revealLane(id), measure: () => this.scheduleActiveLaneMeasure() });
+    afterNextRender(() => this.mountLaneStrip());
     effect(() => {
       const active = this.dragCoordinator.active();
       // Read inside the effect so the two always change together: `end()` clears the source id in the
@@ -175,6 +190,7 @@ export class BoardCanvasComponent implements OnDestroy {
   @HostListener("scroll")
   onScroll(): void {
     this.scrolled.emit(this.nativeElement);
+    this.scheduleActiveLaneMeasure();
   }
 
   @HostListener("click", ["$event"])
@@ -217,6 +233,84 @@ export class BoardCanvasComponent implements OnDestroy {
     this.endScrollDrag();
     this.stopEdgeScrollLoop();
     this.nativeElement.classList.remove("is-card-dragging");
+    if (this.measureFrame !== null) window.cancelAnimationFrame(this.measureFrame);
+    if (this.revealFrame !== null) window.cancelAnimationFrame(this.revealFrame);
+    // The strip lives in this canvas's view container, which Angular tears down with the canvas; its
+    // host was moved in front of the canvas, so remove it explicitly as well.
+    (this.strip?.location.nativeElement as HTMLElement | undefined)?.remove();
+    this.strip = null;
+  }
+
+  /**
+   * The list strip sits above the lanes, outside this scroller: inside it, it would scroll away
+   * sideways with them. It is created in this canvas's view container (so it shares the canvas's
+   * injector and lifetime) and its host moved to just before the canvas, which every page that
+   * mounts a canvas lays out as a block or column flow. Pages need no markup of their own.
+   */
+  private mountLaneStrip(): void {
+    const host = this.nativeElement;
+    if (this.strip || !host.parentNode) return;
+    // This canvas's own injector: the view container's default one resolves from outside the
+    // canvas and so cannot see the navigator the canvas provides.
+    this.strip = this.viewContainer.createComponent(BoardLaneStripComponent, { injector: this.injector });
+    host.parentNode.insertBefore(this.strip.location.nativeElement as HTMLElement, host);
+    this.scheduleActiveLaneMeasure();
+  }
+
+  private scheduleActiveLaneMeasure(): void {
+    if (this.measureFrame !== null || !this.laneNav.phone()) return;
+    this.measureFrame = window.requestAnimationFrame(() => {
+      this.measureFrame = null;
+      this.measureActiveLane();
+    });
+  }
+
+  /** The strip highlights the lane showing the most of itself, which is the snapped one at rest. */
+  private measureActiveLane(): void {
+    const el = this.nativeElement;
+    const bounds = el.getBoundingClientRect();
+    let activeId: string | null = null;
+    let mostVisible = 0;
+    for (const lane of Array.from(el.querySelectorAll<HTMLElement>(":scope > [data-list-id]"))) {
+      const rect = lane.getBoundingClientRect();
+      const visible = Math.min(rect.right, bounds.right) - Math.max(rect.left, bounds.left);
+      if (visible > mostVisible) {
+        mostVisible = visible;
+        activeId = lane.dataset["listId"] ?? null;
+      }
+    }
+    this.laneNav.activeId.set(activeId);
+  }
+
+  /**
+   * A strip tap. The board mounts list columns progressively as the canvas nears its right edge, so
+   * a list far along may not exist yet: keep pushing the canvas to its end, which is what makes the
+   * board stage the next column, until the list appears or the wait runs out.
+   */
+  private revealLane(listId: string): void {
+    if (this.revealFrame !== null) window.cancelAnimationFrame(this.revealFrame);
+    this.revealFrame = null;
+    const behavior: ScrollBehavior = window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches ? "auto" : "smooth";
+    const target = this.listElement(listId);
+    if (target) {
+      target.scrollIntoView({ behavior, block: "nearest", inline: "center" });
+      return;
+    }
+    const el = this.nativeElement;
+    const deadline = performance.now() + REVEAL_TIMEOUT_MS;
+    const step = () => {
+      this.revealFrame = null;
+      const lane = this.listElement(listId);
+      if (lane) {
+        lane.scrollIntoView({ behavior, block: "nearest", inline: "center" });
+        return;
+      }
+      if (performance.now() > deadline) return;
+      const end = el.scrollWidth - el.clientWidth;
+      if (el.scrollLeft < end - 1) el.scrollLeft = end;
+      this.revealFrame = window.requestAnimationFrame(step);
+    };
+    step();
   }
 
   private endScrollDrag(): void {
@@ -258,11 +352,14 @@ export class BoardCanvasComponent implements OnDestroy {
       el.scrollTo({ left: el.scrollLeft, behavior: "auto" });
     }
     this.cardDragStateChanged.emit(true);
+    this.laneNav.ownsDrag.set(true);
     this.startEdgeScrollLoop();
   }
 
   private endCardDrag(): void {
     this.cardDragActive = false;
+    this.laneNav.ownsDrag.set(false);
+    this.laneNav.edgeScroll.set(0);
     this.nativeElement.classList.remove("is-card-dragging");
     this.stopEdgeScrollLoop();
     this.scheduleDropTargetSnap();
@@ -301,8 +398,17 @@ export class BoardCanvasComponent implements OnDestroy {
       this.edgeScrollFrame = window.requestAnimationFrame(tick);
       const pointer = this.dragCoordinator.pointer();
       if (!pointer) return;
+      // A finger lining up a pill on the phone drop bar is not asking to scroll the board.
+      if (this.dragCoordinator.isOverDropBar(pointer)) {
+        this.laneNav.edgeScroll.set(0);
+        return;
+      }
 
       const xStep = cardDragEdgeScrollStep(pointer.x, window.innerWidth);
+      // Read before writing so the check costs no forced layout; the cue only shows while the
+      // canvas can actually move that way.
+      const canMove = xStep > 0 ? el.scrollLeft < el.scrollWidth - el.clientWidth - 1 : xStep < 0 && el.scrollLeft > 0;
+      this.laneNav.edgeScroll.set(canMove ? (xStep > 0 ? 1 : -1) : 0);
       if (xStep !== 0) {
         el.scrollLeft += xStep;
         if (xStep > 0) this.edgeScrolledRight.emit();

@@ -175,6 +175,7 @@
       "src/app/features/notes/workspace-notes.page.ts",
       "src/app/features/search/global-search-overlay.component.ts",
       "src/app/features/shell/app-shell.component.html",
+      "src/app/features/shell/app-shell.component.ts",
       "src/app/features/workspace-settings/general/general.page.html"
     ]
   },
@@ -5007,6 +5008,7 @@
       "src/app/features/board/table-view/table-view.types.ts",
       "src/app/features/board/timeline-view/board-timeline-view.component.html",
       "src/app/features/board/work-done-view/work-done-view.component.ts",
+      "src/app/features/home/home.page.ts",
       "src/app/features/home/home.state.ts",
       "src/app/features/workspace-settings/workspace-settings.page.ts",
       "src/app/shared/date-format.ts"
@@ -6503,6 +6505,7 @@
       "src/app/features/account-settings/profile/profile.page.html",
       "src/app/features/board-mirrors/board-mirrors.dialog.ts",
       "src/app/features/board-mirrors/mirror-create.dialog.ts",
+      "src/app/features/board/board-lane-strip.component.ts",
       "src/app/features/board/bulk-card-actions-menu.popover.ts",
       "src/app/features/board/bulk-custom-fields.dialog.ts",
       "src/app/features/board/card-actions-menu.popover.ts",
@@ -7009,6 +7012,7 @@
     "description": "DNS record field - the record's host name",
     "x-files": [
       "src/app/features/account-settings/security/sso-settings.component.ts",
+      "src/app/features/global-work/team-overview.component.ts",
       "src/app/features/workspace-settings/api/api.page.html",
       "src/app/features/workspace-settings/integrations/integrations.page.html"
     ]
@@ -7286,7 +7290,7 @@
     "description": "Button: load more files",
     "x-files": [
       "src/app/features/account-settings/storage/storage.page.html",
-      "src/app/features/board/card-detail-description.component.html"
+      "src/app/features/board/card-activity.component.html"
     ]
   },
   "2196868176512418081": "Storage backend",
@@ -8659,7 +8663,8 @@
     "x-files": [
       "src/app/features/auth/signup.page.html",
       "src/app/features/board/calendar-view/board-calendar-view.component.html",
-      "src/app/features/import/trello-import.page.html"
+      "src/app/features/import/trello-import.page.html",
+      "src/app/shared/priority-queue/priority-queue.component.html"
     ]
   },
   "8890553633144307762": "Back",
@@ -9676,6 +9681,8 @@
       "src/app/features/board/work-done-view/work-done-day.component.ts",
       "src/app/features/global-work/up-next-panel.component.ts",
       "src/app/features/home/home.page.ts",
+      "src/app/features/notifications/notifications-panel.component.ts",
+      "src/app/features/priorities/my-priorities-panel.component.ts",
       "src/app/shared/priority-queue/priority-queue.component.ts"
     ]
   },
@@ -9685,6 +9692,29 @@
     "x-files": [
       "src/app/features/board/board-group-column.component.ts",
       "src/app/features/board/table-view/board-table-view.component.ts"
+    ]
+  },
+  "8756167649220050929": "Lists",
+  "@8756167649220050929": {
+    "x-files": [
+      "src/app/features/board/board-lane-strip.component.ts",
+      "src/app/features/board/table-view/filter-bar.component.ts",
+      "src/app/features/onboarding/onboarding.page.html",
+      "src/app/features/workspace-settings/workspace-settings.page.ts"
+    ]
+  },
+  "2984141827733767592": "Moving {$CARD}",
+  "@2984141827733767592": {
+    "description": "Phone drop bar heading while a card is being dragged; the placeholder is the card's key, or its title when keys are off",
+    "x-files": [
+      "src/app/features/board/board-lane-strip.component.ts"
+    ]
+  },
+  "653757103378613309": "Drop on a list name to move it there",
+  "@653757103378613309": {
+    "description": "Hint in the phone drop bar while a card is being dragged",
+    "x-files": [
+      "src/app/features/board/board-lane-strip.component.ts"
     ]
   },
   "3072824547872369648": "Back to boards",
@@ -9746,15 +9776,28 @@
       "src/app/features/global-work/work-pickers.ts"
     ]
   },
-  "2329077399903060330": "New card",
-  "@2329077399903060330": {
-    "description": "Button: create a card",
+  "3696338105011917411": "View mode",
+  "@3696338105011917411": {
+    "x-files": [
+      "src/app/features/board/board.page.html"
+    ]
+  },
+  "565081163876574332": "Search cards",
+  "@565081163876574332": {
+    "description": "Phone board header button that shows the card search",
     "x-files": [
       "src/app/features/board/board.page.html",
       "src/app/features/board/board.page.ts",
-      "src/app/features/board/card-composer.dialog.html",
+      "src/app/features/global-work/global-work.page.html"
+    ]
+  },
+  "3846010374008446719": "Show filters and sorting",
+  "@3846010374008446719": {
+    "description": "Accessible label for the phone toolbar toggle",
+    "x-files": [
+      "src/app/features/board/board.page.html",
       "src/app/features/global-work/global-work.page.html",
-      "src/app/features/share-target/share-target.page.ts"
+      "src/app/shared/page-toolbar.component.ts"
     ]
   },
   "3951545382647430262": "Board overview",
@@ -9786,7 +9829,7 @@
       "src/app/features/board/work-done-view/work-done-report.ts",
       "src/app/features/global-work/global-work.page.ts",
       "src/app/features/global-work/team-overview.component.ts",
-      "src/app/features/home/home.page.html",
+      "src/app/features/home/home.page.ts",
       "src/app/features/home/home.state.ts",
       "src/app/shared/user-profile/user-profile-popover.component.html"
     ]
@@ -9911,20 +9954,15 @@
       "src/app/features/board/board.page.html"
     ]
   },
-  "6812930637022637485": "Display",
-  "@6812930637022637485": {
-    "description": "Board menu heading",
+  "2329077399903060330": "New card",
+  "@2329077399903060330": {
+    "description": "Button: create a card",
     "x-files": [
       "src/app/features/board/board.page.html",
-      "src/app/features/global-work/global-work.page.html"
-    ]
-  },
-  "1816267125414498559": "Compact cards",
-  "@1816267125414498559": {
-    "description": "Board menu checkbox",
-    "x-files": [
-      "src/app/features/board/board.page.html",
-      "src/app/features/global-work/global-work.page.html"
+      "src/app/features/board/board.page.ts",
+      "src/app/features/board/card-composer.dialog.html",
+      "src/app/features/global-work/global-work.page.html",
+      "src/app/features/share-target/share-target.page.ts"
     ]
   },
   "4034335343603809033": "Change background",
@@ -9957,40 +9995,11 @@
       "src/app/features/board/board.page.html"
     ]
   },
-  "3696338105011917411": "View mode",
-  "@3696338105011917411": {
+  "993854660932877715": "Search notes",
+  "@993854660932877715": {
+    "description": "Placeholder in the board Notes view's search field",
     "x-files": [
       "src/app/features/board/board.page.html"
-    ]
-  },
-  "565081163876574332": "Search cards",
-  "@565081163876574332": {
-    "x-files": [
-      "src/app/features/board/board.page.html",
-      "src/app/features/board/board.page.ts",
-      "src/app/features/global-work/global-work.page.html"
-    ]
-  },
-  "853200898618034970": "Work done layout",
-  "@853200898618034970": {
-    "x-files": [
-      "src/app/features/board/board.page.html",
-      "src/app/features/global-work/global-work.page.html"
-    ]
-  },
-  "3168241265899648027": "Dependencies layout",
-  "@3168241265899648027": {
-    "x-files": [
-      "src/app/features/board/board.page.html",
-      "src/app/features/global-work/global-work.page.html"
-    ]
-  },
-  "154637153146117281": "Group rows by",
-  "@154637153146117281": {
-    "description": "Label for the timeline grouping switch",
-    "x-files": [
-      "src/app/features/board/board.page.html",
-      "src/app/features/global-work/global-work.page.html"
     ]
   },
   "1821222939222457554": "Reset to list columns",
@@ -10007,19 +10016,32 @@
       "src/app/features/board/table-view/board-table-view.component.html"
     ]
   },
-  "7607131011501400593": "Completed cards",
-  "@7607131011501400593": {
+  "3653048554215358825": "Group by",
+  "@3653048554215358825": {
+    "description": "Menu heading for grouping options",
     "x-files": [
       "src/app/features/board/board.page.html",
-      "src/app/features/completed-cards/completed-cards-panel.component.html",
-      "src/app/features/completed-cards/completed-cards-panel.component.ts",
-      "src/app/features/workspace-settings/general/general.page.html",
-      "src/app/shared/user-profile/user-profile-popover.component.html"
+      "src/app/features/board/table-view/board-table-view.component.html",
+      "src/app/features/global-work/global-work.page.html"
+    ]
+  },
+  "3168241265899648027": "Dependencies layout",
+  "@3168241265899648027": {
+    "x-files": [
+      "src/app/features/board/board.page.html",
+      "src/app/features/global-work/global-work.page.html"
+    ]
+  },
+  "853200898618034970": "Work done layout",
+  "@853200898618034970": {
+    "x-files": [
+      "src/app/features/board/board.page.html",
+      "src/app/features/global-work/global-work.page.html"
     ]
   },
   "1161299114153631702": "Completed",
   "@1161299114153631702": {
-    "description": "Toolbar button: open completed cards",
+    "description": "Toolbar button: opens the completed cards menu",
     "x-files": [
       "src/app/features/board/board.page.html",
       "src/app/features/board/calendar-view/board-calendar-view.component.html",
@@ -10032,12 +10054,69 @@
       "src/app/features/board/work-done-view/work-done-report.component.html",
       "src/app/features/board/work-done-view/work-done-report.ts",
       "src/app/features/board/work-done-view/work-done-view.component.ts",
+      "src/app/features/global-work/global-work.page.html",
       "src/app/features/global-work/team-overview.component.html",
       "src/app/features/home/home.page.html",
       "src/app/features/home/home.page.ts",
       "src/app/features/import/trello-import.page.html",
       "src/app/features/import/trello-import.page.ts",
       "src/app/shared/user-profile/user-profile-popover.component.html"
+    ]
+  },
+  "7607131011501400593": "Completed cards",
+  "@7607131011501400593": {
+    "x-files": [
+      "src/app/features/board/board.page.html",
+      "src/app/features/completed-cards/completed-cards-panel.component.html",
+      "src/app/features/completed-cards/completed-cards-panel.component.ts",
+      "src/app/features/global-work/global-work.page.html",
+      "src/app/features/workspace-settings/general/general.page.html",
+      "src/app/shared/user-profile/user-profile-popover.component.html"
+    ]
+  },
+  "3214210601495015665": "Show completed",
+  "@3214210601495015665": {
+    "description": "Menu option: keep recently completed cards on screen",
+    "x-files": [
+      "src/app/features/board/board.page.html",
+      "src/app/features/board/card-detail-checklists.component.html",
+      "src/app/features/board/card-detail.component.html",
+      "src/app/features/global-work/global-work.page.html"
+    ]
+  },
+  "3625437191630907403": "Hide completed",
+  "@3625437191630907403": {
+    "description": "Filter option - hide completed cards",
+    "x-files": [
+      "src/app/features/board/board.page.html",
+      "src/app/features/board/card-detail-checklists.component.html",
+      "src/app/features/board/card-detail.component.html",
+      "src/app/features/board/table-view/filter-bar.component.ts",
+      "src/app/features/board/timeline-view/board-timeline-view.component.html",
+      "src/app/features/global-work/global-work.page.html"
+    ]
+  },
+  "6421519293015143801": "Browse completed cards",
+  "@6421519293015143801": {
+    "description": "Menu item: open the panel listing every completed card",
+    "x-files": [
+      "src/app/features/board/board.page.html"
+    ]
+  },
+  "6812930637022637485": "Display",
+  "@6812930637022637485": {
+    "description": "Menu heading: display settings",
+    "x-files": [
+      "src/app/features/board/board.page.html",
+      "src/app/features/global-work/global-work.page.html"
+    ]
+  },
+  "1816267125414498559": "Compact cards",
+  "@1816267125414498559": {
+    "description": "Board menu checkbox",
+    "x-files": [
+      "src/app/features/board/board.page.html",
+      "src/app/features/global-work/global-work.page.html"
     ]
   },
   "3584972659072513217": "{VAR_PLURAL, plural, other {{INTERPOLATION} selected}}",
@@ -10130,6 +10209,31 @@
     "description": "View switch label; the view maps which cards block which",
     "x-files": [
       "src/app/features/board/board.page.ts",
+      "src/app/features/global-work/global-work.page.ts"
+    ]
+  },
+  "7533798012919784439": "Completed: hidden",
+  "@7533798012919784439": {
+    "description": "Toolbar button - completed cards are hidden from the view; opens the completed menu",
+    "x-files": [
+      "src/app/features/board/board.page.ts",
+      "src/app/features/global-work/global-work.page.ts"
+    ]
+  },
+  "8502227874781344251": "Completed: shown",
+  "@8502227874781344251": {
+    "description": "Toolbar button - recently completed cards show in the view; opens the completed menu",
+    "x-files": [
+      "src/app/features/board/board.page.ts",
+      "src/app/features/global-work/global-work.page.ts"
+    ]
+  },
+  "1896982481624866135": "Group: {$grouping}",
+  "@1896982481624866135": {
+    "description": "Toolbar button showing the current grouping",
+    "x-files": [
+      "src/app/features/board/board.page.ts",
+      "src/app/features/board/table-view/board-table-view.component.ts",
       "src/app/features/global-work/global-work.page.ts"
     ]
   },
@@ -10308,15 +10412,6 @@
     "description": "Tooltip on the Too long count in the board overview",
     "x-files": [
       "src/app/features/board/board.page.ts"
-    ]
-  },
-  "1896982481624866135": "Group: {$grouping}",
-  "@1896982481624866135": {
-    "description": "Toolbar button showing the current grouping",
-    "x-files": [
-      "src/app/features/board/board.page.ts",
-      "src/app/features/board/table-view/board-table-view.component.ts",
-      "src/app/features/global-work/global-work.page.ts"
     ]
   },
   "8170852119459009076": "Star board",
@@ -10516,7 +10611,8 @@
   "@5226298145675171730": {
     "description": "Toast after a bulk action",
     "x-files": [
-      "src/app/features/board/bulk-card-actions-menu.popover.ts"
+      "src/app/features/board/bulk-card-actions-menu.popover.ts",
+      "src/app/features/home/home.page.ts"
     ]
   },
   "8839185274801836686": "{count, plural, one {# card reopened.} other {# cards reopened.}}",
@@ -10825,8 +10921,8 @@
     "description": "Button - fold a calendar day's cards back",
     "x-files": [
       "src/app/features/board/calendar-view/board-calendar-view.component.html",
-      "src/app/features/board/card-detail-description.component.html",
-      "src/app/features/global-work/team-overview.component.html"
+      "src/app/features/board/card-activity.component.html",
+      "src/app/features/board/card-detail-description.component.html"
     ]
   },
   "3406674546225707827": "Blocked",
@@ -10834,7 +10930,7 @@
     "description": "Tile chip - the card waits on another open card",
     "x-files": [
       "src/app/features/board/calendar-view/board-calendar-view.component.html",
-      "src/app/features/board/card.component.html",
+      "src/app/features/board/card.component.ts",
       "src/app/features/board/table-view/filter-bar.component.ts",
       "src/app/features/global-work/team-overview.component.html"
     ]
@@ -10992,7 +11088,8 @@
   "@1779204704560992370": {
     "x-files": [
       "src/app/features/board/card-actions-menu.popover.ts",
-      "src/app/features/board/card-detail-header.component.html"
+      "src/app/features/board/card-detail-header.component.html",
+      "src/app/features/board/card-detail-metadata.component.html"
     ]
   },
   "8690758064761926823": "Copy card link",
@@ -11303,6 +11400,41 @@
   "6729916752786542046": "Agents",
   "@6729916752786542046": {
     "description": "Activity feed filter - show only comments, changes and run outcomes from AI agents",
+    "x-files": [
+      "src/app/features/board/card-activity.component.ts"
+    ]
+  },
+  "7386150565683674181": "{count, plural, other {added # checklists}}",
+  "@7386150565683674181": {
+    "description": "Card activity after a person's name - several checklists added in a row, folded into one row",
+    "x-files": [
+      "src/app/features/board/card-activity.component.ts"
+    ]
+  },
+  "4605941922675453652": "{count, plural, other {deleted # checklists}}",
+  "@4605941922675453652": {
+    "description": "Card activity after a person's name - several checklists deleted in a row, folded into one row",
+    "x-files": [
+      "src/app/features/board/card-activity.component.ts"
+    ]
+  },
+  "8048918396986168685": "{count, plural, other {added # checklist items}}",
+  "@8048918396986168685": {
+    "description": "Card activity after a person's name",
+    "x-files": [
+      "src/app/features/board/card-activity.component.ts"
+    ]
+  },
+  "8166487414821917008": "{count, plural, other {deleted # checklist items}}",
+  "@8166487414821917008": {
+    "description": "Card activity after a person's name - several checklist items deleted in a row, folded into one row",
+    "x-files": [
+      "src/app/features/board/card-activity.component.ts"
+    ]
+  },
+  "620166837200343746": "{count, plural, other {completed # checklist items}}",
+  "@620166837200343746": {
+    "description": "Card activity after a person's name - several checklist items completed in a row, folded into one row",
     "x-files": [
       "src/app/features/board/card-activity.component.ts"
     ]
@@ -11679,13 +11811,6 @@
   },
   "4249454143159826613": "{count, plural, other {added # checklist items to {checklist}}}",
   "@4249454143159826613": {
-    "description": "Card activity after a person's name",
-    "x-files": [
-      "src/app/features/board/card-activity.component.ts"
-    ]
-  },
-  "8048918396986168685": "{count, plural, other {added # checklist items}}",
-  "@8048918396986168685": {
     "description": "Card activity after a person's name",
     "x-files": [
       "src/app/features/board/card-activity.component.ts"
@@ -12377,24 +12502,6 @@
       "src/app/features/notes/note-editor.component.ts"
     ]
   },
-  "3214210601495015665": "Show completed",
-  "@3214210601495015665": {
-    "description": "Button: show completed checklist items",
-    "x-files": [
-      "src/app/features/board/card-detail-checklists.component.html",
-      "src/app/features/board/card-detail.component.html"
-    ]
-  },
-  "3625437191630907403": "Hide completed",
-  "@3625437191630907403": {
-    "description": "Button: hide completed checklist items",
-    "x-files": [
-      "src/app/features/board/card-detail-checklists.component.html",
-      "src/app/features/board/card-detail.component.html",
-      "src/app/features/board/table-view/filter-bar.component.ts",
-      "src/app/features/board/timeline-view/board-timeline-view.component.html"
-    ]
-  },
   "588620993794060804": "Drag checklist",
   "@588620993794060804": {
     "description": "Tooltip on the handle that reorders checklists",
@@ -12671,6 +12778,14 @@
       "src/app/features/board/card-detail-description.component.html"
     ]
   },
+  "8554739356085423177": "Show full description",
+  "@8554739356085423177": {
+    "description": "Button: expand the long description",
+    "x-files": [
+      "src/app/features/board/card-detail-description.component.html",
+      "src/app/features/board/card-detail.component.ts"
+    ]
+  },
   "9149498548977462220": "Custom fields",
   "@9149498548977462220": {
     "description": "Card detail section heading",
@@ -12684,7 +12799,7 @@
   "@1388712764439031120": {
     "x-files": [
       "src/app/features/board/card-detail-fields.component.html",
-      "src/app/features/board/card.component.html"
+      "src/app/features/board/card-fields.component.ts"
     ]
   },
   "1815539532540276970": "Set date",
@@ -13062,13 +13177,6 @@
       "src/app/features/board/card-detail.component.ts"
     ]
   },
-  "8554739356085423177": "Show full description",
-  "@8554739356085423177": {
-    "description": "Tooltip on a clamped description",
-    "x-files": [
-      "src/app/features/board/card-detail.component.ts"
-    ]
-  },
   "7208261629684260879": "Show completed checklist items",
   "@7208261629684260879": {
     "description": "Tooltip",
@@ -13244,6 +13352,14 @@
       "src/app/features/board/card-detail.component.ts"
     ]
   },
+  "8057745565493131709": "Copied to clipboard.",
+  "@8057745565493131709": {
+    "description": "Toast after copying a card's key",
+    "x-files": [
+      "src/app/features/board/card-detail.component.ts",
+      "src/app/features/board/work-done-view/work-done-view.component.ts"
+    ]
+  },
   "7066158261752155843": "{count, plural, one {Blocks 1 card} other {Blocks # cards}}",
   "@7066158261752155843": {
     "description": "Card detail status chip - this card blocks other cards",
@@ -13409,6 +13525,13 @@
   "3290193501558345471": "Unassign",
   "@3290193501558345471": {
     "description": "Profile card action - remove this person from the card",
+    "x-files": [
+      "src/app/features/board/card-detail.component.ts"
+    ]
+  },
+  "2025628475693666659": "{count, plural, =0 {overdue} one {# day late} other {# days late}}",
+  "@2025628475693666659": {
+    "description": "Suffix on an overdue due date badge, e.g. Due 1 Dec · 10 days late",
     "x-files": [
       "src/app/features/board/card-detail.component.ts"
     ]
@@ -13642,23 +13765,10 @@
     "x-files": [
       "src/app/features/board/card.component.html",
       "src/app/features/board/table-view/board-table-view.component.html",
-      "src/app/features/global-work/up-next-panel.component.html",
-      "src/app/shared/priority-queue/priority-queue.component.html"
-    ]
-  },
-  "3039383571884742514": "Up next",
-  "@3039383571884742514": {
-    "description": "Label beside the card's position in the viewer's Up next queue",
-    "x-files": [
-      "src/app/features/board/card.component.html",
-      "src/app/features/board/table-view/board-table-view.component.ts",
-      "src/app/features/global-work/global-work.page.html",
       "src/app/features/global-work/team-overview.component.html",
       "src/app/features/global-work/up-next-panel.component.html",
-      "src/app/features/home/home.page.html",
       "src/app/features/priorities/my-priorities-panel.component.html",
-      "src/app/features/priorities/my-priorities-panel.component.ts",
-      "src/app/features/shell/app-shell.component.ts"
+      "src/app/shared/priority-queue/priority-queue.component.html"
     ]
   },
   "8963212795250670706": "Has attachments",
@@ -13701,6 +13811,29 @@
       "src/app/features/board/card.component.ts"
     ]
   },
+  "8798482379755520866": "{days, plural, =0 {Due earlier today} one {# day late} other {# days late}}",
+  "@8798482379755520866": {
+    "description": "Due date on a card tile once it has passed; # is whole calendar days since the due day",
+    "x-files": [
+      "src/app/features/board/card.component.ts"
+    ]
+  },
+  "4598269303458134862": "{days, plural, =0 {Late} other {#d late}}",
+  "@4598269303458134862": {
+    "description": "Short due date on a crowded card tile once it has passed; # is whole calendar days since the due day, d abbreviates days",
+    "x-files": [
+      "src/app/features/board/card.component.ts"
+    ]
+  },
+  "1849578541140736247": "Due {$date}",
+  "@1849578541140736247": {
+    "description": "Attention row detail - when the card is due",
+    "x-files": [
+      "src/app/features/board/card.component.ts",
+      "src/app/features/board/work-done-view/work-done-report.ts",
+      "src/app/shared/priority-queue/due-words.ts"
+    ]
+  },
   "1474305650154392720": "Up next #{$rank}",
   "@1474305650154392720": {
     "description": "Tooltip on a card's position in the viewer's Up next queue",
@@ -13720,13 +13853,6 @@
   "821616743763120784": "{total, plural, one {Expand checklist: {done} of # item complete} other {Expand checklist: {done} of # items complete}}",
   "@821616743763120784": {
     "description": "Tooltip on the checklist indicator of a collapsed card",
-    "x-files": [
-      "src/app/features/board/card.component.ts"
-    ]
-  },
-  "2212224536165511210": "{total, plural, one {{done} of # checklist item complete} other {{done} of # checklist items complete}}",
-  "@2212224536165511210": {
-    "description": "Tooltip on a card's checklist progress bar",
     "x-files": [
       "src/app/features/board/card.component.ts"
     ]
@@ -14432,7 +14558,9 @@
       "src/app/features/board/list.component.html",
       "src/app/features/board/table-view/board-table-view.component.html",
       "src/app/features/board/table-view/board-table-view.component.ts",
+      "src/app/features/global-work/team-overview.component.html",
       "src/app/features/global-work/up-next-panel.component.ts",
+      "src/app/features/priorities/my-priorities-panel.component.html",
       "src/app/shared/priority-queue/priority-queue.component.html"
     ]
   },
@@ -14562,6 +14690,13 @@
       "src/app/features/board/list.component.ts"
     ]
   },
+  "2939999929844065504": "Moved to {$list}.",
+  "@2939999929844065504": {
+    "description": "Toast after a card is dropped on a list name in the phone drop bar",
+    "x-files": [
+      "src/app/features/board/list.component.ts"
+    ]
+  },
   "1773205141274074317": "Assigned Members",
   "@1773205141274074317": {
     "description": "Member picker heading",
@@ -14665,7 +14800,8 @@
     "description": "Reminder time today; time is e.g. 14.30",
     "x-files": [
       "src/app/features/board/reminder-popover.component.ts",
-      "src/app/features/home/upcoming-reminders.component.ts"
+      "src/app/features/home/upcoming-reminders.component.ts",
+      "src/app/features/notifications/notifications-panel.component.ts"
     ]
   },
   "326527929798965336": "Tomorrow, {$time}",
@@ -14673,7 +14809,8 @@
     "description": "Reminder time tomorrow; time is e.g. 14.30",
     "x-files": [
       "src/app/features/board/reminder-popover.component.ts",
-      "src/app/features/home/upcoming-reminders.component.ts"
+      "src/app/features/home/upcoming-reminders.component.ts",
+      "src/app/features/notifications/notifications-panel.component.ts"
     ]
   },
   "2845421520010398351": "Reminded {$when}",
@@ -14700,13 +14837,15 @@
   "@7391060666320841759": {
     "description": "Toast; when is e.g. \"Tomorrow, 09.00\"",
     "x-files": [
-      "src/app/features/board/reminder-popover.component.ts"
+      "src/app/features/board/reminder-popover.component.ts",
+      "src/app/features/notifications/notifications-panel.component.ts"
     ]
   },
   "3430953231126694975": "Couldn't set the reminder. Try again.",
   "@3430953231126694975": {
     "x-files": [
-      "src/app/features/board/reminder-popover.component.ts"
+      "src/app/features/board/reminder-popover.component.ts",
+      "src/app/features/notifications/notifications-panel.component.ts"
     ]
   },
   "1492310529267837311": "Couldn't clear the reminder. Try again.",
@@ -14768,14 +14907,6 @@
   "@2301915146705136931": {
     "x-files": [
       "src/app/features/board/table-view/board-table-view.component.html"
-    ]
-  },
-  "3653048554215358825": "Group by",
-  "@3653048554215358825": {
-    "description": "Menu heading for grouping options",
-    "x-files": [
-      "src/app/features/board/table-view/board-table-view.component.html",
-      "src/app/features/global-work/global-work.page.html"
     ]
   },
   "4583292899981201252": "Break summaries down by",
@@ -14900,7 +15031,9 @@
   "@4900216009940588337": {
     "x-files": [
       "src/app/features/board/table-view/board-table-view.component.html",
+      "src/app/features/global-work/team-overview.component.html",
       "src/app/features/global-work/up-next-panel.component.html",
+      "src/app/features/priorities/my-priorities-panel.component.html",
       "src/app/shared/priority-queue/priority-queue.component.html"
     ]
   },
@@ -14908,7 +15041,9 @@
   "@1895495175797473608": {
     "x-files": [
       "src/app/features/board/table-view/board-table-view.component.html",
+      "src/app/features/global-work/team-overview.component.html",
       "src/app/features/global-work/up-next-panel.component.html",
+      "src/app/features/priorities/my-priorities-panel.component.html",
       "src/app/shared/priority-queue/priority-queue.component.html"
     ]
   },
@@ -14921,7 +15056,8 @@
   "3459174268185448746": "Open card",
   "@3459174268185448746": {
     "x-files": [
-      "src/app/features/board/table-view/board-table-view.component.html"
+      "src/app/features/board/table-view/board-table-view.component.html",
+      "src/app/shared/priority-queue/priority-queue.component.html"
     ]
   },
   "7893242329213539447": "Change status",
@@ -15021,6 +15157,20 @@
     "description": "Table column header - the list (status) the card is in",
     "x-files": [
       "src/app/features/board/table-view/board-table-view.component.ts"
+    ]
+  },
+  "3039383571884742514": "Up next",
+  "@3039383571884742514": {
+    "description": "Compact table column header - the card's rank in the Up next queue",
+    "x-files": [
+      "src/app/features/board/table-view/board-table-view.component.ts",
+      "src/app/features/global-work/global-work.page.html",
+      "src/app/features/global-work/team-overview.component.html",
+      "src/app/features/global-work/up-next-panel.component.html",
+      "src/app/features/home/home.page.html",
+      "src/app/features/priorities/my-priorities-panel.component.html",
+      "src/app/features/priorities/my-priorities-panel.component.ts",
+      "src/app/features/shell/app-shell.component.ts"
     ]
   },
   "7770198979070503241": "This cell is no longer editable. Your draft is kept; discard it to continue.",
@@ -15442,9 +15592,52 @@
       "src/app/features/workspace-settings/templates/templates.page.html"
     ]
   },
+  "5339845689623432357": "Unread",
+  "@5339845689623432357": {
+    "description": "Quick filter - cards with unread activity",
+    "x-files": [
+      "src/app/features/board/table-view/filter-bar.component.ts",
+      "src/app/features/notifications/notifications-panel.component.ts"
+    ]
+  },
+  "8072872227972011208": "In Up next",
+  "@8072872227972011208": {
+    "description": "Quick filter - cards in the viewer's Up next queue",
+    "x-files": [
+      "src/app/features/board/table-view/filter-bar.component.ts"
+    ]
+  },
+  "827377153350544345": "Reminder set",
+  "@827377153350544345": {
+    "description": "Quick filter - cards the viewer set a reminder on",
+    "x-files": [
+      "src/app/features/board/table-view/filter-bar.component.ts"
+    ]
+  },
+  "2913525949208463386": "Activity type",
+  "@2913525949208463386": {
+    "description": "Filter dimension - the kind of work-done activity",
+    "x-files": [
+      "src/app/features/board/table-view/filter-bar.component.ts"
+    ]
+  },
   "8829497237648100098": "Filter",
   "@8829497237648100098": {
     "description": "Button that opens the filter panel",
+    "x-files": [
+      "src/app/features/board/table-view/filter-bar.component.ts",
+      "src/app/features/notifications/notifications-panel.component.html"
+    ]
+  },
+  "989488558392421224": "Remove filter",
+  "@989488558392421224": {
+    "x-files": [
+      "src/app/features/board/table-view/filter-bar.component.ts"
+    ]
+  },
+  "2303489635985691360": "Clear all",
+  "@2303489635985691360": {
+    "description": "Button - remove every filter",
     "x-files": [
       "src/app/features/board/table-view/filter-bar.component.ts"
     ]
@@ -15454,14 +15647,6 @@
     "description": "Filter panel section heading",
     "x-files": [
       "src/app/features/board/table-view/filter-bar.component.ts"
-    ]
-  },
-  "5339845689623432357": "Unread",
-  "@5339845689623432357": {
-    "description": "Quick filter - cards with unread activity",
-    "x-files": [
-      "src/app/features/board/table-view/filter-bar.component.ts",
-      "src/app/features/notifications/notifications-panel.component.ts"
     ]
   },
   "7415383129880187194": "Cards waiting on another card",
@@ -15484,22 +15669,8 @@
       "src/app/features/board/table-view/filter-bar.component.ts"
     ]
   },
-  "8072872227972011208": "In Up next",
-  "@8072872227972011208": {
-    "description": "Quick filter - cards in the viewer's Up next queue",
-    "x-files": [
-      "src/app/features/board/table-view/filter-bar.component.ts"
-    ]
-  },
   "4725982589261964474": "Only cards in your Up next",
   "@4725982589261964474": {
-    "x-files": [
-      "src/app/features/board/table-view/filter-bar.component.ts"
-    ]
-  },
-  "827377153350544345": "Reminder set",
-  "@827377153350544345": {
-    "description": "Quick filter - cards the viewer set a reminder on",
     "x-files": [
       "src/app/features/board/table-view/filter-bar.component.ts"
     ]
@@ -15518,22 +15689,6 @@
       "src/app/features/workspace-settings/automations/automations.page.ts"
     ]
   },
-  "2913525949208463386": "Activity type",
-  "@2913525949208463386": {
-    "description": "Filter dimension - the kind of work-done activity",
-    "x-files": [
-      "src/app/features/board/table-view/filter-bar.component.ts"
-    ]
-  },
-  "8756167649220050929": "Lists",
-  "@8756167649220050929": {
-    "description": "Filter dimension",
-    "x-files": [
-      "src/app/features/board/table-view/filter-bar.component.ts",
-      "src/app/features/onboarding/onboarding.page.html",
-      "src/app/features/workspace-settings/workspace-settings.page.ts"
-    ]
-  },
   "567583161718832986": "Card status",
   "@567583161718832986": {
     "description": "Filter panel section heading",
@@ -15543,19 +15698,6 @@
   },
   "23494870840439139": "Recently completed cards show by default",
   "@23494870840439139": {
-    "x-files": [
-      "src/app/features/board/table-view/filter-bar.component.ts"
-    ]
-  },
-  "2303489635985691360": "Clear all",
-  "@2303489635985691360": {
-    "description": "Button - remove every filter",
-    "x-files": [
-      "src/app/features/board/table-view/filter-bar.component.ts"
-    ]
-  },
-  "989488558392421224": "Remove filter",
-  "@989488558392421224": {
     "x-files": [
       "src/app/features/board/table-view/filter-bar.component.ts"
     ]
@@ -15905,6 +16047,7 @@
       "src/app/features/board/table-view/table-view.types.ts",
       "src/app/features/completed-cards/date-range-picker.popover.ts",
       "src/app/features/dependencies/dependency-map.component.ts",
+      "src/app/features/home/home.page.ts",
       "src/app/shared/date-format.ts"
     ]
   },
@@ -15927,21 +16070,24 @@
   "@2397252975094332874": {
     "description": "Time-in-progress chip - under one minute tracked",
     "x-files": [
-      "src/app/features/board/time-in-progress.util.ts"
+      "src/app/features/board/time-in-progress.util.ts",
+      "src/app/features/global-work/team-overview.component.ts"
     ]
   },
   "562741246556113481": "{$minutes}m",
   "@562741246556113481": {
     "description": "Time-in-progress chip - whole minutes tracked, e.g. 45m",
     "x-files": [
-      "src/app/features/board/time-in-progress.util.ts"
+      "src/app/features/board/time-in-progress.util.ts",
+      "src/app/features/global-work/team-overview.component.ts"
     ]
   },
   "2435990898832003719": "{$hours}h",
   "@2435990898832003719": {
     "description": "Time-in-progress chip - whole hours tracked, e.g. 96h",
     "x-files": [
-      "src/app/features/board/time-in-progress.util.ts"
+      "src/app/features/board/time-in-progress.util.ts",
+      "src/app/features/global-work/team-overview.component.ts"
     ]
   },
   "5299883628531145622": "{$hours}h {$minutes}m",
@@ -15955,7 +16101,8 @@
   "@7880273395855474994": {
     "description": "Tracked time in words",
     "x-files": [
-      "src/app/features/board/time-in-progress.util.ts"
+      "src/app/features/board/time-in-progress.util.ts",
+      "src/app/shared/priority-queue/priority-queue.component.ts"
     ]
   },
   "4434367879176668365": "{count, plural, one {# hour} other {# hours}}",
@@ -15963,7 +16110,8 @@
     "description": "Tracked time in words",
     "x-files": [
       "src/app/features/board/time-in-progress.util.ts",
-      "src/app/features/board/work-done-view/work-done-report.ts"
+      "src/app/features/board/work-done-view/work-done-report.ts",
+      "src/app/shared/priority-queue/priority-queue.component.ts"
     ]
   },
   "5064174445353626071": "less than a minute",
@@ -15985,7 +16133,8 @@
     "description": "Time a card has spent in progress, in words",
     "x-files": [
       "src/app/features/board/time-in-progress.util.ts",
-      "src/app/features/board/work-done-view/work-done-report.ts"
+      "src/app/features/board/work-done-view/work-done-report.ts",
+      "src/app/shared/priority-queue/priority-queue.component.ts"
     ]
   },
   "6998559563810944833": "{count, plural, one {# week} other {# weeks}}",
@@ -16704,13 +16853,6 @@
       "src/app/features/board/work-done-view/work-done-report.ts"
     ]
   },
-  "1849578541140736247": "Due {$date}",
-  "@1849578541140736247": {
-    "description": "Attention row detail - when the card is due",
-    "x-files": [
-      "src/app/features/board/work-done-view/work-done-report.ts"
-    ]
-  },
   "5262406189765431162": "{$board} · {$list}",
   "@5262406189765431162": {
     "description": "Bar label on a cross-board report - board name then list name",
@@ -16841,7 +16983,8 @@
   "@2200303992852549837": {
     "description": "Report headline sentence - cards past their due date right now",
     "x-files": [
-      "src/app/features/board/work-done-view/work-done-report.ts"
+      "src/app/features/board/work-done-view/work-done-report.ts",
+      "src/app/features/home/home.page.ts"
     ]
   },
   "8547684372907144947": "{count, plural, one {# card is blocked by other work} other {# cards are blocked by other work}}.",
@@ -16928,6 +17071,13 @@
   },
   "7733379557265074886": "Copy period as text",
   "@7733379557265074886": {
+    "x-files": [
+      "src/app/features/board/work-done-view/work-done-view.component.html"
+    ]
+  },
+  "3963969651506403769": "Custom range…",
+  "@3963969651506403769": {
+    "description": "Work done period menu item: choose any start and end date",
     "x-files": [
       "src/app/features/board/work-done-view/work-done-view.component.html"
     ]
@@ -17129,13 +17279,6 @@
   "5923548606978399830": "Report for {$board} · {$range}",
   "@5923548606978399830": {
     "description": "Title line of the copied report text, e.g. \"Report for Platform Delivery · 14–18 Oct\"",
-    "x-files": [
-      "src/app/features/board/work-done-view/work-done-view.component.ts"
-    ]
-  },
-  "8057745565493131709": "Copied to clipboard.",
-  "@8057745565493131709": {
-    "description": "Toast after copying work done as text",
     "x-files": [
       "src/app/features/board/work-done-view/work-done-view.component.ts"
     ]
@@ -17738,7 +17881,8 @@
   "@459846565670024354": {
     "description": "Link",
     "x-files": [
-      "src/app/features/email-unsubscribe/email-unsubscribe.page.html"
+      "src/app/features/email-unsubscribe/email-unsubscribe.page.html",
+      "src/app/features/notifications/notifications-panel.component.html"
     ]
   },
   "4008804106454105186": "This unsubscribe link is missing its token. Use the link from the email.",
@@ -17765,20 +17909,21 @@
       "src/app/features/global-work/global-card-detail-host.component.ts"
     ]
   },
-  "3925762832336046374": "Display menu",
-  "@3925762832336046374": {
+  "7307617403046327210": "Display mode",
+  "@7307617403046327210": {
+    "x-files": [
+      "src/app/features/global-work/global-work.page.html"
+    ]
+  },
+  "4625975197235002445": "Page menu",
+  "@4625975197235002445": {
+    "description": "Button and menu: the My Cards / Team Cards page menu",
     "x-files": [
       "src/app/features/global-work/global-work.page.html"
     ]
   },
   "2180343879821060413": "Page background",
   "@2180343879821060413": {
-    "x-files": [
-      "src/app/features/global-work/global-work.page.html"
-    ]
-  },
-  "7307617403046327210": "Display mode",
-  "@7307617403046327210": {
     "x-files": [
       "src/app/features/global-work/global-work.page.html"
     ]
@@ -17922,8 +18067,7 @@
   "@9472241685279736": {
     "description": "Totals strip",
     "x-files": [
-      "src/app/features/global-work/global-work.page.html",
-      "src/app/features/priorities/my-priorities-panel.component.html"
+      "src/app/features/global-work/global-work.page.html"
     ]
   },
   "5347768559807795885": "{$START_TAG_STRONG}{$COUNT}{$CLOSE_TAG_STRONG} due next 7 days",
@@ -18282,16 +18426,14 @@
   "@6506855098610817078": {
     "description": "Due date group heading",
     "x-files": [
-      "src/app/features/global-work/global-work.page.ts",
-      "src/app/features/home/home.page.html"
+      "src/app/features/global-work/global-work.page.ts"
     ]
   },
   "6524778282587457933": "Next 7 days",
   "@6524778282587457933": {
     "description": "Due date group heading",
     "x-files": [
-      "src/app/features/global-work/global-work.page.ts",
-      "src/app/features/home/home.page.html"
+      "src/app/features/global-work/global-work.page.ts"
     ]
   },
   "663620578928925116": "We couldn’t load this view. Check your connection and try again.",
@@ -18440,6 +18582,42 @@
       "src/app/features/global-work/team-overview.component.html"
     ]
   },
+  "5914059114351523262": "Team totals",
+  "@5914059114351523262": {
+    "description": "Team overview summary of every lane shown",
+    "x-files": [
+      "src/app/features/global-work/team-overview.component.html"
+    ]
+  },
+  "6912267234180689163": "Stuck",
+  "@6912267234180689163": {
+    "description": "Team overview summary: cards in progress past the workspace alert",
+    "x-files": [
+      "src/app/features/global-work/team-overview.component.html"
+    ]
+  },
+  "6396785028849778634": "Sort people by",
+  "@6396785028849778634": {
+    "description": "Team overview label before the control choosing the order of the lanes",
+    "x-files": [
+      "src/app/features/global-work/team-overview.component.html"
+    ]
+  },
+  "5670251735546841727": "Drag to reorder",
+  "@5670251735546841727": {
+    "description": "Team overview Up next column hint",
+    "x-files": [
+      "src/app/features/global-work/team-overview.component.html",
+      "src/app/shared/priority-queue/priority-queue.component.html"
+    ]
+  },
+  "261558745193584123": "Assigned, not queued",
+  "@261558745193584123": {
+    "description": "Team overview column: open cards not in progress or in Up next",
+    "x-files": [
+      "src/app/features/global-work/team-overview.component.html"
+    ]
+  },
   "3498944575911784027": "In progress with no assignee",
   "@3498944575911784027": {
     "x-files": [
@@ -18506,12 +18684,6 @@
       "src/app/features/global-work/team-overview.component.ts"
     ]
   },
-  "4911019079423033152": "+{$COUNT} more in progress",
-  "@4911019079423033152": {
-    "x-files": [
-      "src/app/features/global-work/team-overview.component.html"
-    ]
-  },
   "4223995742881444072": "Queued cards aren’t visible to you",
   "@4223995742881444072": {
     "description": "Team overview Up next empty state",
@@ -18519,12 +18691,11 @@
       "src/app/features/global-work/team-overview.component.html"
     ]
   },
-  "7552442042396670081": "Remove from Up next",
-  "@7552442042396670081": {
-    "description": "Button; Up next is the personal priority queue",
+  "7754389354642395878": "Nothing queued. Drag cards here from Assigned or another lane.",
+  "@7754389354642395878": {
+    "description": "Team overview Up next empty state, inviting a drag",
     "x-files": [
-      "src/app/features/global-work/team-overview.component.html",
-      "src/app/shared/priority-queue/priority-queue.component.html"
+      "src/app/features/global-work/team-overview.component.html"
     ]
   },
   "8704314850413710059": "Nothing queued",
@@ -18566,20 +18737,6 @@
       "src/app/features/global-work/team-overview.component.html"
     ]
   },
-  "241222113318658792": "Recently active",
-  "@241222113318658792": {
-    "description": "Team overview section",
-    "x-files": [
-      "src/app/features/global-work/team-overview.component.html"
-    ]
-  },
-  "3825950297491538845": "Recently done",
-  "@3825950297491538845": {
-    "description": "Team overview section",
-    "x-files": [
-      "src/app/features/global-work/team-overview.component.html"
-    ]
-  },
   "3788846870575879602": "No teammates to show",
   "@3788846870575879602": {
     "x-files": [
@@ -18592,25 +18749,45 @@
       "src/app/features/global-work/team-overview.component.html"
     ]
   },
+  "6080729278682307988": "Move to top",
+  "@6080729278682307988": {
+    "description": "Button: move this card (or the selected cards) to the front of the queue",
+    "x-files": [
+      "src/app/features/global-work/team-overview.component.html",
+      "src/app/features/workspace-settings/automations/automation-presentation.util.ts",
+      "src/app/features/workspace-settings/automations/automations.page.ts",
+      "src/app/shared/priority-queue/priority-queue.component.html"
+    ]
+  },
+  "645196513002746971": "Move to bottom",
+  "@645196513002746971": {
+    "description": "Menu item: move this card to the end of the Up next queue",
+    "x-files": [
+      "src/app/features/global-work/team-overview.component.html",
+      "src/app/features/workspace-settings/automations/automation-presentation.util.ts",
+      "src/app/features/workspace-settings/automations/automations.page.ts"
+    ]
+  },
+  "6330235762453169860": "Queue for someone else…",
+  "@6330235762453169860": {
+    "description": "Menu item: add this card to another assignee's Up next",
+    "x-files": [
+      "src/app/features/global-work/team-overview.component.html"
+    ]
+  },
+  "7552442042396670081": "Remove from Up next",
+  "@7552442042396670081": {
+    "description": "Button; Up next is the personal priority queue",
+    "x-files": [
+      "src/app/features/global-work/team-overview.component.html",
+      "src/app/shared/priority-queue/priority-queue.component.html"
+    ]
+  },
   "2015467180035437519": "{VAR_PLURAL, plural, one {{INTERPOLATION} teammate has no open cards or recent activity} other {{INTERPOLATION} teammates have no open cards or recent activity}}",
   "@2015467180035437519": {
     "description": "Team overview row collapsing teammates with nothing to show",
     "x-files": [
       "src/app/features/global-work/team-overview.component.html"
-    ]
-  },
-  "3926385910953650659": "Other open cards you moved, created or ticked items on in the last {$days} days",
-  "@3926385910953650659": {
-    "description": "My overview section tooltip",
-    "x-files": [
-      "src/app/features/global-work/team-overview.component.ts"
-    ]
-  },
-  "2450973332099804953": "Other open cards they moved, created or ticked items on in the last {$days} days",
-  "@2450973332099804953": {
-    "description": "Team overview section tooltip",
-    "x-files": [
-      "src/app/features/global-work/team-overview.component.ts"
     ]
   },
   "8312896359393704551": "Your open cards in In progress lists, longest time in progress first",
@@ -18655,12 +18832,25 @@
       "src/app/features/global-work/team-overview.component.ts"
     ]
   },
-  "1136532011434361735": "{total, plural, =0 {No cards} one {# card} other {# cards}} in {weeks, plural, one {# week} other {# weeks}}",
-  "@1136532011434361735": {
-    "description": "Profile card completed-cards count",
+  "1015838453114345624": "Most overdue",
+  "@1015838453114345624": {
+    "description": "Team overview sort option, people with the most overdue cards first",
     "x-files": [
-      "src/app/features/global-work/team-overview.component.ts",
-      "src/app/shared/user-profile/user-profile-popover.component.ts"
+      "src/app/features/global-work/team-overview.component.ts"
+    ]
+  },
+  "5936592781884995456": "Most stuck",
+  "@5936592781884995456": {
+    "description": "Team overview sort option, people with the most cards stuck in progress first",
+    "x-files": [
+      "src/app/features/global-work/team-overview.component.ts"
+    ]
+  },
+  "4110638760326891917": "Most in progress",
+  "@4110638760326891917": {
+    "description": "Team overview sort option, people with the most cards in progress first",
+    "x-files": [
+      "src/app/features/global-work/team-overview.component.ts"
     ]
   },
   "3302367616958253018": "Cards you completed on boards you can open, counted as on Work done",
@@ -18677,6 +18867,20 @@
     "x-files": [
       "src/app/features/global-work/team-overview.component.ts",
       "src/app/shared/user-profile/user-profile-popover.component.ts"
+    ]
+  },
+  "197411635994107764": "{count, plural, =0 {None done in the last {days} days} one {# done in the last {days} days} other {# done in the last {days} days}}",
+  "@197411635994107764": {
+    "description": "Team overview Completed caption, a button listing the cards",
+    "x-files": [
+      "src/app/features/global-work/team-overview.component.ts"
+    ]
+  },
+  "5101485250314494542": "Up next actions for {$card}",
+  "@5101485250314494542": {
+    "description": "Button opening the Up next actions for one card",
+    "x-files": [
+      "src/app/features/global-work/team-overview.component.ts"
     ]
   },
   "8564853652858345875": "Done {$time}",
@@ -18777,6 +18981,49 @@
       "src/app/features/global-work/team-overview.component.ts"
     ]
   },
+  "8322813946953228997": "In progress longer than the workspace’s alert",
+  "@8322813946953228997": {
+    "description": "Tooltip on the Team overview stuck count",
+    "x-files": [
+      "src/app/features/global-work/team-overview.component.ts"
+    ]
+  },
+  "1686937401949731831": "{count, plural, other {# stuck}}",
+  "@1686937401949731831": {
+    "description": "Team overview lane count of cards stuck in progress",
+    "x-files": [
+      "src/app/features/global-work/team-overview.component.ts"
+    ]
+  },
+  "73765835051832281": "{count, plural, other {# overdue}}",
+  "@73765835051832281": {
+    "description": "Team overview lane count of overdue cards, a button listing them",
+    "x-files": [
+      "src/app/features/global-work/team-overview.component.ts",
+      "src/app/features/priorities/my-priorities-panel.component.ts"
+    ]
+  },
+  "411346054712228796": "{count, plural, other {# open}}",
+  "@411346054712228796": {
+    "description": "Team overview lane count of open cards, a button listing them",
+    "x-files": [
+      "src/app/features/global-work/team-overview.component.ts"
+    ]
+  },
+  "2131188305752005421": "{count, plural, other {# in progress}}",
+  "@2131188305752005421": {
+    "description": "Team overview lane count of cards in progress, a button listing them",
+    "x-files": [
+      "src/app/features/global-work/team-overview.component.ts"
+    ]
+  },
+  "3637911217444913342": "{weeks, plural, one {# week} other {# weeks}}",
+  "@3637911217444913342": {
+    "description": "Team overview Completed column heading detail",
+    "x-files": [
+      "src/app/features/global-work/team-overview.component.ts"
+    ]
+  },
   "1828918972378089736": "Show everyone instead of {$person}",
   "@1828918972378089736": {
     "description": "Button on the Team overview person strip; shows every teammate again",
@@ -18787,20 +19034,6 @@
   "8094778148005568454": "Show only {$person}",
   "@8094778148005568454": {
     "description": "Button on the Team overview person strip; shows only this teammate and their Up next",
-    "x-files": [
-      "src/app/features/global-work/team-overview.component.ts"
-    ]
-  },
-  "1059198867325116136": "Collapse all sections",
-  "@1059198867325116136": {
-    "description": "Team overview panel button folding every section in every panel",
-    "x-files": [
-      "src/app/features/global-work/team-overview.component.ts"
-    ]
-  },
-  "5141061786065104291": "Expand all sections",
-  "@5141061786065104291": {
-    "description": "Team overview panel button unfolding every section in every panel",
     "x-files": [
       "src/app/features/global-work/team-overview.component.ts"
     ]
@@ -18833,9 +19066,37 @@
       "src/app/features/global-work/team-overview.component.ts"
     ]
   },
-  "8441773592961110476": "Recent activity couldn’t be loaded, so “Recently active” and “Recently done” are empty.",
-  "@8441773592961110476": {
+  "5138444520271906687": "Recent activity couldn’t be loaded, so done counts and activity notes are missing.",
+  "@5138444520271906687": {
     "description": "Team overview error",
+    "x-files": [
+      "src/app/features/global-work/team-overview.component.ts"
+    ]
+  },
+  "8387688717320359892": "{$days}d",
+  "@8387688717320359892": {
+    "description": "Days a card has sat in its current In progress stint, e.g. 11d",
+    "x-files": [
+      "src/app/features/global-work/team-overview.component.ts"
+    ]
+  },
+  "1233973531077522034": "with {$name}",
+  "@1233973531077522034": {
+    "description": "Team overview row, the card's other assignee",
+    "x-files": [
+      "src/app/features/global-work/team-overview.component.ts"
+    ]
+  },
+  "6894421780110682080": "with {$first} and {$second}",
+  "@6894421780110682080": {
+    "description": "Team overview row, the card's two other assignees",
+    "x-files": [
+      "src/app/features/global-work/team-overview.component.ts"
+    ]
+  },
+  "5915949141411525092": "with {$name} +{$count}",
+  "@5915949141411525092": {
+    "description": "Team overview row, the card's other assignees, e.g. with Grace +2",
     "x-files": [
       "src/app/features/global-work/team-overview.component.ts"
     ]
@@ -18907,6 +19168,13 @@
   "1296833373716830436": "Drag a card up from Not queued, or press + beside it, to say what gets done first.",
   "@1296833373716830436": {
     "description": "Empty state hint in the Up next panel; Not queued is the list heading below",
+    "x-files": [
+      "src/app/features/global-work/up-next-panel.component.ts"
+    ]
+  },
+  "2110082451791732032": "Drag a card here from Assigned, or press + above, to say what gets done first.",
+  "@2110082451791732032": {
+    "description": "Empty state hint in the Up next panel docked beside a Team Cards lane; Assigned is the lane's column of assigned cards",
     "x-files": [
       "src/app/features/global-work/up-next-panel.component.ts"
     ]
@@ -18996,27 +19264,58 @@
       "src/app/features/home/agenda-group.component.ts"
     ]
   },
+  "4701320290354101744": "Move date",
+  "@4701320290354101744": {
+    "description": "Button on an overdue agenda row: choose a new due date",
+    "x-files": [
+      "src/app/features/home/agenda-item-row.component.ts",
+      "src/app/features/notifications/notifications-panel.component.ts",
+      "src/app/shared/priority-queue/priority-queue.component.html"
+    ]
+  },
+  "4862453000796938841": "Done",
+  "@4862453000796938841": {
+    "description": "Button on an overdue agenda row: mark the card or checklist item complete",
+    "x-files": [
+      "src/app/features/home/agenda-item-row.component.ts"
+    ]
+  },
+  "4729607558647928947": "{count, plural, other {#d late}}",
+  "@4729607558647928947": {
+    "description": "Agenda row - how many days past its due date an overdue item is; d is short for days",
+    "x-files": [
+      "src/app/features/home/agenda-item-row.component.ts"
+    ]
+  },
+  "5508024422979239599": "Getting started",
+  "@5508024422979239599": {
+    "description": "Tooltip on home's setup progress ring, which opens the getting started checklist",
+    "x-files": [
+      "src/app/features/home/getting-started-ring.component.ts",
+      "src/app/features/home/getting-started.component.html",
+      "src/app/features/shell/app-shell.component.html"
+    ]
+  },
+  "512718767090030874": "Setup {done} of {total}",
+  "@512718767090030874": {
+    "description": "Home setup progress ring - how many getting started steps are done",
+    "x-files": [
+      "src/app/features/home/getting-started-ring.component.ts"
+    ]
+  },
+  "6987011136556418173": "{done} of {total} steps done",
+  "@6987011136556418173": {
+    "description": "Getting started checklist progress for screen readers",
+    "x-files": [
+      "src/app/features/home/getting-started-ring.component.ts",
+      "src/app/features/home/getting-started.component.ts"
+    ]
+  },
   "2032543851461335019": "You're all set",
   "@2032543851461335019": {
     "description": "Getting started checklist heading once every step is done",
     "x-files": [
       "src/app/features/home/getting-started.component.html"
-    ]
-  },
-  "5508024422979239599": "Getting started",
-  "@5508024422979239599": {
-    "description": "Getting started checklist heading",
-    "x-files": [
-      "src/app/features/home/getting-started.component.html",
-      "src/app/features/shell/app-shell.component.html"
-    ]
-  },
-  "1359092845802014498": "Expand",
-  "@1359092845802014498": {
-    "description": "Button label - expand the getting started checklist",
-    "x-files": [
-      "src/app/features/home/getting-started.component.html",
-      "src/app/features/notes/note-tree-node.component.ts"
     ]
   },
   "4929778113156900100": "Collapse",
@@ -19093,13 +19392,6 @@
   "6767937122776569230": "Your setup",
   "@6767937122776569230": {
     "description": "Getting started checklist section heading for push notifications and AI agents",
-    "x-files": [
-      "src/app/features/home/getting-started.component.ts"
-    ]
-  },
-  "6987011136556418173": "{done} of {total} steps done",
-  "@6987011136556418173": {
-    "description": "Getting started checklist progress for screen readers",
     "x-files": [
       "src/app/features/home/getting-started.component.ts"
     ]
@@ -19810,9 +20102,45 @@
       "src/app/features/home/home.page.html"
     ]
   },
-  "1454365738147076673": "Focus",
-  "@1454365738147076673": {
-    "description": "Label for the home page summary tiles",
+  "8824667579927330540": "Your week",
+  "@8824667579927330540": {
+    "description": "Section heading: the agenda",
+    "x-files": [
+      "src/app/features/home/home.page.html"
+    ]
+  },
+  "8932083725957107697": "Filter your week",
+  "@8932083725957107697": {
+    "description": "Label for the segmented filter over the home agenda",
+    "x-files": [
+      "src/app/features/home/home.page.html"
+    ]
+  },
+  "3379824272695146751": "Open in My Cards",
+  "@3379824272695146751": {
+    "description": "Tooltip on the Blocked segment of the home agenda filter, which opens My Cards",
+    "x-files": [
+      "src/app/features/home/home.page.html"
+    ]
+  },
+  "7186670036066086678": "You're all clear",
+  "@7186670036066086678": {
+    "description": "Agenda empty state title",
+    "x-files": [
+      "src/app/features/home/home.page.html"
+    ]
+  },
+  "5018875913455214812": "Nothing assigned to you is due this week.",
+  "@5018875913455214812": {
+    "description": "Agenda empty state text",
+    "x-files": [
+      "src/app/features/home/home.page.html",
+      "src/app/features/home/home.page.ts"
+    ]
+  },
+  "5295434233951391811": "Nothing left in this filter",
+  "@5295434233951391811": {
+    "description": "Agenda empty state when a filter matches nothing",
     "x-files": [
       "src/app/features/home/home.page.html"
     ]
@@ -19855,41 +20183,6 @@
   "5319498438885720261": "Recent boards",
   "@5319498438885720261": {
     "description": "Section heading",
-    "x-files": [
-      "src/app/features/home/home.page.html"
-    ]
-  },
-  "8824667579927330540": "Your week",
-  "@8824667579927330540": {
-    "description": "Section heading: the agenda",
-    "x-files": [
-      "src/app/features/home/home.page.html"
-    ]
-  },
-  "7186670036066086678": "You're all clear",
-  "@7186670036066086678": {
-    "description": "Agenda empty state title",
-    "x-files": [
-      "src/app/features/home/home.page.html"
-    ]
-  },
-  "5018875913455214812": "Nothing assigned to you is due this week.",
-  "@5018875913455214812": {
-    "description": "Agenda empty state text",
-    "x-files": [
-      "src/app/features/home/home.page.html"
-    ]
-  },
-  "5295434233951391811": "Nothing left in this filter",
-  "@5295434233951391811": {
-    "description": "Agenda empty state when a filter matches nothing",
-    "x-files": [
-      "src/app/features/home/home.page.html"
-    ]
-  },
-  "872783417270232427": "Show everything",
-  "@872783417270232427": {
-    "description": "Button: clear the agenda filter",
     "x-files": [
       "src/app/features/home/home.page.html"
     ]
@@ -20126,93 +20419,58 @@
       "src/app/features/home/home.page.ts"
     ]
   },
-  "8057415091227297369": "Showing the next 7 days",
-  "@8057415091227297369": {
-    "description": "Agenda filter chip - Showing ...",
+  "7110220016513874333": "{count, plural, one {# checklist item is overdue.} other {# checklist items are overdue.}}",
+  "@7110220016513874333": {
+    "description": "Home summary sentence - checklist items past their due date",
     "x-files": [
       "src/app/features/home/home.page.ts"
     ]
   },
-  "5367955276379768539": "Showing overdue work",
-  "@5367955276379768539": {
-    "description": "Agenda filter chip - Showing ...",
+  "7068639770039194038": "{cards, plural, one {# card} other {# cards}} and {items, plural, one {# checklist item} other {# checklist items}} are overdue.",
+  "@7068639770039194038": {
+    "description": "Home summary sentence - cards and checklist items past their due date",
     "x-files": [
       "src/app/features/home/home.page.ts"
     ]
   },
-  "2557792289799912824": "Showing today",
-  "@2557792289799912824": {
-    "description": "Agenda filter chip - Showing ...",
+  "4667320529953876664": "Nothing is overdue.",
+  "@4667320529953876664": {
+    "description": "Home summary sentence when nothing is overdue",
     "x-files": [
       "src/app/features/home/home.page.ts"
     ]
   },
-  "5740950519689734215": "Showing tomorrow",
-  "@5740950519689734215": {
-    "description": "Agenda filter chip - Showing ...",
+  "8004382505035363570": "{count, plural, one {# is due today.} other {# are due today.}}",
+  "@8004382505035363570": {
+    "description": "Home summary sentence - work due today; follows a sentence about overdue cards",
     "x-files": [
       "src/app/features/home/home.page.ts"
     ]
   },
-  "6311951498298153134": "Nothing late",
-  "@6311951498298153134": {
-    "description": "Caption under the Overdue tile when nothing is late",
+  "1133631244776447474": "{count, plural, one {# is due this week.} other {# are due this week.}}",
+  "@1133631244776447474": {
+    "description": "Home summary sentence - work due in the next 7 days, today included",
     "x-files": [
       "src/app/features/home/home.page.ts"
     ]
   },
-  "1651904627152789705": "{count, plural, =0 {Due earlier today} one {Oldest is # day late} other {Oldest is # days late}}",
-  "@1651904627152789705": {
-    "description": "Caption under the Overdue tile - how late the oldest overdue item is",
+  "2549851192811498954": "Nothing is blocked.",
+  "@2549851192811498954": {
+    "description": "Home summary sentence when no assigned card is blocked",
     "x-files": [
       "src/app/features/home/home.page.ts"
     ]
   },
-  "5941807983686229576": "Nothing due today",
-  "@5941807983686229576": {
-    "description": "Caption under the Due today tile when nothing is due",
+  "1971246871163728452": "{count, plural, one {# card is blocked.} other {# cards are blocked.}}",
+  "@1971246871163728452": {
+    "description": "Home summary sentence - assigned cards waiting on another open card",
     "x-files": [
       "src/app/features/home/home.page.ts"
     ]
   },
-  "7873905377075844496": "Nothing scheduled",
-  "@7873905377075844496": {
-    "description": "Caption under the Next 7 days tile when nothing is due",
-    "x-files": [
-      "src/app/features/home/home.page.ts"
-    ]
-  },
-  "5387577109543861164": "{count, plural, other {# due tomorrow}}",
-  "@5387577109543861164": {
-    "description": "Caption under the Next 7 days tile",
-    "x-files": [
-      "src/app/features/home/home.page.ts"
-    ]
-  },
-  "4732944255657047645": "Nothing blocked",
-  "@4732944255657047645": {
-    "description": "Caption under the Blocked tile when nothing is blocked",
-    "x-files": [
-      "src/app/features/home/home.page.ts"
-    ]
-  },
-  "9081184392482026659": "None due this week",
-  "@9081184392482026659": {
-    "description": "Caption under the Blocked tile when none of the blocked cards is due within 7 days",
-    "x-files": [
-      "src/app/features/home/home.page.ts"
-    ]
-  },
-  "9002823590764692652": "{count, plural, other {# due this week}}",
-  "@9002823590764692652": {
-    "description": "Caption under the Blocked tile - blocked cards that are overdue or due within 7 days",
-    "x-files": [
-      "src/app/features/home/home.page.ts"
-    ]
-  },
-  "815776462294761985": "{count, plural, one {On # board} other {Across # boards}}",
-  "@815776462294761985": {
-    "description": "Caption under a home due tile - how many boards the due work is spread over",
+  "5690518844979225069": "Checklist item marked complete.",
+  "@5690518844979225069": {
+    "description": "Toast after marking a checklist item complete from home",
     "x-files": [
       "src/app/features/home/home.page.ts"
     ]
@@ -21983,6 +22241,13 @@
       "src/app/features/notes/note-tree-node.component.ts"
     ]
   },
+  "1359092845802014498": "Expand",
+  "@1359092845802014498": {
+    "description": "Button label - expand a note's children in the tree",
+    "x-files": [
+      "src/app/features/notes/note-tree-node.component.ts"
+    ]
+  },
   "8801947059266638733": "No notes yet",
   "@8801947059266638733": {
     "description": "Empty state in the notes tree",
@@ -22137,15 +22402,29 @@
       "src/app/features/notes/workspace-notes.page.ts"
     ]
   },
+  "4288896391391303535": "Read state",
+  "@4288896391391303535": {
+    "description": "Label for the Unread / Mentions / Agent / All notification tabs",
+    "x-files": [
+      "src/app/features/notifications/notifications-panel.component.html"
+    ]
+  },
   "4537306513720027986": "Close notifications",
   "@4537306513720027986": {
     "x-files": [
       "src/app/features/notifications/notifications-panel.component.html"
     ]
   },
-  "4288896391391303535": "Read state",
-  "@4288896391391303535": {
-    "description": "Label for the Unread / Mentions / Agent / All notification tabs",
+  "4322080161721962398": "Search cards, boards, lists…",
+  "@4322080161721962398": {
+    "description": "Placeholder for the notification search",
+    "x-files": [
+      "src/app/features/notifications/notifications-panel.component.html"
+    ]
+  },
+  "3976006691098559650": "Search notifications",
+  "@3976006691098559650": {
+    "description": "Label for the notification search",
     "x-files": [
       "src/app/features/notifications/notifications-panel.component.html"
     ]
@@ -22202,7 +22481,8 @@
   "@8949128355885341338": {
     "description": "Board filter option for a board no longer in the list",
     "x-files": [
-      "src/app/features/notifications/notifications-panel.component.html"
+      "src/app/features/notifications/notifications-panel.component.html",
+      "src/app/features/notifications/notifications-panel.component.ts"
     ]
   },
   "5909065420748260432": "Filter by user",
@@ -22222,7 +22502,8 @@
   "@3732918739448537214": {
     "description": "User filter option for a person no longer in the list",
     "x-files": [
-      "src/app/features/notifications/notifications-panel.component.html"
+      "src/app/features/notifications/notifications-panel.component.html",
+      "src/app/features/notifications/notifications-panel.component.ts"
     ]
   },
   "8156602685712437139": "All users",
@@ -22230,28 +22511,6 @@
     "description": "User filter option",
     "x-files": [
       "src/app/features/notifications/notifications-panel.component.html"
-    ]
-  },
-  "4322080161721962398": "Search cards, boards, lists…",
-  "@4322080161721962398": {
-    "description": "Placeholder for the notification search",
-    "x-files": [
-      "src/app/features/notifications/notifications-panel.component.html"
-    ]
-  },
-  "3976006691098559650": "Search notifications",
-  "@3976006691098559650": {
-    "description": "Label for the notification search",
-    "x-files": [
-      "src/app/features/notifications/notifications-panel.component.html"
-    ]
-  },
-  "7890243581592969975": "Mark all read",
-  "@7890243581592969975": {
-    "description": "Button: mark every notification as read",
-    "x-files": [
-      "src/app/features/notifications/notifications-panel.component.html",
-      "src/app/features/notifications/notifications-panel.component.ts"
     ]
   },
   "3655032270479055533": "Loading notifications",
@@ -22346,16 +22605,44 @@
       "src/app/features/notifications/notifications-panel.component.html"
     ]
   },
-  "2528963152098959244": "Card is overdue",
-  "@2528963152098959244": {
-    "description": "Notification badge",
+  "8534823880729853598": "From people",
+  "@8534823880729853598": {
+    "description": "Notifications drawer section: notifications a person caused",
     "x-files": [
       "src/app/features/notifications/notifications-panel.component.html"
     ]
   },
-  "4434165616253352152": "Your reminder",
-  "@4434165616253352152": {
-    "description": "Notification badge: a reminder you set has fired",
+  "6703807395816962138": "Nothing new. Mentions, replies and cards assigned to you land here first.",
+  "@6703807395816962138": {
+    "description": "Empty state in the From people section of the notifications drawer",
+    "x-files": [
+      "src/app/features/notifications/notifications-panel.component.html"
+    ]
+  },
+  "3657980461626804240": "Kanera reminders",
+  "@3657980461626804240": {
+    "description": "Notifications drawer section: overdue cards, reminders and other nudges Kanera sends itself",
+    "x-files": [
+      "src/app/features/notifications/notifications-panel.component.html"
+    ]
+  },
+  "797518424686360476": "No reminders. Overdue cards and reminders you set land here.",
+  "@797518424686360476": {
+    "description": "Empty state in the Kanera reminders section of the notifications drawer",
+    "x-files": [
+      "src/app/features/notifications/notifications-panel.component.html"
+    ]
+  },
+  "2254346460024184721": "Filtered to {$INTERPOLATION}",
+  "@2254346460024184721": {
+    "description": "Notifications drawer footer while a filter is on; filters is e.g. Platform Delivery · Ana",
+    "x-files": [
+      "src/app/features/notifications/notifications-panel.component.html"
+    ]
+  },
+  "4739125166643587895": "From all boards",
+  "@4739125166643587895": {
+    "description": "Notifications drawer footer when no filter is on",
     "x-files": [
       "src/app/features/notifications/notifications-panel.component.html"
     ]
@@ -22363,6 +22650,13 @@
   "5817627395439792837": "via {$AGENT}",
   "@5817627395439792837": {
     "description": "After a person's name: the change was made by their AI agent",
+    "x-files": [
+      "src/app/features/notifications/notifications-panel.component.html"
+    ]
+  },
+  "8078977192833795445": "Snooze 1 day",
+  "@8078977192833795445": {
+    "description": "Button on a notification - hide it until tomorrow",
     "x-files": [
       "src/app/features/notifications/notifications-panel.component.html"
     ]
@@ -22395,9 +22689,44 @@
       "src/app/features/notifications/notifications-panel.component.ts"
     ]
   },
-  "4663215111855593400": "Mentions ({$count})",
-  "@4663215111855593400": {
-    "description": "Notification filter tab with its unread count",
+  "7281806525483042988": "Overdue since {$date}",
+  "@7281806525483042988": {
+    "description": "Notification line - the card's due date has passed; date is e.g. 2 Dec",
+    "x-files": [
+      "src/app/features/notifications/notifications-panel.component.ts"
+    ]
+  },
+  "2528963152098959244": "Card is overdue",
+  "@2528963152098959244": {
+    "description": "Notification badge",
+    "x-files": [
+      "src/app/features/notifications/notifications-panel.component.ts"
+    ]
+  },
+  "3015833625309878982": "Checklist item overdue: {$item}",
+  "@3015833625309878982": {
+    "description": "Notification line - one of the card's checklist items is past its due date; item is its text",
+    "x-files": [
+      "src/app/features/notifications/notifications-panel.component.ts"
+    ]
+  },
+  "5034500644660024618": "Checklist item overdue",
+  "@5034500644660024618": {
+    "description": "Notification line - one of the card's checklist items is past its due date",
+    "x-files": [
+      "src/app/features/notifications/notifications-panel.component.ts"
+    ]
+  },
+  "4434165616253352152": "Your reminder",
+  "@4434165616253352152": {
+    "description": "Notification badge - a reminder you set has fired",
+    "x-files": [
+      "src/app/features/notifications/notifications-panel.component.ts"
+    ]
+  },
+  "4456957666645563124": "{days, plural, one {In progress over # day} other {In progress over # days}}",
+  "@4456957666645563124": {
+    "description": "Notification line - the card has been in its in-progress list longer than the workspace alert",
     "x-files": [
       "src/app/features/notifications/notifications-panel.component.ts"
     ]
@@ -22416,13 +22745,6 @@
       "src/app/features/notifications/notifications-panel.component.ts"
     ]
   },
-  "4386435713279180850": "Agent ({$count})",
-  "@4386435713279180850": {
-    "description": "Notification filter tab with its unread count",
-    "x-files": [
-      "src/app/features/notifications/notifications-panel.component.ts"
-    ]
-  },
   "1545595531048356531": "Agent",
   "@1545595531048356531": {
     "description": "Notification filter tab - what your AI agents did",
@@ -22433,6 +22755,13 @@
   "9170267994344590817": "What your AI agents did",
   "@9170267994344590817": {
     "description": "Tooltip on the Agent notification tab",
+    "x-files": [
+      "src/app/features/notifications/notifications-panel.component.ts"
+    ]
+  },
+  "6065811800838769591": "Couldn't change the due date. Try again.",
+  "@6065811800838769591": {
+    "description": "Toast when changing a card's due date from the notifications drawer fails",
     "x-files": [
       "src/app/features/notifications/notifications-panel.component.ts"
     ]
@@ -22482,6 +22811,20 @@
   "2715957930793692993": "Mark organisation as read",
   "@2715957930793692993": {
     "description": "Button on an organisation heading in the notifications drawer - marks every notification from that organisation as read",
+    "x-files": [
+      "src/app/features/notifications/notifications-panel.component.ts"
+    ]
+  },
+  "7890243581592969975": "Mark all read",
+  "@7890243581592969975": {
+    "description": "Tooltip on the Mark all read button",
+    "x-files": [
+      "src/app/features/notifications/notifications-panel.component.ts"
+    ]
+  },
+  "5772182636993809884": "Snooze 1 day - marks this read and sets a reminder for tomorrow morning, so the card comes back then",
+  "@5772182636993809884": {
+    "description": "Tooltip on Snooze 1 day in the notifications drawer",
     "x-files": [
       "src/app/features/notifications/notifications-panel.component.ts"
     ]
@@ -22538,13 +22881,6 @@
   "8310543531032636582": "Open card {title} ({count, plural, one {# update} other {# updates}})",
   "@8310543531032636582": {
     "description": "Label on a group of notifications about one card",
-    "x-files": [
-      "src/app/features/notifications/notifications-panel.component.ts"
-    ]
-  },
-  "3195710677539422856": "{count, plural, one {Mark # update as read} other {Mark all # updates as read}}",
-  "@3195710677539422856": {
-    "description": "Button label on a group of notifications about one card",
     "x-files": [
       "src/app/features/notifications/notifications-panel.component.ts"
     ]
@@ -23450,19 +23786,6 @@
       "src/app/features/workspace-settings/fields/fields.page.ts"
     ]
   },
-  "3695559523905300854": "{$START_TAG_STRONG}{$COUNT}{$CLOSE_TAG_STRONG} due soon",
-  "@3695559523905300854": {
-    "description": "Count of cards due in the next 24 hours in the Up next queue",
-    "x-files": [
-      "src/app/features/priorities/my-priorities-panel.component.html"
-    ]
-  },
-  "1281926949859734022": "Due in the next 24 hours",
-  "@1281926949859734022": {
-    "x-files": [
-      "src/app/features/priorities/my-priorities-panel.component.html"
-    ]
-  },
   "3509785427356471244": "Loading Up next",
   "@3509785427356471244": {
     "x-files": [
@@ -23515,6 +23838,13 @@
   "9177411226369031967": "Up next ({count, plural, one {# card} other {# cards}})",
   "@9177411226369031967": {
     "description": "Up next trigger button label with its queued card count",
+    "x-files": [
+      "src/app/features/priorities/my-priorities-panel.component.ts"
+    ]
+  },
+  "3819400856628667699": "{count, plural, one {We couldn’t change that card’s due date.} other {We couldn’t change some of those due dates.}}",
+  "@3819400856628667699": {
+    "description": "Up next error after a due date change failed",
     "x-files": [
       "src/app/features/priorities/my-priorities-panel.component.ts"
     ]
@@ -23736,6 +24066,7 @@
     "description": "Name of the global search dialog",
     "x-files": [
       "src/app/features/search/global-search-overlay.component.ts",
+      "src/app/features/shell/app-shell.component.ts",
       "src/app/shared/search-field.component.ts"
     ]
   },
@@ -24338,20 +24669,6 @@
       "src/app/features/shell/app-shell.component.html"
     ]
   },
-  "516728655836186022": "Notifications · N",
-  "@516728655836186022": {
-    "description": "Tooltip: notifications button; N is its keyboard shortcut",
-    "x-files": [
-      "src/app/features/shell/app-shell.component.html"
-    ]
-  },
-  "3939872007910134229": "Find content",
-  "@3939872007910134229": {
-    "description": "Button: open search",
-    "x-files": [
-      "src/app/features/shell/app-shell.component.html"
-    ]
-  },
   "5746058389754003822": "Starred",
   "@5746058389754003822": {
     "description": "Sidebar section heading: the user's starred boards",
@@ -24384,6 +24701,13 @@
   "@2104841930904056551": {
     "x-files": [
       "src/app/features/shell/app-shell.component.html"
+    ]
+  },
+  "3275688485795157595": "Add board",
+  "@3275688485795157595": {
+    "x-files": [
+      "src/app/features/shell/app-shell.component.html",
+      "src/app/features/workspace-settings/boards/boards.page.html"
     ]
   },
   "3837019738313777797": "Board settings",
@@ -26229,23 +26553,6 @@
       "src/app/features/workspace-settings/automations/automation-presentation.util.ts"
     ]
   },
-  "6080729278682307988": "Move to top",
-  "@6080729278682307988": {
-    "description": "Automation action summary",
-    "x-files": [
-      "src/app/features/workspace-settings/automations/automation-presentation.util.ts",
-      "src/app/features/workspace-settings/automations/automations.page.ts",
-      "src/app/shared/priority-queue/priority-queue.component.html"
-    ]
-  },
-  "645196513002746971": "Move to bottom",
-  "@645196513002746971": {
-    "description": "Automation action summary",
-    "x-files": [
-      "src/app/features/workspace-settings/automations/automation-presentation.util.ts",
-      "src/app/features/workspace-settings/automations/automations.page.ts"
-    ]
-  },
   "396989472737168774": "Set due date {$when}",
   "@396989472737168774": {
     "description": "Automation action summary, e.g. Set due date tomorrow",
@@ -27353,12 +27660,6 @@
   },
   "6847513478132889905": "Learn more about boards",
   "@6847513478132889905": {
-    "x-files": [
-      "src/app/features/workspace-settings/boards/boards.page.html"
-    ]
-  },
-  "3275688485795157595": "Add board",
-  "@3275688485795157595": {
     "x-files": [
       "src/app/features/workspace-settings/boards/boards.page.html"
     ]
@@ -30378,11 +30679,18 @@
       "src/app/shared/page-toolbar.component.ts"
     ]
   },
-  "3846010374008446719": "Show filters and sorting",
-  "@3846010374008446719": {
-    "description": "Accessible label for the phone toolbar toggle",
+  "4127199299285670863": "{count, plural, =0 {Late today} other {#d late}}",
+  "@4127199299285670863": {
+    "description": "Compact lateness of a card past its due date, e.g. 10d late",
     "x-files": [
-      "src/app/shared/page-toolbar.component.ts"
+      "src/app/shared/priority-queue/due-words.ts"
+    ]
+  },
+  "8827190059549120239": "{count, plural, =0 {Late today} one {# day late} other {# days late}}",
+  "@8827190059549120239": {
+    "description": "Lateness of a card past its due date",
+    "x-files": [
+      "src/app/shared/priority-queue/due-words.ts"
     ]
   },
   "7241245456481372895": "No list",
@@ -30390,6 +30698,13 @@
     "description": "Picker section for cards whose list is unknown",
     "x-files": [
       "src/app/shared/priority-queue/priority-add-cards.ts"
+    ]
+  },
+  "8235805970201248247": "Now",
+  "@8235805970201248247": {
+    "description": "Up next focus card heading: the card to work on now",
+    "x-files": [
+      "src/app/shared/priority-queue/priority-queue.component.html"
     ]
   },
   "1203781063868253363": "{VAR_PLURAL, plural, =1 {A card you don’t have access to} other {{INTERPOLATION} cards you don’t have access to}}",
@@ -30427,6 +30742,13 @@
       "src/app/shared/priority-queue/priority-queue.component.html"
     ]
   },
+  "8092719509713605315": "Reschedule…",
+  "@8092719509713605315": {
+    "description": "Up next banner button: move the due date of every overdue queued card",
+    "x-files": [
+      "src/app/shared/priority-queue/priority-queue.component.html"
+    ]
+  },
   "787042780457860260": "Every card you can add is already in Up next",
   "@787042780457860260": {
     "description": "Tooltip on a disabled add button; Up next is the personal priority queue",
@@ -30437,6 +30759,20 @@
   "6637058206517151929": "Add a card to Up next",
   "@6637058206517151929": {
     "description": "Tooltip; Up next is the personal priority queue",
+    "x-files": [
+      "src/app/shared/priority-queue/priority-queue.component.ts"
+    ]
+  },
+  "1597014045602086452": "In progress for {$span}",
+  "@1597014045602086452": {
+    "description": "Up next focus card, how long the card has sat in its In progress list, e.g. In Progress for 10 days",
+    "x-files": [
+      "src/app/shared/priority-queue/priority-queue.component.ts"
+    ]
+  },
+  "2718249823611743388": "{overdue, plural, other {# of {total} queued cards are overdue.}}",
+  "@2718249823611743388": {
+    "description": "Up next banner when most queued cards are overdue",
     "x-files": [
       "src/app/shared/priority-queue/priority-queue.component.ts"
     ]
@@ -31033,6 +31369,13 @@
   "930665378629554490": "Email {$name}",
   "@930665378629554490": {
     "description": "Tooltip on a mailto link",
+    "x-files": [
+      "src/app/shared/user-profile/user-profile-popover.component.ts"
+    ]
+  },
+  "1136532011434361735": "{total, plural, =0 {No cards} one {# card} other {# cards}} in {weeks, plural, one {# week} other {# weeks}}",
+  "@1136532011434361735": {
+    "description": "Profile card completed-cards count",
     "x-files": [
       "src/app/shared/user-profile/user-profile-popover.component.ts"
     ]

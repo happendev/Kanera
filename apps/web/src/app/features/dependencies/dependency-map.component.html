@@ -17,7 +17,10 @@
   }
 
   <!-- On a phone (compactControls) the scope switch and the toggles go icon-only and share one row;
-       the toggles keep their names as aria-labels, the visible words being the only name otherwise. -->
+       the toggles keep their names as aria-labels, the visible words being the only name otherwise.
+       A host that renders them in its own page toolbar (hostRendersControls) gets the templates
+       below instead, and this row keeps only the counts. -->
+  @if (!hostRendersControls()) {
   <div class="dm-controls" [class.is-compact]="compactControls()">
     @if (offersWorkspace()) {
     <k-segmented [options]="scopeOptions" [value]="scopeMode()" [showLabels]="!compactControls()" ariaLabel="Dependencies scope" i18n-ariaLabel (valueChange)="setScope($event)" />
@@ -41,7 +44,32 @@
       <span i18n="Dependencies view toggle: highlight each chain's critical path">Critical path</span>
     </button>
   </div>
+  }
 </div>
+
+<ng-template #hostControlsTemplate>
+  @if (offersWorkspace()) {
+  <k-segmented [options]="scopeOptions" [value]="scopeMode()" [showLabels]="true" ariaLabel="Dependencies scope" i18n-ariaLabel (valueChange)="setScope($event)" />
+  }
+</ng-template>
+
+<ng-template #hostDisplayTemplate>
+  <button type="button" class="k-menu-item" role="menuitemcheckbox" [attr.aria-checked]="density() === 'slim'" (click)="toggleSlim()">
+    <i class="ti ti-baseline-density-small" aria-hidden="true"></i>
+    <span i18n="Dependencies view toggle: smaller cards without labels, fields, people or dates">Slim cards</span>
+    <i class="ti ti-check k-menu-check" aria-hidden="true"></i>
+  </button>
+  <button type="button" class="k-menu-item" role="menuitemcheckbox" [attr.aria-checked]="showRelated()" (click)="toggleRelated()">
+    <i class="ti ti-link" aria-hidden="true"></i>
+    <span i18n="Dependencies view toggle: also draw relates-to links">Related</span>
+    <i class="ti ti-check k-menu-check" aria-hidden="true"></i>
+  </button>
+  <button type="button" class="k-menu-item" role="menuitemcheckbox" [attr.aria-checked]="critical()" (click)="toggleCritical()">
+    <i class="ti ti-route" aria-hidden="true"></i>
+    <span i18n="Dependencies view toggle: highlight each chain's critical path">Critical path</span>
+    <i class="ti ti-check k-menu-check" aria-hidden="true"></i>
+  </button>
+</ng-template>
 
 @if (topBottleneck(); as bottleneck) {
 @if (filter() === 'all') {

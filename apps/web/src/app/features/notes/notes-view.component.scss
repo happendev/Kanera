@@ -1,3 +1,5 @@
+@use "../../shared/toolbar-styles" as toolbar;
+
 :host {
   display: flex;
   flex-direction: column;
@@ -190,12 +192,14 @@
     bottom: 0;
     width: min(300px, 88vw);
     z-index: 300;
-    box-shadow: 4px 0 24px rgba(0, 0, 0, 0.25);
     transform: translateX(-100%);
     transition: transform var(--motion-base) cubic-bezier(0.2, 0.8, 0.2, 1);
   }
 
+  // The shadow only while open: parked off-screen, its 24px blur spilled back over the left edge of
+  // the page as a grey strip.
   .nv-shell.sidebar-open .nv-sidebar {
+    box-shadow: var(--shadow-drawer);
     transform: translateX(0);
   }
 
@@ -214,4 +218,9 @@
     margin: 8px 16px 0; // lines up with the note's 16px phone gutter
     align-self: flex-start;
   }
+}
+
+// New note as the board's page toolbar renders it (hostRendersControls): the toolbar's primary.
+.nv-host-new {
+  display: inline-flex;
 }

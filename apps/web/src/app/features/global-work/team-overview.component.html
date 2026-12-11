@@ -8,8 +8,8 @@
   <p class="overview-error"><i aria-hidden="true" class="ti ti-alert-circle"></i>{{ message }}</p>
 }
 
-<!-- Picks one teammate to look at: their panel alone, with their Up next docked beside it. A
-     horizontal strip rather than a wrapping one, so on a phone it stays one row above the panels.
+<!-- Picks one teammate to look at: their lane alone, with their Up next docked beside it. A
+     horizontal strip rather than a wrapping one, so on a phone it stays one row above the lanes.
      Only the people scroll: the guests toggle is pinned beside the scroller, since at its end it sat
      past eight chips on a phone, effectively out of sight. -->
 @if (stripPeople().length > 1 || guestCount()) {
@@ -58,22 +58,68 @@
   </nav>
 }
 
-<!-- Overview rows are copy sources: queueing never changes their assignment or workflow list. -->
-<div class="overview-grid" [class.is-focused]="focusedOverview()"
+<!-- The team at a glance, and the lanes' order. Only with everyone in view: one lane needs neither. -->
+@if (!solo() && !focusedOverview() && activePeople().length) {
+  <div class="lanes-toolbar">
+    <k-stat-bar class="lanes-summary" role="group" [columns]="4" aria-label="Team totals" i18n-aria-label="Team overview summary of every lane shown">
+      <k-stat [label]="statLabels.overdue" [value]="summary().overdue" [tone]="summary().overdue ? 'danger' : 'neutral'" />
+      <k-stat label="Stuck" i18n-label="Team overview summary: cards in progress past the workspace alert" [value]="summary().stuck" [tone]="summary().stuck ? 'warning' : 'neutral'" [tooltip]="stuckTooltip" />
+      @if (inProgressEnabled()) {
+        <!-- Neutral: only Overdue and Stuck call for attention, and paper's warm accent read as Stuck's amber. -->
+        <k-stat [label]="statLabels.inProgress" [value]="summary().inProgress" />
+      }
+      <k-stat [label]="statLabels.done" [value]="activityPending() ? null : summary().done" />
+    </k-stat-bar>
+    <label class="lanes-sort">
+      <span i18n="Team overview label before the control choosing the order of the lanes">Sort people by</span>
+      <span class="lanes-sort-field">
+        <select class="k-toolbar-trigger lanes-sort-select" (change)="setPeopleSort($any($event.target).value)">
+          @for (option of sortOptions; track option.id) {
+            <option [value]="option.id" [selected]="option.id === peopleSort()">{{ option.label }}</option>
+          }
+        </select>
+        <i aria-hidden="true" class="ti ti-chevron-down lanes-sort-caret"></i>
+      </span>
+    </label>
+  </div>
+}
+
+<!-- One lane per person: who they are, then In progress, Up next, Assigned and Completed side by
+     side, so nothing sits behind a click. How the lanes adapt to the room they get (a container
+     query, since the Up next dock narrows the page without changing the viewport) is in the
+     stylesheet. Overview rows are copy sources: queueing never changes their assignment or list. -->
+<div class="lanes" [class.is-focused]="focusedOverview()" [class.is-solo]="solo()" [style.--lane-middle]="middleColumns()"
   cdkDropList cdkDropListSortingDisabled
   [cdkDropListConnectedTo]="rowDropTargets()"
 >
+  @if (activePeople().length) {
+    <!-- The column headings, for sighted readers on a wide screen. Each section also carries its
+         own heading, which screen readers use and which shows once the lanes stack. -->
+    <div class="lane-columns" aria-hidden="true">
+      <span></span>
+      @if (inProgressEnabled()) {
+        <span class="lane-column"><ng-container i18n="Team overview section">In progress</ng-container> · {{ columnTotals().inProgress }}</span>
+      }
+      @if (anyUpNextColumn()) {
+        <span class="lane-column"><ng-container i18n="Team overview section">Up next</ng-container> · {{ columnTotals().upNext }}
+          <span class="lane-column-hint" i18n="Team overview Up next column hint">Drag to reorder</span></span>
+      }
+      <span class="lane-column" [kTooltip]="assignedTooltip()"><ng-container i18n="Team overview column: open cards not in progress or in Up next">Assigned, not queued</ng-container> · {{ columnTotals().assigned }}</span>
+      <span class="lane-column"><ng-container i18n="Profile card section heading: completed cards">Completed</ng-container>@if (!lone()) { · {{ weeksLabel(completedWeeks()) }}}</span>
+    </div>
+  }
+
   @if (!focusedOverview() && unownedRows(); as unowned) {
-    <!-- Every other panel is a person; in-progress work with no assignee would otherwise vanish. -->
-    <section class="person unowned" aria-label="In progress with no assignee" i18n-aria-label>
-      <header class="person-head">
+    <!-- Every other lane is a person; in-progress work with no assignee would otherwise vanish. -->
+    <section class="person lane unowned" aria-label="In progress with no assignee" i18n-aria-label>
+      <div class="lane-person">
         <span class="unowned-icon" aria-hidden="true"><i aria-hidden="true" class="ti ti-user-question"></i></span>
         <div class="person-id">
           <strong class="person-name" i18n="Team overview panel for unassigned work">No assignee</strong>
           <span class="person-active" i18n>In progress, but nobody owns it</span>
         </div>
-      </header>
-      <div class="section tone-progress">
+      </div>
+      <div class="section tone-progress lane-span">
         <h4
           class="section-title"
           kTooltip="Open cards in In progress lists with no assignee, longest time in progress first"
@@ -81,403 +127,335 @@
         >
           <span class="section-icon"><i aria-hidden="true" class="ti ti-progress"></i></span><ng-container i18n="Team overview section">In progress</ng-container><span class="section-count">{{ unowned.rows.length + unowned.more }}</span>
         </h4>
-        @for (row of unowned.rows; track row.card.id) {
-          <ng-container *ngTemplateOutlet="rowTpl; context: { $implicit: row }" />
-        }
+        <div class="unowned-rows">
+          @for (row of unowned.rows; track row.card.id) {
+            <ng-container *ngTemplateOutlet="rowTpl; context: { $implicit: row }" />
+          }
+        </div>
         @if (unowned.more) {
           <p class="section-more" i18n>+{{ unowned.more // i18n(ph="count") }} more with no assignee</p>
         }
       </div>
     </section>
   }
+
   @for (item of activePeople(); track item.person.userId) {
-    <section class="person" [class.is-docked]="!solo() && isDocked(item.person.userId)" [attr.aria-label]="item.person.displayName">
-      <!-- Who they are and their counts: one card of its own on a wide panel (see @container person). -->
-      <div class="person-card">
-      <header class="person-head">
-        <!-- The avatar opens their profile card, as avatars do across the app; the name is the
-             shortcut into "just this person", and again back to everyone. -->
-        <k-avatar [url]="item.person.avatarUrl" [name]="item.person.displayName" [size]="32" [userId]="item.person.userId" [profile]="true" />
-        <div class="person-id">
-          @if (solo()) {
-            <strong class="person-name">{{ item.person.displayName }}</strong>
-          } @else {
-            <button
-              type="button"
-              class="person-focus"
-              [attr.aria-pressed]="focusedOverview() !== null"
-              [kTooltip]="personChipLabel(item.person.displayName, focusedOverview() !== null)"
-              (click)="focusChanged.emit(focusedOverview() ? null : item.person.userId)"
-            >
+    @let docked = isDocked(item.person.userId);
+    <section class="person lane" [class.is-docked]="!solo() && docked" [attr.aria-label]="item.person.displayName">
+      <!-- Who they are and their counts. Each count is a toggle listing those cards in place of the
+           lane's columns. -->
+      <div class="lane-person">
+        <div class="person-head">
+          <!-- The avatar opens their profile card, as avatars do across the app; the name is the
+               shortcut into "just this person", and again back to everyone. -->
+          <k-avatar [url]="item.person.avatarUrl" [name]="item.person.displayName" [size]="28" [userId]="item.person.userId" [profile]="true" />
+          <div class="person-id">
+            @if (solo()) {
               <strong class="person-name">{{ item.person.displayName }}</strong>
-            </button>
-          }
-          <span class="person-active" [class.is-idle]="!item.lastActiveAt">
-            @if (activityPending()) {
-              <span class="k-skeleton person-active-skeleton" aria-hidden="true"></span>
-            } @else if (showLastActive(item)) {
-              {{ lastActiveLabel(item) }}
-            }
-          </span>
-        </div>
-        <!-- Folds apply to every panel, so this one button folds or unfolds the whole overview. -->
-        <button
-          type="button"
-          class="person-open"
-          [attr.aria-label]="allSectionsCollapsed() ? expandAllLabel : collapseAllLabel"
-          [kTooltip]="allSectionsCollapsed() ? expandAllLabel : collapseAllLabel"
-          (click)="toggleAllSections()"
-        >
-          <i aria-hidden="true" class="ti ti-chevron-down section-chevron" [class.is-collapsed]="allSectionsCollapsed()"></i>
-        </button>
-        <!-- On My Cards the display switch above already is the way to the viewer's board. -->
-        @if (!solo()) {
-          <button
-            type="button"
-            class="person-open"
-            [attr.aria-label]="openCardsLabel(item.person.displayName)"
-            [kTooltip]="openCardsLabel(item.person.displayName)"
-            [disabled]="!canNavigate()" (click)="personFocused.emit(item.person.userId)"
-          >
-            <i aria-hidden="true" class="ti ti-arrow-up-right"></i>
-          </button>
-        }
-      </header>
-
-      <!-- The stats are toggles: each swaps the summary below for that whole set of cards. -->
-      <k-stat-bar
-        class="person-stats"
-        role="group"
-        [columns]="item.stats.length"
-        [attr.aria-label]="cardsGroupLabel(item.person.displayName)"
-      >
-        @for (stat of item.stats; track stat.key) {
-          <!-- Past the alert, the amber lives in an hourglass rather than in the count itself: a
-               second coloured number next to red Overdue read as another, unexplained warning. A
-               tinted badge set apart from the number, since a bare glyph tight against it read as a
-               unit suffix ("4 ⏳"); not in the label, which in a team panel's quarter-width cell
-               then ellipsised to "In prog…". Named for screen readers by the stat's own tooltip,
-               which while aging is the "N in progress longer than the workspace alert" count. That
-               tooltip is the button's, so it already shows when the pointer is on the hourglass; a
-               kTooltip of its own here would stack a second bubble over the first. -->
-          <k-stat
-            [label]="stat.label"
-            [value]="stat.key === 'done' && activityPending() ? null : stat.value"
-            [tone]="stat.tone"
-            [interactive]="true"
-            [selected]="item.drillDown?.stat === stat.key"
-            [tooltip]="stat.tooltip"
-            (activated)="toggleStat(item.person.userId, stat.key)"
-          >@if (stat.aging) {<span class="stat-aging" role="img" [attr.aria-label]="stat.tooltip"><i aria-hidden="true" class="ti ti-hourglass"></i></span>}</k-stat>
-        }
-      </k-stat-bar>
-      </div>
-
-      <!-- The sections' own box, so a lone panel on a wide row can lay them out side by side
-           (see .person-sections); everywhere else it is display: contents and changes nothing. -->
-      <div class="person-sections">
-        @if (item.drillDown; as drill) {
-          <div class="section drill-down" [class]="'tone-' + drill.tone">
-            <h4 class="section-title">
-              <span class="section-icon"><i aria-hidden="true" [class]="'ti ti-' + drill.icon"></i></span>{{ drill.label }}<span class="section-count">{{ drill.rows.length + drill.more }}</span>
+            } @else {
               <button
                 type="button"
-                class="section-close"
-                aria-label="Back to summary"
-                i18n-aria-label
-                kTooltip="Back to summary"
-                i18n-kTooltip
-                (click)="toggleStat(item.person.userId, drill.stat)"
+                class="person-focus"
+                [attr.aria-pressed]="focusedOverview() !== null"
+                [kTooltip]="personChipLabel(item.person.displayName, focusedOverview() !== null)"
+                (click)="focusChanged.emit(focusedOverview() ? null : item.person.userId)"
               >
-                <i aria-hidden="true" class="ti ti-x"></i>
+                <strong class="person-name">{{ item.person.displayName }}</strong>
               </button>
-            </h4>
+            }
+            <span class="person-active" [class.is-idle]="!item.lastActiveAt">
+              @if (activityPending()) {
+                <span class="k-skeleton person-active-skeleton" aria-hidden="true"></span>
+              } @else if (showLastActive(item)) {
+                {{ lastActiveLabel(item) }}
+              }
+            </span>
+          </div>
+          <!-- On My Cards the display switch above already is the way to the viewer's board. -->
+          @if (!solo()) {
+            <button
+              type="button"
+              class="person-open"
+              [attr.aria-label]="openCardsLabel(item.person.displayName)"
+              [kTooltip]="openCardsLabel(item.person.displayName)"
+              [disabled]="!canNavigate()" (click)="personFocused.emit(item.person.userId)"
+            >
+              <i aria-hidden="true" class="ti ti-arrow-up-right"></i>
+            </button>
+          }
+        </div>
+        <div class="person-stats" role="group" [attr.aria-label]="cardsGroupLabel(item.person.displayName)">
+          <span class="person-stat-line">
+            @if (statFor(item, 'overdue'); as stat) {
+              <button type="button" class="person-stat" [class.is-danger]="item.overdue > 0" [attr.aria-pressed]="item.drillDown?.stat === 'overdue'" [kTooltip]="stat.tooltip" (click)="toggleStat(item.person.userId, 'overdue')">{{ overdueLabel(item.overdue) }}</button>
+            }
+            @if (item.inProgressTooLong) {
+              <span class="person-stat-sep" aria-hidden="true">·</span>
+              <span class="person-stuck" [kTooltip]="stuckTooltip">{{ stuckLabel(item.inProgressTooLong) }}</span>
+            }
+          </span>
+          @if (statFor(item, 'open'); as stat) {
+            <button type="button" class="person-stat" [attr.aria-pressed]="item.drillDown?.stat === 'open'" [kTooltip]="stat.tooltip" (click)="toggleStat(item.person.userId, 'open')">{{ openLabel(item.open) }}</button>
+          }
+          @if (statFor(item, 'inProgress'); as stat) {
+            <!-- One dot per card in progress, amber once it is stuck: load and its health in one glance. -->
+            <button type="button" class="person-stat person-load" [attr.aria-pressed]="item.drillDown?.stat === 'inProgress'" [kTooltip]="stat.tooltip" (click)="toggleStat(item.person.userId, 'inProgress')">
+              @if (item.pips.length) {
+                <span class="pips" aria-hidden="true">
+                  @for (stuck of item.pips; track $index) {
+                    <i class="pip" [class.is-stuck]="stuck"></i>
+                  }
+                </span>
+              }
+              <span>{{ inProgressLabel(item.inProgress) }}</span>
+            </button>
+          }
+        </div>
+      </div>
+
+      @if (item.drillDown; as drill) {
+        <div class="section drill-down lane-span" [class]="'tone-' + drill.tone">
+          <h4 class="section-title">
+            <span class="section-icon"><i aria-hidden="true" [class]="'ti ti-' + drill.icon"></i></span>{{ drill.label }}<span class="section-count">{{ drill.rows.length + drill.more }}</span>
+            <button
+              type="button"
+              class="section-close"
+              aria-label="Back to summary"
+              i18n-aria-label
+              kTooltip="Back to summary"
+              i18n-kTooltip
+              (click)="toggleStat(item.person.userId, drill.stat)"
+            >
+              <i aria-hidden="true" class="ti ti-x"></i>
+            </button>
+          </h4>
+          <div class="drill-rows">
             @for (row of drill.rows; track row.card.id) {
               <ng-container *ngTemplateOutlet="rowTpl; context: { $implicit: row }" />
             } @empty {
               <p class="section-empty">{{ drill.empty }}</p>
             }
-            @if (drill.more) {
-              <button type="button" class="section-more is-link" [disabled]="!canNavigate()" (click)="personFocused.emit(item.person.userId)">
-                @if (solo()) {
-                  <ng-container i18n="My overview drill-down link to the board display">+{{ drill.more // i18n(ph="count") }} more — open Board view</ng-container>
-                } @else {
-                  <ng-container i18n>+{{ drill.more // i18n(ph="count") }} more — open their cards</ng-container>
-                }
-              </button>
+          </div>
+          @if (drill.more) {
+            <button type="button" class="section-more is-link" [disabled]="!canNavigate()" (click)="personFocused.emit(item.person.userId)">
+              @if (solo()) {
+                <ng-container i18n="My overview drill-down link to the board display">+{{ drill.more // i18n(ph="count") }} more — open Board view</ng-container>
+              } @else {
+                <ng-container i18n>+{{ drill.more // i18n(ph="count") }} more — open their cards</ng-container>
+              }
+            </button>
+          }
+        </div>
+      } @else {
+        @if (inProgressEnabled()) {
+          <div class="section tone-progress">
+            <h4 class="section-title" [kTooltip]="inProgressTooltip()">
+              <span class="section-icon"><i aria-hidden="true" class="ti ti-progress"></i></span><ng-container i18n="Team overview section">In progress</ng-container><span class="section-count">{{ item.inProgress }}</span>
+            </h4>
+            <div class="section-rows">
+            @for (row of item.inProgressRows; track row.card.id) {
+              <ng-container *ngTemplateOutlet="rowTpl; context: { $implicit: row }" />
+            } @empty {
+              @if (hasInProgressLists()) {
+                <p class="section-empty" i18n="Team overview empty state">Nothing in progress</p>
+              } @else {
+                <p class="section-empty" i18n="Team overview empty state">No lists are marked In progress yet — mark them in workspace settings</p>
+              }
+            }
+            </div>
+            @if (item.inProgressMore) {
+              <button type="button" class="section-more is-link" (click)="openLane(item.person.userId)"><ng-container i18n="Count of further cards in a team overview section">+{{ item.inProgressMore // i18n(ph="count") }} more</ng-container></button>
             }
           </div>
-        } @else {
-          <!-- Two stacks rather than one grid: what they are on, and what they did. Each is its
-               own column once the panel is wide, so a folded section is only its heading band
-               and the next one in that column moves straight up under it. Below that width
-               both stacks are display: contents and the sections read top to bottom. -->
-          <div class="sections-group sections-now">
-            @if (inProgressEnabled()) {
-            <div class="section tone-progress">
-              <h4 class="section-title">
+        }
+
+        <!-- While this person's queue is docked beside the lane the section steps aside entirely:
+             the dock lists the same rows. -->
+        @if (item.upNext; as upNext) {
+          @if (!docked) {
+          <div class="section tone-next">
+            <h4 class="section-title">
+              <span class="section-icon"><i aria-hidden="true" class="ti ti-list-numbers"></i></span><ng-container i18n="Team overview section">Up next</ng-container>
+              <!-- Every queued card hidden from the viewer leaves nothing to list, so the section says
+                   why: a muted eye-off, visible on touch where tooltips never show, named for screen readers. -->
+              @if (upNext.total > 0 && upNext.hidden === upNext.total) {
+                <span
+                  class="section-hidden-note"
+                  role="img"
+                  aria-label="Queued cards aren’t visible to you"
+                  i18n-aria-label="Team overview Up next empty state"
+                  kTooltip="Queued cards aren’t visible to you"
+                  i18n-kTooltip="Team overview Up next empty state"
+                ><i aria-hidden="true" class="ti ti-eye-off"></i></span>
+              }
+              <span class="section-count">{{ upNext.total }}</span>
+            </h4>
+            @if (!(upNext.total > 0 && upNext.hidden === upNext.total)) {
+            <!-- Curated in place: rows reorder by dragging, a card from Assigned or another lane drops
+                 in where it is released, and each row's ··· menu does the same without a drag. The
+                 rows are written here rather than through rowTpl, because CDK ties a drag to the drop
+                 list where its template is declared. -->
+            <div
+              class="up-next-rows"
+              cdkDropList
+              [id]="upNextDropListId(item.person.userId)"
+              [cdkDropListData]="item.person.userId"
+              [cdkDropListDisabled]="!upNext.editable"
+              [cdkDropListEnterPredicate]="canEnterUpNext"
+              (cdkDropListDropped)="onUpNextDropped(item.person.userId, upNext.rows, $event)"
+            >
+            @for (row of upNext.rows; track row.card.id) {
+              <!-- The row and its menu button are siblings, since a button cannot hold one. -->
+              <div
+                class="up-next-item"
+                [class.is-editable]="!row.locked"
+                cdkDrag
+                [cdkDragData]="{ kind: 'priority', priorityId: row.priorityId, card: row.card }"
+                [cdkDragDisabled]="row.locked"
+                [cdkDragStartDelay]="dragStartDelay"
+                (cdkDragStarted)="cardDrag.start('overview-up-next')"
+                (cdkDragEnded)="cardDrag.end()"
+              >
                 <button
                   type="button"
-                  class="section-toggle"
-                  [attr.aria-expanded]="!isCollapsed('inProgress')"
-                  [kTooltip]="inProgressTooltip()"
-                  (click)="toggleSection('inProgress')"
+                  class="row"
+                  [class.is-selected]="row.card.id === selectedCardId()"
+                  (click)="cardOpened.emit(row.card)"
                 >
-                  <i aria-hidden="true" class="ti ti-chevron-down section-chevron" [class.is-collapsed]="isCollapsed('inProgress')"></i>
-                  <span class="section-icon"><i aria-hidden="true" class="ti ti-progress"></i></span><ng-container i18n="Team overview section">In progress</ng-container>
-                </button><span class="section-count">{{ item.inProgress }}</span>
-              </h4>
-              @if (!isCollapsed("inProgress")) {
-              <div class="section-rows" [class.is-expanded]="item.inProgressExpanded">
-              @for (row of item.inProgressRows; track row.card.id) {
-                <ng-container *ngTemplateOutlet="rowTpl; context: { $implicit: row }" />
-              } @empty {
-                @if (hasInProgressLists()) {
-                  <p class="section-empty" i18n="Team overview empty state">Nothing in progress</p>
-                } @else {
-                  <p class="section-empty" i18n="Team overview empty state">No lists are marked In progress yet — mark them in workspace settings</p>
-                }
-              }
-              </div>
-              @if (item.inProgressMore && !canExpand()) {
-                <p class="section-more"><ng-container i18n>+{{ item.inProgressMore // i18n(ph="count") }} more in progress</ng-container></p>
-              } @else if (item.inProgressMore) {
-                <button type="button" class="section-more is-link" [attr.aria-expanded]="item.inProgressExpanded" (click)="toggleExpanded(item.person.userId, 'inProgress')">
-                  @if (item.inProgressExpanded) {
-                    <ng-container i18n="Team overview button folding an expanded section back to its first few cards">Show less</ng-container>
-                  } @else {
-                    <ng-container i18n>+{{ item.inProgressMore // i18n(ph="count") }} more in progress</ng-container>
+                  @if (!row.locked) {
+                    <!-- A visible grip says the order is the viewer's to change. -->
+                    <i aria-hidden="true" class="ti ti-grip-vertical row-grip"></i>
                   }
+                  <ng-container *ngTemplateOutlet="rowBodyTpl; context: { $implicit: row }" />
                 </button>
-              }
-              }
-            </div>
-
-            }
-            <!-- While this person's queue is docked beside the panel the section steps aside entirely:
-                 the dock lists the same rows, and a folded stub there only repeated its Close button. -->
-            @if (item.upNext; as upNext) {
-              @if (!isDocked(item.person.userId)) {
-              <div class="section tone-next">
-                <!-- Every queued card hidden from the viewer leaves nothing to unfold, so the section is
-                     its heading line alone and says why rather than showing a row of its own. The
-                     chevron's slot stays, empty, so the column of chevrons down the panel is unbroken
-                     and the title keeps the foldable sections' axis; a glyph in that slot read as a
-                     different kind of fold. The reason is a muted eye-off after the title instead,
-                     visible on touch where tooltips never show, and named for screen readers. -->
-                @if (upNext.total > 0 && upNext.hidden === upNext.total) {
-                <h4 class="section-title">
-                  <span class="section-static">
-                    <span class="section-chevron-spacer" aria-hidden="true"></span>
-                    <span class="section-icon"><i aria-hidden="true" class="ti ti-list-numbers"></i></span><ng-container i18n="Team overview section">Up next</ng-container>
-                    <span
-                      class="section-hidden-note"
-                      role="img"
-                      aria-label="Queued cards aren’t visible to you"
-                      i18n-aria-label="Team overview Up next empty state"
-                      kTooltip="Queued cards aren’t visible to you"
-                      i18n-kTooltip="Team overview Up next empty state"
-                    ><i aria-hidden="true" class="ti ti-eye-off"></i></span>
-                  </span><span class="section-count">{{ upNext.total }}</span>
-                </h4>
-                } @else {
-                <h4 class="section-title">
+                @if (!row.locked) {
                   <button
-                  type="button"
-                  class="section-toggle"
-                  [attr.aria-expanded]="!isCollapsed('upNext')"
-                  (click)="toggleSection('upNext')"
-                >
-                  <i aria-hidden="true" class="ti ti-chevron-down section-chevron" [class.is-collapsed]="isCollapsed('upNext')"></i>
-                  <span class="section-icon"><i aria-hidden="true" class="ti ti-list-numbers"></i></span><ng-container i18n="Team overview section">Up next</ng-container>
-                </button><span class="section-count">{{ upNext.total }}</span>
-                </h4>
-                @if (!isCollapsed("upNext")) {
-                <!-- Curated in place, the only way to with everyone in view: its rows reorder by
-                     dragging, a card from the panels drops in where it is released, and each row's x
-                     takes it back out. The rows are written here rather than through rowTpl, because
-                     CDK ties a drag to the drop list where its template is declared. -->
-                <div
-                  class="up-next-rows"
-                  cdkDropList
-                  [id]="upNextDropListId(item.person.userId)"
-                  [cdkDropListData]="item.person.userId"
-                  [cdkDropListDisabled]="!upNext.editable"
-                  [cdkDropListEnterPredicate]="canEnterUpNext"
-                  (cdkDropListDropped)="onUpNextDropped(item.person.userId, upNext.rows, $event)"
-                >
-                @for (row of upNext.rows; track row.card.id) {
-                  <!-- The row and its remove button are siblings, since a button cannot hold one. -->
-                  <div
-                    class="up-next-item"
-                    [class.is-removable]="!row.locked"
-                    cdkDrag
-                    [cdkDragData]="{ kind: 'priority', priorityId: row.priorityId, card: row.card }"
-                    [cdkDragDisabled]="row.locked"
-                    [cdkDragStartDelay]="dragStartDelay"
-                    (cdkDragStarted)="cardDrag.start('overview-up-next')"
-                    (cdkDragEnded)="cardDrag.end()"
+                    type="button"
+                    class="row-menu-btn"
+                    [class.is-open]="rowMenu()?.priorityId === row.priorityId"
+                    aria-haspopup="menu"
+                    [attr.aria-expanded]="rowMenu()?.priorityId === row.priorityId"
+                    [attr.aria-label]="rowMenuLabel(row.card.title)"
+                    [kTooltip]="rowMenuLabel(row.card.title)"
+                    (click)="openRowMenu(item.person.userId, row, $event)"
                   >
-                    <button
-                      type="button"
-                      class="row"
-                      [class.is-selected]="row.card.id === selectedCardId()"
-                      (click)="cardOpened.emit(row.card)"
-                    >
-                      <ng-container *ngTemplateOutlet="rowBodyTpl; context: { $implicit: row }" />
-                    </button>
-                    @if (!row.locked) {
-                      <button
-                        type="button"
-                        class="row-remove"
-                        aria-label="Remove from Up next"
-                        i18n-aria-label="Button; Up next is the personal priority queue"
-                        kTooltip="Remove from Up next"
-                        i18n-kTooltip="Button; Up next is the personal priority queue"
-                        (click)="onUpNextRemoved(item.person.userId, row.priorityId)"
-                      >
-                        <i aria-hidden="true" class="ti ti-x"></i>
-                      </button>
-                    }
-                  </div>
-                } @empty {
-                  @if (upNext.total === 0) {
-                    <p class="section-empty" i18n="Team overview Up next empty state">Nothing queued</p>
-                  } @else {
-                    <p class="section-empty" i18n="Team overview Up next empty state">No queued cards match this search</p>
-                  }
-                }
-                </div>
-                <!-- Every visible entry is listed, so this counts only what the search or the viewer's
-                     access leaves out, keeping the section's count honest. -->
-                @if (upNext.total > upNext.rows.length && upNext.rows.length) {
-                  @if (solo()) {
-                    <p class="section-more" i18n>+{{ upNext.total - upNext.rows.length // i18n(ph="count") }} more in your queue</p>
-                  } @else {
-                    <p class="section-more" i18n>+{{ upNext.total - upNext.rows.length // i18n(ph="count") }} more in their queue</p>
-                  }
-                }
-                }
+                    <i aria-hidden="true" class="ti ti-dots"></i>
+                  </button>
                 }
               </div>
+            } @empty {
+              @if (upNext.total === 0) {
+                @if (upNext.editable) {
+                  <p class="section-empty" i18n="Team overview Up next empty state, inviting a drag">Nothing queued. Drag cards here from Assigned or another lane.</p>
+                } @else {
+                  <p class="section-empty" i18n="Team overview Up next empty state">Nothing queued</p>
+                }
+              } @else {
+                <p class="section-empty" i18n="Team overview Up next empty state">No queued cards match this search</p>
               }
             }
-
-            <div class="section tone-assigned">
-              <h4 class="section-title">
+            </div>
+            <!-- The head in the team grid opens the lane for the rest; a lone lane lists every visible
+                 entry, so this then counts only what the search or the viewer's access leaves out. -->
+            @if (upNext.more) {
+              <button type="button" class="section-more is-link" (click)="openLane(item.person.userId)"><ng-container i18n="Count of further cards in a team overview section">+{{ upNext.more // i18n(ph="count") }} more</ng-container></button>
+            } @else if (upNext.total > upNext.rows.length && upNext.rows.length) {
+              @if (solo()) {
+                <p class="section-more" i18n>+{{ upNext.total - upNext.rows.length // i18n(ph="count") }} more in your queue</p>
+              } @else {
+                <p class="section-more" i18n>+{{ upNext.total - upNext.rows.length // i18n(ph="count") }} more in their queue</p>
+              }
+            }
+            @if (upNext.editable) {
+              <span class="queue-add-anchor">
                 <button
                   type="button"
-                  class="section-toggle"
-                  [attr.aria-expanded]="!isCollapsed('assigned')"
-                  [kTooltip]="assignedTooltip()"
-                  (click)="toggleSection('assigned')"
+                  class="queue-add"
+                  [disabled]="!canQueueFor(item.person.userId)"
+                  [attr.aria-expanded]="queuePickerFor() === item.person.userId"
+                  (click)="toggleQueuePicker(item.person.userId)"
                 >
-                  <i aria-hidden="true" class="ti ti-chevron-down section-chevron" [class.is-collapsed]="isCollapsed('assigned')"></i>
-                  <span class="section-icon"><i aria-hidden="true" class="ti ti-user-check"></i></span><ng-container i18n="Team overview section">Assigned</ng-container>
-                </button><span class="section-count">{{ item.assignedTotal }}</span>
-              </h4>
-              @if (!isCollapsed("assigned")) {
-              <div class="section-rows" [class.is-expanded]="item.assignedExpanded">
-              @for (row of item.assigned; track row.card.id) {
-                <ng-container *ngTemplateOutlet="rowTpl; context: { $implicit: row }" />
-              } @empty {
-                <p class="section-empty" i18n>Nothing else assigned</p>
-              }
-              </div>
-              @if (item.assignedMore && !canExpand()) {
-                <p class="section-more"><ng-container i18n="Count of further cards in a team overview section">+{{ item.assignedMore // i18n(ph="count") }} more</ng-container></p>
-              } @else if (item.assignedMore) {
-                <button type="button" class="section-more is-link" [attr.aria-expanded]="item.assignedExpanded" (click)="toggleExpanded(item.person.userId, 'assigned')">
-                  @if (item.assignedExpanded) {
-                    <ng-container i18n="Team overview button folding an expanded section back to its first few cards">Show less</ng-container>
-                  } @else {
-                    <ng-container i18n="Count of further cards in a team overview section">+{{ item.assignedMore // i18n(ph="count") }} more</ng-container>
-                  }
+                  <i aria-hidden="true" class="ti ti-plus"></i>
+                  <span i18n="Button: add a card to the Up next queue">Add card</span>
                 </button>
-              }
-              }
-            </div>
+                @if (queuePickerFor() === item.person.userId) {
+                  <k-anchored-picker
+                    title="Add to Up next"
+                    i18n-title="Picker heading; Up next is the personal priority queue"
+                    [groups]="queuePickerGroups()"
+                    [width]="420"
+                    searchPlaceholder="Search cards…"
+                    i18n-searchPlaceholder
+                    emptyLabel="No cards can be added"
+                    i18n-emptyLabel="Picker empty state"
+                    (picked)="onQueuePicked(item.person.userId, $event)"
+                    (closed)="queuePickerFor.set(null)"
+                  />
+                }
+              </span>
+            }
+            } @else {
+              <!-- The heading is visually hidden in the lane grid, so the cell says it in words too. -->
+              <p class="section-empty is-hidden-queue"><i aria-hidden="true" class="ti ti-eye-off"></i> <span i18n="Team overview Up next empty state">Queued cards aren’t visible to you</span></p>
+            }
           </div>
-          @if (item.recent.length || item.doneRows.length || completedUserId() === item.person.userId) {
-            <div class="sections-group sections-history">
-              <!-- The picked teammate's track record, the same grid as their profile card, heading
-                   "what they did". Not for every panel: see completedUserId. -->
-              @if (completedUserId() === item.person.userId) {
-                <div class="section tone-done section-completed">
-                  <h4 class="section-title">
-                    <button
-                      type="button"
-                      class="section-toggle"
-                      [attr.aria-expanded]="!isCollapsed('completed')"
-                      [kTooltip]="completedTooltip()"
-                      (click)="toggleSection('completed')"
-                    >
-                      <i aria-hidden="true" class="ti ti-chevron-down section-chevron" [class.is-collapsed]="isCollapsed('completed')"></i>
-                      <span class="section-icon"><i aria-hidden="true" class="ti ti-calendar-stats"></i></span><ng-container i18n="Profile card section heading: completed cards">Completed</ng-container>
-                    </button>
-                    @if (completedShown(); as summary) {
-                      <span class="section-summary">{{ summary }}</span>
-                    }
-                  </h4>
-                  @if (!isCollapsed("completed")) {
-                    @if (completedFailed()) {
-                      <p class="section-empty" i18n="Team overview error: the completed-cards grid failed to load">Couldn't load activity.</p>
-                    } @else {
-                      <div class="completed-body">
-                        <k-activity-week-grid [counts]="completed()?.counts ?? null" [today]="completed()?.today ?? null" [weeks]="completed()?.weeks ?? completedHistoryWeeks" [fill]="true"
-                          [selectable]="canNavigate()"
-                          (daySelected)="completedDaySelected.emit({ userId: item.person.userId, date: $event })" />
-                      </div>
-                    }
-                  }
-                </div>
-              }
-              @if (item.recent.length) {
-                <div class="section tone-recent">
-                  <h4 class="section-title">
-                    <button
-                    type="button"
-                    class="section-toggle"
-                    [attr.aria-expanded]="!isCollapsed('recent')"
-                    [kTooltip]="recentTooltip()"
-                    (click)="toggleSection('recent')"
-                  >
-                    <i aria-hidden="true" class="ti ti-chevron-down section-chevron" [class.is-collapsed]="isCollapsed('recent')"></i>
-                    <span class="section-icon"><i aria-hidden="true" class="ti ti-activity"></i></span><ng-container i18n="Team overview section">Recently active</ng-container>
-                  </button><span class="section-count">{{ item.recent.length }}</span>
-                  </h4>
-                  @if (!isCollapsed("recent")) {
-                    @for (row of item.recent; track row.card.id) {
-                      <ng-container *ngTemplateOutlet="rowTpl; context: { $implicit: row }" />
-                    }
-                  }
-                </div>
-              }
+          }
+        } @else if (anyUpNextColumn()) {
+          <!-- Their queue is not shared with this viewer: an empty cell keeps the columns lined up. -->
+          <div class="section tone-next lane-gap" aria-hidden="true"><span>—</span></div>
+        }
 
-              @if (item.doneRows.length) {
-                <div class="section tone-done">
-                  <h4 class="section-title">
-                    <button
-                    type="button"
-                    class="section-toggle"
-                    [attr.aria-expanded]="!isCollapsed('done')"
-                    (click)="toggleSection('done')"
-                  >
-                    <i aria-hidden="true" class="ti ti-chevron-down section-chevron" [class.is-collapsed]="isCollapsed('done')"></i>
-                    <span class="section-icon"><i aria-hidden="true" class="ti ti-circle-check"></i></span><ng-container i18n="Team overview section">Recently done</ng-container>
-                  </button><span class="section-count">{{ item.done }}</span>
-                  </h4>
-                  @if (!isCollapsed("done")) {
-                    @for (row of item.doneRows; track row.card.id) {
-                      <ng-container *ngTemplateOutlet="rowTpl; context: { $implicit: row }" />
-                    }
-                  }
-                </div>
-              }
+        <div class="section tone-assigned">
+          <h4 class="section-title" [kTooltip]="assignedTooltip()">
+            <span class="section-icon"><i aria-hidden="true" class="ti ti-user-check"></i></span><ng-container i18n="Team overview section">Assigned</ng-container><span class="section-count">{{ item.assignedTotal }}</span>
+          </h4>
+          <div class="section-rows">
+          @for (row of item.assigned; track row.card.id) {
+            <ng-container *ngTemplateOutlet="rowTpl; context: { $implicit: row }" />
+          } @empty {
+            <p class="section-empty" i18n>Nothing else assigned</p>
+          }
+          </div>
+          @if (item.assignedMore) {
+            <button type="button" class="section-more is-link" (click)="openLane(item.person.userId)"><ng-container i18n="Count of further cards in a team overview section">+{{ item.assignedMore // i18n(ph="count") }} more</ng-container></button>
+          }
+        </div>
+
+        <!-- The profile card's grid, so a track record reads the same everywhere. A day opens Work
+             done on it for this person. Under it, the latest cards they finished; the caption counts
+             the whole week and lists every card in place. -->
+        <div class="section tone-done section-completed">
+          <h4 class="section-title" [kTooltip]="completedTooltip(item.person.displayName)">
+            <span class="section-icon"><i aria-hidden="true" class="ti ti-calendar-stats"></i></span><ng-container i18n="Profile card section heading: completed cards">Completed</ng-container>
+          </h4>
+          @if (completedFailed(item.person.userId)) {
+            <p class="section-empty" i18n="Team overview error: the completed-cards grid failed to load">Couldn't load activity.</p>
+          } @else {
+            <div class="completed-body">
+              <k-activity-week-grid
+                [counts]="completedFor(item.person.userId)?.counts ?? null"
+                [today]="completedFor(item.person.userId)?.today ?? null"
+                [weeks]="completedFor(item.person.userId)?.weeks ?? completedWeeks()"
+                [fill]="true"
+                [selectable]="canNavigate()"
+                (daySelected)="completedDaySelected.emit({ userId: item.person.userId, date: $event })"
+              />
             </div>
           }
-        }
-      </div>
+          @if (item.doneRows.length) {
+            <div class="section-rows completed-rows">
+            @for (row of item.doneRows; track row.card.id) {
+              <ng-container *ngTemplateOutlet="rowTpl; context: { $implicit: row }" />
+            }
+            </div>
+          }
+          @if (activityPending()) {
+            <span class="completed-caption"><span class="k-skeleton person-active-skeleton" aria-hidden="true"></span></span>
+          } @else {
+            <button type="button" class="completed-caption is-link" [attr.aria-pressed]="item.drillDown?.stat === 'done'" [kTooltip]="statFor(item, 'done')?.tooltip ?? null" (click)="toggleStat(item.person.userId, 'done')">{{ doneLabel(item.done) }}</button>
+          }
+        </div>
+      }
     </section>
   } @empty {
     @if (quietPeople().length === 0) {
@@ -519,20 +497,17 @@
     <span class="row-title-line">
       <span class="row-title">{{ row.card.title }}</span>
       @if (row.queueRank; as rank) {
-        <span class="row-queue-rank" [style.--rank-heat]="rankHeat(rank)" [kTooltip]="upNextRankLabel(rank)" role="img" [attr.aria-label]="upNextRankLabel(rank)">
-          <i aria-hidden="true" class="ti ti-list-numbers"></i>{{ rank }}
-        </span>
+        <span class="row-queue-rank" [style.--rank-heat]="rankHeat(rank)">{{ upNextRankLabel(rank) }}</span>
       }
     </span>
-    <!-- One wrapping meta line: where the card is, then its chips. A line of their own made every
-         row three lines tall; flex-wrap still drops the chips to a second line, whole, when the
-         width runs out, so they never squeeze the board or list down to an ellipsis. -->
+    <!-- One meta line: where the card is on the left, how long it has sat there or how late it is on
+         the right, where a column of lanes lines the numbers up. Wraps whole chips when the width
+         runs out, so it never squeezes the list name down to an ellipsis. -->
     <span class="row-context">
       @if (showCardKeys()) { <span class="row-card-key">{{ row.card.key }}</span> }
       @if (row.boardName) {
-        <span class="row-board">
-          <k-board-icon [icon]="row.boardIcon" [color]="row.boardColor" [size]="16" />
-          <span class="row-context-part">{{ row.boardName }}</span>
+        <span class="row-board" [kTooltip]="row.boardName">
+          <k-board-icon [icon]="row.boardIcon" [color]="row.boardColor" [size]="14" />
         </span>
       }
       @if (row.listName) {
@@ -541,27 +516,63 @@
           <span>{{ row.listName }}</span>
         </span>
       }
-      @if (row.blocked; as label) {
-        <span class="row-chip row-blocked" [kTooltip]="label" [attr.aria-label]="label">
-          <i class="ti ti-lock" aria-hidden="true"></i><ng-container i18n="card state|Tile chip - the card waits on another open card">Blocked</ng-container>
-        </span>
-      }
-      @if (row.time; as time) {
-        <span class="row-chip row-time" [class.is-running]="time.running" [class.is-aging]="time.alert" [kTooltip]="time.label" [attr.aria-label]="time.label">
-          <i aria-hidden="true" class="ti" [class.ti-progress]="time.running && !time.paused" [class.ti-clock-pause]="time.paused" [class.ti-clock]="!time.running"></i>{{ time.text }}
-        </span>
-      }
-      @if (row.due; as due) {
-        <span class="row-chip row-due" [class.overdue]="due.tone === 'overdue'" [class.due-soon]="due.tone === 'soon'">
-          <i aria-hidden="true" class="ti ti-calendar-event"></i>{{ due.text }}
-        </span>
+      @if (row.withNames) {
+        <span class="row-with">{{ row.withNames }}</span>
       }
       @if (row.note) {
         <span class="row-note">{{ row.note }}</span>
       }
+      <span class="row-end">
+        @if (row.blocked; as label) {
+          <span class="row-chip row-blocked" [kTooltip]="label" [attr.aria-label]="label">
+            <i class="ti ti-lock" aria-hidden="true"></i><ng-container i18n="card state|Tile chip - the card waits on another open card">Blocked</ng-container>
+          </span>
+        }
+        @if (row.time; as time) {
+          <span class="row-chip row-time" [class.is-running]="time.running" [class.is-aging]="time.alert" [kTooltip]="time.label" [attr.aria-label]="time.label">{{ time.text }}</span>
+        }
+        @if (row.due; as due) {
+          <span class="row-due" [class.overdue]="due.tone === 'overdue'" [class.due-soon]="due.tone === 'soon'">{{ due.text }}</span>
+        }
+      </span>
     </span>
   </span>
 </ng-template>
+
+<!-- The Up next row menu: the keyboard and touch way to everything a drag does. -->
+@if (rowMenu(); as menu) {
+  <div class="row-menu" role="menu" kMenu kAnchoredPanel [apAnchor]="menu.anchor" [apPlacement]="{ align: 'end', gap: 4, width: 'measure', minHeight: 180 }" (apDismissed)="rowMenu.set(null)">
+    <button type="button" role="menuitem" class="k-menu-item" [disabled]="isFirstQueued(menu.userId, menu.priorityId)" (click)="moveToTop()">
+      <i aria-hidden="true" class="ti ti-arrow-bar-to-up"></i>
+      <span i18n="Button: move this card (or the selected cards) to the front of the queue">Move to top</span>
+    </button>
+    <button type="button" role="menuitem" class="k-menu-item" [disabled]="isLastQueued(menu.userId, menu.priorityId)" (click)="moveToBottom()">
+      <i aria-hidden="true" class="ti ti-arrow-bar-to-down"></i>
+      <span i18n="Menu item: move this card to the end of the Up next queue">Move to bottom</span>
+    </button>
+    @if (!solo()) {
+      <!-- Queueing never changes the assignee, so only the card's other assignees can take it. -->
+      <button type="button" role="menuitem" class="k-menu-item" [class.is-active]="menu.others" [disabled]="!queueTargets().length" [attr.aria-expanded]="menu.others" (click)="showQueueForOthers()">
+        <i aria-hidden="true" class="ti ti-users"></i>
+        <span i18n="Menu item: add this card to another assignee's Up next">Queue for someone else…</span>
+        <i aria-hidden="true" class="ti k-menu-chevron" [class.ti-chevron-down]="menu.others" [class.ti-chevron-right]="!menu.others"></i>
+      </button>
+      @if (menu.others) {
+        @for (person of queueTargets(); track person.userId) {
+          <button type="button" role="menuitem" class="k-menu-item row-menu-person" (click)="queueFor(person.userId)">
+            <k-avatar [url]="person.avatarUrl" [name]="person.displayName" [size]="18" [userId]="person.userId" />
+            <span>{{ person.displayName }}</span>
+          </button>
+        }
+      }
+    }
+    <div class="k-menu-separator" role="separator"></div>
+    <button type="button" role="menuitem" class="k-menu-item row-menu-remove" (click)="removeFromMenu()">
+      <i aria-hidden="true" class="ti ti-x"></i>
+      <span i18n="Button; Up next is the personal priority queue">Remove from Up next</span>
+    </button>
+  </div>
+}
 
 <!-- Who is quiet depends on activity too, so the row waits for it rather than claiming "no recent
      activity" for someone the response is about to show. -->
@@ -590,4 +601,3 @@
     }
   </section>
 }
-

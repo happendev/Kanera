@@ -24,6 +24,7 @@ const headerKeys = [
   "requestClose", "savingCompletion", "showCardKeys", "showCardWatchButton", "sourceLists",
   "toggleActionsMenu", "toggleCardWatcherPopover", "toggleCopyToBoard", "toggleLayoutMode", "toggleMoveToBoard",
   "toggleMoveToList", "toggleReminderPopover", "watcherPopoverOpen", "workspaceId",
+  "boardMovePickerAt", "toggleBoardMovePicker",
 ] as const;
 export type CardDetailHeaderModel = Pick<CardDetailComponent, typeof headerKeys[number]>;
 
@@ -37,6 +38,7 @@ const metadataKeys = [
   "memberPickerOpen", "members", "moveToListOpen", "startDateInputValue", "startDatePickerOpen",
   "startDateText", "timelineEnabled", "toggleDueDatePicker", "toggleLabelPicker", "toggleMemberPicker",
   "toggleMoveToList", "toggleStartDatePicker", "workspaceId",
+  "boardId", "boardMovePickerAt", "canMoveToBoard", "dueDateLateText", "moveToBoard", "toggleBoardMovePicker",
 ] as const;
 export type CardDetailMetadataModel = Pick<CardDetailComponent, typeof metadataKeys[number]>;
 

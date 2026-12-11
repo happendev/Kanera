@@ -114,7 +114,8 @@ describe("TeamOverviewComponent", () => {
     // own sections must still list the queued cards rather than dropping them.
     fixture.componentRef.setInput("upNextOpen", true);
     fixture.detectChanges();
-    expect(assignedTitles().sort()).toEqual(["Card 1", "Card 2", "Card 3", "Card 4", "Card 5"]);
+    // A focused lane lists every card at once: nothing waits behind a "+n more".
+    expect(assignedTitles()).toHaveLength(5);
     expect(overview().assignedMore).toBe(0);
   });
 

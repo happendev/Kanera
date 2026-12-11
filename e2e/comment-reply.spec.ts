@@ -21,7 +21,8 @@ test("a reply lands below the quoted comment, and an open composer keeps its dra
   const detail = await openCard(page, title);
   const activityTab = detail.locator(".col-tabs").getByRole("button", { name: "Activity" });
   if (await activityTab.isVisible()) await activityTab.click();
-  await detail.getByRole("button", { name: "Comments", exact: true }).click();
+  // The tab carries its comment count ("Comments 1").
+  await detail.getByRole("button", { name: /^Comments( \d+)?$/ }).click();
   const editor = detail.locator("k-description-editor .tiptap[contenteditable='true']");
   const original = detail.locator(".comment").filter({ hasText: "Original question" });
   await expect(original).toHaveCount(1);

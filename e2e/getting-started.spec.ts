@@ -47,6 +47,19 @@ test("the getting started checklist ticks steps from real work and keeps hide an
   await expect(step("Invite your team")).toHaveClass(/is-done/);
   await expect(card.locator(".gs-count")).toHaveText(/^3\//);
 
+  // The setup ring beside the greeting folds the checklist away and opens it again, and the choice
+  // sticks on this device across a reload.
+  const setupRing = page.locator("k-getting-started-ring").getByRole("button", { name: /^Getting started, 3 of \d+ steps done/ });
+  await expect(setupRing).toHaveAttribute("aria-expanded", "true");
+  await setupRing.click();
+  await expect(card).toHaveCount(0);
+  await expect(setupRing).toHaveAttribute("aria-expanded", "false");
+  await expect(setupRing).toContainText(/Setup 3 of \d+/);
+  await page.reload();
+  await expect(card).toHaveCount(0);
+  await setupRing.click();
+  await expect(card.getByRole("heading", { name: "Getting started" })).toBeVisible();
+
   // The account menu carries the checklist's progress while it has steps left.
   const accountMenu = page.locator(".user-trigger");
   const ring = page.getByRole("menuitem", { name: /^Getting started/ });
@@ -57,15 +70,17 @@ test("the getting started checklist ticks steps from real work and keeps hide an
   // Hiding on home is stored on the account, so it stays hidden after a reload while the menu keeps it.
   await card.getByRole("button", { name: "Hide getting started" }).click();
   await expect(card).toHaveCount(0);
+  await expect(setupRing).toHaveCount(0);
   await page.goto("/");
   await expect(card).toHaveCount(0);
+  await expect(setupRing).toHaveCount(0);
   await accountMenu.click();
   await expect(ring).toBeVisible();
 
   // The × in the menu removes it for good: neither home nor the menu shows it again.
   await page.getByRole("menuitem", { name: "Remove getting started" }).click();
   await page.reload();
-  await expect(page.locator(".focus-grid")).toBeVisible();
+  await expect(page.getByRole("group", { name: "Filter your week" })).toBeVisible();
   await expect(page.locator("k-getting-started .getting-started")).toHaveCount(0);
   await accountMenu.click();
   await expect(page.getByRole("menuitem", { name: "Profile settings" })).toBeVisible();

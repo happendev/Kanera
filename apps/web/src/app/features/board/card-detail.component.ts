@@ -40,6 +40,7 @@ import { CardKeyDisplayService } from "../../shared/card-key-display.service";
 import { CompletionWarningService } from "../../shared/completion-warning.service";
 import { ConfirmService } from "../../shared/confirm.service";
 import { formatDate, formatDateTime, formatFeedTime } from "../../shared/date-format";
+import { localDateKey, parseDateKey } from "../../shared/day-key.util";
 import { DraftBannerComponent } from "../../shared/draft-banner.component";
 import { MinuteClockService } from "../../shared/minute-clock.service";
 import { PendingCustomFieldIds } from "../../shared/pending-custom-field-ids";
@@ -298,8 +299,12 @@ export class CardDetailComponent {
     await navigator.clipboard?.writeText(url).catch(() => undefined);
   }
 
+  /** The header's key chip and the ··· menu's Copy key both land here; the toast confirms the copy. */
   async copyCardKey() {
-    await navigator.clipboard?.writeText(this.card().key).catch(() => undefined);
+    this.actionsMenuOpen.set(false);
+    // A refused clipboard write stays silent, as it did before the chip existed.
+    const copied = await copyToClipboard(this.card().key).then(() => true, () => false);
+    if (copied) this.toasts.success($localize`:Toast after copying a card's key:Copied to clipboard.`, "copy");
   }
 
   async copyBranchName() {
@@ -650,6 +655,10 @@ export class CardDetailComponent {
   readonly actionsMenuPlacement = { align: "end", width: 220, maxHeight: 320, minHeight: 130, gap: 4 } as const;
   readonly copyToBoardOpen = signal(false);
   readonly moveToBoardOpen = signal(false);
+  // The caret on the board chip opens its own Move to board picker. It is tracked apart from the
+  // ··· menu's copy (moveToBoardOpen) and per spot, because the subheader and the labelled Board
+  // section both render the chip (only one is visible) and each must anchor its own picker.
+  readonly boardMovePickerAt = signal<"subheader" | "section" | null>(null);
   readonly canMoveToBoard = computed(() => this.state.workspaceKind() !== "board");
   readonly duplicating = signal(false);
   readonly savingCompletion = signal(false);
@@ -743,6 +752,12 @@ export class CardDetailComponent {
     this.copyToBoardOpen.update((v) => !v);
   }
 
+  toggleBoardMovePicker(at: "subheader" | "section", e: MouseEvent) {
+    if (!this.canMoveToBoard()) return;
+    e.stopPropagation();
+    this.boardMovePickerAt.update((current) => current === at ? null : at);
+  }
+
   toggleMoveToBoard(e: MouseEvent) {
     if (!this.canMoveToBoard()) return;
     e.stopPropagation();
@@ -791,6 +806,7 @@ export class CardDetailComponent {
   async moveToBoard(target: BoardPickerPick) {
     if (!this.canEdit() || !this.canMoveToBoard()) return;
     this.moveToBoardOpen.set(false);
+    this.boardMovePickerAt.set(null);
     this.actionsMenuOpen.set(false);
     await this.api.post(`/cards/${this.card().id}/move-to-board`, { boardId: target.boardId });
     this.toasts.success($localize`Card moved to the selected board.`, "arrow-right");
@@ -837,6 +853,7 @@ export class CardDetailComponent {
     return this.checklists().find((checklist) => checklist.items.some((item) => item.id === itemId))?.id ?? null;
   });
   readonly topLevelChecklists = computed(() => this.checklists().filter((checklist) => checklist.parentItemId === null));
+  /** Items done across the card's checklists, for the section heading. Null when there are no items. */
   readonly openItemSubChecklists = computed(() => {
     const itemId = this.openChecklistItemId();
     return itemId ? this.checklists().filter((checklist) => checklist.parentItemId === itemId) : [];
@@ -2364,6 +2381,7 @@ export class CardDetailComponent {
     if (!target?.closest(".due-picker-wrap:not(.start-picker-wrap)")) this.dueDatePickerOpen.set(false);
     if (!target?.closest(".start-picker-wrap")) this.startDatePickerOpen.set(false);
     if (!target?.closest(".cf-picker-wrap")) this.cfPickerFieldId.set(null);
+    if (!target?.closest(".card-board-chip")) this.boardMovePickerAt.set(null);
   }
 
   onDocumentKeydown(event: KeyboardEvent) {
@@ -2375,7 +2393,7 @@ export class CardDetailComponent {
       // moved into the dialog, so this does not depend on where the keypress originated.
       if (event.defaultPrevented) return;
       const anyPopoverOpen = this.moveToListOpen() || this.memberPickerOpen() || this.checklistTemplatePickerOpen() || this.checklistItemAssigneePickerId() || this.checklistItemDueDatePickerId() || this.bulkChecklistAssigneePickerId() || this.bulkChecklistDueDatePickerId() || this.labelPickerOpen() ||
-        this.dueDatePickerOpen() || this.startDatePickerOpen() || this.cfPickerFieldId() || this.actionsMenuOpen() || this.copyToBoardOpen() || this.moveToBoardOpen();
+        this.dueDatePickerOpen() || this.startDatePickerOpen() || this.cfPickerFieldId() || this.actionsMenuOpen() || this.copyToBoardOpen() || this.moveToBoardOpen() || this.boardMovePickerAt();
       if (anyPopoverOpen) {
         this.moveToListOpen.set(false);
         this.memberPickerOpen.set(false);
@@ -2391,6 +2409,7 @@ export class CardDetailComponent {
         this.actionsMenuOpen.set(false);
         this.copyToBoardOpen.set(false);
         this.moveToBoardOpen.set(false);
+        this.boardMovePickerAt.set(null);
       } else if (this.openChecklistItemId()) {
         this.closeChecklistItemDetail();
       } else {
@@ -2543,6 +2562,18 @@ export class CardDetailComponent {
   dueDateOverdue(): boolean {
     const card = this.card();
     return !card.archivedAt && !card.completedAt && isOverdue(card.dueDateLocalDate, card.dueDateSlot, card.dueDateTimezone);
+  }
+
+  /**
+   * "10 days late" beside an overdue due date, so nobody has to count back from the date. Days are
+   * whole calendar days from the due day to the viewer's today; a slot that passed earlier today
+   * reads "overdue" rather than "0 days late".
+   */
+  dueDateLateText(): string {
+    const due = this.card().dueDateLocalDate;
+    if (!due || !this.dueDateOverdue()) return "";
+    const days = Math.max(0, Math.round((parseDateKey(localDateKey(new Date())).getTime() - parseDateKey(due).getTime()) / 86_400_000));
+    return icu($localize`:Suffix on an overdue due date badge, e.g. Due 1 Dec · 10 days late:{count, plural, =0 {overdue} one {# day late} other {# days late}}`, { count: days });
   }
 
   dueDateDueSoon(): boolean {

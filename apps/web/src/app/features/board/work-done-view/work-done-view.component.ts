@@ -1,6 +1,10 @@
 import { GettingStartedService } from "../../../core/getting-started/getting-started.service";
 import { EmptyStateComponent } from "../../../shared/empty-state.component";
-import { ChangeDetectionStrategy, Component, computed, effect, inject, input, linkedSignal, output, signal, untracked } from "@angular/core";
+import { ChangeDetectionStrategy, Component, afterNextRender, computed, effect, inject, input, linkedSignal, output, signal, untracked, viewChild } from "@angular/core";
+import type { TemplateRef } from "@angular/core";
+import type { AnchoredPanelPlacement } from "../../../shared/anchored-panel";
+import { AnchoredPanelDirective } from "../../../shared/anchored-panel.directive";
+import { MenuDirective } from "../../../shared/menu.directive";
 import type {
   WorkDoneDaySummary,
   WorkDoneEvent,
@@ -143,6 +147,8 @@ function toDateInputValue(date: Date): string {
   standalone: true,
   imports: [EmptyStateComponent,
     ActivityStripComponent,
+    AnchoredPanelDirective,
+    MenuDirective,
     DateRangePickerPopover,
     SegmentedComponent,
     TooltipDirective,
@@ -224,6 +230,34 @@ export class WorkDoneViewComponent {
   readonly loading = signal(false);
   readonly error = signal<string | null>(null);
   readonly rangePickerOpen = signal(false);
+  /**
+   * On where the host places this view's controls in its own page toolbar: `controls` (the period)
+   * in its view-controls slot and `display` (Copy period as text) in its Display menu. The view's
+   * own toolbar row then stands down. The presets that row lays out as buttons sit behind the
+   * period trigger here, by their full names, so the period is one control in one slot.
+   */
+  readonly hostRendersControls = input(false);
+  private readonly hostControlsTemplate = viewChild.required<TemplateRef<unknown>>("hostControlsTemplate");
+  private readonly hostDisplayTemplate = viewChild.required<TemplateRef<unknown>>("hostDisplayTemplate");
+  private readonly hostRendered = signal(false);
+  /** Null until rendered once, so the host never renders the templates before the inputs are bound. */
+  readonly hostControls = computed(() =>
+    this.hostRendered() ? { controls: this.hostControlsTemplate(), display: this.hostDisplayTemplate() } : null,
+  );
+  readonly periodMenuOpen = signal(false);
+  readonly periodMenuPlacement: AnchoredPanelPlacement = { align: "start", gap: 4, width: 220, minHeight: 90, maxHeight: 420 };
+  readonly presetMenuOptions = [...CALENDAR_PRESET_OPTIONS, ...ROLLING_PRESET_OPTIONS];
+  /** "Last 7 days": which preset the period is, when it is one, shown after its dates. */
+  readonly periodPresetName = computed(() => {
+    const preset = this.preset();
+    const option = this.presetMenuOptions.find((candidate) => candidate.id === preset);
+    return option ? (option.tooltip ?? option.label) : null;
+  });
+  /** "5 – 11 Dec · Last 7 days": the dates, and which preset they are when they are one. */
+  readonly periodTriggerLabel = computed(() => {
+    const name = this.periodPresetName();
+    return name ? `${this.rangeLabel()} · ${name}` : this.rangeLabel();
+  });
   private readonly events = signal<WorkDoneEvent[]>([]);
   private readonly stripDays = signal<WorkDoneDaySummary[]>([]);
   /**
@@ -277,6 +311,7 @@ export class WorkDoneViewComponent {
   });
 
   constructor() {
+    afterNextRender(() => this.hostRendered.set(true));
     // Boards and My Cards both render this view, so it ticks the "View Work done" step for either.
     this.gettingStarted.noteUsed("viewWorkDone");
     // Restore the remembered period for the active layout. The report defaults to the working week

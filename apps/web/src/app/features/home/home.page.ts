@@ -17,12 +17,16 @@ import { AgentConnectCardComponent } from "../../shared/agent-connect-card/agent
 import { BoardIconComponent } from "../../shared/board-icon.component";
 import { mediaQuerySignal } from "../../shared/media-query.signal";
 import { PageHeaderComponent } from "../../shared/page-header.component";
-import { StatTileComponent } from "../../shared/stat-tile.component";
+import { ToastService } from "../../shared/toast.service";
+import { TooltipDirective } from "../../shared/tooltip.directive";
+import { CompletionWarningService } from "../../shared/completion-warning.service";
 import { UpgradePromptService } from "../../shared/upgrade-prompt.service";
 import { BoardMenuCoordinator } from "../board/board-menu-coordinator.service";
 import { PriorityQueueComponent } from "../../shared/priority-queue/priority-queue.component";
 import { StandaloneBoardCreateDialogComponent } from "../standalone-board/standalone-board-create.dialog";
 import { AgendaGroupComponent } from "./agenda-group.component";
+import type { AgendaDueDateChange } from "./agenda-item-row.component";
+import { GettingStartedRingComponent } from "./getting-started-ring.component";
 import { GettingStartedComponent } from "./getting-started.component";
 import { HomeActivityComponent } from "./home-activity.component";
 import { UpcomingRemindersComponent } from "./upcoming-reminders.component";
@@ -44,10 +48,8 @@ const TREND_DAYS_NARROW = 14;
 /** Matches MOBILE_BREAKPOINT in app-shell, where the sidebar itself moves behind a drawer. */
 const NARROW_QUERY = "(max-width: 640px)";
 
-/** Whole days from one YYYY-MM-DD wall-clock date to another, compared as dates, never instants. */
-function daysBetween(from: string, to: string): number {
-  return Math.max(0, Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000));
-}
+/** What the agenda filter can show: one due bucket, or "upcoming", every dated bucket but overdue. */
+type AgendaFilter = HomeDueBucket | "upcoming";
 
 type AccountStatusBanner = {
   kind: "free" | "trial" | "paid" | "pastDue" | "selfHosted";
@@ -75,7 +77,7 @@ const HERO_SCATTER: readonly ScatterItem[] = [
 @Component({
   selector: "k-home",
   standalone: true,
-  imports: [ActivityStripComponent, EmptyStateComponent, AgendaGroupComponent, AgentConnectCardComponent, BoardIconComponent, GettingStartedComponent, HomeActivityComponent, PageHeaderComponent, PriorityQueueComponent, RouterLink, StatTileComponent, UpcomingRemindersComponent],
+  imports: [ActivityStripComponent, EmptyStateComponent, AgendaGroupComponent, AgentConnectCardComponent, BoardIconComponent, GettingStartedComponent, GettingStartedRingComponent, HomeActivityComponent, PageHeaderComponent, PriorityQueueComponent, RouterLink, TooltipDirective, UpcomingRemindersComponent],
   // BoardMenuCoordinator owns the shared "labels compressed" preference that k-card-labels reads.
   // It is deliberately not root-provided (it holds document listeners), so every surface rendering
   // board chips provides it — same as GlobalWorkPage.
@@ -95,6 +97,8 @@ export class HomePage implements OnInit {
   private readonly router = inject(Router);
   private readonly workspaceService = inject(WorkspaceService);
   private readonly upgradePrompt = inject(UpgradePromptService);
+  private readonly toasts = inject(ToastService);
+  private readonly completionWarning = inject(CompletionWarningService);
 
   readonly state = inject(HomeState);
 
@@ -108,7 +112,6 @@ export class HomePage implements OnInit {
   readonly scatter = HERO_SCATTER;
   /** Placeholder rows for the loading skeleton; the count only has to look like the real layout. */
   readonly skeletonRows = [0, 1, 2, 3];
-  readonly skeletonTiles = [0, 1, 2, 3];
 
   readonly displayName = computed(() => this.auth.user()?.displayName ?? "");
   readonly today = signal(new Date());
@@ -300,74 +303,97 @@ export class HomePage implements OnInit {
   readonly lastBoardId = computed(() => this.recentBoards().at(0)?.id ?? null);
 
   /**
-   * Which focus tile is engaged, filtering the agenda below.
+   * The agenda filter: one segment of the control over the list is always engaged.
    *
-   * The tiles used to scroll to the agenda, which on a page this short was usually already on
-   * screen — so they looked clickable and appeared to do nothing. Filtering is a visible response
-   * every time. "upcoming" is the Next-7-days tile: every dated bucket except overdue.
+   * The pick is the viewer's; without one (or once the picked segment has emptied, say after the last
+   * overdue card is marked done) the filter falls to the most pressing segment with something in
+   * it, so the list opens on overdue work when there is any and moves on by itself once it is cleared.
    */
-  readonly focusFilter = signal<HomeDueBucket | "upcoming" | null>(null);
+  private readonly filterPick = signal<AgendaFilter | null>(null);
+
+  private readonly filterCounts = computed<Record<AgendaFilter, number>>(() => {
+    const counts = this.state.counts();
+    return {
+      overdue: this.state.overdueTotal(),
+      today: this.state.dueTodayTotal(),
+      tomorrow: counts.dueTomorrowCards + counts.dueTomorrowChecklistItems,
+      laterThisWeek: counts.dueLaterThisWeekCards + counts.dueLaterThisWeekChecklistItems,
+      upcoming: this.state.dueWithin7DaysTotal(),
+    };
+  });
+
+  readonly activeFilter = computed<AgendaFilter | null>(() => {
+    const counts = this.filterCounts();
+    const pick = this.filterPick();
+    if (pick && counts[pick] > 0) return pick;
+    // Default by the rows on the page rather than the counts: the counts are exact but the list is
+    // capped, so a count can run ahead of the rows actually here to show.
+    const buckets = new Set(this.state.groups().map((group) => group.bucket));
+    const hasRows = (filter: AgendaFilter) => filter === "upcoming" ? [...buckets].some((bucket) => bucket !== "overdue") : buckets.has(filter);
+    const order = ["overdue", "today", "upcoming"] as const;
+    return order.find(hasRows) ?? order.find((filter) => counts[filter] > 0) ?? null;
+  });
+
+  /**
+   * The control's segments. Zeros stay in place but quiet and disabled, so the control keeps one
+   * shape and a zero still answers "anything due today?". "This week" counts the next 7 days, today
+   * included, the same number the summary sentence gives.
+   */
+  readonly filterOptions = computed(() => {
+    const counts = this.filterCounts();
+    return [
+      { id: "overdue" as const, label: $localize`:Agenda filter segment - work past its due date:Overdue`, count: counts.overdue, danger: true },
+      { id: "today" as const, label: $localize`:Agenda filter segment - work due today:Today`, count: counts.today, danger: false },
+      { id: "upcoming" as const, label: $localize`:Agenda filter segment - work due in the next 7 days:This week`, count: counts.upcoming, danger: false },
+    ];
+  });
 
   readonly visibleGroups = computed(() => {
-    const filter = this.focusFilter();
+    const filter = this.activeFilter();
     const groups = this.state.groups();
     if (!filter) return groups;
     if (filter === "upcoming") return groups.filter((group) => group.bucket !== "overdue");
     return groups.filter((group) => group.bucket === filter);
   });
 
-  readonly focusFilterLabel = computed(() => {
-    const filter = this.focusFilter();
-    if (!filter) return null;
-    if (filter === "upcoming") return $localize`:Agenda filter chip - Showing ...:Showing the next 7 days`;
-    if (filter === "overdue") return $localize`:Agenda filter chip - Showing ...:Showing overdue work`;
-    if (filter === "today") return $localize`:Agenda filter chip - Showing ...:Showing today`;
-    return $localize`:Agenda filter chip - Showing ...:Showing tomorrow`;
-  });
+  /** Quick actions write to the server, so they wait for a live connection and a fresh day. */
+  readonly actionsDisabled = computed(() => !this.state.online() || this.state.cachedAt() !== null);
+  /** Rows with a quick action in flight, so a second click cannot send the write twice. */
+  readonly busyItemIds = signal<ReadonlySet<string>>(new Set());
 
-  /*
-   * One line of context under each due tile, from the agenda payload already on the page. Every
-   * tile says something even at zero, so the row keeps one shape and a quiet day still reads as
-   * an answer rather than a blank.
+  /**
+   * One line that sums up the day, from the same counts as the filter. Separate sentences, each
+   * translated whole and joined with a space; the overdue one is returned apart so it can carry the
+   * danger tone.
    */
-
-  readonly overdueCaption = computed(() => {
-    if (this.state.overdueTotal() === 0) return $localize`:Caption under the Overdue tile when nothing is late:Nothing late`;
-    const today = this.state.response().today;
-    const oldest = this.state.response().items
-      .filter((item) => item.bucket === "overdue")
-      .reduce<string | null>((min, item) => (min === null || item.dueDateLocalDate < min ? item.dueDateLocalDate : min), null);
-    if (!oldest || !today) return null;
-    // Overdue can include work due earlier today whose time slot has passed, hence the =0 case.
-    return icu($localize`:Caption under the Overdue tile - how late the oldest overdue item is:{count, plural, =0 {Due earlier today} one {Oldest is # day late} other {Oldest is # days late}}`, { count: daysBetween(oldest, today) });
-  });
-
-  readonly todayCaption = computed(() => {
-    if (this.state.dueTodayTotal() === 0) return $localize`:Caption under the Due today tile when nothing is due:Nothing due today`;
-    return this.boardSpread(this.state.response().items.filter((item) => item.bucket === "today"));
-  });
-
-  readonly weekCaption = computed(() => {
-    if (this.state.dueWithin7DaysTotal() === 0) return $localize`:Caption under the Next 7 days tile when nothing is due:Nothing scheduled`;
+  readonly summaryOverdue = computed(() => {
     const counts = this.state.counts();
-    const tomorrow = counts.dueTomorrowCards + counts.dueTomorrowChecklistItems;
-    if (tomorrow > 0) return icu($localize`:Caption under the Next 7 days tile:{count, plural, other {# due tomorrow}}`, { count: tomorrow });
-    return this.boardSpread(this.state.response().items.filter((item) => item.bucket !== "overdue"));
+    const cards = counts.overdueCards;
+    const items = counts.overdueChecklistItems;
+    if (cards + items === 0) return null;
+    if (items === 0) return icu($localize`:Report headline sentence - cards past their due date right now:{count, plural, one {# card is overdue} other {# cards are overdue}}.`, { count: cards });
+    if (cards === 0) return icu($localize`:Home summary sentence - checklist items past their due date:{count, plural, one {# checklist item is overdue.} other {# checklist items are overdue.}}`, { count: items });
+    return icu($localize`:Home summary sentence - cards and checklist items past their due date:{cards, plural, one {# card} other {# cards}} and {items, plural, one {# checklist item} other {# checklist items}} are overdue.`, { cards, items });
   });
 
-  readonly blockedCaption = computed(() => {
-    if (this.state.blockedTotal() === 0) return $localize`:Caption under the Blocked tile when nothing is blocked:Nothing blocked`;
-    const due = this.state.blockedDueWithin7Days();
-    if (due === 0) return $localize`:Caption under the Blocked tile when none of the blocked cards is due within 7 days:None due this week`;
-    return icu($localize`:Caption under the Blocked tile - blocked cards that are overdue or due within 7 days:{count, plural, other {# due this week}}`, { count: due });
+  readonly summaryRest = computed(() => {
+    const overdue = this.state.overdueTotal();
+    const today = this.state.dueTodayTotal();
+    const week = this.state.dueWithin7DaysTotal();
+    const blocked = this.state.blockedTotal();
+    if (overdue + week + blocked === 0) {
+      return $localize`:Agenda empty state text:Nothing assigned to you is due this week.`;
+    }
+    const parts: string[] = [];
+    if (overdue === 0) parts.push($localize`:Home summary sentence when nothing is overdue:Nothing is overdue.`);
+    if (today > 0) parts.push(icu($localize`:Home summary sentence - work due today; follows a sentence about overdue cards:{count, plural, one {# is due today.} other {# are due today.}}`, { count: today }));
+    // "This week" includes today, so it is only worth saying when it adds something.
+    if (week > today) parts.push(icu($localize`:Home summary sentence - work due in the next 7 days, today included:{count, plural, one {# is due this week.} other {# are due this week.}}`, { count: week }));
+    parts.push(blocked === 0
+      ? $localize`:Home summary sentence when no assigned card is blocked:Nothing is blocked.`
+      : icu($localize`:Home summary sentence - assigned cards waiting on another open card:{count, plural, one {# card is blocked.} other {# cards are blocked.}}`, { count: blocked }));
+    return parts.join(" ");
   });
-
-  /** "On 1 board" / "Across 3 boards"; null when the capped list holds none of the bucket's items. */
-  private boardSpread(items: HomeItem[]): string | null {
-    const boards = new Set(items.map((item) => item.boardId)).size;
-    if (boards === 0) return null;
-    return icu($localize`:Caption under a home due tile - how many boards the due work is spread over:{count, plural, one {On # board} other {Across # boards}}`, { count: boards });
-  }
 
   /** Narrow viewports halve the trend window; see TREND_DAYS_NARROW. */
   private readonly narrow = mediaQuerySignal(NARROW_QUERY);
@@ -427,13 +453,8 @@ export class HomePage implements OnInit {
     return boards.map((board) => board.boardName).join(", ");
   }
 
-  /** Focus tiles toggle: clicking the engaged one clears the filter rather than dead-ending. */
-  toggleFocus(filter: HomeDueBucket | "upcoming"): void {
-    this.focusFilter.update((current) => (current === filter ? null : filter));
-  }
-
-  clearFocus(): void {
-    this.focusFilter.set(null);
+  selectFilter(filter: AgendaFilter): void {
+    this.filterPick.set(filter);
   }
 
   openItem(item: HomeItem): void {
@@ -449,9 +470,53 @@ export class HomePage implements OnInit {
     });
   }
 
-  /** My Cards with only the Blocked filter on, across every board: the same set the tile counts. */
-  openBlocked(): void {
-    void this.router.navigate(["/my-cards"], { queryParams: { filter: "blocked" } });
+  /*
+   * Quick actions on overdue rows. HomeState makes the writes; the page owns the prompts and the
+   * feedback, like the Up next block below.
+   */
+
+  async completeItem(item: HomeItem): Promise<void> {
+    if (this.actionsDisabled() || this.busyItemIds().has(item.id)) return;
+    // The same advisory "still blocked" check every other completion path runs. Checklist items have
+    // no blockers of their own.
+    if (item.kind === "card" && !await this.completionWarning.allow(true, { cardIds: [item.cardId] })) return;
+    this.setBusy(item.id, true);
+    try {
+      await this.state.setItemCompleted(item, true);
+      // Undo issues the reverse write, as archiving a card does; the refetch puts the row back.
+      this.toasts.undoable({
+        message: item.kind === "card"
+          ? icu($localize`:Toast after a bulk action:{count, plural, one {# card marked complete.} other {# cards marked complete.}}`, { count: 1 })
+          : $localize`:Toast after marking a checklist item complete from home:Checklist item marked complete.`,
+        icon: "circle-check",
+        undo: () => this.state.setItemCompleted(item, false),
+      });
+    } catch {
+      this.toasts.error($localize`:Error on the Up next list:We couldn’t update that card. Nothing has changed.`);
+    } finally {
+      this.setBusy(item.id, false);
+    }
+  }
+
+  async moveItemDate(item: HomeItem, change: AgendaDueDateChange): Promise<void> {
+    if (this.actionsDisabled() || this.busyItemIds().has(item.id)) return;
+    this.setBusy(item.id, true);
+    try {
+      await this.state.setItemDueDate(item, change.value || null, change.slot);
+    } catch {
+      this.toasts.error($localize`:Error on the Up next list:We couldn’t update that card. Nothing has changed.`);
+    } finally {
+      this.setBusy(item.id, false);
+    }
+  }
+
+  private setBusy(id: string, busy: boolean): void {
+    this.busyItemIds.update((ids) => {
+      const next = new Set(ids);
+      if (busy) next.add(id);
+      else next.delete(id);
+      return next;
+    });
   }
 
   openBoard(boardId: string): void {

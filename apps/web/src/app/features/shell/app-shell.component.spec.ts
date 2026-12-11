@@ -194,6 +194,7 @@ describe("AppShellComponent board search", () => {
       teardown: vi.fn(),
       items: signal([]),
       unreadCount: signal(0),
+      unreadCardCount: signal(0),
       feedMode: signal<"unread" | "mentions" | "agent" | "all">("unread"),
       agentCounts: signal({ total: 0, unread: 0 }),
       hasAgentNotifications: signal(false),

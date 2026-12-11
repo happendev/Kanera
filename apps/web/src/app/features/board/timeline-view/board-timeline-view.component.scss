@@ -388,9 +388,12 @@
 // Label chips on their own line under the title, scaled to the key's size so they read as metadata
 // and never as controls. Names are never truncated: the bar keeps its natural width (measured by the
 // component, which widens the pane to fit the widest row), and a fourth label onwards folds into +N.
+// Clipped at the name column's edge: at max-content the chips ran on under the row's avatars.
 .tl-labels {
   align-self: flex-start;
-  width: max-content;
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
   --label-bar-gap: 0;
   --label-bar-wrap: nowrap;
   --label-chip-flex: none;
@@ -732,4 +735,38 @@
   color: var(--text-3);
   font-size: var(--text-sm);
   border-bottom: 1px solid var(--divider);
+}
+
+// Today and zoom as the board's page toolbar renders them (hostRendersControls).
+.tl-host-controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+
+  .tl-zoom {
+    display: inline-flex;
+    gap: 2px;
+  }
+}
+
+// The sheet's corner, hosted: the counts, and the touch hint under them.
+.tl-corner-notes {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.tl-corner-count {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+
+  &.is-warning { color: var(--tl-risk); }
 }

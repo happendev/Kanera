@@ -73,61 +73,6 @@
   }
 }
 
-// The compact card (see `compact` in the component): the head row alone, carrying the next step and
-// its button between the title and the progress ring. One row on a wide card; a phone-width card
-// cannot fit the title, the step, its button and two 44px controls on one line, so the step drops to
-// a second line of its own rather than ellipsing to nothing.
-.gs-next {
-  display: flex;
-  flex: 1;
-  align-items: center;
-  gap: var(--space-2);
-  min-width: 0;
-  margin-left: var(--space-3);
-
-  .gs-ring {
-    border-color: var(--accent);
-  }
-
-  .gs-action {
-    flex: none;
-    margin-left: auto;
-  }
-}
-
-.gs-next-title {
-  min-width: 0;
-  overflow: hidden;
-  color: var(--text);
-  font-size: var(--text-base);
-  font-weight: 550;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-// The next step takes the slack, so the ring and count sit beside the controls instead of being
-// pushed to the middle by their usual auto margin.
-.is-compact .gs-ring-progress {
-  margin-left: var(--space-3);
-}
-
-@container (max-width: 640px) {
-  .is-compact .gs-head {
-    flex-wrap: wrap;
-    row-gap: var(--space-2);
-  }
-
-  .is-compact .gs-ring-progress {
-    margin-left: auto;
-  }
-
-  .gs-next {
-    order: 1;
-    flex-basis: 100%;
-    margin-left: 0;
-  }
-}
-
 .gs-bar {
   position: relative;
   height: 4px;
@@ -551,8 +496,7 @@
   }
 
   .gs-inline .gs-action,
-  .gs-spotlight .gs-action,
-  .gs-next .gs-action {
+  .gs-spotlight .gs-action {
     height: 44px;
     padding: 0 14px;
   }

@@ -272,6 +272,58 @@ describe("HomePage", () => {
     expect(navigate).toHaveBeenLastCalledWith(["/b", "board-1", "c", "parent-card"], { browserUrl: "/o/0123456789ABCDEF/c/WORK-9" });
   });
 
+  it("opens on overdue work, filters by segment, and leaves zero segments disabled", async () => {
+    await render();
+
+    const segments = () => [...host().querySelectorAll<HTMLButtonElement>("button.home-filter-segment")];
+    const titles = () => [...host().querySelectorAll(".agenda-title")].map((title) => title.textContent?.trim());
+    expect(segments().map((segment) => segment.getAttribute("aria-pressed"))).toEqual(["true", "false", "false"]);
+    expect(titles()).toEqual(["Late thing"]);
+    expect(host().querySelector(".home-summary")?.textContent).toContain("1 card is overdue.");
+    expect(host().querySelector(".home-summary")?.textContent).toContain("1 is due today. 2 are due this week. 2 cards are blocked.");
+
+    segments()[2].click();
+    fixture.detectChanges();
+    expect(titles()).toEqual(["Ship the thing", "Later thing"]);
+    // Blocked leaves for My Cards: blocked work is often undated, so it is not on this agenda.
+    expect(host().querySelector<HTMLAnchorElement>("a.home-filter-segment")?.getAttribute("href")).toBe("/my-cards?filter=blocked");
+
+    fixture.destroy();
+    TestBed.resetTestingModule();
+    await render({ response: payload({ counts: { ...payload().counts, dueTodayCards: 0, dueWithin7DaysCards: 1 }, items: [item({ id: "card-overdue", cardId: "card-overdue", bucket: "overdue" }), item({ id: "card-later", cardId: "card-later", bucket: "laterThisWeek" })] }) });
+    expect(segments()[1].disabled).toBe(true);
+  });
+
+  it("completes an overdue card from its row and removes it at once", async () => {
+    const { patch } = await render();
+
+    const done = [...host().querySelectorAll<HTMLButtonElement>(".agenda-action")].find((button) => button.textContent?.includes("Done"))!;
+    done.click();
+    await settle();
+
+    expect(patch).toHaveBeenCalledWith("/cards/card-overdue/completion", { completed: true });
+    expect(text()).not.toContain("Late thing");
+  });
+
+  it("moves an overdue checklist item's date through the item-addressed route", async () => {
+    const { patch } = await render({
+      response: payload({
+        items: [item({ kind: "checklistItem", id: "item-1", cardId: "card-7", cardTitle: "Parent", title: "Late step", bucket: "overdue", dueDateLocalDate: "2026-07-20" })],
+      }),
+    });
+
+    expect(host().querySelector(".agenda-due")?.textContent?.trim()).toBe("6d late");
+    const move = [...host().querySelectorAll<HTMLButtonElement>(".agenda-action")].find((button) => button.textContent?.includes("Move date"))!;
+    move.click();
+    fixture.detectChanges();
+    host().querySelector<HTMLButtonElement>(".dp-shortcuts button")!.click();
+    fixture.detectChanges();
+    host().querySelector<HTMLButtonElement>(".dp-apply")!.click();
+    await settle();
+
+    expect(patch).toHaveBeenCalledWith("/cards/card-7/checklist-items/item-1", expect.objectContaining({ dueDateSlot: "anyTime" }));
+  });
+
   it("shows the offline banner instead of an error when a cached day is available", async () => {
     await render({
       apiFails: true,
@@ -292,12 +344,11 @@ describe("HomePage", () => {
     const chips = [...host().querySelectorAll(".recent-chip")].map((chip) => chip.textContent?.trim());
     expect(chips).toEqual(["Hiring Plan", "Roadmap"]);
     expect(text()).toContain("Recent boards");
-    // With no Up next queue, Your progress comes first under the tiles, then recent boards, then
-    // the agenda: recent boards and the tiles are both quick exits off the page.
+    // The agenda leads; with no Up next queue, Your progress follows it, then recent boards.
     const sections = [...host().querySelectorAll("section")].map((section) => section.className);
-    expect(sections.indexOf("progress-section")).toBe(sections.indexOf("focus-grid") + 1);
+    expect(sections.indexOf("agenda-section")).toBe(0);
+    expect(sections.indexOf("progress-section")).toBeGreaterThan(sections.indexOf("agenda-section"));
     expect(sections.indexOf("recent-section")).toBeGreaterThan(sections.indexOf("progress-section"));
-    expect(sections.indexOf("agenda-section")).toBe(sections.indexOf("recent-section") + 1);
   });
 
   it("shows organisation admins a trial-status banner with an upgrade action", async () => {
@@ -481,7 +532,7 @@ describe("HomePage", () => {
     });
 
     expect(text()).not.toContain("Welcome to Kanera");
-    expect(host().querySelectorAll(".stat-tile")).toHaveLength(4);
+    expect(host().querySelectorAll(".home-filter-segment")).toHaveLength(4);
     expect(host().querySelector(".agenda-panel")).not.toBeNull();
     expect(host().querySelector(".progress-panel")).not.toBeNull();
     // No visit history in this fixture, so the strip falls back to the registered board list.

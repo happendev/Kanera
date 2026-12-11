@@ -36,8 +36,10 @@
           </div>
         </div>
         @if (vm.descriptionOverflows()) {
-        <button type="button" class="show-more-btn" (click)="vm.toggleDescriptionExpanded($event)">
-          @if (vm.descriptionExpanded()) {<ng-container i18n="Button: collapse the long description">Show less</ng-container>} @else {<ng-container i18n="Button: expand the long description">Show more</ng-container>}
+        <!-- Docked to the description's bottom edge as its footer, so a long description reads as one
+             box that fades out above a single way to open it, never as a box that scrolls on its own. -->
+        <button type="button" class="show-more-btn" [class.is-expanded]="vm.descriptionExpanded()" [attr.aria-expanded]="vm.descriptionExpanded()" (click)="vm.toggleDescriptionExpanded($event)">
+          @if (vm.descriptionExpanded()) {<ng-container i18n="Button: collapse the long description">Show less</ng-container>} @else {<ng-container i18n="Button: expand the long description">Show full description</ng-container>}
           <i aria-hidden="true" class="ti" [class.ti-chevron-down]="!vm.descriptionExpanded()" [class.ti-chevron-up]="vm.descriptionExpanded()"></i>
         </button>
         }

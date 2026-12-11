@@ -1,12 +1,13 @@
-import { NgOptimizedImage } from "@angular/common";
+import { NgOptimizedImage, NgTemplateOutlet } from "@angular/common";
 import { CdkTrapFocus } from "@angular/cdk/a11y";
 import type { ElementRef} from "@angular/core";
 import { ChangeDetectionStrategy, Component, DestroyRef, HostListener, computed, effect, inject, signal, viewChild, input } from "@angular/core";
 import { Router } from "@angular/router";
 import { summariseActivityChange } from "@kanera/shared/activity-summary";
+import { DUE_DATE_SLOT_TIMES } from "@kanera/shared/due-date-slots";
 import { ACTIVITY_SUMMARY_MESSAGES } from "../../core/i18n/activity-summary.messages";
 import { cardPath } from "@kanera/shared/card-links";
-import type { WireBoardMemberUser, WireCardSummary } from "@kanera/shared/events";
+import type { WireBoardMemberUser, WireCard, WireCardSummary } from "@kanera/shared/events";
 import type { Board, BoardRole, CardLabel, CustomField, List } from "@kanera/shared/schema";
 import type { NotificationGroupBy, NotificationRow } from "@kanera/shared/dto";
 import { ApiClient, ORGANISATION_SWITCH_NAVIGATOR } from "../../core/api/api.client";
@@ -25,12 +26,16 @@ import { CardKeyDisplayService } from "../../shared/card-key-display.service";
 import { SearchFieldComponent } from "../../shared/search-field.component";
 import { SegmentedComponent, type SegmentedOption } from "../../shared/segmented.component";
 import { TooltipDirective } from "../../shared/tooltip.directive";
+import { ToastService } from "../../shared/toast.service";
 import { CardActionsMenuPopover } from "../board/card-actions-menu.popover";
+import { DatePickerPopover } from "../board/date-picker.popover";
+import { dueDateInputValue, dueDateSlotFor, type DueDateSlotSelection } from "../board/due-date.util";
 import { openCardDetailInNewTab } from "../board/card-navigation.util";
 import { BoardState } from "../board/board-state";
 import { DescriptionViewerComponent } from "../board/description-viewer.component";
-import { buildFeedEntries, type ActivityChangeSummary, type NotificationCluster, type NotificationFeedEntry } from "./notification-clusters";
-import { dayGroupLabel, formatFeedTime, formatTime } from "../../shared/date-format";
+import { buildCardRows, byCard, byCardAndDay, type ActivityChangeSummary, type NotificationCardRow } from "./notification-clusters";
+import { dayGroupLabel, formatDate, formatFeedTime, formatTime } from "../../shared/date-format";
+import { addDays, localDateKey } from "../../shared/day-key.util";
 import { icu } from "../../core/i18n/icu";
 import { AgentIconPipe } from "../../shared/agent-icon.pipe";
 
@@ -41,8 +46,8 @@ interface NotificationGroupView {
   items: NotificationRow[];
   /** Loaded unread rows in the band; a by-day band offers "mark day read" while there are any. */
   unreadIds: string[];
-  /** What actually renders: `items` projected onto rows and card+day blocks. */
-  entries: NotificationFeedEntry[];
+  /** What actually renders: `items` projected onto card rows (card+day in the history tabs). */
+  rows: CardRowView[];
   icon: string;
   /** By-board bands only: the board's Tabler icon name, drawn as its `k-board-icon` tile. */
   boardIcon: string | null;
@@ -52,14 +57,43 @@ interface NotificationGroupView {
   workspaceId: string;
 }
 
+/**
+ * What happened, worded as the card's state rather than as an event, for the notifications Kanera
+ * raises itself. The tone carries urgency: late (danger) for overdue, stuck (warning) for a card in
+ * progress too long, and the accent for a reminder the reader asked for.
+ */
+interface RowStatus {
+  tone: "late" | "stuck" | "reminder";
+  icon: string;
+  text: string;
+}
+
+/** A card row plus everything the template would otherwise recompute per change-detection pass. */
+interface CardRowView extends NotificationCardRow {
+  /** Set when the head is one of Kanera's own states; people's rows read as a sentence instead. */
+  status: RowStatus | null;
+  /** A second, different state on the same card, e.g. "· in progress over 7 days" after "Overdue since 2 Dec". */
+  extraStatus: RowStatus | null;
+  /** The card's title, or the board's for a notification about the board itself. */
+  title: string;
+  /** Move date is for overdue rows only, and only where the reader can edit the card. */
+  canMoveDate: boolean;
+}
+
 const SEARCH_DEBOUNCE_MS = 200;
+
+/** A tab's unread count for its badge: nothing at zero, capped like the bell. */
+function tabCount(count: number): string | undefined {
+  if (count <= 0) return undefined;
+  return count > 99 ? "99+" : String(count);
+}
 
 const UNKNOWN_USER = $localize`:Fallback name for a person who no longer exists:Unknown user`;
 
 @Component({
   selector: "k-notifications-panel",
   standalone: true,
-  imports: [AgentIconPipe, CdkTrapFocus, NgOptimizedImage, AvatarComponent, BoardIconComponent, SystemAvatarComponent, EmptyStateComponent, DescriptionViewerComponent, CardActionsMenuPopover, SearchFieldComponent, SegmentedComponent, TooltipDirective],
+  imports: [AgentIconPipe, CdkTrapFocus, NgOptimizedImage, NgTemplateOutlet, AvatarComponent, BoardIconComponent, SystemAvatarComponent, EmptyStateComponent, DescriptionViewerComponent, CardActionsMenuPopover, DatePickerPopover, SearchFieldComponent, SegmentedComponent, TooltipDirective],
   providers: [BoardState],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: "./notifications-panel.component.html",
@@ -77,6 +111,7 @@ export class NotificationsPanelComponent {
   private readonly sockets = inject(SocketService);
   private readonly destroyRef = inject(DestroyRef);
   private readonly bodyScrollLock = inject(BodyScrollLockService);
+  private readonly toasts = inject(ToastService);
   protected readonly showCardKeys = inject(CardKeyDisplayService).showCardKeys;
 
   // Hide an attachment thumbnail whose signed token has expired so a stale
@@ -99,6 +134,8 @@ export class NotificationsPanelComponent {
   readonly closing = signal(false);
   readonly items = this.notifications.items;
   readonly unreadCount = this.notifications.unreadCount;
+  /** The Unread inbox shows one row per card, so its count (and the bell's) counts cards. */
+  readonly unreadCardCount = this.notifications.unreadCardCount;
   readonly includeRead = this.notifications.includeRead;
   readonly feedMode = this.notifications.feedMode;
   readonly agentCounts = this.notifications.agentCounts;
@@ -144,6 +181,15 @@ export class NotificationsPanelComponent {
   // Group keys include their grouping mode (day, board, or user), so collapse
   // state can safely survive feed updates and switching between modes.
   readonly collapsedGroupKeys = signal<ReadonlySet<string>>(new Set());
+  /** The row whose Move date picker is open. */
+  readonly dateRowKey = signal<string | null>(null);
+  /** Rows with a Move date or Snooze write in flight, so a double tap can't send two. */
+  readonly busyRowKeys = signal<ReadonlySet<string>>(new Set());
+  /**
+   * Search and the board, user and grouping menus live behind one Filter button: most opens are
+   * "what's new?", and two rows of controls above the first notification pushed it half a screen down.
+   */
+  readonly filtersOpen = signal(false);
 
   private infiniteScrollObserver: IntersectionObserver | null = null;
   private drawerWasOffline = false;
@@ -169,13 +215,43 @@ export class NotificationsPanelComponent {
     // they are a cross-organisation guest. Keep the label for that genuinely ambiguous context.
     return !!activeClientId && this.displayedItems().some((notification) => notification.clientId !== activeClientId);
   });
+  /** Newest first, the order the row builder needs. */
+  private readonly orderedItems = computed(() => [...this.displayedItems()].sort((a, b) => {
+    const timeDelta = new Date(b.createdAt as unknown as string).getTime() - new Date(a.createdAt as unknown as string).getTime();
+    return timeDelta || b.id.localeCompare(a.id);
+  }));
+  /**
+   * The Unread tab is the inbox: two sections chosen by who caused the notification, one row per card.
+   * "From people" keeps the reader's bands (by day unless they chose board, person or organisation),
+   * so a busy week of watched cards stays a set of days to work through, each with its own mark-read.
+   * The other tabs are history, all bands, with a card's updates split by day.
+   */
+  readonly isInbox = computed(() => this.feedMode() === "unread");
+  private readonly inboxRows = computed(() => this.isInbox()
+    ? buildCardRows(this.orderedItems(), this.summariseRow, byCard).map((row) => this.toRowView(row))
+    : []);
+  readonly peopleRows = computed(() => this.inboxRows().filter((row) => row.section === "people"));
+  readonly kaneraRows = computed(() => this.inboxRows().filter((row) => row.section === "kanera"));
+  /**
+   * "From people" in bands. A card sits in the band of the update it leads with, its latest from a
+   * person, and carries its earlier updates with it, so a card commented on today and yesterday is
+   * one row under Today rather than one row per day.
+   */
+  readonly peopleGroups = computed<NotificationGroupView[]>(() => {
+    const bands = new Map<string, CardRowView[]>();
+    for (const row of this.peopleRows()) {
+      const key = this.notifications.groupKey(row.head);
+      const rows = bands.get(key);
+      if (rows) rows.push(row);
+      else bands.set(key, [row]);
+    }
+    return [...bands.entries()].map(([key, rows]) =>
+      this.toGroupView(key, rows.flatMap((row) => row.entries.map((entry) => entry.notification)), rows));
+  });
   readonly displayedGroups = computed<NotificationGroupView[]>(() => {
+    if (this.isInbox()) return [];
     const groups = new Map<string, NotificationRow[]>();
-    const ordered = [...this.displayedItems()].sort((a, b) => {
-      const timeDelta = new Date(b.createdAt as unknown as string).getTime() - new Date(a.createdAt as unknown as string).getTime();
-      return timeDelta || b.id.localeCompare(a.id);
-    });
-    for (const notification of ordered) {
+    for (const notification of this.orderedItems()) {
       const key = this.notifications.groupKey(notification);
       const items = groups.get(key);
       if (items) items.push(notification);
@@ -196,6 +272,17 @@ export class NotificationsPanelComponent {
   // highlight and the filtered empty state, so a user who sees an unread badge
   // but an empty drawer understands a filter is hiding the rest.
   readonly hasActiveFilters = computed(() => Boolean(this.boardFilter() || this.userFilter() || this.searchInputValue().trim()));
+  /** The footer says what the list is narrowed to, since the controls themselves are usually tucked away. */
+  readonly filterSummary = computed(() => {
+    const parts: string[] = [];
+    const boardId = this.boardFilter();
+    if (boardId) parts.push(this.availableBoards().find((board) => board.boardId === boardId)?.boardName ?? $localize`:Board filter option for a board no longer in the list:Selected board`);
+    const userId = this.userFilter();
+    if (userId) parts.push(this.availableUsers().find((user) => user.userId === userId)?.displayName ?? $localize`:User filter option for a person no longer in the list:Selected user`);
+    const query = this.searchInputValue().trim();
+    if (query) parts.push(`“${query}”`);
+    return parts.join(" · ");
+  });
   readonly hasUnresolvedUnreadMismatch = computed(() =>
     !this.includeRead() && !this.hasActiveFilters() && this.unreadCount() > 0 && this.displayedItems().length === 0,
   );
@@ -229,6 +316,7 @@ export class NotificationsPanelComponent {
       // same thing without any user action: a 25-row page can render as a
       // handful of blocks, so paging must be free to fire again immediately.
       this.displayedGroups();
+      this.inboxRows();
       this.collapsedGroupKeys();
       const loading = this.loading();
       const body = this.drawerBody()?.nativeElement;
@@ -253,18 +341,21 @@ export class NotificationsPanelComponent {
     });
   }
 
-  private toGroupView(key: string, items: NotificationRow[]): NotificationGroupView {
+  /** `rows` is given for an inbox band, whose cards are already built; the history tabs build card+day rows. */
+  private toGroupView(key: string, items: NotificationRow[], rows?: CardRowView[]): NotificationGroupView {
     const first = items[0]!;
     const activity = first.activity;
     const base = {
       key,
       // Always a *notification* count, taken from the server total where it is known: the bell
       // badge and this header count rows; sidebar board badges count distinct cards, and counting rendered blocks instead
-      // would silently under-report a busy card.
-      count: this.notifications.groupCount(key) || items.length,
+      // would silently under-report a busy card. An inbox band counts what it holds instead: the
+      // server's total for the key also takes in Kanera's reminders, which sit in their own section,
+      // and cards' earlier updates from other days.
+      count: rows ? items.length : this.notifications.groupCount(key) || items.length,
       items,
       unreadIds: items.filter((n) => !n.readAt).map((n) => n.id),
-      entries: buildFeedEntries(items, this.summariseRow),
+      rows: rows ?? buildCardRows(items, this.summariseRow, byCardAndDay).map((row) => this.toRowView(row)),
       boardIcon: null as string | null,
       iconColor: null as string | null,
       avatarUrl: null as string | null,
@@ -308,7 +399,60 @@ export class NotificationsPanelComponent {
     };
   }
 
-  /** Bound so `buildFeedEntries` can precompute each block entry's action line without a closure per row. */
+  private toRowView(row: NotificationCardRow): CardRowView {
+    const status = this.rowStatus(row.head);
+    // Only a state the lead line does not already say: an overdue card that has also sat in progress
+    // too long says both, but three "overdue" updates do not repeat themselves.
+    const extra = status
+      ? row.entries.map((entry) => this.rowStatus(entry.notification)).find((other) => other && other.tone !== status.tone && other.tone !== "reminder") ?? null
+      : null;
+    return {
+      ...row,
+      status,
+      extraStatus: extra,
+      title: row.head.cardTitle ?? row.head.boardName ?? this.untitledCardLabel,
+      canMoveDate: row.head.reason === "overdue" && !!row.head.cardId && row.head.viewerRole === "editor" && !row.head.cardArchivedAt,
+    };
+  }
+
+  /** Kanera's own states, in plain words; null for anything a person did (that reads as a sentence). */
+  private rowStatus(n: NotificationRow): RowStatus | null {
+    if (n.reason === "overdue") {
+      const due = n.cardDueDateLocalDate;
+      // "Since" only while the date is actually behind us: a read row in All can outlive a date that
+      // was moved into the future, and "Overdue since next Friday" would be nonsense.
+      return {
+        tone: "late",
+        icon: "ti ti-calendar-exclamation",
+        text: due && due < localDateKey(new Date())
+          ? $localize`:Notification line - the card's due date has passed; date is e.g. 2 Dec:Overdue since ${formatDate(due, "short")}:date:`
+          : $localize`:Notification badge:Card is overdue`,
+      };
+    }
+    if (n.reason === "checklist_item_overdue") {
+      return {
+        tone: "late",
+        icon: "ti ti-list-check",
+        text: n.checklistItemText
+          ? $localize`:Notification line - one of the card's checklist items is past its due date; item is its text:Checklist item overdue: ${n.checklistItemText}:item:`
+          : $localize`:Notification line - one of the card's checklist items is past its due date:Checklist item overdue`,
+      };
+    }
+    if (n.reason === "reminder") {
+      return { tone: "reminder", icon: "ti ti-alarm", text: $localize`:Notification badge - a reminder you set has fired:Your reminder` };
+    }
+    if (n.activity?.actorKind === "system" && n.activity.action === "inProgress:tooLong") {
+      const days = Number((n.activity.payload as { alertDays?: unknown } | null)?.alertDays) || 0;
+      return {
+        tone: "stuck",
+        icon: "ti ti-progress-alert",
+        text: icu($localize`:Notification line - the card has been in its in-progress list longer than the workspace alert:{days, plural, one {In progress over # day} other {In progress over # days}}`, { days }),
+      };
+    }
+    return null;
+  }
+
+  /** Bound so `buildCardRows` can precompute each entry's action line without a closure per row. */
   private readonly summariseRow = (row: NotificationRow): ActivityChangeSummary => this.changeSummary(row);
 
   /** Where focus came from when the drawer opened, so closing hands it back rather than to <body>. */
@@ -326,6 +470,9 @@ export class NotificationsPanelComponent {
     this.searchDebounceTimer = null;
     this.searchInputValue.set("");
     this.collapsedGroupKeys.set(new Set());
+    this.dateRowKey.set(null);
+    // openInbox clears every filter, so there is nothing for an open filter row to show.
+    this.filtersOpen.set(false);
     void this.notifications.openInbox();
   }
 
@@ -336,6 +483,7 @@ export class NotificationsPanelComponent {
   close(): void {
     if (!this.open() || this.closing()) return;
     this.closeActionsMenu();
+    this.dateRowKey.set(null);
     this.closing.set(true);
     setTimeout(() => {
       this.open.set(false);
@@ -353,6 +501,11 @@ export class NotificationsPanelComponent {
 
   @HostListener("document:keydown.escape")
   onEscape(): void {
+    // Escape closes the innermost thing first: an open date picker, not the whole drawer under it.
+    if (this.dateRowKey()) {
+      this.dateRowKey.set(null);
+      return;
+    }
     if (this.open()) this.close();
   }
 
@@ -361,28 +514,33 @@ export class NotificationsPanelComponent {
    * this reads the same as every other switch in the app; `size="sm"` keeps it inside the drawer's
    * dense toolbar grid, which a 36px control would not fit. The Mentions and Agent segments exist only
    * once the viewer has ever received such a notification: nobody should see a tab they cannot fill.
-   * Their labels carry the tab's unread count so it is visible from the Unread tab too.
+   * Each tab shows its unread count as the control's count badge (no brackets, like every other
+   * count in the app), so it is visible from the Unread tab too.
    */
   readonly readFilterOptions = computed<SegmentedOption<NotificationFeedMode>[]>(() => {
     const agentUnread = this.agentCounts().unread;
     const mentionUnread = this.mentionCounts().unread;
+    const unreadCards = this.unreadCardCount();
     return [
-      { id: "unread", label: $localize`:Notification filter tab:Unread` },
+      {
+        id: "unread",
+        // The count is of cards, the inbox's rows, so it matches the bell rather than the raw events.
+        label: $localize`:Notification filter tab:Unread`,
+        count: tabCount(unreadCards),
+      },
       ...(this.notifications.hasMentionNotifications()
         ? [{
           id: "mentions" as const,
-          label: mentionUnread > 0
-            ? $localize`:Notification filter tab with its unread count:Mentions (${mentionUnread > 99 ? "99+" : mentionUnread}:count:)`
-            : $localize`:Notification filter tab - where someone @-mentioned you:Mentions`,
+          label: $localize`:Notification filter tab - where someone @-mentioned you:Mentions`,
+          count: tabCount(mentionUnread),
           tooltip: $localize`:Tooltip on the Mentions notification tab:Where someone @-mentioned you`,
         }]
         : []),
       ...(this.notifications.hasAgentNotifications()
         ? [{
           id: "agent" as const,
-          label: agentUnread > 0
-            ? $localize`:Notification filter tab with its unread count:Agent (${agentUnread > 99 ? "99+" : agentUnread}:count:)`
-            : $localize`:Notification filter tab - what your AI agents did:Agent`,
+          label: $localize`:Notification filter tab - what your AI agents did:Agent`,
+          count: tabCount(agentUnread),
           tooltip: $localize`:Tooltip on the Agent notification tab:What your AI agents did`,
         }]
         : []),
@@ -459,28 +617,6 @@ export class NotificationsPanelComponent {
     await this.notifications.loadMore();
   }
 
-  async markRead(event: Event, id: string): Promise<void> {
-    event.stopPropagation();
-    if (!this.online()) return;
-    await this.notifications.markRead(id);
-  }
-
-  /**
-   * Per-row read toggle. A card+day block has no per-entry toggle — it is read as one thing via
-   * `markClusterRead` — but anything that clears one of a card's unread rows (this toggle on the All
-   * tab, opening the card, a board mark-read, another session) drops it from the unread feed, so a
-   * two-entry block degrades back to a plain row. That collapse is intended.
-   */
-  async toggleRead(event: Event, notification: NotificationRow): Promise<void> {
-    event.stopPropagation();
-    if (!this.online()) return;
-    if (notification.readAt) {
-      await this.notifications.markUnread(notification.id);
-    } else {
-      await this.notifications.markRead(notification.id);
-    }
-  }
-
   /**
    * Mentions get a one-tap thumbs-up (which also marks them read) so a ping can be acknowledged
    * without opening the card. Same
@@ -503,20 +639,126 @@ export class NotificationsPanelComponent {
     return notification.viewerThumbsUp ? this.removeThumbsUpLabel : this.addThumbsUpLabel;
   }
 
-  /** Clears a whole card+day block in one request. Blocks are unread-only, so there is no unread branch. */
-  async markClusterRead(event: Event, cluster: NotificationCluster): Promise<void> {
+  /** Opening a row opens its card and clears every update the row holds, not just the one it leads with. */
+  async openRow(row: NotificationCardRow, event?: MouseEvent): Promise<void> {
+    await this.openNotification(row.head, event, { readIds: row.unreadIds });
+  }
+
+  openRowInNewTab(event: MouseEvent, row: NotificationCardRow): void {
+    this.openNotificationInNewTab(event, row.head, { readIds: row.unreadIds });
+  }
+
+  /**
+   * Mark read clears the row and every update on it. A read row (the history tabs only; nothing in the
+   * inbox is read) is always a single notification, so its counterpart is a plain mark-unread.
+   */
+  async toggleRowRead(event: Event, row: NotificationCardRow): Promise<void> {
     event.stopPropagation();
     if (!this.online()) return;
-    await this.notifications.markManyRead(cluster.unreadIds);
+    if (row.unreadIds.length > 0) await this.notifications.markManyRead(row.unreadIds);
+    else await this.notifications.markUnread(row.head.id);
   }
 
-  /** Opening a block opens its card and clears every entry it holds, not just the head row. */
-  async openCluster(cluster: NotificationCluster, event?: MouseEvent): Promise<void> {
-    await this.openNotification(cluster.head, event, { readIds: cluster.unreadIds });
+  isRowBusy(key: string): boolean {
+    return this.busyRowKeys().has(key);
   }
 
-  openClusterInNewTab(event: MouseEvent, cluster: NotificationCluster): void {
-    this.openNotificationInNewTab(event, cluster.head, { readIds: cluster.unreadIds });
+  private setRowBusy(key: string, busy: boolean): void {
+    this.busyRowKeys.update((current) => {
+      const next = new Set(current);
+      if (busy) next.add(key);
+      else next.delete(key);
+      return next;
+    });
+  }
+
+  toggleMoveDate(event: Event, row: CardRowView): void {
+    event.stopPropagation();
+    this.closeActionsMenu();
+    this.dateRowKey.update((current) => (current === row.key ? null : row.key));
+  }
+
+  moveDateValue(row: CardRowView): string {
+    return dueDateInputValue(row.head.cardDueDateLocalDate);
+  }
+
+  moveDateSlot(row: CardRowView): DueDateSlotSelection {
+    return dueDateSlotFor(row.head.cardDueDateSlot);
+  }
+
+  /**
+   * Move date: the same write as the card's own due-date field. Once the card has a new date the
+   * overdue nudge has been dealt with, so the row is marked read too; nothing else would clear it,
+   * because the server only deletes overdue notifications when a card is completed or archived.
+   */
+  async moveDate(row: CardRowView, value: string, slot: DueDateSlotSelection): Promise<void> {
+    const cardId = row.head.cardId;
+    this.dateRowKey.set(null);
+    if (!cardId || !this.online() || this.isRowBusy(row.key)) return;
+    const dueDateLocalDate = value || null;
+    this.setRowBusy(row.key, true);
+    try {
+      await this.api.patch<WireCard>(`/cards/${cardId}`, { dueDateLocalDate, dueDateSlot: dueDateLocalDate ? slot : null });
+    } catch {
+      this.toasts.error($localize`:Toast when changing a card's due date from the notifications drawer fails:Couldn't change the due date. Try again.`);
+      return;
+    } finally {
+      this.setRowBusy(row.key, false);
+    }
+    await this.notifications.markManyRead(row.unreadIds);
+  }
+
+  /**
+   * Snooze 1 day, built on what already exists rather than a server-side snooze (no migration): the
+   * row's notifications are marked read, and the reader's own card reminder is set for tomorrow
+   * morning, the reminder picker's default. Tomorrow that reminder fires and the card comes back to
+   * the inbox as an unread "Your reminder" row.
+   *
+   * The reminder is written first: if it fails the row stays unread, rather than vanishing with
+   * nothing set to bring it back. One reminder per card per person, so a pending reminder that is
+   * already due sooner is left alone (it will bring the card back first); a later one is moved up.
+   */
+  async snooze(event: Event, row: CardRowView): Promise<void> {
+    event.stopPropagation();
+    const cardId = row.head.cardId;
+    if (!cardId || !this.online() || this.isRowBusy(row.key)) return;
+    const morning = DUE_DATE_SLOT_TIMES.morning;
+    const until = addDays(new Date(), 1);
+    until.setHours(morning.hour, morning.minute, 0, 0);
+    const pending = this.notifications.reminderFor(cardId);
+    const keepPending = !!pending && !pending.firedAt && new Date(pending.remindAt).getTime() <= until.getTime();
+    this.setRowBusy(row.key, true);
+    try {
+      if (!keepPending) await this.notifications.setCardReminder(cardId, until);
+    } catch {
+      this.toasts.error($localize`Couldn't set the reminder. Try again.`);
+      return;
+    } finally {
+      this.setRowBusy(row.key, false);
+    }
+    const at = pending && keepPending ? new Date(pending.remindAt) : until;
+    this.toasts.success($localize`:Toast; when is e.g. "Tomorrow, 09.00":Reminder set for ${this.reminderWhen(at)}:when:`, "alarm");
+    await this.notifications.markManyRead(row.unreadIds);
+  }
+
+  /** The reminder popover's wording, so the toast reads the same as setting it from the card. */
+  private reminderWhen(at: Date): string {
+    const today = new Date();
+    if (at.toDateString() === today.toDateString()) return $localize`:Reminder time today; time is e.g. 14.30:Today, ${formatTime(at)}:time:`;
+    if (at.toDateString() === addDays(today, 1).toDateString()) return $localize`:Reminder time tomorrow; time is e.g. 14.30:Tomorrow, ${formatTime(at)}:time:`;
+    return formatFeedTime(at);
+  }
+
+  /** Leaves the drawer for notification settings (the footer link). */
+  async openNotificationSettings(event: MouseEvent): Promise<void> {
+    if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    await this.router.navigateByUrl("/settings/notifications");
+    this.close();
+  }
+
+  toggleFilters(): void {
+    this.filtersOpen.update((open) => !open);
   }
 
   async markAllRead(): Promise<void> {
@@ -528,9 +770,17 @@ export class NotificationsPanelComponent {
     return group.unreadIds.length > 0;
   }
 
-  /** A band's own "mark read": that band under the current tab and filters, nothing else. */
+  /**
+   * A band's own "mark read": that band under the current tab and filters, nothing else. In the inbox
+   * that is exactly the rows it shows, by id: the server's read-group for the same key would also clear
+   * that day's Kanera reminders, listed in their own section below.
+   */
   async markGroupRead(group: NotificationGroupView): Promise<void> {
     if (!this.online()) return;
+    if (this.isInbox()) {
+      await this.notifications.markManyRead(group.unreadIds);
+      return;
+    }
     await this.notifications.markGroupRead(group.key, group.unreadIds);
   }
 
@@ -701,6 +951,8 @@ export class NotificationsPanelComponent {
   readonly markBoardReadLabel = $localize`:Button on a board heading in the notifications drawer - marks every notification from that board as read:Mark board as read`;
   readonly markOrganisationReadLabel = $localize`:Button on an organisation heading in the notifications drawer - marks every notification from that organisation as read:Mark organisation as read`;
   readonly markAllReadLabel = $localize`:Tooltip on the Mark all read button:Mark all read`;
+  readonly moveDateLabel = $localize`:Button on an overdue notification - pick a new due date for the card:Move date`;
+  readonly snoozeTooltip = $localize`:Tooltip on Snooze 1 day in the notifications drawer:Snooze 1 day - marks this read and sets a reminder for tomorrow morning, so the card comes back then`;
   readonly aiAgentLabel = $localize`:Fallback name for an AI agent:AI agent`;
   readonly untitledCardLabel = $localize`:Fallback title for a card without one:Untitled card`;
 
@@ -728,15 +980,20 @@ export class NotificationsPanelComponent {
     return icu($localize`:Label on a link that opens a board:Open board {board}`, { board: boardName ?? "" });
   }
 
-  openClusterLabel(cluster: NotificationCluster): string {
+  openRowLabel(row: NotificationCardRow): string {
+    if (row.entries.length < 2) return this.openNotificationLabel(row.head);
     return icu($localize`:Label on a group of notifications about one card:Open card {title} ({count, plural, one {# update} other {# updates}})`, {
-      title: cluster.head.cardTitle ?? $localize`:Fallback in "Open card ...":notification`,
-      count: cluster.entries.length,
+      title: row.head.cardTitle ?? $localize`:Fallback in "Open card ...":notification`,
+      count: row.entries.length,
     });
   }
 
-  markClusterReadLabel(cluster: NotificationCluster): string {
-    return icu($localize`:Button label on a group of notifications about one card:{count, plural, one {Mark # update as read} other {Mark all # updates as read}}`, { count: cluster.entries.length });
+  rowReadLabel(row: NotificationCardRow): string {
+    return row.unreadIds.length > 0 ? this.markReadLabel : this.markUnreadLabel;
+  }
+
+  sectionCountLabel(count: number): string {
+    return icu($localize`:Count in a notifications drawer section heading - how many cards it lists:{count, plural, one {# card} other {# cards}}`, { count });
   }
 
   groupCountLabel(count: number): string {

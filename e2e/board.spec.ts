@@ -75,6 +75,8 @@ test("a deleted standalone board leaves the sidebar even when a home refresh rea
 
   await page.unroute("**/api/home/boards");
   await page.reload();
-  await expect(page.locator("a.board-link").first()).toBeAttached();
+  // The home workspace's sidebar row comes from the same directory read as the board links, so it
+  // proves the directory loaded before the absence check below can mean anything.
+  await expect(page.locator("aside.sidebar .ws-toggle").first()).toBeAttached();
   await expect(navLink).toHaveCount(0);
 });

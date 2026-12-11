@@ -315,8 +315,10 @@
     background: color-mix(in srgb, var(--dm-blocked) 12%, transparent);
   }
 
+  // Text in the contrast-checked amber where the theme has one: the raw swatch amber, fine for an
+  // icon, read at under 3:1 as words on its own wash in light and paper.
   &.is-risk {
-    color: var(--dm-risk);
+    color: var(--color-amber-accent, var(--dm-risk));
     background: color-mix(in srgb, var(--dm-risk) 14%, transparent);
   }
 

@@ -1153,3 +1153,40 @@ button.xs {
 .run-toggle-duration {
   color: var(--text-3);
 }
+
+// Folded repeats ("added 5 checklists"): an inline text button after the sentence, and the span of
+// times on its own line where a single row's timestamp would sit. Opened, the rows hang off the
+// fold on the same rail as an agent run's.
+.fold-toggle {
+  display: inline;
+  height: auto;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--accent);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+
+  &:hover:not(:disabled) {
+    background: transparent;
+    color: var(--accent);
+    text-decoration: underline;
+  }
+
+  // An inline word cannot grow, so an invisible halo supplies the 44px touch target.
+  @media (hover: none), (pointer: coarse), (any-pointer: coarse) {
+    position: relative;
+
+    &::after {
+      content: "";
+      position: absolute;
+      inset: calc(50% - 22px) -8px;
+    }
+  }
+}
+
+.fold-span {
+  align-self: flex-start;
+}

@@ -4,7 +4,6 @@ import { NgTemplateOutlet } from "@angular/common";
 import { RouterLink } from "@angular/router";
 import type { GettingStartedStep } from "@kanera/shared/dto";
 import { ApiClient } from "../../core/api/api.client";
-import { STORAGE_KEYS } from "../../core/browser/browser-contracts";
 import { TOUCH_ONLY_QUERY } from "../../core/browser/input-modality";
 import { GettingStartedService } from "../../core/getting-started/getting-started.service";
 import { icu } from "../../core/i18n/icu";
@@ -15,6 +14,7 @@ import { mediaQuerySignal } from "../../shared/media-query.signal";
 import { ToastService } from "../../shared/toast.service";
 import { ScratchpadService } from "../scratchpad/scratchpad.service";
 import { TooltipDirective } from "../../shared/tooltip.directive";
+import { GettingStartedLayout } from "./getting-started-layout.service";
 
 /** How a step is taken: a link to where it happens, or an action right here on the card. */
 type StepAction =
@@ -32,24 +32,6 @@ interface StepView {
   text: string;
   actionLabel: string;
   action: StepAction | null;
-}
-
-/**
- * Past this share of steps done, the card starts as one compact row (progress, the next step and its
- * button) rather than the full checklist: by then the viewer knows the card, and twenty-odd rows of
- * mostly ticked steps are what push the focus tiles and Up next below the fold.
- */
-const AUTO_COMPACT_SHARE = 0.4;
-
-type LayoutPreference = "expanded" | "collapsed";
-
-function readLayoutPreference(): LayoutPreference | null {
-  try {
-    const stored = localStorage.getItem(STORAGE_KEYS.GETTING_STARTED_LAYOUT);
-    return stored === "expanded" || stored === "collapsed" ? stored : null;
-  } catch {
-    return null;
-  }
 }
 
 /** The palette shortcut as this platform writes it: "⌘K" on Apple devices, "Ctrl+K" elsewhere. */
@@ -231,18 +213,11 @@ export class GettingStartedComponent implements OnInit, OnDestroy {
     icu($localize`:Getting started checklist progress for screen readers:{done} of {total} steps done`, { done: this.doneCount(), total: this.steps().length }));
 
   /**
-   * The viewer's own expand or collapse, which always wins and sticks on this device; without one the
-   * card compacts itself past AUTO_COMPACT_SHARE. A finished checklist never compacts: "You're all
-   * set" is its whole message.
+   * Folded into home's setup ring (GettingStartedRingComponent), which is the toggle. The panel stays
+   * mounted while folded so it keeps loading the state and tracking which steps were open.
    */
-  private readonly layoutPreference = signal<LayoutPreference | null>(readLayoutPreference());
-  readonly compact = computed(() => {
-    if (this.allDone()) return false;
-    const preference = this.layoutPreference();
-    if (preference) return preference === "collapsed";
-    const total = this.steps().length;
-    return total > 0 && this.doneCount() / total > AUTO_COMPACT_SHARE;
-  });
+  private readonly layout = inject(GettingStartedLayout);
+  readonly collapsed = this.layout.collapsed;
 
   /**
    * Whether the phone chip strip has chips past its trailing edge, which fades that edge. Only then:
@@ -287,14 +262,8 @@ export class GettingStartedComponent implements OnInit, OnDestroy {
     this.chipsOverflow.set(!!el && el.scrollLeft + el.clientWidth < el.scrollWidth - 1);
   }
 
-  toggleCompact(): void {
-    const next: LayoutPreference = this.compact() ? "expanded" : "collapsed";
-    this.layoutPreference.set(next);
-    try {
-      localStorage.setItem(STORAGE_KEYS.GETTING_STARTED_LAYOUT, next);
-    } catch {
-      // Private mode or blocked storage: the choice holds for this visit only.
-    }
+  collapse(): void {
+    this.layout.toggle();
   }
 
   ngOnInit(): void {

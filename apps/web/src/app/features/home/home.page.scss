@@ -171,61 +171,138 @@
   letter-spacing: var(--tracking-tight);
 }
 
-// ─── Focus tiles ────────────────────────────────────────────────────────────
+// ─── Summary ────────────────────────────────────────────────────────────────
 
-// Page-local column count: four tiles, one row.
-.focus-grid {
+// The day in one sentence, under the greeting. Lifted over the scatter like the header itself.
+.home-summary {
+  position: relative;
+  z-index: 1;
+  margin: var(--space-2) 0 0;
+  color: var(--text-3);
+  font-size: var(--text-md);
+  line-height: 1.45;
+}
+
+.home-summary-overdue {
+  color: var(--danger);
+  font-weight: 600;
+}
+
+// Headings that structure the page for screen readers where a visible one would only repeat the
+// control under it.
+.home-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+// ─── Agenda filter ──────────────────────────────────────────────────────────
+
+// The four counts as one segmented control over the agenda. The track and raised-pill treatment are
+// k-segmented's (a recessed --surface-2 track, the active segment on --surface), restated here
+// because these segments carry a count, the Blocked segment is a link out to My Cards, and an
+// overdue count wears the danger tone; k-segmented is a plain one-of-n switch.
+.agenda-section {
+  display: grid;
+  gap: 10px;
+}
+
+.home-filter {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 10px;
-}
-
-// ─── Agenda ─────────────────────────────────────────────────────────────────
-
-.agenda-heading {
-  display: flex;
-  align-items: baseline;
-  gap: 10px;
-  flex-wrap: wrap;
-}
-
-.focus-clear {
-  height: auto;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  margin-bottom: 10px;
-  padding: 3px 6px 3px 9px;
-  color: var(--text-muted);
+  gap: 2px;
+  padding: 3px;
   background: var(--surface-2);
   border: 1px solid var(--border);
-  border-radius: 999px;
-  font-size: var(--text-xs);
-  font-weight: 600;
-
-  &:hover {
-    color: var(--text);
-    border-color: var(--border-strong);
-  }
-
-  > i {
-    font-size: var(--text-base);
-  }
+  border-radius: var(--radius-lg);
 }
 
-.focus-clear-x {
+.home-filter-segment {
+  height: var(--h-lg);
+  min-width: 0;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 16px;
-  height: 16px;
-  background: var(--surface);
-  border-radius: 50%;
+  gap: 8px;
+  padding: 0 10px;
+  color: var(--text-3);
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+  font-size: var(--text-sm);
+  font-weight: 500;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: color var(--motion-fast), background var(--motion-fast);
 
-  i {
-    font-size: var(--text-xs);
+  > span:first-child {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  // Restated: the global button reset floods every button with accent on hover.
+  &:hover:not(:disabled):not(.is-static) {
+    color: var(--text);
+    background: var(--surface-hover);
+  }
+
+  &.is-active,
+  &.is-active:hover:not(:disabled) {
+    color: var(--text);
+    background: var(--surface);
+    border-color: var(--border);
+    box-shadow: var(--shadow-sm);
+    font-weight: 600;
+  }
+
+  &.is-danger {
+    color: var(--danger);
+  }
+
+  &.is-danger.is-active,
+  &.is-danger.is-active:hover:not(:disabled) {
+    color: var(--danger);
+    background: var(--danger-soft);
+    border-color: transparent;
+    box-shadow: none;
+  }
+
+  // Zeros stay in place but say nothing loudly.
+  &.is-zero,
+  &:disabled {
+    color: var(--text-muted);
+    cursor: default;
+    opacity: 1;
+  }
+
+  &.is-link > i {
+    color: var(--text-muted);
+    font-size: var(--text-sm);
   }
 }
+
+.home-filter-count {
+  flex: none;
+  color: inherit;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+
+  .is-zero > & {
+    font-weight: 500;
+  }
+}
+
+@media (hover: none), (pointer: coarse), (any-pointer: coarse) {
+  .home-filter-segment {
+    height: 44px;
+  }
+}
+
+// ─── Agenda ─────────────────────────────────────────────────────────────────
 
 .agenda-panel {
   display: grid;
@@ -467,8 +544,8 @@
   gap: var(--space-5);
 }
 
-.skeleton-tile {
-  height: 84px;
+.skeleton-filter {
+  height: var(--h-lg);
   border-radius: var(--radius-lg);
 }
 
@@ -867,11 +944,6 @@
 // ─── Responsive ─────────────────────────────────────────────────────────────
 
 @container (max-width: 900px) {
-  // Two-by-two, never one column: four stacked tiles read as a wall rather than a summary.
-  .focus-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
   .progress-panel {
     grid-template-columns: 1fr;
     align-items: start;
@@ -890,10 +962,22 @@
   }
 }
 
+// Two by two on a phone: four segments in a row cut "This week" to an ellipsis at 320px. Not at
+// 640px with the rest: a tablet beside the open sidebar (~500px) holds all four on one row.
+@container (max-width: 480px) {
+  .home-filter {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
 @container (max-width: 640px) {
   .content {
     padding: var(--space-4) 12px 48px;
     gap: var(--space-4);
+  }
+
+  .home-summary {
+    font-size: var(--text-base);
   }
 
   .account-status-banner {

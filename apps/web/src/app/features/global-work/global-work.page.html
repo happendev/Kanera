@@ -6,6 +6,7 @@
   [class.is-table-frame]="usesTableFrame()"
   [class.has-up-next-dock]="upNextOpen()"
   [class.has-empty-collection]="effectiveDisplay() === 'board' && state.cards().length === 0"
+  [style.--work-chrome-height.px]="chromeHeight()"
 >
   <!--
     Both chrome rows pin as one block. Sticking them separately would need the query bar to know
@@ -13,39 +14,65 @@
     fixed notifications bell over row 1 at every scroll position, so only that row pays the
     clearance band and the query bar's trailing edge is free.
   -->
-  <div class="work-chrome">
+  <div class="work-chrome" #workChrome>
     <!--
       Row 1 — identity. The same 56px chrome bar the board uses, so the title and the display switch
       land in the same place on every page that holds a card collection. The old large page header
       put the title in one place and the display switch in the toolbar tail; the "Across all boards"
       eyebrow it carried is now folded into the subtitle, which the bar drops when it stacks.
     -->
+    <!-- Row 1, the same as a board's: the page's name, the display tabs, then Save view, the page
+         menu and New card. On a phone (phoneHeader) the tabs become a "Board view ▾" menu under the
+         name, and search and filter become icons beside the bell. -->
     <k-page-header
       [title]="pageTitle()"
       [subtitle]="headerSubtitle"
       [loading]="state.blockingLoad() && state.response().cards.length === 0"
+      [trailingBell]="phoneHeader()"
     >
-      <div phActions class="k-toolbar-group header-actions">
-        @if (creationTargetUserId()) {
-          <button
-            type="button"
-            class="k-toolbar-btn k-toolbar-collapsible-label is-primary"
-            [class.is-open]="composerOpen()"
-            [disabled]="!state.interactionReady() || editableBoards().length === 0"
-            aria-label="New card"
-            i18n-aria-label="Button: create a card"
-            kTooltip="New card"
-            i18n-kTooltip="Button: create a card"
-            (click)="openComposer()"
-          >
-            <i aria-hidden="true" class="ti ti-plus"></i>
-            <span i18n="Button: create a card">New card</span>
+      @if (!phoneHeader()) {
+        <k-view-tabs phViews [options]="displayOptions()" [value]="effectiveDisplay()" ariaLabel="Display mode" i18n-ariaLabel (valueChange)="selectDisplay($event)" />
+      } @else {
+        <!-- On a phone the page's actions are rows of this menu, so the row keeps the page's name. -->
+        <k-view-tabs phTitleSub mode="menu" [options]="displayOptions()" [value]="effectiveDisplay()" ariaLabel="Display mode" i18n-ariaLabel (valueChange)="selectDisplay($event)">
+          <div class="k-menu-separator" role="separator"></div>
+          @if (creationTargetUserId()) {
+            <button type="button" class="k-menu-item" role="menuitem" [disabled]="!state.interactionReady() || editableBoards().length === 0" (click)="openComposer()">
+              <i aria-hidden="true" class="ti ti-plus"></i>
+              <span i18n="Button: create a card">New card</span>
+            </button>
+          }
+          <button type="button" class="k-menu-item" role="menuitem" [disabled]="!state.interactionReady()" (click)="toggleMenu('save')">
+            <i aria-hidden="true" [class]="state.selectedView() ? 'ti ti-bookmark-edit' : 'ti ti-bookmark-plus'"></i>
+            <span>{{ state.selectedView() ? manageViewLabel : saveViewLabel }}</span>
+          </button>
+          <button type="button" class="k-menu-item" role="menuitem" (click)="openBackgroundFromMenu()">
+            <i aria-hidden="true" class="ti ti-palette"></i>
+            <span i18n="Menu item">Change background</span>
+          </button>
+        </k-view-tabs>
+      }
+
+      <div phIcons class="k-toolbar-group header-actions">
+        @if (phoneHeader()) {
+          <!-- The phone row's query triggers: search opens the toolbar's search row, filter its
+               anchored panel (display controls, scope, Filter, Up next, Completed, Display). -->
+          <button type="button" class="k-toolbar-icon-btn is-ghost" [class.is-set]="!!state.definition().filters.q" [attr.aria-expanded]="phoneSearchShown()" (click)="togglePhoneSearch()" aria-label="Search cards" i18n-aria-label="Phone board header button that shows the card search" kTooltip="Search cards" i18n-kTooltip="Phone board header button that shows the card search">
+            <i aria-hidden="true" class="ti ti-search"></i>
+          </button>
+          <button type="button" class="k-toolbar-icon-btn is-ghost" [class.is-set]="toolbarFilterActive() || (effectiveDisplay() === 'table' && !!tableView()?.hostControlsSet())" [attr.aria-expanded]="workToolbar()?.panelOpen() ?? false" [attr.aria-controls]="workToolbar()?.controlsId ?? null" (click)="workToolbar()?.togglePanel($event)" aria-label="Show filters and sorting" i18n-aria-label="Accessible label for the phone toolbar toggle" kTooltip="Show filters and sorting" i18n-kTooltip="Accessible label for the phone toolbar toggle">
+            <i aria-hidden="true" class="ti ti-filter"></i>
           </button>
         }
         <div class="menu-anchor">
+          <!-- On a phone this trigger steps out of sight (its row is in the display menu) but keeps
+               its place, so the popover it anchors still opens from the header's right edge. -->
           <button
             type="button"
             class="k-toolbar-btn k-toolbar-collapsible-label"
+            [class.is-phone-anchor]="phoneHeader()"
+            [attr.tabindex]="phoneHeader() ? -1 : null"
+            [attr.aria-hidden]="phoneHeader() ? true : null"
             [class.is-open]="openMenu() === 'save'"
             [disabled]="!state.interactionReady()"
             [kTooltip]="state.selectedView() ? manageViewLabel : saveViewLabel"
@@ -61,34 +88,29 @@
             <k-save-view (closed)="closeMenu('save')" />
           }
         </div>
-        <!-- Display choices behind one menu, as on the board. Compact cards only means something on
-             the kanban display; the background paints every display, so it is always offered. -->
+        <!-- The page menu, like a board's ···: the background paints every display, so it lives here;
+             per-display choices (Compact cards, Slim cards…) are in the toolbar's Display menu. -->
           <div class="menu-anchor">
             <button
               #displayMenuTrigger
               type="button"
               class="k-toolbar-icon-btn is-ghost"
+              [class.is-phone-anchor]="phoneHeader()"
+              [attr.tabindex]="phoneHeader() ? -1 : null"
+              [attr.aria-hidden]="phoneHeader() ? true : null"
               [class.is-open]="openMenu() === 'display'"
-              aria-label="Display menu"
-              i18n-aria-label
+              aria-label="Page menu"
+              i18n-aria-label="Button and menu: the My Cards / Team Cards page menu"
               [attr.aria-expanded]="openMenu() === 'display'"
               [attr.aria-haspopup]="'menu'"
-              kTooltip="Display menu"
-              i18n-kTooltip
+              kTooltip="Page menu"
+              i18n-kTooltip="Button and menu: the My Cards / Team Cards page menu"
               (click)="toggleMenu('display')"
             >
               <i aria-hidden="true" class="ti ti-dots"></i>
             </button>
             @if (openMenu() === "display") {
-              <div kMenu class="display-menu" role="menu" aria-label="Display menu" i18n-aria-label kAnchoredPanel [apAnchor]="displayMenuTrigger" [apPlacement]="displayMenuPlacement" (apDismissed)="closeMenu('display')">
-                <div class="k-menu-heading display-menu-heading" i18n="Menu heading: display settings">Display</div>
-                @if (effectiveDisplay() === "board") {
-                  <button type="button" class="k-menu-item display-menu-item" role="menuitemcheckbox" [attr.aria-checked]="compactCards()" (click)="toggleCompactCards()">
-                    <i aria-hidden="true" class="ti ti-baseline-density-small"></i>
-                    <span i18n="Menu item: show smaller cards">Compact cards</span>
-                    <i aria-hidden="true" class="ti ti-check k-menu-check"></i>
-                  </button>
-                }
+              <div kMenu class="display-menu" role="menu" aria-label="Page menu" i18n-aria-label="Button and menu: the My Cards / Team Cards page menu" kAnchoredPanel [apAnchor]="displayMenuTrigger" [apPlacement]="displayMenuPlacement" (apDismissed)="closeMenu('display')">
                 <button type="button" class="k-menu-item display-menu-item" role="menuitem" (click)="openBackgroundFromMenu()">
                   <i aria-hidden="true" class="ti ti-palette"></i>
                   <span i18n="Menu item">Change background</span>
@@ -101,228 +123,85 @@
           </div>
       </div>
 
-      <k-segmented
-        phViews
-        [options]="displayOptions()"
-        [value]="effectiveDisplay()"
-        ariaLabel="Display mode"
-        i18n-ariaLabel
-        [autoLabels]="true"
-        (valueChange)="selectDisplay($event)"
-      />
+      <div phActions class="k-toolbar-group header-actions">
+        @if (creationTargetUserId() && !phoneHeader()) {
+          <button
+            type="button"
+            class="k-toolbar-btn k-toolbar-collapsible-label is-primary"
+            [class.is-open]="composerOpen()"
+            [disabled]="!state.interactionReady() || editableBoards().length === 0"
+            aria-label="New card"
+            i18n-aria-label="Button: create a card"
+            kTooltip="New card"
+            i18n-kTooltip="Button: create a card"
+            (click)="openComposer()"
+          >
+            <i aria-hidden="true" class="ti ti-plus"></i>
+            <span i18n="Button: create a card">New card</span>
+          </button>
+        }
+      </div>
     </k-page-header>
 
     <!--
-      Row 2 — the query bar. Fixed order, left to right: search → scope → Filter → Up next → Group →
-      Sort, with the saved-view picker pinned right. Search stays visible on a phone; the larger query
-      controls collapse behind the single trigger.
+      Row 2 — the query bar, in a board's fixed slots: search, this display's own controls, the
+      filters (scope pickers, Filter with its chips, Up next), then Completed and Display at the
+      right, with the saved-view picker pinned after them. On a phone the row hides behind the
+      header's search and filter icons (headerTriggers).
     -->
     <k-page-toolbar
+      #workToolbarRef
       [compactActive]="toolbarFilterActive() || (effectiveDisplay() === 'table' && !!tableView()?.hostControlsSet())"
-      [class.is-table-toolbar]="effectiveDisplay() === 'table'"
       [disabled]="!state.interactionReady()"
+      [headerTriggers]="phoneHeader()"
+      [searchOpen]="phoneSearchShown()"
     >
-        <div ptSearch class="work-search">
-          <k-search-field
-            [value]="state.definition().filters.q"
-            [disabled]="!state.interactionReady()"
-            placeholder="Search cards"
-            i18n-placeholder
-            (valueChange)="state.setSearch($event); queueQuery()"
-          />
-          @if (effectiveDisplay() === "history") {
+      <div ptSearch class="work-search">
+        <k-search-field
+          [value]="state.definition().filters.q"
+          [disabled]="!state.interactionReady()"
+          placeholder="Search cards"
+          i18n-placeholder
+          (valueChange)="state.setSearch($event); queueQuery()"
+        />
+      </div>
+
+      <div ptControls class="k-toolbar-group">
+        @switch (effectiveDisplay()) {
+          @case ("timeline") {
+            <k-toolbar-menu icon="layout-rows" [label]="timelineGroupTriggerLabel()" [caret]="true" [disabled]="!state.interactionReady()">
+              <div class="k-menu-heading" i18n="Menu heading for grouping options">Group by</div>
+              @for (option of timelineGroupByState.options; track option.id) {
+                <button type="button" class="k-menu-item" role="menuitemradio" [attr.aria-checked]="option.id === timelineGroupByState.groupBy()" (click)="timelineGroupByState.setGroupBy(option.id)">
+                  <i aria-hidden="true" [class]="'ti ti-' + option.icon"></i>
+                  <span>{{ option.label }}</span>
+                  <i aria-hidden="true" class="ti ti-check k-menu-check"></i>
+                </button>
+              }
+            </k-toolbar-menu>
+            @if (viewControlsHosted() && timelineView()?.hostControls(); as controls) {
+              <ng-container [ngTemplateOutlet]="controls.controls" />
+            }
+          }
+          @case ("dependencies") {
             <k-segmented
-              class="work-done-layout-switch pt-inline-switch"
-              [options]="workDoneLayoutOptions()"
-              [value]="workDoneLayout()"
-              [autoLabels]="true"
-              ariaLabel="Work done layout"
-              i18n-ariaLabel
-              (valueChange)="setWorkDoneLayout($event)"
-            />
-          } @else if (effectiveDisplay() === "timeline") {
-            <k-segmented
-              class="work-done-layout-switch"
-              [options]="timelineGroupByState.options"
-              [value]="timelineGroupByState.groupBy()"
-              [autoLabels]="true"
-              ariaLabel="Group rows by"
-              i18n-ariaLabel="Label for the timeline grouping switch"
-              (valueChange)="timelineGroupByState.setGroupBy($event)"
-            />
-          } @else if (effectiveDisplay() === "dependencies") {
-            <k-segmented
-              class="work-done-layout-switch"
               [options]="dependencyLayoutState.options"
               [value]="dependencyLayoutState.layout()"
-              [autoLabels]="true"
+              [showLabels]="true"
               ariaLabel="Dependencies layout"
               i18n-ariaLabel
               (valueChange)="dependencyLayoutState.setLayout($event)"
             />
+            @if (viewControlsHosted() && dependencyMap()?.hostControls(); as controls) {
+              <ng-container [ngTemplateOutlet]="controls.controls" />
+            }
           }
-        </div>
-
-      <div ptControls class="k-toolbar-group" kFitLabels [class.is-table-controls]="effectiveDisplay() === 'table'">
-        @if (showTeammateFilter()) {
-          <div class="menu-anchor">
-            <button
-              type="button"
-              class="k-toolbar-trigger"
-              [class.is-open]="openMenu() === 'team'"
-              [class.is-set]="selectedTeamPerson()"
-              [class.has-clear]="selectedTeamPerson() && state.interactionReady()"
-              [disabled]="!state.interactionReady()"
-              [kTooltip]="teammateTooltip()"
-              (click)="toggleMenu('team')"
-            >
-              @if (teamTrigger().person; as person) {
-                <k-avatar [url]="person.avatarUrl" [name]="person.displayName" [size]="20" [userId]="person.userId" />
-              } @else {
-                <i aria-hidden="true" class="ti ti-users"></i>
-              }
-              <span>{{ teamTrigger().label }}</span>
-              <i aria-hidden="true" class="ti ti-selector k-toolbar-caret"></i>
-            </button>
-            @if (selectedTeamPerson() && state.interactionReady()) {
-              <button
-                type="button"
-                class="k-toolbar-clear"
-                kTooltip="Show all teammates"
-                i18n-kTooltip
-                aria-label="Show all teammates"
-                i18n-aria-label
-                (click)="selectTeamPerson('')"
-              >
-                <i aria-hidden="true" class="ti ti-x"></i>
-              </button>
+          @case ("history") {
+            @if (viewControlsHosted() && workDoneView()?.hostControls(); as controls) {
+              <ng-container [ngTemplateOutlet]="controls.controls" />
             }
-            @if (openMenu() === "team") {
-              <k-anchored-picker
-                title="Teammate"
-                i18n-title="Picker heading: choose a teammate"
-                [groups]="teamPeopleGroups()"
-                [selectedId]="selectedTeamPerson()"
-                searchPlaceholder="Search teammates…"
-                i18n-searchPlaceholder
-                emptyLabel="No teammates on these boards"
-                i18n-emptyLabel
-                (picked)="selectTeamPerson($event)"
-                (closed)="closeMenu('team')"
-              />
-            }
-          </div>
+          }
         }
-
-        <div class="menu-anchor">
-          <button
-            type="button"
-            class="k-toolbar-trigger"
-            [class.is-open]="openMenu() === 'source'"
-            [class.is-set]="sourceValue()"
-            [class.has-clear]="sourceValue() && state.interactionReady()"
-            [disabled]="!state.interactionReady()"
-            [kTooltip]="boardsTooltip()"
-            (click)="toggleMenu('source')"
-          >
-            <i [class]="scopeTrigger().icon" [style.color]="scopeTrigger().color"></i>
-            <span>{{ scopeTrigger().label }}</span>
-            <i aria-hidden="true" class="ti ti-selector k-toolbar-caret"></i>
-          </button>
-          @if (sourceValue() && state.interactionReady()) {
-            <button
-              type="button"
-              class="k-toolbar-clear"
-              kTooltip="Show all boards"
-              i18n-kTooltip
-              aria-label="Show all boards"
-              i18n-aria-label
-              (click)="selectSource('')"
-            >
-              <i aria-hidden="true" class="ti ti-x"></i>
-            </button>
-          }
-          @if (openMenu() === "source") {
-            <k-anchored-picker
-              title="Boards"
-              i18n-title="Picker heading: choose which boards to show"
-              [groups]="scopeGroups()"
-              [selectedId]="sourceValue()"
-              [width]="320"
-              searchPlaceholder="Search boards…"
-              i18n-searchPlaceholder
-              emptyLabel="No boards you can access"
-              i18n-emptyLabel
-              (picked)="selectSource($event)"
-              (closed)="closeMenu('source')"
-            />
-          }
-        </div>
-
-        <k-filter-bar [inProgressEnabled]="inProgressEnabled()"
-          [value]="filterValue()"
-          [labels]="filterLabels()"
-          [lists]="filterLists()"
-          [members]="filterMembers()"
-          [customFields]="filterFields()"
-          [customFieldGroups]="filterFieldGroups()"
-          [currentUserId]="state.auth.user()?.id ?? null"
-          [disabled]="!state.interactionReady()"
-          [showMembers]="false"
-          [showBoards]="false"
-          [showWorkDoneType]="effectiveDisplay() === 'history'"
-          [workDoneEventType]="workDoneEventType()"
-          [showActivity]="effectiveDisplay() !== 'history'"
-          [showPrioritySet]="showPrioritySetFilter()"
-          [showBlocked]="effectiveDisplay() !== 'history' && dependenciesEnabled()"
-          [showCompleted]="effectiveDisplay() !== 'history'"
-          [showArchived]="effectiveDisplay() !== 'history'"
-          [showHideCompleted]="effectiveDisplay() !== 'history'"
-          [hideCompleted]="hideCompleted()"
-          [completedFrom]="completedFromDate()"
-          [completedTo]="completedToDate()"
-          [completedLabel]="completedRangeLabel()"
-          [archived]="state.definition().filters.archived"
-          (valueChange)="onFilterValueChange($event)"
-          (completedChange)="applyCompletedRange($event)"
-          (completedClear)="clearCompletedRange()"
-          (archivedChange)="onArchivedChange($event)"
-          (hideCompletedChange)="onHideCompletedChange($event)"
-          (workDoneEventTypeChange)="workDoneEventType.set($event)"
-          (clearAll)="clearFilters()"
-        />
-
-        @if (showUpNextControl()) {
-          <!-- The queue belongs beside Filter because both controls narrow the work currently in
-               focus. Unavailable rather than hidden when no single person is selected, so a manager
-               on Team Cards can still see what choosing a teammate unlocks. aria-disabled, not
-               disabled: the global reset gives a disabled button pointer-events: none, so its tooltip
-               saying how to unlock it never showed and it was just a greyed-out control. The click
-               handler ignores it while unavailable. Open, it wears the toolbar's engaged .is-set
-               like Filter: the dock is changing what the page shows. -->
-          <button
-            type="button"
-            class="k-toolbar-btn k-toolbar-collapsible-label up-next-toggle"
-            [class.is-set]="upNextOpen()"
-            [attr.aria-disabled]="upNextAvailable() ? null : 'true'"
-            [kTooltip]="upNextAvailable()
-              ? (upNextOpen() ? closeUpNextLabel : openUpNextLabel)
-              : upNextUnavailableTooltip()"
-            (click)="toggleUpNextPanel()"
-          >
-            <i aria-hidden="true" class="ti ti-list-numbers"></i>
-            @if (upNextCount()) {
-              <span i18n="Up next button with the number of queued cards">Up next · {{ upNextCount() // i18n(ph="count") }}</span>
-            } @else {
-              <span i18n="Name of the personal priority queue">Up next</span>
-            }
-            @if (upNextPulse()) {
-              <!-- The queue changed since this person last had the panel open. -->
-              <span class="up-next-pulse" aria-hidden="true"></span>
-            }
-          </button>
-        }
-
         @if (effectiveDisplay() === "table" || effectiveDisplay() === "calendar") {
           <!--
             is-set, not just is-open: "the menu is showing" and "this is grouped/sorted away from the
@@ -412,7 +291,6 @@
             }
           </div>
         }
-
         @if (effectiveDisplay() === "table") {
           <!-- The table's own controls, in this row rather than a second one under it. Group and Sort
                above are this page's (they belong to the saved view), so the table's group slot holds
@@ -421,6 +299,218 @@
             <ng-container [ngTemplateOutlet]="controls.group" />
             <ng-container [ngTemplateOutlet]="controls.tools" />
           }
+        }
+      </div>
+
+      <div ptFilters class="k-toolbar-group">
+        @if (showTeammateFilter()) {
+          <div class="menu-anchor">
+            <button
+              type="button"
+              class="k-toolbar-trigger"
+              [class.is-open]="openMenu() === 'team'"
+              [class.is-set]="selectedTeamPerson()"
+              [class.has-clear]="selectedTeamPerson() && state.interactionReady()"
+              [disabled]="!state.interactionReady()"
+              [kTooltip]="teammateTooltip()"
+              (click)="toggleMenu('team')"
+            >
+              @if (teamTrigger().person; as person) {
+                <k-avatar [url]="person.avatarUrl" [name]="person.displayName" [size]="20" [userId]="person.userId" />
+              } @else {
+                <i aria-hidden="true" class="ti ti-users"></i>
+              }
+              <span>{{ teamTrigger().label }}</span>
+              <i aria-hidden="true" class="ti ti-selector k-toolbar-caret"></i>
+            </button>
+            @if (selectedTeamPerson() && state.interactionReady()) {
+              <button
+                type="button"
+                class="k-toolbar-clear"
+                kTooltip="Show all teammates"
+                i18n-kTooltip
+                aria-label="Show all teammates"
+                i18n-aria-label
+                (click)="selectTeamPerson('')"
+              >
+                <i aria-hidden="true" class="ti ti-x"></i>
+              </button>
+            }
+            @if (openMenu() === "team") {
+              <k-anchored-picker
+                title="Teammate"
+                i18n-title="Picker heading: choose a teammate"
+                [groups]="teamPeopleGroups()"
+                [selectedId]="selectedTeamPerson()"
+                searchPlaceholder="Search teammates…"
+                i18n-searchPlaceholder
+                emptyLabel="No teammates on these boards"
+                i18n-emptyLabel
+                (picked)="selectTeamPerson($event)"
+                (closed)="closeMenu('team')"
+              />
+            }
+          </div>
+        }
+        <div class="menu-anchor">
+          <button
+            type="button"
+            class="k-toolbar-trigger"
+            [class.is-open]="openMenu() === 'source'"
+            [class.is-set]="sourceValue()"
+            [class.has-clear]="sourceValue() && state.interactionReady()"
+            [disabled]="!state.interactionReady()"
+            [kTooltip]="boardsTooltip()"
+            (click)="toggleMenu('source')"
+          >
+            <i [class]="scopeTrigger().icon" [style.color]="scopeTrigger().color"></i>
+            <span>{{ scopeTrigger().label }}</span>
+            <i aria-hidden="true" class="ti ti-selector k-toolbar-caret"></i>
+          </button>
+          @if (sourceValue() && state.interactionReady()) {
+            <button
+              type="button"
+              class="k-toolbar-clear"
+              kTooltip="Show all boards"
+              i18n-kTooltip
+              aria-label="Show all boards"
+              i18n-aria-label
+              (click)="selectSource('')"
+            >
+              <i aria-hidden="true" class="ti ti-x"></i>
+            </button>
+          }
+          @if (openMenu() === "source") {
+            <k-anchored-picker
+              title="Boards"
+              i18n-title="Picker heading: choose which boards to show"
+              [groups]="scopeGroups()"
+              [selectedId]="sourceValue()"
+              [width]="320"
+              searchPlaceholder="Search boards…"
+              i18n-searchPlaceholder
+              emptyLabel="No boards you can access"
+              i18n-emptyLabel
+              (picked)="selectSource($event)"
+              (closed)="closeMenu('source')"
+            />
+          }
+        </div>
+        <k-filter-bar [chips]="true" [inProgressEnabled]="inProgressEnabled()"
+          [value]="filterValue()"
+          [labels]="filterLabels()"
+          [lists]="filterLists()"
+          [members]="filterMembers()"
+          [customFields]="filterFields()"
+          [customFieldGroups]="filterFieldGroups()"
+          [currentUserId]="state.auth.user()?.id ?? null"
+          [disabled]="!state.interactionReady()"
+          [showMembers]="false"
+          [showBoards]="false"
+          [showWorkDoneType]="effectiveDisplay() === 'history'"
+          [workDoneEventType]="workDoneEventType()"
+          [showActivity]="effectiveDisplay() !== 'history'"
+          [showPrioritySet]="showPrioritySetFilter()"
+          [showBlocked]="effectiveDisplay() !== 'history' && dependenciesEnabled()"
+          [showCompleted]="effectiveDisplay() !== 'history'"
+          [showArchived]="effectiveDisplay() !== 'history'"
+          [showHideCompleted]="false"
+          [hideCompleted]="hideCompleted()"
+          [completedFrom]="completedFromDate()"
+          [completedTo]="completedToDate()"
+          [completedLabel]="completedRangeLabel()"
+          [archived]="state.definition().filters.archived"
+          (valueChange)="onFilterValueChange($event)"
+          (completedChange)="applyCompletedRange($event)"
+          (completedClear)="clearCompletedRange()"
+          (archivedChange)="onArchivedChange($event)"
+          (hideCompletedChange)="onHideCompletedChange($event)"
+          (workDoneEventTypeChange)="workDoneEventType.set($event)"
+          (clearAll)="clearFilters()"
+        />
+        @if (showUpNextControl()) {
+          <!-- The queue belongs beside Filter because both controls narrow the work currently in
+               focus. Unavailable rather than hidden when no single person is selected, so a manager
+               on Team Cards can still see what choosing a teammate unlocks. aria-disabled, not
+               disabled: the global reset gives a disabled button pointer-events: none, so its tooltip
+               saying how to unlock it never showed and it was just a greyed-out control. The click
+               handler ignores it while unavailable. Open, it wears the toolbar's engaged .is-set
+               like Filter: the dock is changing what the page shows. -->
+          <button
+            type="button"
+            class="k-toolbar-btn k-toolbar-collapsible-label up-next-toggle"
+            [class.is-set]="upNextOpen()"
+            [attr.aria-disabled]="upNextAvailable() ? null : 'true'"
+            [kTooltip]="upNextAvailable()
+              ? (upNextOpen() ? closeUpNextLabel : openUpNextLabel)
+              : upNextUnavailableTooltip()"
+            (click)="toggleUpNextPanel()"
+          >
+            <i aria-hidden="true" class="ti ti-list-numbers"></i>
+            @if (upNextCount()) {
+              <span i18n="Up next button with the number of queued cards">Up next · {{ upNextCount() // i18n(ph="count") }}</span>
+            } @else {
+              <span i18n="Name of the personal priority queue">Up next</span>
+            }
+            @if (upNextPulse()) {
+              <!-- The queue changed since this person last had the panel open. -->
+              <span class="up-next-pulse" aria-hidden="true"></span>
+            }
+          </button>
+        }
+      </div>
+
+      <div ptEnd class="k-toolbar-group">
+        @if (effectiveDisplay() === "history") {
+          <k-segmented
+            [options]="workDoneLayoutOptions()"
+            [value]="workDoneLayout()"
+            [showLabels]="true"
+            ariaLabel="Work done layout"
+            i18n-ariaLabel
+            (valueChange)="setWorkDoneLayout($event)"
+          />
+        } @else {
+          <!-- Completed, as on a board, its tooltip saying "shown" or "hidden". The completed-date
+               range stays in Filter. -->
+          <k-toolbar-menu icon="circle-check" [label]="completedMenuLabel()" text="Completed" i18n-text="Toolbar button: opens the completed cards menu" [set]="hideCompleted()" [disabled]="!state.interactionReady()">
+            <div class="k-menu-heading" i18n>Completed cards</div>
+            <button type="button" class="k-menu-item" role="menuitemradio" [attr.aria-checked]="!hideCompleted()" (click)="onHideCompletedChange(false)">
+              <i aria-hidden="true" class="ti ti-eye"></i>
+              <span i18n="Menu option: keep recently completed cards on screen">Show completed</span>
+              <i aria-hidden="true" class="ti ti-check k-menu-check"></i>
+            </button>
+            <button type="button" class="k-menu-item" role="menuitemradio" [attr.aria-checked]="hideCompleted()" (click)="onHideCompletedChange(true)">
+              <i aria-hidden="true" class="ti ti-eye-off"></i>
+              <span i18n="Filter option - hide completed cards">Hide completed</span>
+              <i aria-hidden="true" class="ti ti-check k-menu-check"></i>
+            </button>
+          </k-toolbar-menu>
+        }
+        @if (displayMenuAvailable()) {
+          <k-toolbar-menu icon="adjustments-horizontal" label="Display" i18n-label="Menu heading: display settings" [iconOnly]="true" [set]="effectiveDisplay() === 'board' && compactCards()">
+            @switch (effectiveDisplay()) {
+              @case ("board") {
+                <button type="button" class="k-menu-item" role="menuitemcheckbox" [attr.aria-checked]="compactCards()" (click)="toggleCompactCards()">
+                  <i aria-hidden="true" class="ti ti-baseline-density-small"></i>
+                  <span i18n="Menu item: show smaller cards">Compact cards</span>
+                  <i aria-hidden="true" class="ti ti-check k-menu-check"></i>
+                </button>
+              }
+              @case ("calendar") {
+                @if (calendarView()?.hostControls(); as controls) { <ng-container [ngTemplateOutlet]="controls.display" /> }
+              }
+              @case ("timeline") {
+                @if (timelineView()?.hostControls(); as controls) { <ng-container [ngTemplateOutlet]="controls.display" /> }
+              }
+              @case ("dependencies") {
+                @if (dependencyMap()?.hostControls(); as controls) { <ng-container [ngTemplateOutlet]="controls.display" /> }
+              }
+              @case ("history") {
+                @if (workDoneView()?.hostControls(); as controls) { <ng-container [ngTemplateOutlet]="controls.display" /> }
+              }
+            }
+          </k-toolbar-menu>
         }
       </div>
 
@@ -475,7 +565,6 @@
           }
         </div>
       }
-
     </k-page-toolbar>
   </div>
 
@@ -522,6 +611,8 @@
     @if (effectiveDisplay() === "history") {
       @defer (on immediate) {
       <k-work-done-view
+        #workDoneView
+        [hostRendersControls]="viewControlsHosted()"
         [hostShowsOffline]="offlineBannerShown()"
         scope="global"
         [globalLens]="lens()"
@@ -652,6 +743,8 @@
       }
       @defer (on immediate) {
       <k-dependency-map
+        #dependencyMap
+        [hostRendersControls]="viewControlsHosted()"
         [hostShowsOffline]="offlineBannerShown()"
         [stacked]="true"
         [cardIds]="dependencySeedIds()"
@@ -818,6 +911,8 @@
              holding a card, in date order, scrolled with the page instead of paged by a toolbar. -->
         @defer (on immediate) {
         <k-board-calendar-view
+          #calendarView
+          [hostRendersControls]="viewControlsHosted()"
           navigation="stacked"
           [cards]="state.cards()"
           [lists]="tableLists()"
@@ -850,6 +945,8 @@
         }
         @defer (on immediate) {
         <k-board-timeline-view
+          #timelineView
+          [hostRendersControls]="viewControlsHosted()"
           [hostShowsOffline]="offlineBannerShown()"
           class="work-timeline-view"
           [scope]="timelineScope()"
@@ -1046,6 +1143,7 @@
         (cardOpened)="openCardById($event)"
         (completed)="onPriorityCompleted($event)"
         [closable]="!overviewDock()"
+        [showNotQueued]="!overviewDock()"
         (closed)="closeUpNextDock()"
       />
     }

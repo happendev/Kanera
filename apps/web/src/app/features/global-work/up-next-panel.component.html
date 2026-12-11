@@ -72,8 +72,9 @@
   [allowQuickComplete]="allowQuickComplete()"
   [acceptExternalCardDrops]="true"
   [showAdd]="false"
-  [emptyHint]="canReorder() ? emptyHint : null"
+  [emptyHint]="canReorder() ? emptyHint() : null"
   [multiSelect]="true"
+  layout="focus"
   (reordered)="reordered.emit($event)"
   (reorderedMany)="reorderedMany.emit($event)"
   (removed)="removed.emit($event)"
@@ -82,7 +83,7 @@
   (completed)="completed.emit($event)"
 />
 
-@if (canReorder()) {
+@if (canReorder() && showNotQueued()) {
   <section class="not-queued" [class.is-collapsed]="notQueuedCollapsed()" aria-labelledby="up-next-not-queued-title">
     <header class="not-queued-head">
       <button

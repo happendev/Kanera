@@ -188,16 +188,29 @@
     font-weight: 600;
   }
 
-  .title-count {
+  .title-summary {
     margin-left: 4px;
-    padding: 1px 8px;
     color: var(--text-muted);
-    font-size: var(--text-xs);
-    font-weight: 600;
-    background: var(--surface-2);
-    border: 1px solid var(--border);
-    border-radius: 999px;
+    font-size: var(--text-sm);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
   }
+
+  .is-overdue {
+    color: var(--danger);
+    font-weight: 600;
+  }
+}
+
+// The "+" sits with the close button at the header's end; the title takes the slack.
+.drawer-title {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.add-anchor {
+  display: inline-flex;
+  flex: none;
 }
 
 .close-btn {
@@ -268,9 +281,11 @@
   padding: 6px;
   overflow-y: auto;
 
-  // State-only screens use the notification drawer's recessed canvas and exact inset. Keep the
-  // queue's own six-pixel row gutter when cards are present.
-  &:has(> .drawer-empty) {
+  // State-only screens use the notification drawer's recessed canvas and exact inset. With cards,
+  // the queue paints that band edge to edge itself and sets its own gutter (its tiles), so an inset
+  // here would only frame the band in a strip of drawer surface.
+  &:has(> .drawer-empty),
+  &:has(> k-priority-queue) {
     padding: 0;
     background: var(--drawer-band);
   }
@@ -332,6 +347,16 @@
 @media (max-width: 520px) {
   :host {
     --drawer-width: 100vw;
+  }
+
+  // Full width, so its edge would only draw a line down the screen's own edge.
+  .drawer {
+    border-right: 0;
+  }
+
+  // The phone gutter the queue's tiles use (priority-queue's "Tiles").
+  .drawer-header {
+    padding-left: 12px;
   }
 }
 

@@ -124,8 +124,9 @@
   }
 }
 
-// The drawer bell's unread badge (app-shell.component.scss, utility-badge with nav-count), straddling
-// the glyph's top-right corner.
+// The drawer bell's unread badge (app-shell.component.scss, utility-badge.is-urgent), straddling the
+// glyph's top-right corner: red, the shell's "this needs you" colour, so the bell in the header reads
+// the same as the one in the sidebar. A grey count was easy to miss at the top of a phone screen.
 .ph-bell-count {
   position: absolute;
   top: 5px;
@@ -138,9 +139,9 @@
   padding: 0 3px;
   box-sizing: border-box;
   border-radius: 999px;
-  background: var(--surface-3);
-  box-shadow: inset 0 0 0 1px var(--border), 0 0 0 2px var(--ph-menu-ring, var(--surface));
-  color: var(--text);
+  background: var(--danger);
+  box-shadow: 0 0 0 2px var(--ph-menu-ring, var(--surface));
+  color: var(--surface);
   font-size: var(--text-xs);
   font-weight: 700;
   font-variant-numeric: tabular-nums;
@@ -207,8 +208,8 @@
   animation: kanera-shimmer 1.5s ease-in-out infinite;
 }
 
-// Actions, icon cluster and view switch. Never shrinks: the view switch is primary navigation, so
-// it is the last thing that may be squeezed and the identity group absorbs the pressure instead.
+// The icon cluster and the primary action. Never shrinks: the identity group absorbs the pressure
+// instead.
 //
 // `margin-left: auto` does double duty: it ends the tail at the reserved band on a shared row, and
 // once the tail wraps to a row of its own it keeps it against that same edge, so the controls do not
@@ -221,10 +222,10 @@
   margin-left: auto;
 }
 
-// A page with no actions, no icon cluster and no view switch (workspace Notes) has nothing in the
-// tail, and an empty flex item still costs the bar's 8px gap — and, once compact, a whole phantom
-// row. `:empty` cannot see this on the tail itself: both wrappers are always present.
-.ph-tail:has(> .ph-controls:empty):has(> .ph-views:empty) {
+// A page with no actions and no icon cluster (workspace Notes) has nothing in the tail, and an empty
+// flex item still costs the bar's 8px gap. `:empty` cannot see this on the tail itself: the
+// wrapper is always present.
+.ph-tail:has(> .ph-controls:empty):not(:has(> .ph-bell)) {
   display: none;
 }
 
@@ -239,14 +240,28 @@
   }
 }
 
+// The view switch, ending the row after the tail. Never shrinks: the switch folds instead
+// (PageHeaderComponent.measureFit), and the title gives way before it does.
 .ph-views {
   display: flex;
   align-items: center;
   flex: none;
+  min-width: 0;
 
   // No view switch on this page: collapse the wrapper so it does not add a phantom flex gap.
   &:empty {
     display: none;
+  }
+}
+
+// The phone header's bell at the end of the row (`trailingBell`), shown whether or not anything is
+// unread, so it does not come and go beside search and filter. Muted while there is nothing new;
+// the unread state keeps the joined bell's full text colour and badge.
+.ph-bell.is-trailing {
+  margin-right: -10px;
+
+  &:not(:has(.ph-bell-count)) {
+    color: var(--text-muted);
   }
 }
 
@@ -272,6 +287,10 @@
   // up with the sidebar's brand row (56px including its border) rather than sitting 1px lower.
   .ph-identity {
     min-height: calc(var(--bell-clearance-height) - 1px);
+    // Only as wide as the title needs, so the members and star stay beside the name rather than
+    // across an empty band; the tail's auto margin takes the slack instead. Still the only item
+    // that shrinks, so a long title ellipsises before the view switch or the actions move.
+    max-width: max-content;
   }
 
   .ph-icon {
@@ -291,9 +310,17 @@
     letter-spacing: var(--tracking-tight);
   }
 
+  // The title keeps its full width while the subtitle has any to give: the subtitle shrinks first,
+  // then the title ellipsises (max-width keeps it inside the row once the subtitle is gone).
+  .ph-title {
+    flex: 0 0 auto;
+    max-width: 100%;
+  }
+
   // Secondary context on a dense bar ("Across all boards", a workspace name). Drops at the stack
   // breakpoint rather than wrapping — the title and the view switch are what the row is for.
   .ph-subtitle {
+    flex: 0 1 auto;
     overflow: hidden;
     font-size: var(--text-sm);
     text-overflow: ellipsis;
@@ -416,11 +443,10 @@
     row-gap: 2px;
   }
 
-  // The view row keeps 6px under it for a view with nothing below the header (the board's Notes).
-  // Where the page toolbar follows, it slides up over this padding and the bar's border
-  // (page-toolbar.component.scss, which mirrors the 6px), so title, views and search read as one
-  // block divided only by the toolbar's own bottom border.
-  :host(.is-chrome) .ph-bar:has(> .ph-tail > .ph-views:not(:empty)) {
+  // A view row keeps 6px under it for a view with nothing below the header. Where the page toolbar
+  // follows, it slides up over this padding and the bar's border (page-toolbar.component.scss, which
+  // mirrors the 6px), so title, views and search read as one block.
+  :host(.is-chrome) .ph-bar:has(> .ph-views:not(:empty)) {
     padding-bottom: 6px;
   }
 
@@ -486,30 +512,12 @@
     min-width: 0;
   }
 
-  // The tail's two groups become the bar's own items, so the view switch can break onto a row of
-  // its own while the controls stay beside the title. measureFit then sizes the title's row from the
-  // controls group alone. The empty-tail rule above still outranks this.
-  .ph-tail {
-    display: contents;
-  }
-
-  // Trailing edge on the title's row, and on a wrapped row too, so the primary action lines up with
-  // the end of the full-width view switch beneath it either way.
-  .ph-controls {
-    margin-left: auto;
-  }
-
-  // Always its own row rather than only when it fails to fit, so the switch does not jump between
-  // rows as a title loads or a member count changes. Stretched across it, and scrolling sideways
-  // when its segments do not fit at full touch size, through the custom properties k-segmented
-  // exposes, because the control is projected and carries the host page's scoping attribute, not
-  // this component's. Scroll mode also names the active view, as the single-row header does, and
-  // scrolls inside the switch's own bordered track, so the row lines up with the title at the gutter.
+  // A page that keeps a tab row on a phone (rather than the title's "view ▾" menu) gets it on a row
+  // of its own, after the title row's controls, so it does not jump between rows as a title loads.
   .ph-views {
     flex: 1 0 100%;
+    order: 1;
     min-width: 0;
-    --sg-fill-width: 100%;
-    --sg-fill-scroll: 1;
   }
 
   // No room for both lines of text next to the controls on the chrome bar.

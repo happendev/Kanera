@@ -1,9 +1,9 @@
 import { CompletionWarningService } from "../../shared/completion-warning.service";
 import { ToastService } from "../../shared/toast.service";
 import { InProgressHintService } from "./in-progress-hint.service";
-import type { CdkDragDrop, CdkDragMove} from "@angular/cdk/drag-drop";
+import type { CdkDragDrop, CdkDragMove, CdkDragStart } from "@angular/cdk/drag-drop";
 import { CdkDrag, CdkDragPreview, CdkDropList } from "@angular/cdk/drag-drop";
-import type { OnDestroy} from "@angular/core";
+import type { OnDestroy, OnInit } from "@angular/core";
 import { ChangeDetectionStrategy, Component, ElementRef, HostBinding, computed, effect, inject, input, output, signal, untracked, viewChild } from "@angular/core";
 import type { CardAttachmentRow, WireCard, WireCardSummary, WireList } from "@kanera/shared/events";
 import type { Card, CardCustomFieldValue, List } from "@kanera/shared/schema";
@@ -16,6 +16,8 @@ import type { AnchoredPanelPlacement } from "../../shared/anchored-panel";
 import { MenuDirective } from "../../shared/menu.directive";
 import { AnchoredPanelDirective } from "../../shared/anchored-panel.directive";
 import { TooltipDirective } from "../../shared/tooltip.directive";
+import { BoardLaneNavigator, type BoardLane } from "./board-lane-navigator";
+import { cancelDragInFlight, dismissDragPreview, restoreDragToOrigin } from "./card-drag-release";
 import { CARD_DRAG_START_DELAY, cardDragEdgeScrollStep } from "./card-drag-scroll";
 import { CloseCardChecklistsBeforeDragDirective } from "./close-card-checklists-before-drag.directive";
 import { CardDragCoordinator } from "./card-drag-coordinator.service";
@@ -114,7 +116,7 @@ export interface BulkListSelectionPayload {
   templateUrl: "./list.component.html",
   styleUrl: "./list.component.scss",
 })
-export class ListComponent implements OnDestroy {
+export class ListComponent implements OnInit, OnDestroy {
   protected readonly state = inject(BoardState);
   protected readonly inProgressHint = inject(InProgressHintService);
   private readonly toasts = inject(ToastService);
@@ -124,6 +126,14 @@ export class ListComponent implements OnDestroy {
   private readonly notifications = inject(NotificationsService);
   private readonly menuCoordinator = inject(BoardMenuCoordinator);
   private readonly dragCoordinator = inject(CardDragCoordinator);
+  // Absent outside a board canvas (a list rendered on its own has no strip to feed).
+  private readonly laneNav = inject(BoardLaneNavigator, { optional: true });
+  private unregisterLane?: () => void;
+  /** Where the dragged card sat when the drag began, so a drop-bar move can be undone. */
+  private dragOrigin: Pick<CardDropPayload, "beforeItem" | "afterItem"> | null = null;
+  /** A card released on a drop-bar pill, sent once CDK's own (cancelled) drop has finished. */
+  private pendingDropBarMove: { card: AnyCard; toListId: string } | null = null;
+  private destroyed = false;
   private readonly hostEl = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly cardsEl = viewChild<ElementRef<HTMLElement>>("cardsEl");
   // Touch requires a long-press before a drag starts so swipes scroll the list; mouse is immediate.
@@ -675,24 +685,62 @@ export class ListComponent implements OnDestroy {
     this.separatorDeleted.emit(separatorId);
   }
 
+  ngOnInit() {
+    // Registered here rather than in the constructor: the strip reads the lane's required inputs.
+    this.unregisterLane = this.laneNav?.register({
+      element: this.hostEl.nativeElement,
+      lane: computed<BoardLane>(() => ({ id: this.list().id, name: this.list().name, count: this.cardCount(), acceptsCardDrop: this.canEdit() })),
+      allLanes: computed<BoardLane[]>(() => this.allLists().map((list) => ({ id: list.id, name: list.name, count: null, acceptsCardDrop: this.canEdit() }))),
+      items: this.baseDisplayedItems,
+    });
+  }
+
   ngOnDestroy() {
+    this.destroyed = true;
+    this.unregisterLane?.();
     if (this.dragCoordinator.sourceListId() === this.list().id) this.dragCoordinator.end();
     this.cleanupDragCancel?.();
     if (this.clearCommittedDropTimeout !== null) window.clearTimeout(this.clearCommittedDropTimeout);
     this.stopEdgeScrollLoop();
   }
 
-  onDragStarted(drag: CdkDrag<BoardLaneItem>) {
+  onDragStarted(drag: CdkDrag<BoardLaneItem>, event?: CdkDragStart<BoardLaneItem>) {
     vibrateCardDragStart();
     this.cardDragging.set(true);
     this.anyCardDragging = true;
     this.activeCardDrag = drag;
     this.cancelledCardDrag = null;
+    this.pendingDropBarMove = null;
     this.lastDragPointer = null;
     this.cleanupDragCancel?.();
     this.cleanupDragCancel = this.listenForDragCancel();
     this.startEdgeScrollLoop();
-    this.dragCoordinator.start(this.list().id, drag.element?.nativeElement);
+    const item = drag.data;
+    this.dragOrigin = item?.kind === "card" ? this.originAnchorFor(item) : null;
+    this.dragCoordinator.start(this.list().id, drag.element?.nativeElement, {
+      touch: event?.event?.type.startsWith("touch") ?? false,
+      card: item?.kind === "card" ? { id: item.card.id, label: ("key" in item.card && item.card.key) || item.card.title } : null,
+      cancel: () => this.cancelActiveDrag(),
+    });
+  }
+
+  /**
+   * CDK reports the release before it settles the preview and drops. A release on the phone drop
+   * bar is not a drop into the list under it: put the placeholder back so CDK's drop is a no-op
+   * (`onDrop` sees `cancelledCardDrag`), then, for a pill, move the card from `onDrop`.
+   */
+  onDragReleased(drag: CdkDrag<BoardLaneItem>) {
+    if (this.cancelledCardDrag === drag) return;
+    const pointer = this.lastDragPointer;
+    const target = this.dragCoordinator.dropBarTargetAt(pointer);
+    if (!target || !pointer) return;
+    this.cancelledCardDrag = drag;
+    restoreDragToOrigin(drag, pointer);
+    const item = drag.data;
+    if (target.kind === "lane" && item?.kind === "card" && target.id !== this.list().id) {
+      this.pendingDropBarMove = { card: item.card, toListId: target.id };
+      dismissDragPreview();
+    }
   }
 
   onDragEnded() {
@@ -768,6 +816,8 @@ export class ListComponent implements OnDestroy {
       const pointer = this.lastDragPointer;
       const el = this.cardsEl()?.nativeElement;
       if (!pointer || !el) return;
+      // Over the phone drop bar the finger is choosing a list, not scrolling this one to its top.
+      if (this.dragCoordinator.isOverDropBar(pointer)) return;
       const rect = el.getBoundingClientRect();
       if (pointer.x < rect.left || pointer.x > rect.right) return;
       const yStep = cardDragEdgeScrollStep(pointer.y - rect.top, rect.height);
@@ -794,51 +844,69 @@ export class ListComponent implements OnDestroy {
       if (event.key !== "Escape" || !this.activeCardDrag) return;
       event.preventDefault();
       event.stopPropagation();
-      this.cancelledCardDrag = this.activeCardDrag;
-      const pointer = this.lastDragPointer ?? { x: 0, y: 0 };
-      this.restoreDragToOriginalPosition(this.activeCardDrag, pointer);
-      // `reset()` only snaps the transform back; it does not end CDK's active
-      // drag session. Trigger CDK's pointer-up path so previews/placeholders
-      // are cleaned up, while `cancelledCardDrag` prevents the move emit.
-      const dragRef = this.activeCardDrag._dragRef as unknown as { _pointerUp(event: MouseEvent): void };
-      dragRef._pointerUp(new MouseEvent("mouseup", {
-        bubbles: true,
-        cancelable: true,
-        clientX: pointer.x,
-        clientY: pointer.y,
-      }));
+      this.cancelActiveDrag();
     };
     document.addEventListener("keydown", onKeyDown, { capture: true });
     return () => document.removeEventListener("keydown", onKeyDown, { capture: true });
   }
 
-  private restoreDragToOriginalPosition(drag: CdkDrag<BoardLaneItem>, pointer: { x: number; y: number }) {
-    const dragRef = drag._dragRef as unknown as {
-      _dropContainer?: {
-        enter(item: unknown, pointerX: number, pointerY: number, index?: number): void;
-        exit(item: unknown): void;
-      };
-      _initialContainer?: {
-        enter(item: unknown, pointerX: number, pointerY: number, index?: number): void;
-        exit(item: unknown): void;
-      };
-      _initialIndex?: number;
-    };
+  /** Escape, or the phone drop bar's Cancel: the card goes back where it was and nothing is sent. */
+  private cancelActiveDrag() {
+    const drag = this.activeCardDrag;
+    if (!drag || this.cancelledCardDrag === drag) return;
+    this.cancelledCardDrag = drag;
+    this.pendingDropBarMove = null;
+    cancelDragInFlight(drag, this.lastDragPointer ?? { x: 0, y: 0 });
+  }
 
-    if (!dragRef._initialContainer || dragRef._initialIndex === undefined) return;
+  /** The anchor that would drop the card back into its current slot (see `dragOrigin`). */
+  private originAnchorFor(item: BoardLaneItem): Pick<CardDropPayload, "beforeItem" | "afterItem"> {
+    const items = this.baseDisplayedItems();
+    const key = laneItemKey(item);
+    const index = items.findIndex((candidate) => laneItemKey(candidate) === key);
+    const next = index >= 0 ? items[index + 1] : undefined;
+    const previous = index > 0 ? items[index - 1] : undefined;
+    return next ? { beforeItem: laneItemAnchor(next) } : previous ? { afterItem: laneItemAnchor(previous) } : { afterItem: null };
+  }
 
-    // CDK cancellation is private API territory. Move the live placeholder back
-    // before ending the drag so Escape visually cancels instead of dropping in place.
-    if (dragRef._dropContainer && dragRef._dropContainer !== dragRef._initialContainer) {
-      dragRef._dropContainer.exit(drag._dragRef);
-    }
-    dragRef._dropContainer = dragRef._initialContainer;
-    dragRef._initialContainer.enter(drag._dragRef, pointer.x, pointer.y, dragRef._initialIndex);
+  /**
+   * A card released on a list's pill in the phone drop bar. It goes to the top of that list: the
+   * person cannot see the list while dropping, and the top is where they will look for it when
+   * they get there; the bottom would bury it under everything already waiting. Sent through
+   * `cardDropped`, so the page's optimistic move, realtime and selection handling apply as for any
+   * drop. The destination may not be mounted yet (the board mounts columns progressively), in
+   * which case its items come from the board state.
+   */
+  private moveFromDropBar(card: AnyCard, toListId: string) {
+    const selected = this.bulkSelectedCardIds();
+    const moving = selected.has(card.id) && selected.size > 1 ? selected : new Set([card.id]);
+    const destination = this.laneNav?.itemsFor(toListId) ?? this.state.itemsForList(toListId);
+    const first = destination.find((item) => item.kind !== "card" || !moving.has(item.card.id));
+    this.cardMotion.land(moving);
+    this.cardDropped.emit({ cardId: card.id, toListId, ...(first ? { beforeItem: laneItemAnchor(first) } : { afterItem: null }) });
+
+    // The page already confirms a multi-card move. A single card leaves the screen for a list the
+    // person may not be looking at, so say where it went and offer the way back.
+    if (moving.size > 1) return;
+    const origin = this.dragOrigin;
+    const fromListId = this.list().id;
+    const listName = this.allLists().find((list) => list.id === toListId)?.name ?? "";
+    this.toasts.undoable({
+      message: $localize`:Toast after a card is dropped on a list name in the phone drop bar:Moved to ${listName}:list:.`,
+      icon: "arrows-transfer-down",
+      undo: () => {
+        if (this.destroyed || !origin) return;
+        this.cardDropped.emit({ cardId: card.id, toListId: fromListId, ...origin });
+      },
+    });
   }
 
   onDrop(event: CdkDragDrop<BoardLaneItem[]>) {
     if (event.item === this.cancelledCardDrag) {
       this.cancelledCardDrag = null;
+      const pending = this.pendingDropBarMove;
+      this.pendingDropBarMove = null;
+      if (pending) this.moveFromDropBar(pending.card, pending.toListId);
       return;
     }
 

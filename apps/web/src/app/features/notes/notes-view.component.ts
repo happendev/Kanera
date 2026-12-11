@@ -7,11 +7,15 @@ import type {
 import {
   ChangeDetectionStrategy,
   Component,
+  afterNextRender,
   computed,
   inject,
   input,
   signal,
+  viewChild,
 } from "@angular/core";
+import type { TemplateRef } from "@angular/core";
+import { NgTemplateOutlet } from "@angular/common";
 import { ActivatedRoute, Router } from "@angular/router";
 import type { WireBoardMemberUser, WireWorkspaceMember } from "@kanera/shared/events";
 import { ApiClient } from "../../core/api/api.client";
@@ -40,32 +44,31 @@ const UNTITLED = $localize`:Fallback title for a note without one:Untitled`;
 @Component({
   selector: "k-notes-view",
   standalone: true,
-  imports: [SegmentedComponent, NotesTreeComponent, NoteEditorComponent, TooltipDirective],
+  imports: [NgTemplateOutlet, SegmentedComponent, NotesTreeComponent, NoteEditorComponent, TooltipDirective],
   providers: [NotesState],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="nv-shell" [class.sidebar-open]="sidebarOpen()">
       <div class="nv-backdrop" (click)="closeSidebar()" aria-hidden="true"></div>
       <aside class="nv-sidebar">
+        <!-- A host with a page toolbar (the board) renders the scope switch and New note there
+             (hostRendersControls), so the board's header keeps its two rows on Notes too. -->
+        @if (!hostRendersControls()) {
         <div class="nv-tabs">
-          <k-segmented
-            [options]="tabOptions"
-            [value]="activeTab()"
-            [showLabels]="true"
-            ariaLabel="Notes"
-            i18n-ariaLabel="Label for the My notes / Team switch"
-            (valueChange)="setTab($event)"
-          />
+          <ng-container [ngTemplateOutlet]="scopeTemplate" />
         </div>
+        }
         <div class="nv-tab-description">
           {{ tabDescription() }}
         </div>
+        @if (!hostRendersControls()) {
         <div class="nv-toolbar">
           <button class="nv-new-btn" type="button" (click)="createRoot()" [disabled]="!canEdit()" [kTooltip]="editRestrictionMessage()">
             <i aria-hidden="true" class="ti ti-plus"></i>
             <span i18n="Button: create a note">New note</span>
           </button>
         </div>
+        }
         @if (editRestrictionMessage(); as message) {
           <div class="nv-readonly-notice" role="status">
             <i aria-hidden="true" class="ti ti-lock"></i>
@@ -108,6 +111,26 @@ const UNTITLED = $localize`:Fallback title for a note without one:Untitled`;
         <k-note-editor [note]="selectedNote()" [mentionMembers]="editorMentionMembers()" [canEdit]="canEdit()" />
       </section>
     </div>
+
+    <ng-template #scopeTemplate>
+      <k-segmented
+        [options]="tabOptions"
+        [value]="activeTab()"
+        [showLabels]="true"
+        ariaLabel="Notes"
+        i18n-ariaLabel="Label for the Team / My notes switch"
+        (valueChange)="setTab($event)"
+      />
+    </ng-template>
+
+    <ng-template #newNoteTemplate>
+      <span class="nv-host-new" [kTooltip]="editRestrictionMessage()">
+        <button class="k-toolbar-btn is-primary nv-host-new-btn" type="button" (click)="createRoot()" [disabled]="!canEdit()">
+          <i aria-hidden="true" class="ti ti-plus"></i>
+          <span i18n="Button: create a note">New note</span>
+        </button>
+      </span>
+    </ng-template>
   `,
   styleUrl: "./notes-view.component.scss",
 })
@@ -128,11 +151,26 @@ export class NotesViewComponent implements OnInit, OnChanges, OnDestroy {
   // Team-note mutations use different API gates depending on the host (board editor versus any
   // workspace member), so the host supplies the effective role instead of this shared view guessing.
   readonly canEditTeamRole = input(false);
+  /**
+   * On where the host places the scope switch (`scope`) and New note (`newNote`) in its own page
+   * toolbar, so the notes sidebar no longer repeats them.
+   */
+  readonly hostRendersControls = input(false);
+  /** Narrows the tree to notes whose title matches, keeping their parents so each match stays in place. */
+  readonly searchQuery = input("");
+  private readonly scopeTemplate = viewChild.required<TemplateRef<unknown>>("scopeTemplate");
+  private readonly newNoteTemplate = viewChild.required<TemplateRef<unknown>>("newNoteTemplate");
+  private readonly hostRendered = signal(false);
+  /** Null until rendered once, so the host never renders the templates before the inputs are bound. */
+  readonly hostControls = computed(() =>
+    this.hostRendered() ? { scope: this.scopeTemplate(), newNote: this.newNoteTemplate() } : null,
+  );
 
-  readonly activeTab = signal<NoteScopeValue>("personal");
+  // Shared team notes come first and open by default; a viewer's last-picked tab still wins (restoreActiveTab).
+  readonly activeTab = signal<NoteScopeValue>("team");
   readonly tabOptions: SegmentedOption<NoteScopeValue>[] = [
-    { id: "personal", icon: "user", label: $localize`:Notes tab - the viewer's private notes:My notes` },
     { id: "team", icon: "users", label: $localize`:Notes tab - notes shared with the team:Team` },
+    { id: "personal", icon: "user", label: $localize`:Notes tab - the viewer's private notes:My notes` },
   ];
   readonly sidebarOpen = signal(false);
   protected readonly closeSidebarLabel = $localize`:Button label:Close notes sidebar`;
@@ -165,7 +203,21 @@ export class NotesViewComponent implements OnInit, OnChanges, OnDestroy {
 
   readonly visibleNotes = computed(() => {
     const tab = this.activeTab();
-    return this.state.notes().filter((n) => n.scope === tab);
+    const inScope = this.state.notes().filter((n) => n.scope === tab);
+    const query = this.searchQuery().trim().toLocaleLowerCase(appLocale());
+    if (!query) return inScope;
+    // A match keeps its ancestors, so it shows where it lives in the tree rather than as an orphan.
+    const byId = new Map(inScope.map((note) => [note.id, note]));
+    const keep = new Set<string>();
+    for (const note of inScope) {
+      if (!(note.title || UNTITLED).toLocaleLowerCase(appLocale()).includes(query)) continue;
+      let current: typeof note | undefined = note;
+      while (current && !keep.has(current.id)) {
+        keep.add(current.id);
+        current = current.parentNoteId ? byId.get(current.parentNoteId) : undefined;
+      }
+    }
+    return inScope.filter((note) => keep.has(note.id));
   });
 
   readonly selectedNote = computed(() => {
@@ -173,6 +225,10 @@ export class NotesViewComponent implements OnInit, OnChanges, OnDestroy {
     if (!id) return null;
     return this.state.notes().find((n) => n.id === id) ?? null;
   });
+
+  constructor() {
+    afterNextRender(() => this.hostRendered.set(true));
+  }
 
   private initialized = false;
   private loadVersion = 0;
@@ -197,7 +253,7 @@ export class NotesViewComponent implements OnInit, OnChanges, OnDestroy {
     const loadVersion = ++this.loadVersion;
     const wsId = this.workspaceId();
     const boardId = this.boardId();
-    this.activeTab.set("personal");
+    this.activeTab.set("team");
     this.restoreActiveTab();
     if (!this.mentionMembers()) this.workspaceMentionMembers.set([]);
     try {

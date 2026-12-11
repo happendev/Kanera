@@ -1,5 +1,6 @@
-@if (visible()) {
-<section class="getting-started" [class.is-complete]="allDone()" [class.is-compact]="compact()" aria-labelledby="getting-started-heading">
+<!-- Folded, the checklist is home's setup ring (k-getting-started-ring) and draws nothing here. -->
+@if (visible() && !collapsed()) {
+<section class="getting-started" id="getting-started" [class.is-complete]="allDone()" aria-labelledby="getting-started-heading">
   <div class="gs-head">
     <h2 id="getting-started-heading" class="gs-title">
       @if (allDone()) {
@@ -8,27 +9,13 @@
       <ng-container i18n="Getting started checklist heading">Getting started</ng-container>
       }
     </h2>
-    <!-- The compact card's one row: the step the full card would spotlight, with its button, so
-         collapsing never costs the next move. The hollow ring reads as a checklist step, as in the list. -->
-    @if (compact() && openStep(); as step) {
-    <div class="gs-next">
-      <span class="gs-ring" aria-hidden="true"></span>
-      <span class="gs-next-title">{{ step.title }}</span>
-      <ng-container [ngTemplateOutlet]="stepAction" [ngTemplateOutletContext]="{ $implicit: step }" />
-    </div>
-    }
     <span class="gs-ring-progress" [style.--gs-progress]="percent()" aria-hidden="true"></span>
     <span class="gs-count" aria-hidden="true"><strong>{{ doneCount() }}</strong>/{{ steps().length }}</span>
     @if (!allDone()) {
-    @if (compact()) {
-    <button type="button" class="ghost icon sm gs-toggle" aria-expanded="false" aria-controls="gs-body" aria-label="Expand" i18n-aria-label="Button label - expand the getting started checklist" kTooltip="Expand" i18n-kTooltip="Button label - expand the getting started checklist" (click)="toggleCompact()">
-      <i class="ti ti-chevron-down" aria-hidden="true"></i>
-    </button>
-    } @else {
-    <button type="button" class="ghost icon sm gs-toggle" aria-expanded="true" aria-controls="gs-body" aria-label="Collapse" i18n-aria-label="Button label - collapse the getting started checklist" kTooltip="Collapse" i18n-kTooltip="Button label - collapse the getting started checklist" (click)="toggleCompact()">
+    <!-- Folds the list back into the setup ring beside the greeting, which opens it again. -->
+    <button type="button" class="ghost icon sm gs-toggle" aria-expanded="true" aria-controls="getting-started" aria-label="Collapse" i18n-aria-label="Button label - collapse the getting started checklist" kTooltip="Collapse" i18n-kTooltip="Button label - collapse the getting started checklist" (click)="collapse()">
       <i class="ti ti-chevron-up" aria-hidden="true"></i>
     </button>
-    }
     }
     @if (allDone()) {
     <button type="button" class="ghost icon sm gs-close" aria-label="Close getting started" i18n-aria-label="Button: close the getting started checklist for good" kTooltip="Close" i18n-kTooltip="Tooltip: close the getting started checklist"
@@ -45,14 +32,11 @@
 
   <!-- The count is announced when a step ticks itself off, which usually happens while the user is
        somewhere else on the page (the command palette opens over it). -->
-  @if (!compact()) {
   <div class="gs-bar" role="progressbar" aria-valuemin="0" [attr.aria-valuemax]="steps().length" [attr.aria-valuenow]="doneCount()" [attr.aria-valuetext]="progressLabel()" aria-labelledby="getting-started-heading">
     <span class="gs-bar-fill" [style.width.%]="percent()"></span>
   </div>
-  }
   <span class="gs-sr" aria-live="polite">{{ progressLabel() }}</span>
 
-  @if (!compact()) {
   <div class="gs-body" id="gs-body">
     <!-- Wide cards show the open step here, as one compact row over the checklist; narrow ones show
          it under its row instead (see the stylesheet), so a pick never opens somewhere off screen. -->
@@ -114,7 +98,6 @@
       }
     </div>
   </div>
-  }
 </section>
 }
 

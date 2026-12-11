@@ -164,6 +164,18 @@ describe("NotificationsService", () => {
     service = TestBed.inject(NotificationsService);
   });
 
+  // The bell and the inbox header count cards. Two updates on one card are one; a notification with no
+  // card (someone leaving a board) is its own row, so it still counts.
+  it("counts unread cards, with each card-less notification as one", () => {
+    service.unreadCount.set(5);
+    service.cardUnreadCounts.set({ "card-1": 2, "card-2": 1 });
+    expect(service.unreadCardCount()).toBe(4);
+
+    // An optimistic per-card bump can land before the total catches up; never count below the cards.
+    service.unreadCount.set(2);
+    expect(service.unreadCardCount()).toBe(2);
+  });
+
   it("opens the global bell on the complete unread inbox instead of a remembered filter", async () => {
     service.boardFilter.set("board-hidden");
     service.userFilter.set("user-hidden");

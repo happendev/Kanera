@@ -84,6 +84,8 @@ test("rapid list reversals clean activity and notifications while forward moves 
   // Forward transitions remain distinct, including when mixing individual and bulk moves.
   await bulkMove("Ready for QA");
   await expect(moves).toHaveCount(2);
+  // Both moves are listed: as two rows once read, or while unread as one card row that leads with the
+  // latest move and lists the earlier one under it.
   await expect(notice.locator(".notif-action")).toHaveCount(2);
   await expect.poll(async () => (await savedMoves()).length).toBe(2);
   expect((await savedMoves()).map((row) => [row.activity?.payload.fromListId, row.activity?.payload.toListId]))

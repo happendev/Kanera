@@ -70,6 +70,12 @@ export class UpNextPanelComponent {
   readonly allowQuickComplete = input(false);
   /** False where the host keeps the panel open for as long as its context lasts (Team overview's focus). */
   readonly closable = input(true);
+  /**
+   * The Not queued list under the queue. Team overview turns it off: the focused lane beside the
+   * dock already lists those cards under Assigned, and they drag straight in from there; the
+   * head's + still adds one without a drag.
+   */
+  readonly showNotQueued = input(true);
 
   readonly reordered = output<PriorityReorder>();
   /** A selection moved as one; see `PriorityQueueComponent.reorderedMany` for why steps run in order. */
@@ -119,7 +125,9 @@ export class UpNextPanelComponent {
    * search picker. It is the same pool the picker offers (`addableCards`), so the two always agree.
    */
 
-  protected readonly emptyHint = $localize`:Empty state hint in the Up next panel; Not queued is the list heading below:Drag a card up from Not queued, or press + beside it, to say what gets done first.`;
+  private readonly notQueuedHint = $localize`:Empty state hint in the Up next panel; Not queued is the list heading below:Drag a card up from Not queued, or press + beside it, to say what gets done first.`;
+  private readonly assignedHint = $localize`:Empty state hint in the Up next panel docked beside a Team Cards lane; Assigned is the lane's column of assigned cards:Drag a card here from Assigned, or press + above, to say what gets done first.`;
+  protected readonly emptyHint = computed(() => this.showNotQueued() ? this.notQueuedHint : this.assignedHint);
 
   /** The queue's drop list, which accepts these rows as it accepts board tiles. */
   protected readonly queueDropListId = "up-next-drop";

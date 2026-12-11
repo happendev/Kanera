@@ -34,6 +34,8 @@ export type DateStyle =
   | "weekday"
   /** "March 2026". Calendar and picker month headers. */
   | "monthYear"
+  /** "Mar 2025". A month heading with no room for the long name (the phone calendar). */
+  | "monthYearShort"
   /** "Mar". Axis ticks. */
   | "month";
 
@@ -62,6 +64,7 @@ const DATE_OPTIONS: Record<DateStyle, Intl.DateTimeFormatOptions> = {
   long: { weekday: "long", day: "numeric", month: "long", year: "numeric" },
   weekday: { weekday: "short", day: "numeric", month: "short" },
   monthYear: { month: "long", year: "numeric" },
+  monthYearShort: { month: "short", year: "numeric" },
   month: { month: "short" },
 };
 

@@ -105,7 +105,7 @@ test("the timeline draws bars, reschedules by drag, flags conflicts and draws de
     await page.mouse.move(box.x + box.width / 2 + pxPerDay * 2, box.y + box.height / 2, { steps: 3 });
     await page.mouse.up();
     await expect.poll(() => datesOf(api, boardId, first.id)).toEqual({ start: isoDate(plusDays(monday, 2)), due: isoDate(plusDays(monday, 4)) });
-    await expect(page.locator("k-board-timeline-view .tl-count.is-warning")).toContainText(/scheduling conflict/);
+    await expect(page.locator("k-board-timeline-view .tl-corner-count.is-warning")).toContainText(/scheduling conflict/);
     await expect(bar(page, second)).toHaveClass(/has-conflict/);
 
     // The other member's bar moved by the same two days, and their chart flags the conflict too.
@@ -113,7 +113,10 @@ test("the timeline draws bars, reschedules by drag, flags conflicts and draws de
     await expect(bar(viewer, second)).toHaveClass(/has-conflict/);
 
     // Critical path: the chained cards light up, the unchained third stays plain.
-    await page.getByRole("button", { name: "Critical path", exact: true }).click();
+    // Critical path is a Display menu toggle in the board's toolbar.
+    await page.getByRole("button", { name: "Display", exact: true }).click();
+    await page.getByRole("menuitemcheckbox", { name: "Critical path", exact: true }).click();
+    await page.keyboard.press("Escape");
     await expect(bar(page, first)).toHaveClass(/is-critical/);
     await expect(bar(page, second)).toHaveClass(/is-critical/);
     await expect(bar(page, third)).not.toHaveClass(/is-critical/);
@@ -124,7 +127,10 @@ test("the timeline draws bars, reschedules by drag, flags conflicts and draws de
     await expect(bar(page, second)).toHaveClass(/has-conflict/);
     await expect(bar(page, second)).toHaveClass(/is-critical/);
     await search.fill("");
-    await page.getByRole("button", { name: "Critical path", exact: true }).click();
+    // Critical path is a Display menu toggle in the board's toolbar.
+    await page.getByRole("button", { name: "Display", exact: true }).click();
+    await page.getByRole("menuitemcheckbox", { name: "Critical path", exact: true }).click();
+    await page.keyboard.press("Escape");
 
     // Draw a dependency: from the second bar's handle onto the third card's bar. Both rows are
     // brought on screen first; the pointer only finds a target it can actually hit.
@@ -193,7 +199,10 @@ test("off-board constraints refresh live and observers can open bars", async ({ 
     await expect(bar(viewer, dependent)).toBeVisible();
     await expect(bar(viewer, dependent)).not.toHaveClass(/has-conflict/);
     // Wait for the external graph read/room join before sending a change on that other board.
-    await viewer.getByRole("button", { name: "Critical path", exact: true }).click();
+    // Critical path is a Display menu toggle in the board's toolbar.
+    await viewer.getByRole("button", { name: "Display", exact: true }).click();
+    await viewer.getByRole("menuitemcheckbox", { name: "Critical path", exact: true }).click();
+    await viewer.keyboard.press("Escape");
     await expect(bar(viewer, dependent)).toHaveClass(/is-critical/);
     expect((await api.patch(`/api/cards/${blocker.id}`, { data: { dueDateLocalDate: isoDate(plusDays(monday, 4)) } })).ok()).toBe(true);
     await expect(bar(viewer, dependent)).toHaveClass(/has-conflict/);

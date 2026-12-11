@@ -4,9 +4,6 @@
 @use "../../shared/chip";
 @use "../../shared/toolbar-styles" as toolbar;
 
-// One panel per teammate, flowing into at most three columns: past three, each panel gets too narrow
-// for its card titles on anything short of an ultrawide. Panels share the lanes display's chrome so
-// the two whole-team displays read as siblings.
 :host {
   display: block;
   min-width: 0;
@@ -25,26 +22,184 @@
   border-radius: var(--radius-md);
 }
 
-.overview-grid {
-  --overview-gap: 12px;
 
-  display: grid;
-  // The track minimum is a third of the row (less the gaps) or 340px, whichever is larger, so the
-  // grid wraps to two and one columns as the page narrows but never adds a fourth.
-  grid-template-columns: repeat(auto-fill, minmax(max(340px, calc((100% - 2 * var(--overview-gap)) / 3)), 1fr));
-  gap: var(--overview-gap);
-  // Each panel ends where its last section does. Stretched to the row's tallest panel, a short one
-  // became a tall empty card, which read as missing content rather than as a quiet teammate.
-  align-items: start;
-  padding-bottom: 8px;
+// ── The summary strip and the lanes' order ──────────────────────────────────────
+.lanes-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  align-items: center;
+  margin-bottom: 12px;
 }
 
-// One teammate on their own fills the row beside the dock rather than a third of it. The single-
-// column grid is the size container (its width is the panel's), rather than the panel itself, so the
-// wide layout below can restyle the panel's own frame.
-.overview-grid.is-focused {
-  grid-template-columns: minmax(0, 1fr);
-  container: person / inline-size;
+.lanes-summary {
+  flex: 1 1 420px;
+  max-width: 680px;
+}
+
+.lanes-sort {
+  display: inline-flex;
+  gap: 8px;
+  align-items: center;
+  margin-left: auto;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+  white-space: nowrap;
+}
+
+// A native select wearing the toolbar trigger, so the order is one tap on a phone and needs no menu.
+// Its own arrow is hidden for the toolbar's chevron (the "All boards" and "Group" triggers' caret),
+// laid over the select and passing clicks through to it.
+.lanes-sort-field {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.lanes-sort-select {
+  width: auto;
+  padding-right: 30px;
+  appearance: none;
+  cursor: pointer;
+}
+
+.lanes-sort-caret {
+  position: absolute;
+  right: 10px;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+  pointer-events: none;
+}
+
+// ── Lanes ───────────────────────────────────────────────────────────────────────
+// One lane per person: the person, then In progress, Up next, Assigned and Completed, so a lead sees
+// every answer for everyone at once. How a lane adapts is keyed on the width the lanes actually get,
+// not the viewport, since the Up next dock narrows the page without the viewport noticing:
+//
+// - Wide (1024px and up): one row per person with the columns side by side under one heading row,
+//   lined up down the page so the lanes compare like a table.
+// - Medium (640-1023px, tablets and a desktop beside the dock): the person spans the top of the lane
+//   and the sections sit two by two beneath. Five columns at this width left ~150px for a card title.
+// - Narrow (under 640px, phones): every section stacks inside its lane, each with its own heading,
+//   like the old per-person panel. Scrolling the lane sideways was the alternative; it hid three of
+//   the four answers off-screen, the opposite of "everything at once".
+//
+// Hairlines between cells are the lane's own background showing through a 1px gap, so the rules stay
+// right whichever cells a lane has (no queue column, a drill-down spanning the row, an odd count).
+.lanes {
+  // The middle columns: In progress, Up next and Assigned, less any the page does not show. Set from
+  // the template (--lane-middle) so every lane and the heading row share one template.
+  --lane-template: minmax(176px, 0.75fr) repeat(var(--lane-middle, 3), minmax(0, 1fr)) minmax(212px, 0.85fr);
+
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+  padding-bottom: 8px;
+  container: lanes / inline-size;
+}
+
+// Pinned under the page's chrome (--work-chrome-height, measured by the page), so a long lane or a
+// tall team still says which column is which once its first rows have scrolled away. The page's
+// background fills it so rows slide under it rather than through it.
+.lane-columns {
+  position: sticky;
+  top: var(--work-chrome-height, 0px);
+  z-index: 2;
+  display: grid;
+  grid-template-columns: var(--lane-template);
+  gap: 1px;
+  // The lanes' 10px gap, moved inside so the pinned band covers it.
+  margin-block: -10px;
+  padding: 10px 1px;
+  background: var(--bg);
+}
+
+.lane-column {
+  overflow: hidden;
+  padding: 0 12px;
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.lane-column-hint {
+  font-weight: 500;
+  letter-spacing: 0;
+  text-transform: none;
+
+  &::before {
+    content: " · ";
+  }
+}
+
+.lane {
+  display: grid;
+  grid-template-columns: var(--lane-template);
+  gap: 1px;
+  min-width: 0;
+  overflow: hidden;
+  background: var(--divider);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-card);
+
+  > * {
+    min-width: 0;
+    background: var(--surface);
+  }
+}
+
+// A drill-down, or the unowned lane's one section, takes the whole row after the person.
+.lane-span {
+  grid-column: 2 / -1;
+}
+
+// The teammate whose queue the page's Up next dock is showing: an accent ring, so the lane and the
+// dock beside it read as one.
+.lane.is-docked {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent), var(--shadow-card);
+}
+
+// In-progress work with no assignee: marked with a dashed edge because it belongs to nobody.
+.lane.unowned {
+  border-style: dashed;
+}
+
+// Several of nobody's cards side by side in the row the person columns would take.
+.unowned-rows {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+}
+
+@container lanes (max-width: 1023px) {
+  .lane-columns {
+    display: none;
+  }
+
+  .lane {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .lane-person,
+  .lane-span {
+    grid-column: 1 / -1;
+  }
+
+  // An odd number of sections leaves the last alone in its row: let it take the row.
+  .lane > .section:last-child:nth-child(even) {
+    grid-column: 1 / -1;
+  }
+}
+
+@container lanes (max-width: 639px) {
+  .lane {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 .person-strip {
@@ -256,50 +411,6 @@
   }
 }
 
-// Folds the section in every panel. Undoes the global button reset and inherits the heading's
-// uppercase type, so the title reads exactly as it did before it became a control.
-.section-toggle {
-  display: inline-flex;
-  flex: 0 1 auto;
-  gap: 8px;
-  align-items: center;
-  height: auto;
-  min-width: 0;
-  padding: 0;
-  color: inherit;
-  font: inherit;
-  letter-spacing: inherit;
-  text-transform: inherit;
-  background: none;
-  border: 0;
-
-  &:hover:not(:disabled) {
-    color: inherit;
-    background: none;
-  }
-}
-
-// A heading with nothing to unfold (Up next when every queued card is hidden from the viewer): the
-// toggle's layout without the button. An empty spacer holds the chevron's slot, so the title lines up
-// with the foldable sections, and the muted eye-off after the title says why it does not open.
-.section-static {
-  display: inline-flex;
-  flex: 0 1 auto;
-  gap: 8px;
-  align-items: center;
-  min-width: 0;
-  cursor: default;
-}
-
-// The chevron's footprint: a Tabler glyph is a 1em square at the chevron's size, less its -2px margin.
-.section-chevron-spacer {
-  flex: none;
-  width: 1em;
-  height: 1em;
-  margin-right: -2px;
-  font-size: var(--text-base);
-}
-
 // Muted like the chevrons: an explanation, not a warning. Its tooltip carries the reason for pointer
 // users, its aria-label for screen readers.
 .section-hidden-note {
@@ -331,48 +442,47 @@
   }
 }
 
-// One outer edge and the tile elevation; everything inside divides with hairline --divider rules.
-// A strong border, a chrome shadow and full-strength rules between every band boxed each part of the
-// panel in on its own, so a page of panels read as a grid of nested boxes.
-.person {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-  overflow: hidden;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-  box-shadow: var(--shadow-card);
-}
-
-// In-progress work with no assignee: the same panel, marked with a dashed edge because it belongs to
-// nobody rather than to a teammate.
-// The teammate whose queue the page's Up next dock is showing: an accent ring, so the panel and the
-// dock beside it read as one. A 2px border rather than an outer shadow the page's scroll edge could
-// shave off, or the earlier border plus inset outline: the header's fill painted over the outline
-// at 1x, so the ring went thin beside the header and thick below it. The 1px it takes from the
-// content goes unnoticed, since docking reflows the panel beside the dock anyway.
-.person.is-docked {
-  border: 2px solid var(--accent);
-}
-
-.person.unowned {
-  border-style: dashed;
-}
-
 .unowned-icon {
   display: inline-flex;
   flex: none;
   align-items: center;
   justify-content: center;
-  width: 32px;
-  height: 32px;
+  width: 28px;
+  height: 28px;
   color: var(--text-muted);
   background: var(--surface-2);
   border-radius: 999px;
 
   i {
-    font-size: 17px;
+    font-size: 16px;
+  }
+}
+
+// The person: who, when they were last active, and their counts. A column on a wide lane, the
+// lane's header band once the sections wrap beneath it.
+.lane-person {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+
+  .unowned & {
+    flex-direction: row;
+    gap: 10px;
+    align-items: center;
+  }
+}
+
+@container lanes (max-width: 1023px) {
+  .lane-person {
+    flex-flow: row wrap;
+    gap: 8px 16px;
+    align-items: center;
+    background: var(--surface-2);
+
+    .person-head {
+      flex: 1 1 220px;
+    }
   }
 }
 
@@ -380,9 +490,7 @@
   display: flex;
   gap: 10px;
   align-items: center;
-  padding: 10px 10px 10px 12px;
-  background: var(--surface-2);
-  border-bottom: 1px solid var(--divider);
+  min-width: 0;
 }
 
 .person-id {
@@ -447,175 +555,197 @@
 
 // The shared stat bar, framed and inset under the header as on the profile card and the board
 // overview, so a person's counts read the same wherever they appear.
+
+// The person's counts, each a toggle listing those cards in place of the lane's sections. Words, not
+// a grid of stat tiles: "17 overdue · 3 stuck" is read in one glance down a column of lanes.
 .person-stats {
-  margin: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  align-items: flex-start;
+  min-width: 0;
+  font-size: var(--text-sm);
+}
+
+@container lanes (max-width: 1023px) {
+  .person-stats {
+    flex-flow: row wrap;
+    gap: 4px 12px;
+    align-items: center;
+  }
+}
+
+.person-stat-line {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  align-items: center;
+}
+
+.person-stat-sep {
+  color: var(--text-muted);
+}
+
+// Undoes the global button reset: a count that reads as text and underlines on hover.
+.person-stat {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  width: auto;
+  min-width: 0;
+  height: auto;
+  padding: 1px 0;
+  color: var(--text-3);
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+  background: none;
+  border: 0;
+  border-radius: var(--radius-sm);
+
+  &.is-danger {
+    color: var(--danger);
+    font-weight: 600;
+  }
+
+  &:hover:not(:disabled) {
+    color: var(--text);
+    background: none;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+
+  &.is-danger:hover:not(:disabled) {
+    color: var(--danger);
+  }
+
+  &[aria-pressed="true"] {
+    color: var(--text);
+    font-weight: 600;
+    text-decoration: underline;
+    text-decoration-thickness: 2px;
+    text-underline-offset: 3px;
+  }
+
+  @media (hover: none), (pointer: coarse), (any-pointer: coarse) {
+    position: relative;
+
+    &::after {
+      content: "";
+      position: absolute;
+      inset: -10px -4px;
+    }
+  }
 }
 
 // --warning, not the --color-amber identity hue: that is ~2:1 on a light surface where --warning
-// clears 4.5:1 (dark mode lightens it). On the hourglass only; the count itself stays neutral.
-.stat-aging {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  justify-content: center;
-  width: 20px;
-  height: 20px;
-  margin-left: 2px;
+// clears 4.5:1.
+.person-stuck {
   color: var(--warning);
-  font-size: var(--text-sm);
-  background: var(--warning-soft);
-  border-radius: var(--radius-sm);
+  font-weight: 600;
 }
 
-// Stacked inside a panel (the team grid, phones), every section draws its own top hairline, so the
-// rule between stats and sections and the rules between sections are one mechanism, whatever is
-// folded, empty or absent. The unowned panel has no stats, and its header already ends in a rule.
-// The wide layout below turns each section into a card of its own instead.
-// --border-raised, not --divider: a folded section's band sits directly on the next one's, both
-// --surface-2, and on dark --divider is darker than that fill, so two headers merged into one slab.
-// The header fill itself stays full strength (headers are meant to stand out in dark).
+.pips {
+  display: inline-flex;
+  gap: 3px;
+}
+
+.pip {
+  width: 8px;
+  height: 8px;
+  background: var(--accent);
+  border-radius: 2px;
+
+  &.is-stuck {
+    background: var(--warning);
+  }
+}
+
+
+// A cell of the lane. On a wide lane the heading row above names the columns, so the section's own
+// heading is kept for screen readers only; once the lanes wrap it shows (see the container queries).
 .section {
   // Each section's colour, carried by its heading's icon badge. Neutral unless a tone sets it.
   --section-tone: var(--text-muted);
 
-  display: grid;
-  flex: none;
+  display: flex;
+  flex-direction: column;
   min-width: 0;
-  border-top: 1px solid var(--border-raised);
-
-  .person-head + & {
-    border-top: 0;
-  }
 }
 
 .tone-progress { --section-tone: var(--accent); }
-.tone-recent { --section-tone: var(--color-blue); }
 .tone-next { --section-tone: var(--color-violet); }
 .tone-assigned { --section-tone: var(--color-teal); }
 .tone-done { --section-tone: var(--color-green); }
 .tone-overdue { --section-tone: var(--danger); }
 
-// A lone panel at full width stretched short rows across ~800px, mostly empty. Once it has room for
-// two of the grid's 340px tracks, its sections split into two independent stacks: what the person is
-// on (In progress, Up next, Assigned) and what they did (Recently active, Recently done). Two stacks
-// rather than one two-column grid, because grid cells share their row's height: a folded section
-// beside an open one became a tall empty block, and the next section waited below the taller one.
-// Below that width both stacks are display: contents and every section is a row of the panel.
-.person-sections,
-.sections-group {
-  display: contents;
-}
-
-// Wide, each section is its own card with a real gap around it, so stacks of different heights read
-// as deliberate, and a folded section reads as a closed card. Run together inside one panel, the
-// sections had no visible ends and two ragged columns read as one wall of rows. The panel's own
-// frame steps aside so the cards are not boxes in a box: the person's header and stats become a card
-// of their own above them.
-@container person (min-width: 680px) {
-  .person {
-    gap: var(--space-3);
-    overflow: visible;
-    background: none;
-    border: 0;
-    box-shadow: none;
-  }
-
-  // The docked ring moves from the (now frameless) panel to the person's own card.
-  .person.is-docked {
-    border: 0;
-
-    .person-card {
-      border-color: var(--accent);
-    }
-  }
-
-  .person-card {
-    overflow: hidden;
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-lg);
-    box-shadow: var(--shadow-card);
-  }
-
-  .person-sections {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    gap: var(--space-3);
-    align-items: start;
-
-    // A person with no recent activity has no second stack, but one full-width stack stretched each
-    // short row across the whole panel. The sections they are on split into two stacks instead:
-    // Assigned (the long one) on the right, In progress and Up next stacked on the left. Only with
-    // two sections or more, or a lone one would sit in half the width beside nothing.
-    &:has(> .sections-history) {
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-    }
-
-    &:not(:has(> .sections-history)) > .sections-now:has(> .section + .section) {
-      display: grid;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      // Two content rows for the left stack, then a flexible one: Assigned spans all three, and a
-      // spanning item's extra height goes to the flexible track, so a long Assigned list never
-      // stretches In progress's row and opens a gap above Up next. Independent stacks, as above.
-      grid-template-rows: auto auto 1fr;
-      align-items: start;
-
-      > .section {
-        grid-column: 1;
-      }
-
-      > .tone-assigned {
-        grid-row: 1 / -1;
-        grid-column: 2;
-      }
-    }
-  }
-
-  .sections-group {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-3);
-    min-width: 0;
-  }
-
-  .section {
-    overflow: hidden;
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-lg);
-    box-shadow: var(--shadow-card);
-  }
-}
-
-// A full-width band at the top of each section, so a panel dense with rows still reads as a stack of
-// named sections at a glance: the band's fill and rule mark the break, the tinted badge says which.
-// --surface-2 at full strength and the title at body size: mixed toward --surface at the small size,
-// the band was barely lighter than the rows in dark mode and a heading read as one more row.
 .section-title {
   display: flex;
+  flex: none;
   gap: 8px;
   align-items: center;
   margin: 0;
   padding: 7px 10px 7px 12px;
-  // Sentence case, like every other section heading in the app; the all-caps tracked micro-label was
-  // the one place it appeared, and on top of the band and the badge it shouted.
   color: var(--text);
   font-size: var(--text-base);
   font-weight: 600;
   // The global h4's tight tracking, at this size and weight, closed the word space at 1x until
   // "In progress" read as "Inprogress".
   letter-spacing: normal;
-  background: var(--surface-2);
   border-bottom: 1px solid var(--divider);
+}
 
-  // Folded (or with nothing to unfold), a section is its heading alone: no second rule under it.
-  &:last-child {
-    border-bottom: 0;
+// Wide lanes: read by screen readers, hidden on screen under the shared heading row. A drill-down
+// keeps its heading, since it names the set and holds its close button.
+.lane > .section:not(.drill-down) > .section-title {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+// The unowned lane has no heading row of its own to lean on.
+.lane.unowned > .section > .section-title {
+  position: static;
+  width: auto;
+  height: auto;
+  margin: 0;
+  padding: 7px 10px 7px 12px;
+  overflow: visible;
+  clip-path: none;
+  border-bottom: 1px solid var(--divider);
+}
+
+// Narrower lanes stack their sections and drop the shared heading row, so each section shows its own.
+@container lanes (max-width: 1023px) {
+  .lane > .section:not(.drill-down) > .section-title {
+    position: static;
+    width: auto;
+    height: auto;
+    margin: 0;
+    padding: 7px 10px 7px 12px;
+    overflow: visible;
+    clip-path: none;
+    white-space: normal;
+    border-bottom: 1px solid var(--divider);
   }
 }
 
-// The section's tone lives in the glyph alone, on a neutral tile: still the at-a-glance signal for
-// which section this is, without five tinted squares competing with the cards for colour.
+.section-empty.is-hidden-queue {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.section-hidden-note + .section-count,
+.section-title > .section-count {
+  margin-left: auto;
+}
+
 .section-icon {
   display: inline-flex;
   flex: none;
@@ -711,19 +841,34 @@
 
 // "12 cards in 18 weeks" after the Completed title: muted detail, not a count pill, since the grid
 // itself is the count.
-.section-summary {
-  overflow: hidden;
-  margin-left: auto;
-  color: var(--text-muted);
-  font-size: var(--text-sm);
-  font-weight: 500;
-  white-space: nowrap;
-  text-overflow: ellipsis;
+
+// The grid fills the cell: the latest weeks that fit at the profile card's cell size.
+.completed-body {
+  padding: 10px 12px 6px;
 }
 
-// The grid fills the section: a wider panel shows more weeks at the profile card's cell size.
-.completed-body {
-  padding: 10px 12px 12px;
+// "3 done in the last 7 days", which is also the toggle listing those cards.
+.completed-caption {
+  display: block;
+  margin: 0 12px 10px;
+  padding: 0;
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+
+  &.is-link {
+    align-self: flex-start;
+    width: auto;
+    height: auto;
+    text-align: left;
+    background: none;
+    border: 0;
+
+    &:hover:not(:disabled) {
+      color: var(--text);
+      background: none;
+      text-decoration: underline;
+    }
+  }
 }
 
 .section-empty,
@@ -740,19 +885,10 @@
   border-top: 1px solid var(--divider);
 }
 
-// Rows sit straight in the section's grid until a "+N more" unfolds them. Then the list grows to show
-// everything up to most of the viewport and scrolls past that, so one long section (a focused person
-// with dozens assigned) never pushes the rest of the panel, or the fold-back button, out of reach.
+// Rows sit straight in the section's grid. A lone lane lists every card and lets the page scroll,
+// with the column heads pinned (see .lane-columns), rather than a box scrolling inside the page.
 .section-rows {
   display: contents;
-
-  // Block, not grid: grid tracks in a height-capped box shrank below their rows and overlapped them.
-  &.is-expanded {
-    display: block;
-    max-height: max(320px, 60dvh);
-    overflow-y: auto;
-    overscroll-behavior: contain;
-  }
 }
 
 // Up next is a drop list of its own, so unlike .section-rows it must be a real box: CDK measures the
@@ -786,9 +922,9 @@
     cursor: grab;
   }
 
-  // Room for the remove button, so a long title wraps before it rather than under it.
-  &.is-removable .row {
-    padding-right: 40px;
+  // Room for the menu button, so a long title wraps before it rather than under it.
+  &.is-editable .row {
+    padding-right: 34px;
   }
 
   &.cdk-drag-preview {
@@ -796,7 +932,7 @@
     border-radius: 8px;
     box-shadow: var(--shadow-drag);
 
-    .row-remove {
+    .row-menu-btn {
       display: none;
     }
   }
@@ -805,16 +941,16 @@
     opacity: 0.35;
   }
 
-  &:is(:hover, :focus-within) .row-remove {
-    opacity: 1;
-  }
 }
 
 // Revealed on hover or focus; always shown on touch, where there is no hover.
-.row-remove {
+
+// The ··· for an Up next row's menu, over the row's right edge. Revealed on hover or focus; always
+// shown on touch, where there is no hover.
+.row-menu-btn {
   position: absolute;
-  top: 8px;
-  right: 8px;
+  top: 7px;
+  right: 6px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -823,16 +959,19 @@
   height: 24px;
   padding: 0;
   color: var(--text-muted);
-  font-size: var(--text-sm);
-  background: none;
+  font-size: var(--text-base);
+  background: var(--surface);
   border: 1px solid transparent;
   border-radius: var(--radius-sm);
   opacity: 0;
   transition: opacity var(--motion-fast), color var(--motion-fast), background-color var(--motion-fast);
 
-  &:hover:not(:disabled) {
-    color: var(--danger);
-    background: var(--danger-soft);
+  &:hover:not(:disabled),
+  &.is-open {
+    color: var(--text);
+    background: var(--surface-2);
+    border-color: var(--border);
+    opacity: 1;
   }
 
   &:focus-visible {
@@ -851,7 +990,62 @@
   }
 }
 
-// Full width, so the hairline above it spans the section like the rule between rows.
+.up-next-item:is(:hover, :focus-within) .row-menu-btn {
+  opacity: 1;
+}
+
+.row-grip {
+  align-self: center;
+  color: var(--text-4);
+  font-size: var(--text-base);
+  cursor: grab;
+}
+
+.row-menu {
+  min-width: 220px;
+  max-width: 300px;
+}
+
+.row-menu-person {
+  padding-left: 28px;
+}
+
+.row-menu-remove:hover:not(:disabled) {
+  color: var(--danger);
+}
+
+// "Add card" under the queue: the way in without a drag, for touch and keyboard.
+.queue-add-anchor {
+  display: block;
+  margin-top: auto;
+}
+
+.queue-add {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  justify-content: flex-start;
+  width: 100%;
+  height: auto;
+  min-height: 32px;
+  padding: 6px 12px;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+  background: none;
+  border: 0;
+  border-top: 1px solid var(--divider);
+  border-radius: 0;
+
+  &:hover:not(:disabled) {
+    color: var(--text);
+    background: var(--surface-hover);
+  }
+
+  @media (hover: none), (pointer: coarse), (any-pointer: coarse) {
+    min-height: 44px;
+  }
+}
+
 .section-more.is-link {
   justify-self: stretch;
   justify-content: flex-start;
@@ -912,6 +1106,13 @@
     grid-template-columns: 22px minmax(0, 1fr);
   }
 
+  // The grip, the rank, then the card.
+  &:has(.row-grip) {
+    grid-template-columns: 12px 22px minmax(0, 1fr);
+    gap: 6px;
+    padding-left: 6px;
+  }
+
   &:hover:not(:disabled) {
     background: var(--surface-hover);
   }
@@ -959,25 +1160,17 @@
   }
 }
 
-// The Up next rank trailing a title elsewhere in the panel: the section's own list-numbers glyph and
-// the rank, heat on the number's ink as on board tiles, so it reads as "queued #2" rather than as a
-// second, competing pill beside the Up next section's leading ones.
+// The Up next rank trailing a title elsewhere in the panel, worn exactly as on a board tile
+// (.card-priority-indicator): the accent chip reading "Up next #2", rank heat deepening its ink, so a
+// queued card looks the same wherever it turns up.
 .row-queue-rank {
-  display: inline-flex;
-  flex: none;
-  gap: 2px;
-  align-items: center;
-  // Centred on the title's first line (--text-base at 1.35).
-  height: calc(var(--text-base) * 1.35);
+  @include chip.chip;
+  @include chip.chip-tone(accent);
+  // Centred on the title's first line (--text-base at 1.35) rather than on the whole clamped title.
+  margin-block: calc((var(--text-base) * 1.35 - 20px) / 2);
+  padding-inline: 6px;
   color: color-mix(in srgb, var(--accent) calc(55% + var(--rank-heat, 0) * 45%), var(--text-3));
-  font-size: var(--text-xs);
-  font-variant-numeric: tabular-nums;
-  font-weight: 650;
-
-  .ti {
-    color: var(--text-3);
-    font-size: var(--text-sm);
-  }
+  font-weight: 600;
 }
 
 // Two lines, then clip, as in the Up next rows: one ellipsed line in a phone-width panel was often
@@ -1051,14 +1244,16 @@
 
 // Time in progress: the tile's accent chip while running, amber past its workspace's alert.
 .row-time {
+  font-variant-numeric: tabular-nums;
+
   &.is-running {
     @include chip.chip-tone(accent);
-    padding: 0 6px 0 4px;
+    padding: 0 6px;
   }
 
   &.is-aging {
     @include chip.chip-tone(warning);
-    padding: 0 6px 0 4px;
+    padding: 0 6px;
   }
 }
 
@@ -1067,8 +1262,40 @@
   padding: 0 6px 0 4px;
 }
 
+// Lateness in words ("10d late") rather than a red date chip that looks like the grey one beside it.
 .row-due {
-  @include chip.due-states;
+  color: var(--text-3);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+
+  &.overdue {
+    color: var(--danger);
+    font-weight: 600;
+  }
+
+  &.due-soon {
+    color: var(--warning);
+    font-weight: 600;
+  }
+}
+
+// "with Grace": shared work, said in the lane of each person on it.
+.row-with {
+  color: var(--text-3);
+}
+
+// Days in status or lateness, pushed to the line's end so the numbers line up down a column. On a
+// line that wraps, it drops whole to the next line's end.
+.row-end {
+  display: inline-flex;
+  flex: none;
+  gap: 6px;
+  align-items: center;
+  margin-left: auto;
+
+  &:empty {
+    display: none;
+  }
 }
 
 .row-note {
@@ -1160,16 +1387,16 @@
 }
 
 // Phones: one column, full width.
-@media (max-width: 719px) {
-  .overview-grid {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
-
 .overview-offline {
   display: flex;
   align-items: center;
   gap: var(--space-2);
   color: var(--text-muted);
   font-size: var(--text-sm);
+}
+
+// A lane whose Up next this viewer cannot see: a quiet dash keeps the column from reading as broken.
+.lane-gap span {
+  padding: 10px 12px;
+  color: var(--text-4);
 }

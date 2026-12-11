@@ -42,11 +42,12 @@ import { formatDueDate, type DueDateSlotSelection } from "./due-date.util";
 import { ImageLightboxService } from "./image-lightbox.service";
 import { ReactionPopoverComponent } from "./reaction-popover.component";
 import { SegmentedComponent, type SegmentedOption } from "../../shared/segmented.component";
-import { feedDayGroup, feedDayGroupLabel, formatFeedTime, type FeedDayGroup } from "../../shared/date-format";
+import { feedDayGroup, feedDayGroupLabel, formatDateTime, formatFeedTime, formatTime, type FeedDayGroup } from "../../shared/date-format";
+import { localDateKey } from "../../shared/day-key.util";
 import { icu } from "../../core/i18n/icu";
 import { appLocale } from "../../core/i18n/locale";
 import { formatTrackedDuration } from "./time-in-progress.util";
-import { arrangeFeedRuns, type FeedRunGroup } from "./card-feed-runs";
+import { arrangeFeedRuns, foldRepeats, type FeedRunArrangement, type FeedRunGroup } from "./card-feed-runs";
 import { AgentIconPipe } from "../../shared/agent-icon.pipe";
 
 const CARD_FEED_PAGE_SIZE = 50;
@@ -100,6 +101,8 @@ type FeedRunMemberView = "middle" | "last" | null;
 type CardFeedView =
   | { kind: "comment"; key: string; data: CommentRow; timeText: string; isMirror: boolean; runMember: FeedRunMemberView }
   | { kind: "day"; key: string; label: string }
+  // Back-to-back repeats of one change by one person, folded into a single row (see foldRepeats).
+  | { kind: "fold"; key: string; foldId: string; data: ActivityFeedEvent; actorText: string | null; html: string; timeText: string; expanded: boolean }
   | {
       kind: "activity";
       key: string;
@@ -238,9 +241,13 @@ export class CardActivityComponent {
   readonly showAgentsFilter = computed(() =>
     this.renderableFeedItems().some((item) => item.type === "comment" && item.data.authorKind === "agent"),
   );
+  readonly commentCount = computed(() => this.renderableFeedItems().reduce((count, item) => count + (item.type === "comment" ? 1 : 0), 0));
   readonly feedFilterOptions = computed((): SegmentedOption<"all" | "comments" | "agents">[] => [
     { id: "all", label: $localize`:Activity feed filter - show comments and history:All` },
-    { id: "comments", label: $localize`:Activity feed filter - show only comments:Comments` },
+    // The tab carries its count ("Comments 2"), so whether anyone has said anything shows without a click.
+    { id: "comments", label: this.commentCount()
+      ? `${$localize`:Activity feed filter - show only comments:Comments`} ${this.commentCount()}`
+      : $localize`:Activity feed filter - show only comments:Comments` },
     ...(this.showAgentsFilter()
       ? [{ id: "agents" as const, label: $localize`:Activity feed filter - show only comments, changes and run outcomes from AI agents:Agents` }]
       : []),
@@ -272,9 +279,29 @@ export class CardActivityComponent {
   readonly feedViewItems = computed<CardFeedView[]>(() => {
     const now = new Date();
     const collapsedRuns = this.collapsedRuns();
+    const expandedFolds = this.expandedFolds();
     const rows: CardFeedView[] = [];
     let group: FeedDayGroup | null = null;
-    for (const row of arrangeFeedRuns(this.filteredFeedItems(), this.feedItems())) {
+    const arranged = arrangeFeedRuns(this.filteredFeedItems(), this.feedItems());
+    // Run rows never fold: a run already reads as one unit on its rail.
+    const segments = foldRepeats<FeedRunArrangement>(arranged, (row) => row.role === "plain" ? this.repeatFoldKey(row.item, now) : null);
+    for (const segment of segments) {
+      if (segment.kind === "fold") {
+        // The fold key includes the day band, so every folded row shares the first row's heading.
+        const items = segment.items.map((row) => row.item);
+        const itemGroup = feedDayGroup(items[0].data.createdAt, now);
+        if (itemGroup !== group) {
+          group = itemGroup;
+          rows.push({ kind: "day", key: `day:${itemGroup}`, label: feedDayGroupLabel(itemGroup) });
+        }
+        const fold = this.foldView(items, expandedFolds);
+        rows.push(fold);
+        if (fold.expanded) {
+          items.forEach((item, index) => rows.push({ ...this.feedRowFor(item), runMember: index === items.length - 1 ? "last" : "middle" }));
+        }
+        continue;
+      }
+      const row = segment.item;
       if (row.role === "member") {
         if (collapsedRuns.has(row.runId)) continue;
         rows.push({ ...this.feedRowFor(row.item), runMember: row.last ? "last" : "middle" });
@@ -292,6 +319,86 @@ export class CardActivityComponent {
     }
     return rows;
   });
+  /**
+   * Folded repeats the viewer opened, by fold id. Per card visit, like collapsedRuns. The id is the
+   * oldest row's, which stays put as newer repeats join the fold from the top.
+   */
+  readonly expandedFolds = signal<ReadonlySet<string>>(new Set());
+
+  toggleFold(foldId: string): void {
+    const next = new Set(this.expandedFolds());
+    if (!next.delete(foldId)) next.add(foldId);
+    this.expandedFolds.set(next);
+  }
+
+  /**
+   * Which repeated changes fold, and by what. Only changes that read naturally as a count fold
+   * ("added 5 checklists"); edits whose values matter row by row (renames, dates, fields) stay
+   * apart, and attachment rows keep their previews. The key pins the writer (a person, or an
+   * agent or API key acting for one), and the day band, so a fold never spans a heading.
+   */
+  private repeatFoldKey(item: CardFeedItem, now: Date): string | null {
+    if (item.type !== "activity") return null;
+    const event = item.data;
+    if (event.actorKind === "system" || typeof (event.payload as Record<string, unknown>)["mirrorId"] === "string") return null;
+    let kind: string | null = null;
+    switch (event.action) {
+      case "checklist:created":
+      case "checklist:deleted":
+      case "checklistItem:created":
+      case "checklistItem:deleted":
+        kind = event.action;
+        break;
+      case "checklistItem:completion":
+        if ((event.payload as Record<string, unknown>)["toValue"] === true) kind = event.action;
+        break;
+    }
+    if (!kind) return null;
+    return [kind, event.actorKind, event.actorId ?? "", event.agentName ?? "", event.apiKeyId ?? "", feedDayGroup(event.createdAt, now)].join("|");
+  }
+
+  private foldView(items: CardFeedItem[], expandedFolds: ReadonlySet<string>): Extract<CardFeedView, { kind: "fold" }> {
+    // Feed order is newest first: the first row names the writer, the last one starts the span.
+    const newest = items[0].data as ActivityFeedEvent;
+    const oldest = items[items.length - 1].data as ActivityFeedEvent;
+    const foldId = oldest.id;
+    // A coalesced row already stands for several changes ("added 3 checklist items").
+    const count = items.reduce((sum, item) => sum + Math.max(1, (item.data as ActivityFeedEvent).coalescedCount ?? 1), 0);
+    let text: string;
+    switch (newest.action) {
+      case "checklist:created":
+        text = icu($localize`:Card activity after a person's name - several checklists added in a row, folded into one row:{count, plural, other {added # checklists}}`, { count });
+        break;
+      case "checklist:deleted":
+        text = icu($localize`:Card activity after a person's name - several checklists deleted in a row, folded into one row:{count, plural, other {deleted # checklists}}`, { count });
+        break;
+      case "checklistItem:created":
+        text = icu($localize`:Card activity after a person's name:{count, plural, other {added # checklist items}}`, { count });
+        break;
+      case "checklistItem:deleted":
+        text = icu($localize`:Card activity after a person's name - several checklist items deleted in a row, folded into one row:{count, plural, other {deleted # checklist items}}`, { count });
+        break;
+      default:
+        text = icu($localize`:Card activity after a person's name - several checklist items completed in a row, folded into one row:{count, plural, other {completed # checklist items}}`, { count });
+    }
+    const from = new Date(oldest.createdAt);
+    const to = new Date(newest.createdAt);
+    // "23 Oct, 14:49 – 15:45": the span the repeats happened over, the day once when it is shared.
+    const timeText = localDateKey(from) === localDateKey(to)
+      ? `${formatDateTime(from, "short")} – ${formatTime(to)}`
+      : `${formatDateTime(from, "short")} – ${formatDateTime(to, "short")}`;
+    return {
+      kind: "fold",
+      key: `fold:${foldId}`,
+      foldId,
+      data: newest,
+      actorText: this.activityActorText(newest),
+      html: ` ${text}`,
+      timeText,
+      expanded: expandedFolds.has(foldId),
+    };
+  }
+
   /** Runs the viewer folded away. Per card visit: every run opens expanded, like the rest of the feed. */
   readonly collapsedRuns = signal<ReadonlySet<string>>(new Set());
 
@@ -314,7 +421,7 @@ export class CardActivityComponent {
     };
   }
 
-  private feedRowFor(item: CardFeedItem): Exclude<CardFeedView, { kind: "day" }> {
+  private feedRowFor(item: CardFeedItem): Exclude<CardFeedView, { kind: "day" | "fold" }> {
       const timeText = this.formatFeedTime(item.data.createdAt);
       if (item.type === "comment") {
         return { kind: "comment", key: item.data.id, data: item.data, timeText, isMirror: typeof item.data.mirrorId === "string", runMember: null };
@@ -423,6 +530,7 @@ export class CardActivityComponent {
       this.commentSearchOpen.set(false);
       this.selectedDescriptionDiffId.set(null);
       this.collapsedRuns.set(new Set());
+      this.expandedFolds.set(new Set());
       // Keep this initializer scoped to card changes. Auth refreshes replace the
       // user object even when the user id is unchanged, and connectivity changes
       // can toggle canMutate; neither should clear an already-loaded feed.

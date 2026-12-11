@@ -94,6 +94,28 @@ export class NotificationsService {
   readonly boardUnreadCounts = signal<Record<string, number>>({});
   readonly organisationUnreadCounts = signal<Record<string, number>>({});
   readonly cardUnreadCounts = signal<Record<string, number>>({});
+  /**
+   * Unread *cards*, not unread notifications: the drawer's Unread inbox shows one row per card, so the
+   * bell and the inbox header count what the reader actually has to look at (an overdue nudge and a
+   * comment on the same card are one thing to deal with, not two). A notification without a card (a
+   * person leaving a board) is its own row, so it counts as one.
+   *
+   * Derived from the two server-exact counters the service already keeps in step (optimistic writes,
+   * socket events and reconciliation all move both), rather than from the loaded feed, which is paged
+   * and would under-count. They share the server's visibility rules, so the difference between the
+   * total and the per-card sum is exactly the card-less rows; the clamp only covers the instant
+   * between two counter updates.
+   */
+  readonly unreadCardCount = computed(() => {
+    let cards = 0;
+    let carded = 0;
+    for (const count of Object.values(this.cardUnreadCounts())) {
+      if (count <= 0) continue;
+      cards += 1;
+      carded += count;
+    }
+    return cards + Math.max(0, this.unreadCount() - carded);
+  });
   readonly watchedCards = signal<Set<string>>(new Set());
   readonly watchedBoards = signal<Set<string>>(new Set());
   readonly cardWatchers = signal<Record<string, WatcherUser[]>>({});

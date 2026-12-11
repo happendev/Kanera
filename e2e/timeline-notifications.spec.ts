@@ -140,9 +140,15 @@ test("a new scheduling conflict reaches the blocked card's assignee once, and ne
     const assignee = await pageAs("marcus");
     await openBoard(assignee, "E2E primary board");
     await assignee.getByRole("button", { name: /^Notifications/ }).click();
-    const notice = (card: CreatedCard) => assignee.locator(".notif-item")
-      .filter({ hasText: "flagged that this card is planned to start before its blocker finishes" })
-      .filter({ hasText: card.title });
+    // The inbox shows one row per card, and these cards also carry Marcus's assignment, which leads
+    // the row (a person's update outranks Kanera's flag). The conflict is one of the row's listed
+    // updates, listed under it once the card has more than one.
+    const row = (card: CreatedCard) => assignee.locator(".notif-item").filter({ hasText: card.title });
+    const notice = (card: CreatedCard) => row(card).locator(".notif-entry")
+      .filter({ hasText: "flagged that this card is planned to start before its blocker finishes" });
+    const waitForUpdates = async (card: CreatedCard) => {
+      await expect(row(card).locator(".notif-entries")).toBeVisible({ timeout: 30_000 });
+    };
 
     // A new board's first worker evaluation establishes a silent baseline. Wait for our
     // conflict-free setup to be latched before editing it; otherwise that edit can be folded
@@ -159,6 +165,7 @@ test("a new scheduling conflict reaches the blocked card's assignee once, and ne
 
     // Amelia slips the blocker to Friday, past the waiting card's Thursday start.
     expect((await api.patch(`/api/cards/${blocker.id}`, { data: { dueDateLocalDate: day(monday, 4) } })).ok()).toBe(true);
+    await waitForUpdates(waiting);
     await expect(notice(waiting)).toBeVisible({ timeout: 30_000 });
     await expect(notice(waiting)).toContainText(blocker.key);
     await assignee.screenshot({ path: test.info().outputPath("conflict-notification.png") });
@@ -168,6 +175,7 @@ test("a new scheduling conflict reaches the blocked card's assignee once, and ne
     expect((await api.patch(`/api/cards/${blocker.id}`, { data: { dueDateLocalDate: day(monday, 7) } })).ok()).toBe(true);
     const laterLink = await api.post(`/api/cards/${later.id}/relations`, { data: { targetCardId: blocker.id, direction: "blocked_by" } });
     expect(laterLink.status(), await laterLink.text()).toBe(201);
+    await waitForUpdates(later);
     await expect(notice(later)).toBeVisible({ timeout: 30_000 });
     await expect(notice(waiting)).toHaveCount(1);
     expect(await conflictNotices(marcusApi, waiting.id)).toBe(1);

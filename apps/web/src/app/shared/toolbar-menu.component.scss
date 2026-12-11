@@ -1,0 +1,59 @@
+@use "./toolbar-styles" as toolbar;
+
+:host {
+  display: inline-flex;
+  flex: none;
+}
+
+// Placement comes from kAnchoredPanel (published as --ap-* custom properties); this only paints.
+// The fill, edge and elevation are the shared .k-menu (the kMenu host class).
+.tm-panel {
+  position: fixed;
+  top: var(--ap-top, 0);
+  left: var(--ap-left, 0);
+  z-index: var(--z-panel);
+  width: var(--ap-width, 250px);
+  max-height: var(--ap-max-height, none);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  visibility: hidden;
+
+  &.is-positioned {
+    visibility: visible;
+  }
+
+  &.is-above {
+    top: auto;
+    bottom: var(--ap-bottom, auto);
+  }
+}
+
+// Inside the phone toolbar panel the trigger is a full-width row like its neighbours.
+@media (max-width: toolbar.$bp-collapse) {
+  :host-context(.pt-controls.is-open) {
+    display: flex;
+    width: 100%;
+
+    .menu-anchor,
+    .k-toolbar-btn {
+      width: 100%;
+    }
+
+    .k-toolbar-btn {
+      justify-content: flex-start;
+    }
+  }
+}
+
+// iconOnly: a square icon control on the row, like a label the header has dropped
+// (toolbar-styles.scss). Not in the phone's filter panel (below $bp-collapse), whose rows keep
+// their words.
+@media (min-width: #{toolbar.$bp-collapse + 1px}) {
+  .k-toolbar-btn.is-icon-only {
+    @include toolbar.collapsed-label;
+
+    @media (hover: none), (pointer: coarse), (any-pointer: coarse) {
+      width: 44px;
+    }
+  }
+}

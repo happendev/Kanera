@@ -1,31 +1,39 @@
 import type { AfterViewInit, ElementRef, OnDestroy } from "@angular/core";
 import { NgTemplateOutlet } from "@angular/common";
-import { ChangeDetectionStrategy, Component, computed, inject, input, signal, viewChild } from "@angular/core";
+import { afterNextRender, ChangeDetectionStrategy, Component, computed, inject, Injector, input, signal, viewChild } from "@angular/core";
 import { ShellNavService } from "./shell-nav.service";
 import { TooltipDirective } from "./tooltip.directive";
 
-/**
- * The identity group's CSS floor, and the bar's flex gap, mirrored from page-header.component.scss.
- * The floor is only the wrap fallback; the label-dropping decision uses TITLE_FLOOR below.
- */
+/** The bar's flex gap, mirrored from page-header.component.scss. */
 const BAR_GAP = 8;
 
 /**
- * How much of the title the header protects before it gives up a page's avatar stack (`is-crowded`)
- * and then the controls' labels (`is-tight`). The identity group's 72px CSS floor counts the lead icon and
- * the avatars too, so judging fit by that floor let a board with five avatars and a labelled
- * "New card" button shrink its title to a single letter at tablet widths before anything collapsed.
+ * How much of the title the header protects before it starts folding its chrome (see FitLevel).
  * Capped by the title's own width: a short title needs no more than itself.
  */
 const TITLE_FLOOR = 160;
 
+/** Compact layout ($bp-compact): the view switch, if a page keeps one there, takes a row of its own. */
+const COMPACT_QUERY = "(max-width: 720px)";
+
 /**
- * Spare width `is-named` keeps in hand beyond the exact fit, so a row that only just holds the
- * labelled view switch does not end with its last control pressed against the band.
+ * The steps the header takes, in order, as its row runs out of room. Each keeps what tells people
+ * which control is which for as long as possible:
+ *
+ * 0. Everything labelled: New card, the view switch's active view (ViewTabsComponent).
+ * 1. `is-crowded`: decoration with a compact form (the board's avatar stack) takes it.
+ * 2. `is-tight`: the projected controls drop their labels (toolbar-styles.scss) and the view switch
+ *    goes icon-only.
+ * 3. `is-tabs-menu`: the view switch folds into one button naming the active view, which opens a
+ *    menu of them (ViewTabsComponent). Seven 44px touch segments would otherwise leave a tablet's
+ *    title a word fragment.
+ *
+ * Past that the bar wraps, as the last resort.
  */
-const NAMED_SLACK = 24;
-/** What revealing an auto label adds beyond its text: its margin and the wider segment padding. */
-const AUTO_LABEL_CHROME = 6 + 2 * 4;
+const MAX_FIT_LEVEL = 3;
+
+/** Nothing measured yet, at any fit level. */
+const UNMEASURED = (): (number | null)[] => Array<number | null>(MAX_FIT_LEVEL + 1).fill(null);
 
 /** A computed length in pixels. Unresolved properties read as an empty string, which is zero here. */
 function px(value: string): number {
@@ -46,27 +54,26 @@ export type PageHeaderVariant = "chrome" | "page";
 /**
  * The app's one page header — row 1 of the canonical two-row page chrome.
  *
- * Slot order is fixed and is the point of the component: lead icon → title → subtitle → `phMeta`
- * (avatars) → `phActions` (labelled buttons) → `phIcons` (icon cluster) → `phViews` (the view
- * switch, pinned right). Six pages had each invented their own order, so the view switch was beside
- * the title on the board and in the toolbar tail on Global Work.
+ * Slot order is fixed and is the point of the component, so Board, My Cards and Team Cards read the
+ * same: `phLead` (a board's tile) or the lead icon → title (with `phTitleSub` under it) → `phMeta`
+ * (the star, the board's members) → then, pinned right, `phActions` (the primary action) →
+ * `phIcons` (watch, menu) → `phViews` (the view switch, ending the row in the same place on every
+ * page that has one).
  *
- * Two things this component owns that its callers must not re-implement:
+ * Things this component owns that its callers must not re-implement:
  *
- * - **Bell clearance.** The shell's fixed buttons (notifications, Up next) sit over whatever is at
- *   the top-right of the page. The reserved band is two-dimensional: `--bell-clearance` wide, and
- *   `--bell-clearance-height` tall, which is what row 1 of a `chrome` header is sized to so that a
- *   stacked or wrapped control row clears them instead of running under them. A page
- *   that already sits some distance in from the viewport edge declares that as `--ph-edge-gap` so
- *   the same horizontal pixels are not paid twice.
+ * - **Bell clearance.** The shell's fixed buttons, where a shell still has them, sit over whatever is
+ *   at the top-right of the page. The reserved band is `--bell-clearance` wide and
+ *   `--bell-clearance-height` tall. A page that already sits some distance in from the viewport edge
+ *   declares that as `--ph-edge-gap` so the same horizontal pixels are not paid twice.
  * - **Tail protection.** The identity group is the only flexible child, so a long title ellipsises
- *   instead of pushing the view switch off-screen — and once it hits its floor the bar wraps, so a
- *   header that genuinely cannot fit gets a second row instead of a vanished title and a tail
- *   spilling through the reserved band.
- * - **Fit.** Before it comes to that wrap, the header measures its own row and drops its controls'
- *   labels (`is-tight`, see toolbar-styles.scss), at every width and only when they do not fit. One
- *   icon-only row is a better answer than two rows, and no viewport breakpoint could make the call —
- *   the sidebar is user-collapsible, so the same window gives a page 200px more or less to work with.
+ *   instead of pushing the controls off-screen — and once it hits its floor the bar wraps.
+ * - **Fit.** Before it comes to that wrap, the header measures its own row and folds its chrome one
+ *   step at a time (see MAX_FIT_LEVEL), at every width and only when it does not fit. No viewport
+ *   breakpoint could make the call: the sidebar is user-collapsible, so the same window gives a page
+ *   200px more or less to work with.
+ * - **The phone bell** (`trailingBell`): in drawer mode the notifications bell can sit at the end of
+ *   the row, always shown, as the phone board header's last icon.
  */
 @Component({
   selector: "k-page-header",
@@ -76,9 +83,9 @@ export type PageHeaderVariant = "chrome" | "page";
   host: {
     "[class.is-chrome]": "variant() === 'chrome'",
     "[class.is-page]": "variant() === 'page'",
-    "[class.is-crowded]": "crowded()",
-    "[class.is-tight]": "tight()",
-    "[class.is-named]": "named()",
+    "[class.is-crowded]": "fitLevel() >= 1",
+    "[class.is-tight]": "fitLevel() >= 2",
+    "[class.is-tabs-menu]": "fitLevel() >= 3",
   },
   template: `
     <!--
@@ -88,7 +95,8 @@ export type PageHeaderVariant = "chrome" | "page";
 
       Unread notifications get a bell of their own joined to the menu button, so the most-visited
       drawer stays one tap away instead of two. It shows only while something is unread: a
-      permanent second button would cost every crowded title row (the board's) ~44px for nothing.
+      permanent second button would cost every crowded title row ~44px for nothing. A page that
+      asks for trailingBell gets the bell at the end of its row instead, always shown.
     -->
     <ng-template #menuButton>
       <div class="ph-nav">
@@ -98,11 +106,13 @@ export type PageHeaderVariant = "chrome" | "page";
             <span class="ph-menu-dot" [class.is-changed]="!nav.overdue()" aria-hidden="true"></span>
           }
         </button>
-        @if (nav.unreadNotifications(); as unread) {
-          <button type="button" class="ph-bell" (click)="nav.openNotifications()" [attr.aria-label]="nav.notificationsLabel()" [kTooltip]="nav.notificationsLabel()">
-            <i class="ti ti-bell-ringing" aria-hidden="true"></i>
-            <span class="ph-bell-count" aria-hidden="true">{{ unread > 99 ? '99+' : unread }}</span>
-          </button>
+        @if (!trailingBell()) {
+          @if (nav.unreadNotifications(); as unread) {
+            <button type="button" class="ph-bell" (click)="nav.openNotifications()" [attr.aria-label]="nav.notificationsLabel()" [kTooltip]="nav.notificationsLabel()">
+              <i class="ti ti-bell-ringing" aria-hidden="true"></i>
+              <span class="ph-bell-count" aria-hidden="true">{{ unread > 99 ? '99+' : unread }}</span>
+            </button>
+          }
         }
       </div>
     </ng-template>
@@ -119,8 +129,9 @@ export type PageHeaderVariant = "chrome" | "page";
         @if (nav.drawerMode() && !navBar()) {
           <ng-container [ngTemplateOutlet]="menuButton" />
         }
-        <!-- The bell is paid for with the lead icon, which the title beside it already names, so a
-             crowded title row (the board's) only grows by a few pixels while something is unread. -->
+        <ng-content select="[phLead]" />
+        <!-- The joined bell is paid for with the lead icon, which the title beside it already names,
+             so a crowded title row only grows by a few pixels while something is unread. -->
         @if (icon(); as iconName) {
           @if (!bellInTitleRow()) {
             <i
@@ -146,28 +157,34 @@ export type PageHeaderVariant = "chrome" | "page";
               }
             }
           </div>
+          <!-- Under the title: the phone header's "Board view ▾", which names where you are without
+               spending a row of its own. -->
+          <ng-content select="[phTitleSub]" />
         </div>
         <ng-content select="[phMeta]" />
       </div>
 
       <div class="ph-tail" #tail>
-        <!--
-          Actions and icons grouped so that, in the compact layout, they move as one unit: beside the
-          title when it can stay readable, otherwise together on a row of their own — never split with
-          the primary action stranded on the title row.
-        -->
+        <!-- The primary action first, then the icons; the view switch follows the tail. -->
         <div class="ph-controls">
           <ng-content select="[phActions]" />
           <ng-content select="[phIcons]" />
         </div>
-        <!--
-          Wrapped, unlike its two siblings, so the compact layout can give the view switch a full-width
-          row of its own with a scoped rule. Targeting the projected element itself would need
-          ::ng-deep: projected nodes carry the *host page's* scoping attribute, not this component's.
-        -->
-        <div class="ph-views">
-          <ng-content select="[phViews]" />
-        </div>
+        @if (trailingBell() && nav.drawerMode()) {
+          <button type="button" class="ph-bell is-trailing" (click)="nav.openNotifications()" [attr.aria-label]="nav.notificationsLabel()" [kTooltip]="nav.notificationsLabel()">
+            <i class="ti" [class.ti-bell-ringing]="nav.unreadNotifications() > 0" [class.ti-bell]="nav.unreadNotifications() === 0" aria-hidden="true"></i>
+            @if (nav.unreadNotifications(); as unread) {
+              <span class="ph-bell-count" aria-hidden="true">{{ unread > 99 ? '99+' : unread }}</span>
+            }
+          </button>
+        }
+      </div>
+
+      <!-- Ends the row, after the tail, so it lands in the same place on every page that has one and
+           the board's name is the only thing on the left. A sibling of the tail rather than inside
+           it, so the compact layout can give it a row of its own (page-header.component.scss). -->
+      <div class="ph-views" #views>
+        <ng-content select="[phViews]" />
       </div>
     </div>
   `,
@@ -179,67 +196,49 @@ export class PageHeaderComponent implements AfterViewInit, OnDestroy {
   private readonly releaseNavTrigger = this.nav.registerTrigger();
   private readonly barRef = viewChild.required<ElementRef<HTMLElement>>("bar");
   private readonly tailRef = viewChild.required<ElementRef<HTMLElement>>("tail");
+  private readonly viewsRef = viewChild.required<ElementRef<HTMLElement>>("views");
   private readonly identityRef = viewChild.required<ElementRef<HTMLElement>>("identity");
 
-  /**
-   * The row is short of space: decoration that has a compact form (the board's avatar stack, styled
-   * by the page on `k-page-header.is-crowded`) takes it, and the controls keep their labels.
-   */
-  protected readonly crowded = signal(false);
+  /** How far the row has folded; see MAX_FIT_LEVEL. */
+  protected readonly fitLevel = signal(0);
+  /** True once the view switch should fold into its menu (level 3), read by ViewTabsComponent. */
+  readonly tabsFolded = computed(() => this.fitLevel() >= MAX_FIT_LEVEL);
 
   /**
-   * The row is out of space even crowded: the projected controls drop their labels
-   * (toolbar-styles.scss) rather than letting the bar wrap. Always also `crowded`.
+   * Everything on the row except the title — lead, star, tabs, gaps and the tail — as last measured
+   * at each fit level, or null for a level not rendered yet.
    *
-   * Two steps rather than one, because labels are what tell people which control is which and five
-   * avatars are not: collapsing both together left a 1100px board header with a bare "+" for New
-   * card while its label would have fitted in the space the faces gave back.
+   * This is what keeps the decision from oscillating. Folding shrinks the very measurement that
+   * caused the fold, so re-measuring live would find that the row fits again, unfold, no longer fit,
+   * and flip forever at one width. Comparing against the width each level *had* when it last
+   * rendered means the unfold and fold thresholds are the same number. The title is kept out and
+   * measured live, because it does not change with folding and does change when a reused page swaps
+   * to another board. A level measured with stale content (a button that appeared while folded) can
+   * unfold once, re-measure, and fold back; it is then fresh, so that cannot repeat.
    */
-  protected readonly tight = signal(false);
-
-  /**
-   * The row can afford the *active* view's label: the switch names where you are and keeps the rest
-   * as icons with tooltips and accessible names (segmented.component.ts).
-   *
-   * Only ever the active one, on every page. Seven labels need ~500px, which a board header with its
-   * avatars and New card, or My Cards with its subtitle, does not have at 1440px, while Team Cards, a
-   * few controls lighter, did: one page named every view and the next only one, so the same switch
-   * read as two different controls. The compact view row follows the same rule.
-   */
-  protected readonly named = signal(false);
-
-  /**
-   * Everything on the row except the title — lead icon, avatars, gaps and the tail — measured with
-   * nothing collapsed, and held while anything is.
-   *
-   * This is what keeps the decision from oscillating. Collapsing (labels, the avatar stack) shrinks
-   * the very measurement that caused the collapse, so re-measuring live would immediately find that
-   * the row fits again, expand, no longer fit, and flip forever at one viewport width. Freezing it
-   * means the expand and collapse thresholds are the same number. The title is kept out of the frozen
-   * part and measured live, because it does not change with collapsing and does change when a reused
-   * page swaps to another board.
-   */
-  private fullChromeWidth = 0;
-  /**
-   * The same with the row crowded (decoration compact, labels showing), held while tight. Null until
-   * the crowded row has rendered once, since its width cannot be known before.
-   */
-  private crowdedChromeWidth: number | null = null;
-  /** Which layout the frozen widths were measured in; null before the first measurement. */
+  private chromeWidths = UNMEASURED();
+  /** Which layout the widths were measured in; null before the first measurement. */
   private lastCompact: boolean | null = null;
   private observer: ResizeObserver | null = null;
+  private readonly injector = inject(Injector);
+  /**
+   * Set between changing the level and Angular rendering it. A measurement in that gap (a resize
+   * callback, a frame before the render) would record the old layout under the new level, look like
+   * changed content and start the folding over, so the header would cycle through its levels.
+   */
+  private awaitingRender = false;
 
   ngAfterViewInit(): void {
     // Absent under the unit-test DOM, where layout is not real anyway; the header then simply keeps
     // its labelled row. Matches anchored-panel.directive.ts.
     if (typeof ResizeObserver === "undefined") return;
 
-    // Both boxes matter: the bar changes with the window *and* with the sidebar, and the tail
-    // changes when a page swaps its own controls (a "Save view" button that becomes "Manage view").
+    // The bar changes with the window *and* with the sidebar; the tail and the tabs change when a
+    // page swaps its own controls (a "Save view" button that becomes "Manage view").
     this.observer = new ResizeObserver(() => this.measureFit());
     this.observer.observe(this.barRef().nativeElement);
     this.observer.observe(this.tailRef().nativeElement);
-    // The compact layout's tail has no box of its own, so its controls group is observed directly.
+    this.observer.observe(this.viewsRef().nativeElement);
     const controls = this.tailRef().nativeElement.querySelector(".ph-controls");
     if (controls) this.observer.observe(controls);
     // A title arriving after load, or changing on a reused page, changes what the row needs.
@@ -255,17 +254,18 @@ export class PageHeaderComponent implements AfterViewInit, OnDestroy {
   }
 
   /**
-   * Decides `is-crowded` and `is-tight` from the space the bar actually has, which no media query
-   * can know: the clearance band is already the bar's own padding, so what is left inside it is
-   * exactly what one row has to spend on the title and the controls.
+   * Decides the fit level from the space the bar actually has, which no media query can know: the
+   * clearance band is already the bar's own padding, so what is left inside it is exactly what one
+   * row has to spend on the title and everything else.
    */
   private measureFit(): void {
     const bar = this.barRef().nativeElement;
     const tail = this.tailRef().nativeElement;
+    const views = this.viewsRef().nativeElement;
     const identity = this.identityRef().nativeElement;
-    // Detached, or in a hidden route: measuring here would report zero and collapse every label on
-    // the way back in. Keep the last decision instead.
-    if (bar.clientWidth === 0) return;
+    // Detached, or in a hidden route: measuring here would report zero and fold everything on the
+    // way back in. Keep the last decision instead.
+    if (bar.clientWidth === 0 || this.awaitingRender) return;
 
     const style = getComputedStyle(bar);
     const available = bar.clientWidth - px(style.paddingLeft) - px(style.paddingRight);
@@ -273,73 +273,66 @@ export class PageHeaderComponent implements AfterViewInit, OnDestroy {
     // scrollWidth is the title's full text width even while it is ellipsised.
     const titleNeed = Math.min(title?.scrollWidth ?? 0, TITLE_FLOOR);
 
-    // The active view's auto label, collapsed or revealed. scrollWidth is its natural width in either
-    // state, so what revealing it costs is known without revealing it; subtracting it back out while
-    // it shows keeps every other measurement independent of `is-named`, which is what stops the two
-    // states feeding back into each other.
-    // The named segment reserves the switch's longest label whichever view is active
-    // (segmented.component.ts, --sg-named-width), so that is what naming costs, on every view alike.
-    const activeLabel = tail.querySelector<HTMLElement>(".sg-btn.is-active .sg-auto-label");
-    const switchLabels = activeLabel?.closest(".sg-track")?.querySelectorAll<HTMLElement>(".sg-auto-label") ?? [];
-    const activeLabelWidth = activeLabel
-      ? Math.max(activeLabel.scrollWidth, ...[...switchLabels].map((label) => label.scrollWidth)) + AUTO_LABEL_CHROME
-      : 0;
-    // Compact, the tail is display: contents and the view switch has a row of its own, so what shares
-    // the title's row is the controls group alone. Its labels are still this row's to decide: a
-    // viewport breakpoint used to drop them below 720px, so a phone showed a bare "+" for New card
-    // beside a short title with half the row empty.
-    const compact = getComputedStyle(tail).display === "contents";
-    // The frozen widths belong to the layout they were measured in: the compact title row holds only
-    // the controls group, the desktop row the whole tail. Crossing the breakpoint while collapsed
-    // would judge one layout by the other's numbers, so everything comes back for a frame and is
-    // measured afresh.
-    if (this.lastCompact !== null && compact !== this.lastCompact && this.crowded()) {
+    // Compact, a page's view switch (if it keeps one in phViews) has a row of its own, so it is not
+    // part of the title's row. The widths belong to the layout they were measured in, so crossing
+    // the breakpoint starts again from a fully unfolded row.
+    const compact = window.matchMedia(COMPACT_QUERY).matches;
+    if (this.lastCompact !== null && compact !== this.lastCompact) {
       this.lastCompact = compact;
-      this.crowdedChromeWidth = null;
-      this.crowded.set(false);
-      this.tight.set(false);
-      requestAnimationFrame(() => this.measureFit());
-      return;
+      this.chromeWidths = UNMEASURED();
+      if (this.fitLevel() !== 0) {
+        this.fitLevel.set(0);
+        this.measureAfterRender();
+        return;
+      }
     }
     this.lastCompact = compact;
-    const rowTail = compact ? tail.querySelector<HTMLElement>(".ph-controls") : tail;
-    const revealed = this.named() ? activeLabelWidth : 0;
-    const tailWidth = Math.max(0, (rowTail?.offsetWidth ?? 0) - revealed);
 
-    if (!this.tight()) {
-      const children = [...identity.children] as HTMLElement[];
-      let identityChrome = 0;
-      for (const child of children) {
-        if (!child.classList.contains("ph-titles")) identityChrome += child.offsetWidth;
-      }
-      identityChrome += px(getComputedStyle(identity).columnGap) * Math.max(0, children.length - 1);
-      const chrome = identityChrome + (tailWidth > 0 ? BAR_GAP + tailWidth : 0);
-      if (this.crowded()) this.crowdedChromeWidth = chrome;
-      else this.fullChromeWidth = chrome;
+    const children = [...identity.children] as HTMLElement[];
+    let chrome = 0;
+    for (const child of children) {
+      if (!child.classList.contains("ph-titles")) chrome += child.offsetWidth;
     }
+    chrome += px(getComputedStyle(identity).columnGap) * Math.max(0, children.length - 1);
+    if (!compact && views.offsetWidth > 0) chrome += BAR_GAP + views.offsetWidth;
+    if (tail.offsetWidth > 0) chrome += BAR_GAP + tail.offsetWidth;
 
-    const wasCrowded = this.crowded();
-    const wasTight = this.tight();
-    const crowded = available < titleNeed + this.fullChromeWidth;
-    if (!crowded) this.crowdedChromeWidth = null;
-    // Unknown until the crowded row has rendered: labels stay meanwhile, and the pass scheduled
-    // below decides once it has.
-    const tight = crowded && this.crowdedChromeWidth !== null && available < titleNeed + this.crowdedChromeWidth;
-    this.crowded.set(crowded);
-    this.tight.set(tight);
+    const level = this.fitLevel();
+    const previous = this.chromeWidths[level];
+    this.chromeWidths[level] = chrome;
+    // The same level measuring differently means the content changed (a view without New card, a
+    // member joining, a renamed tab), so every other level's width is stale. Start again unfolded;
+    // a level re-measures identically, so this cannot repeat without a further change.
+    if (previous !== null && previous !== undefined && Math.abs(previous - chrome) > 1) {
+      this.chromeWidths = UNMEASURED();
+      this.chromeWidths[level] = chrome;
+      if (level > 0) {
+        this.chromeWidths[level] = null;
+        this.fitLevel.set(0);
+        this.measureAfterRender();
+        return;
+      }
+    }
+    const fits = (width: number) => available >= titleNeed + width;
+    let next = level;
+    while (next > 0) {
+      const lower = this.chromeWidths[next - 1];
+      if (lower === null || lower === undefined || !fits(lower)) break;
+      next--;
+    }
+    if (next === level && !fits(chrome) && level < MAX_FIT_LEVEL) next = level + 1;
+    if (next === level) return;
+    this.fitLevel.set(next);
     // A step changes boxes this component may not observe (the avatar stack lives in the page's
-    // projected meta), and leaving one decides from widths frozen in a narrower window: a 1920px
-    // header once kept its view switch icon-only with 800px to spare. One more pass after the new
-    // state has rendered measures it for real; it schedules nothing further once the state holds.
-    if (crowded !== wasCrowded || tight !== wasTight) requestAnimationFrame(() => this.measureFit());
+    // projected meta). One more pass after the new state has rendered measures it for real; it
+    // schedules nothing further once the level holds.
+    this.measureAfterRender();
+  }
 
-    // Naming needs the *whole* title and subtitle, not the protected floor: the label is a nicety, and
-    // must never be the reason a title ellipsises. Never in the compact layout, where the switch has
-    // a row of its own and names its active view there itself (segmented.component.ts).
-    const subtitle = identity.querySelector<HTMLElement>(".ph-subtitle");
-    const fullTitle = (title?.scrollWidth ?? 0) + (subtitle ? BAR_GAP + subtitle.scrollWidth : 0);
-    const spare = available - fullTitle - this.fullChromeWidth - NAMED_SLACK;
-    this.named.set(!crowded && !compact && tailWidth > 0 && activeLabelWidth > 0 && spare >= activeLabelWidth);
+  /** Measures once the level just set has rendered, the view tabs' own template included. */
+  private measureAfterRender(): void {
+    this.awaitingRender = true;
+    afterNextRender({ read: () => { this.awaitingRender = false; this.measureFit(); } }, { injector: this.injector });
   }
 
   /** Tabler icon name without the `ti-` prefix. */
@@ -379,7 +372,14 @@ export class PageHeaderComponent implements AfterViewInit, OnDestroy {
    */
   readonly loading = input(false);
 
-  protected readonly bellInTitleRow = computed(() => this.nav.drawerMode() && !this.navBar() && this.nav.unreadNotifications() > 0);
+  /**
+   * Drawer mode only: the notifications bell ends the row, always shown, instead of joining the menu
+   * button while something is unread. The phone board header's row is menu, name, then search,
+   * filter and the bell, so the bell has a fixed place rather than appearing beside the menu.
+   */
+  readonly trailingBell = input(false);
+
+  protected readonly bellInTitleRow = computed(() => this.nav.drawerMode() && !this.navBar() && !this.trailingBell() && this.nav.unreadNotifications() > 0);
 
   /**
    * Only the badge form gets a fill, and only a coloured one gets a tint: a bare glyph with a

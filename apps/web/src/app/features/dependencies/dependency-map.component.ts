@@ -1,5 +1,5 @@
-import type { OnInit } from "@angular/core";
-import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, computed, effect, inject, input, output, signal, untracked } from "@angular/core";
+import type { OnInit, TemplateRef } from "@angular/core";
+import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, afterNextRender, computed, effect, inject, input, output, signal, untracked, viewChild } from "@angular/core";
 import { cardPath } from "@kanera/shared/card-links";
 import type { CardRelationSummary, DependencyGraphBody, DependencyGraphResponse } from "@kanera/shared/dto";
 import { expandCardSummary, SERVER_EVENTS, type WireCardSummary, type WireCustomField } from "@kanera/shared/events";
@@ -404,6 +404,7 @@ export class DependencyMapComponent implements OnInit {
   });
 
   constructor() {
+    afterNextRender(() => this.hostRendered.set(true));
     effect(() => {
       if (!this.writesEnabled()) untracked(() => {
         this.cancelEditing();
@@ -1007,6 +1008,19 @@ export class DependencyMapComponent implements OnInit {
    * tooltip) so they share one row, as the Timeline toolbar does, and the chains start higher.
    */
   readonly compactControls = computed(() => this.viewWidth() < 640);
+  /**
+   * On where the host places this view's controls in its own page toolbar: `controls` (the scope
+   * switch) in its view-controls slot and `display` (Slim cards, Related, Critical path) in its
+   * Display menu. The map's own control row then stands down; its counts stay, as content.
+   */
+  readonly hostRendersControls = input(false);
+  private readonly hostControlsTemplate = viewChild.required<TemplateRef<unknown>>("hostControlsTemplate");
+  private readonly hostDisplayTemplate = viewChild.required<TemplateRef<unknown>>("hostDisplayTemplate");
+  private readonly hostRendered = signal(false);
+  /** Null until rendered once, so the host never renders the templates before the inputs are bound. */
+  readonly hostControls = computed(() =>
+    this.hostRendered() ? { controls: this.hostControlsTemplate(), display: this.hostDisplayTemplate() } : null,
+  );
   /** The toggles' names for their icon-only form; the same messages as their visible labels. */
   readonly slimLabel = $localize`:Dependencies view toggle - smaller cards without labels, fields, people or dates:Slim cards`;
   readonly relatedLabel = $localize`:Dependencies view toggle - also draw relates-to links:Related`;

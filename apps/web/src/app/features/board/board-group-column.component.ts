@@ -1,7 +1,7 @@
-import type { CdkDragDrop, CdkDragMove } from "@angular/cdk/drag-drop";
+import type { CdkDragDrop, CdkDragMove, CdkDragStart } from "@angular/cdk/drag-drop";
 import { CdkDrag, CdkDragPreview, CdkDropList } from "@angular/cdk/drag-drop";
-import type { ElementRef, OnDestroy } from "@angular/core";
-import { ChangeDetectionStrategy, Component, HostBinding, computed, effect, inject, input, output, signal, viewChild } from "@angular/core";
+import type { OnDestroy, OnInit } from "@angular/core";
+import { ChangeDetectionStrategy, Component, ElementRef, HostBinding, computed, effect, inject, input, output, signal, viewChild } from "@angular/core";
 import type { CardAttachmentRow, WireCard, WireCardSummary } from "@kanera/shared/events";
 import type { Card, CardCustomFieldValue, List } from "@kanera/shared/schema";
 import { visibleSignedMediaUrl } from "../../core/media/signed-media-url";
@@ -9,8 +9,10 @@ import { APP_DOM_EVENTS } from "../../core/browser/browser-contracts";
 import { vibrateCardDragEnd, vibrateCardDragStart } from "../../core/browser/haptics";
 import { AvatarComponent } from "../../shared/avatar.component";
 import { TooltipDirective } from "../../shared/tooltip.directive";
+import { BoardLaneNavigator, type BoardLane } from "./board-lane-navigator";
 import type { AnyCustomField } from "./board-state";
 import { CardDragCoordinator } from "./card-drag-coordinator.service";
+import { cancelDragInFlight, dismissDragPreview, restoreDragToOrigin } from "./card-drag-release";
 import { CARD_DRAG_START_DELAY, cardDragEdgeScrollStep } from "./card-drag-scroll";
 import { CardComponent, type CardAssigneePresentation, type CardBulkMenuIntent, type CardLabelPresentation, type CardSelectionIntent } from "./card.component";
 import { CardMotionService } from "./card-motion.service";
@@ -62,8 +64,15 @@ export interface GroupCardDropPayload {
   templateUrl: "./board-group-column.component.html",
   styleUrl: "./board-group-column.component.scss",
 })
-export class BoardGroupColumnComponent implements OnDestroy {
+export class BoardGroupColumnComponent implements OnInit, OnDestroy {
   private readonly dragCoordinator = inject(CardDragCoordinator);
+  private readonly hostEl = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly laneNav = inject(BoardLaneNavigator, { optional: true });
+  private unregisterLane?: () => void;
+  private activeDrag: CdkDrag<AnyCard> | null = null;
+  private cancelledDrag: CdkDrag<AnyCard> | null = null;
+  /** A card released on a column's pill in the phone drop bar, sent from `onDrop`. */
+  private pendingDropBarMove: { cardId: string; toGroupKey: string } | null = null;
   private readonly cardMotion = inject(CardMotionService);
   private readonly cardsEl = viewChild<ElementRef<HTMLElement>>("cardsEl");
   protected readonly dragStartDelay = CARD_DRAG_START_DELAY;
@@ -160,7 +169,15 @@ export class BoardGroupColumnComponent implements OnDestroy {
     });
   }
 
+  ngOnInit(): void {
+    this.unregisterLane = this.laneNav?.register({
+      element: this.hostEl.nativeElement,
+      lane: computed<BoardLane>(() => ({ id: this.group().key, name: this.group().label, count: this.cardCount(), acceptsCardDrop: this.canEdit() && this.acceptsDrop() })),
+    });
+  }
+
   ngOnDestroy(): void {
+    this.unregisterLane?.();
     if (this.dragCoordinator.sourceListId() === this.group().key) this.dragCoordinator.end();
     this.stopEdgeScrollLoop();
   }
@@ -236,10 +253,40 @@ export class BoardGroupColumnComponent implements OnDestroy {
 
   // ─── Drag ───────────────────────────────────────────────────────────────────
 
-  onDragStarted(sourceElement?: HTMLElement): void {
+  onDragStarted(drag: CdkDrag<AnyCard>, event?: CdkDragStart<AnyCard>): void {
     vibrateCardDragStart();
-    this.dragCoordinator.start(this.group().key, sourceElement);
+    this.activeDrag = drag;
+    this.cancelledDrag = null;
+    this.pendingDropBarMove = null;
+    const card = drag.data;
+    this.dragCoordinator.start(this.group().key, drag.element?.nativeElement, {
+      touch: event?.event?.type.startsWith("touch") ?? false,
+      card: card ? { id: card.id, label: ("key" in card && card.key) || card.title } : null,
+      cancel: () => this.cancelActiveDrag(),
+    });
     this.startEdgeScrollLoop();
+  }
+
+  /** As in `k-list`: a release on the phone drop bar puts the placeholder back, then `onDrop` acts. */
+  onDragReleased(drag: CdkDrag<AnyCard>): void {
+    if (this.cancelledDrag === drag) return;
+    const pointer = this.lastDragPointer;
+    const target = this.dragCoordinator.dropBarTargetAt(pointer);
+    if (!target || !pointer) return;
+    this.cancelledDrag = drag;
+    restoreDragToOrigin(drag, pointer);
+    if (target.kind === "lane" && drag.data && target.id !== this.group().key) {
+      this.pendingDropBarMove = { cardId: drag.data.id, toGroupKey: target.id };
+      dismissDragPreview();
+    }
+  }
+
+  private cancelActiveDrag(): void {
+    const drag = this.activeDrag;
+    if (!drag || this.cancelledDrag === drag) return;
+    this.cancelledDrag = drag;
+    this.pendingDropBarMove = null;
+    cancelDragInFlight(drag, this.lastDragPointer ?? { x: 0, y: 0 });
   }
 
   onDragMoved(event: CdkDragMove<AnyCard>): void {
@@ -249,6 +296,7 @@ export class BoardGroupColumnComponent implements OnDestroy {
 
   onDragEnded(): void {
     vibrateCardDragEnd();
+    this.activeDrag = null;
     this.dragCoordinator.end();
     this.stopEdgeScrollLoop();
     this.receiving.set(false);
@@ -261,6 +309,17 @@ export class BoardGroupColumnComponent implements OnDestroy {
 
   onDrop(event: CdkDragDrop<AnyCard[]>): void {
     this.receiving.set(false);
+    if (event.item === this.cancelledDrag) {
+      this.cancelledDrag = null;
+      const pending = this.pendingDropBarMove;
+      this.pendingDropBarMove = null;
+      // The value of the column named on the pill, exactly as a drop into that column would write it.
+      if (pending) {
+        this.cardMotion.land([pending.cardId]);
+        this.cardDropped.emit({ cardId: pending.cardId, toGroupKey: pending.toGroupKey, fromGroupKey: this.group().key });
+      }
+      return;
+    }
     // A same-column drop is a reorder, and this surface has no order to write (see the class note).
     if (event.previousContainer === event.container) return;
     const card = event.item.data as AnyCard | undefined;
@@ -285,7 +344,7 @@ export class BoardGroupColumnComponent implements OnDestroy {
       this.edgeScrollFrame = window.requestAnimationFrame(tick);
       const pointer = this.lastDragPointer;
       const el = this.cardsEl()?.nativeElement;
-      if (!pointer || !el) return;
+      if (!pointer || !el || this.dragCoordinator.isOverDropBar(pointer)) return;
       const rect = el.getBoundingClientRect();
       if (pointer.x < rect.left || pointer.x > rect.right) return;
       const yStep = cardDragEdgeScrollStep(pointer.y - rect.top, rect.height);

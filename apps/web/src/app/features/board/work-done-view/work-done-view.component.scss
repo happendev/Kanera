@@ -362,3 +362,59 @@
   font-size: var(--text-sm);
   border-bottom: 1px solid var(--divider);
 }
+
+// ─── Hosted controls (hostRendersControls) ────────────────────────────────────
+
+.wd-host-nav {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+// One trigger for the whole period: its dates, then the preset they are. Capped so a long custom
+// range cannot push the filters off the row; the tooltip-free text ellipsises instead.
+.wd-host-period {
+  max-width: 280px;
+  justify-content: flex-start;
+}
+
+.wd-host-period-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+// The page toolbar's tablet condense (page-toolbar.component.scss): the dates stay and the preset's
+// name goes to the trigger's tooltip, or Work done's row ran past the edge of a portrait tablet.
+@media (max-width: 1024px) and (min-width: #{toolbar.$bp-collapse + 1px}) {
+  .wd-host-period-preset {
+    display: none;
+  }
+}
+
+// Placement comes from kAnchoredPanel; the fill and edge from the shared .k-menu.
+.wd-period-menu {
+  position: fixed;
+  top: var(--ap-top, 0);
+  left: var(--ap-left, 0);
+  z-index: var(--z-panel);
+  width: var(--ap-width, 220px);
+  max-height: var(--ap-max-height, none);
+  overflow-y: auto;
+  visibility: hidden;
+
+  &.is-positioned { visibility: visible; }
+
+  &.is-above {
+    top: auto;
+    bottom: var(--ap-bottom, auto);
+  }
+}
+
+// The period's summary ("12 events · 5 cards"), with the activity it counts rather than in the header.
+.wd-host-summary {
+  flex: none;
+  padding: 8px 16px 0;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+}

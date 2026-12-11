@@ -141,6 +141,31 @@
   }
 }
 
+// A button's keyboard shortcut, shown inside it ("New card  C"), as a hint that it has one. Quiet
+// enough to read as part of the label; gone with the label (collapsed-label) and on touch, where
+// there is no keyboard to press it on.
+.k-toolbar-kbd {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  margin-left: 2px;
+  padding: 0 4px;
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, currentColor 16%, transparent);
+  color: inherit;
+  font-family: inherit;
+  font-size: var(--text-xs);
+  font-weight: 600;
+  line-height: 1;
+  opacity: 0.85;
+
+  @media (hover: none), (pointer: coarse), (any-pointer: coarse) {
+    display: none;
+  }
+}
+
 // Square icon-only control (the collapse trigger, watch, export, background…). One size, replacing
 // the 30 / 32 / 28×26 variants the pages had each invented.
 .k-toolbar-icon-btn {
@@ -379,14 +404,31 @@
   gap: 0;
 
   > span,
-  > .k-toolbar-caret {
+  > .k-toolbar-caret,
+  > .k-toolbar-kbd {
     display: none;
   }
 }
 
-.k-toolbar-collapsible-label.is-label-dropped,
-k-page-header.is-tight .k-toolbar-collapsible-label {
+// Not a k-segmented: it keeps its own segments and only hides their labels (below).
+.k-toolbar-collapsible-label.is-label-dropped:not(k-segmented),
+k-page-header.is-tight .k-toolbar-collapsible-label:not(k-segmented) {
   @include collapsed-label;
+}
+
+// A labelled k-segmented in a fitted row (the calendar's Month/Week, the dependency layouts) drops
+// its labels too, keeping its icons. Visually hidden rather than display: none, so each segment keeps
+// its name for assistive tech; segmented.component.ts owns the segment box, so this reaches only the
+// label (::ng-deep, since these rules are compiled into each including component's scope). Without
+// it a switch that always showed its words was the one control a narrow row could not shrink, and
+// the row ran past the window's edge.
+k-segmented.k-toolbar-collapsible-label.is-label-dropped ::ng-deep .sg-btn > span {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
 // A header button that has dropped its label is an icon control like the header's icon cluster, so
@@ -431,8 +473,8 @@ k-page-header.is-tight .k-toolbar-btn.k-toolbar-collapsible-label:not(.is-primar
   }
 
   // A dropped label leaves a square icon button, which takes the same touch size.
-  .k-toolbar-collapsible-label.is-label-dropped,
-  k-page-header.is-tight .k-toolbar-collapsible-label {
+  .k-toolbar-collapsible-label.is-label-dropped:not(k-segmented),
+  k-page-header.is-tight .k-toolbar-collapsible-label:not(k-segmented) {
     width: 44px;
   }
 }

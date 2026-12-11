@@ -1,4 +1,5 @@
 import { DestroyRef, Injectable, computed, inject, signal } from "@angular/core";
+import type { CardDueDateSlot } from "@kanera/shared/due-date-slots";
 import type { HomeActivityItem, HomeActivityResponse, HomeDueBucket, HomeItem, HomeTodayResponse } from "@kanera/shared/dto";
 import { SERVER_EVENTS } from "@kanera/shared/events";
 import { ApiClient } from "../../core/api/api.client";
@@ -312,6 +313,47 @@ export class HomeState {
     }
   }
 
+  /*
+   * Quick actions on agenda rows: the same writes the card and its checklist make, so automations,
+   * notifications and other clients react exactly as they would to the change made there.
+   */
+
+  /**
+   * Completing removes the row (and, for a card, its checklist rows) at once, the same optimistic
+   * removal the realtime handler applies, so clearing overdue work is one click per row with no
+   * wait. Counts and buckets still come from the refetch. A failed write refetches, which puts the
+   * row back.
+   */
+  async setItemCompleted(item: HomeItem, completed: boolean): Promise<void> {
+    if (completed) {
+      if (item.kind === "card") this.dropCard(item.cardId);
+      else this.dropItems((row) => row.id === item.id);
+    }
+    try {
+      if (item.kind === "card") {
+        await this.api.patch(`/cards/${item.cardId}/completion`, { completed });
+      } else {
+        // The item-addressed route: the agenda carries the item, not the checklist it sits in.
+        await this.api.patch(`/cards/${item.cardId}/checklist-items/${item.id}`, { completed });
+      }
+    } catch (error) {
+      void this.refresh();
+      throw error;
+    }
+    this.scheduleRefresh();
+  }
+
+  /**
+   * No optimistic move: which bucket a date lands in depends on the viewer's zone and the slot
+   * cut-offs (see the realtime comment below), so the row moves when the refetch answers.
+   */
+  async setItemDueDate(item: HomeItem, dueDateLocalDate: string | null, dueDateSlot: CardDueDateSlot | null): Promise<void> {
+    const body = { dueDateLocalDate, dueDateSlot: dueDateLocalDate ? dueDateSlot : null };
+    if (item.kind === "card") await this.api.patch(`/cards/${item.cardId}`, body);
+    else await this.api.patch(`/cards/${item.cardId}/checklist-items/${item.id}`, body);
+    this.scheduleRefresh();
+  }
+
   private attachRealtime(): void {
     if (this.realtimeAttached) return;
     this.realtimeAttached = true;
@@ -422,8 +464,13 @@ export class HomeState {
 
   /** Removes a card row and any checklist rows belonging to it, and decrements its bucket count. */
   private dropCard(cardId: string): void {
+    this.dropItems((item) => item.cardId === cardId);
+  }
+
+  /** Removes matching rows and decrements their bucket counts. */
+  private dropItems(matches: (item: HomeItem) => boolean): void {
     this.response.update((response) => {
-      const removed = response.items.filter((item) => item.cardId === cardId);
+      const removed = response.items.filter(matches);
       if (removed.length === 0) return response;
       const counts = { ...response.counts };
       for (const item of removed) {
@@ -448,7 +495,7 @@ export class HomeState {
         }
         if (isCard) counts.assignedCards = Math.max(0, counts.assignedCards - 1);
       }
-      return { ...response, counts, items: response.items.filter((item) => item.cardId !== cardId) };
+      return { ...response, counts, items: response.items.filter((item) => !matches(item)) };
     });
   }
 

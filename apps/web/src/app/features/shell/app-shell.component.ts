@@ -9,7 +9,7 @@ import { mediaQuerySignal } from "../../shared/media-query.signal";
 import { CdkDrag, CdkDropList, type CdkDragDrop } from "@angular/cdk/drag-drop";
 import { CdkScrollable } from "@angular/cdk/scrolling";
 import { Dialog } from "@angular/cdk/dialog";
-import { NgOptimizedImage } from "@angular/common";
+import { NgOptimizedImage, NgTemplateOutlet } from "@angular/common";
 import type { OnDestroy, OnInit } from "@angular/core";
 import { ChangeDetectionStrategy, Component, ElementRef, computed, effect, inject, signal, untracked, viewChild, DestroyRef } from "@angular/core";
 import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from "@angular/router";
@@ -43,6 +43,7 @@ import { RecentBoardsService } from "../../core/recent-boards/recent-boards.serv
 import { WorkspaceService } from "../../core/workspace/workspace.service";
 import { AnchoredPanelDirective } from "../../shared/anchored-panel.directive";
 import { AvatarComponent } from "../../shared/avatar.component";
+import { BoardIconComponent } from "../../shared/board-icon.component";
 import { DisconnectPromptComponent } from "../../shared/disconnect-prompt.component";
 import { LogoComponent } from "../../shared/logo.component";
 import { PanelStackService } from "../../shared/panel-stack.service";
@@ -115,7 +116,7 @@ type SidebarSwipe = {
 @Component({
   selector: "k-app-shell",
   standalone: true,
-  imports: [UnreadGlowDirective,CdkDrag, CdkDropList, CdkScrollable, MenuDirective, RouterOutlet, RouterLink, RouterLinkActive, NgOptimizedImage, LogoComponent, AvatarComponent, AnchoredPanelDirective, MyPrioritiesPanelComponent, NotificationsPanelComponent, ScratchpadPanelComponent, UpdatePromptComponent, DisconnectPromptComponent, ToastComponent, GlobalSearchOverlayComponent, TooltipDirective, SupportSessionBannerComponent, ShortcutsSheetComponent, UserProfilePopoverComponent],
+  imports: [UnreadGlowDirective,CdkDrag, CdkDropList, CdkScrollable, MenuDirective, RouterOutlet, RouterLink, RouterLinkActive, NgOptimizedImage, NgTemplateOutlet, LogoComponent, AvatarComponent, BoardIconComponent, AnchoredPanelDirective, MyPrioritiesPanelComponent, NotificationsPanelComponent, ScratchpadPanelComponent, UpdatePromptComponent, DisconnectPromptComponent, ToastComponent, GlobalSearchOverlayComponent, TooltipDirective, SupportSessionBannerComponent, ShortcutsSheetComponent, UserProfilePopoverComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: "./app-shell.component.html",
   styleUrl: "./app-shell.component.scss",
@@ -199,10 +200,14 @@ export class AppShellComponent implements OnInit, OnDestroy {
   readonly standaloneBoardGroups = signal<StandaloneBoardGroup[]>([]);
   readonly ownStandaloneBoardGroups = computed(() => this.standaloneNavigationGroups(this.standaloneGroups()));
   readonly ownUngroupedStandaloneBoards = computed(() => this.standaloneNavigationUngrouped(this.standaloneGroups()));
-  readonly ownCollapsedStandaloneBoards = computed(() => [
-    ...this.ownStandaloneBoardGroups().flatMap((group) => group.boards),
-    ...this.ownUngroupedStandaloneBoards(),
-  ]);
+  /** The rail's standalone boards: grouped first, then ungrouped, less those already starred above. */
+  readonly railStandaloneBoards = computed(() => {
+    const starred = this.railStarredIds();
+    return [
+      ...this.ownStandaloneBoardGroups().flatMap((group) => group.boards),
+      ...this.ownUngroupedStandaloneBoards(),
+    ].filter((item) => !starred.has(item.board.id));
+  });
   readonly guestOrganisations = computed<GuestOrganisation[]>(() => {
     const metadata = new Map(this.standaloneBoardGroups().map((group) => [group.id, group]));
     const organisations = new Map<string, { clientName: string; standard: GuestHomeGroup[]; standalone: StandaloneBoardNavItem[] }>();
@@ -258,6 +263,12 @@ export class AppShellComponent implements OnInit, OnDestroy {
       return [{ ...item, tooltip }];
     });
   });
+  /**
+   * Boards the rail already shows in its starred block. The rail lists every board once, starred
+   * first, so the workspace sections below leave these out; the expanded tree keeps them in both
+   * places, because there the workspace heading gives the repeat its context.
+   */
+  private readonly railStarredIds = computed(() => new Set(this.boardSearchTerm() ? [] : this.starredNavBoards().map((item) => item.board.id)));
   readonly usingOfflineShell = signal(false);
   readonly user = this.auth.user;
   readonly showScratchpad = computed(() => this.user()?.showScratchpad ?? true);
@@ -321,7 +332,13 @@ export class AppShellComponent implements OnInit, OnDestroy {
     me: $localize`:Fallback name for the signed-in user's avatar:Me`,
     logo: $localize`:Alt text for an organisation logo without a name:Logo`,
     accountMenu: $localize`:Button — open the account menu:Account menu`,
+    search: $localize`:Button — open the global search dialog:Search`,
   };
+  // Search only opens the search dialog, so it is an icon button; its shortcut lives in the tooltip.
+  readonly searchTooltip = computed(() => {
+    const shortcut = this.searchShortcutLabel();
+    return shortcut ? `${this.text.search} · ${shortcut}` : this.text.search;
+  });
   // "Up next" is the personal priority queue; U is its keyboard shortcut.
   readonly upNextLabel = computed(() => {
     const total = this.myPriorities.totalCount();
@@ -347,11 +364,13 @@ export class AppShellComponent implements OnInit, OnDestroy {
       : $localize`:Tooltip of the Up next button; U is its keyboard shortcut:Up next · U`;
   });
   readonly notificationsLabel = computed(() => {
-    const unread = this.notifications.unreadCount();
+    const unread = this.notifications.unreadCardCount();
     return unread > 0
       ? icu($localize`:Accessible name of the notifications button:Notifications ({unread, plural, other {# unread}})`, { unread })
       : $localize`:Accessible name of the notifications button:Notifications`;
   });
+  // The tooltip says why the badge is there (the unread count), as Up next's does; N is the shortcut.
+  readonly notificationsTooltip = computed(() => `${this.notificationsLabel()} · N`);
   boardSettingsLabel(boardName: string): string {
     return $localize`:Accessible name of a board's settings link:${boardName}:board: settings`;
   }
@@ -394,7 +413,6 @@ export class AppShellComponent implements OnInit, OnDestroy {
       ? $localize`Your plan's board limit has been reached.`
       : icu($localize`{max, plural, =1 {Your plan allows 1 board. Upgrade to add another board.} other {Your plan allows {max} boards. Upgrade to add another board.}}`, { max });
   });
-  readonly hasNavBoards = computed(() => this.groups().length > 0 || this.guestGroups().length > 0);
   readonly searchShortcutLabel = signal<string | null>(this.readSearchShortcutLabel());
   readonly boardUnreadCounts = this.notifications.boardUnreadCounts;
   readonly notificationsOnline = this.notifications.online;
@@ -436,6 +454,14 @@ export class AppShellComponent implements OnInit, OnDestroy {
   private static readonly AUTO_COLLAPSE_BREAKPOINT = 900;
   private static readonly MOBILE_BREAKPOINT = 640;
   private static readonly SIDEBAR_WIDTH = 260;
+  /**
+   * The phone drawer overlays the page rather than narrowing it, so it can afford more room: on touch
+   * each workspace row carries three 44px buttons (notes, settings, add board), which at 260px left
+   * the workspace's name a few letters. Kept in step with the 640px block in the stylesheet, and
+   * never closer than 56px to the far edge so the dimmed page still shows beside it.
+   */
+  private static readonly SIDEBAR_WIDTH_MOBILE = 300;
+  private static readonly SIDEBAR_MOBILE_GUTTER = 56;
   private static readonly SIDEBAR_WIDTH_COLLAPSED = 60;
   /**
    * Phones have no rail: closed, the drawer is entirely off-canvas and the page takes the full
@@ -462,7 +488,7 @@ export class AppShellComponent implements OnInit, OnDestroy {
     const width = this.sidebarSwipeWidth();
     if (width === null) return null;
     const collapsedWidth = this.sidebarCollapsedWidth();
-    return (width - collapsedWidth) / (AppShellComponent.SIDEBAR_WIDTH - collapsedWidth);
+    return (width - collapsedWidth) / (this.sidebarExpandedWidth() - collapsedWidth);
   });
   readonly sidebarSwipeSettling = signal(false);
   private sidebarSwipe: SidebarSwipe | null = null;
@@ -552,14 +578,14 @@ export class AppShellComponent implements OnInit, OnDestroy {
     if (event.target instanceof Element && event.target.closest(".k-anchored-panel")) return;
     const hostLeft = this.host.nativeElement.getBoundingClientRect().left;
     const interactiveWidth = this.sidebarSwipeWidth()
-      ?? (this.sidebarCollapsed() ? this.sidebarCollapsedWidth() : AppShellComponent.SIDEBAR_WIDTH);
+      ?? (this.sidebarCollapsed() ? this.sidebarCollapsedWidth() : this.sidebarExpandedWidth());
     // Listen in capture phase so nested controls cannot create dead zones, but only claim touches
     // that start within the visible sidebar column; board and page swipes remain independent.
     if (event.clientX < hostLeft || event.clientX > hostLeft + interactiveWidth) return;
     // A new touch takes control immediately, even if the previous release is still snapping.
     this.clearSidebarSettle();
     const startedCollapsed = this.sidebarCollapsed();
-    const startWidth = startedCollapsed ? this.sidebarCollapsedWidth() : AppShellComponent.SIDEBAR_WIDTH;
+    const startWidth = startedCollapsed ? this.sidebarCollapsedWidth() : this.sidebarExpandedWidth();
     this.sidebarSwipe = {
       pointerId: event.pointerId,
       startX: event.clientX,
@@ -610,7 +636,7 @@ export class AppShellComponent implements OnInit, OnDestroy {
     } else if (swipe.horizontal) {
       const collapsedWidth = this.sidebarCollapsedWidth();
       swipe.currentWidth = Math.min(
-        AppShellComponent.SIDEBAR_WIDTH,
+        this.sidebarExpandedWidth(),
         Math.max(collapsedWidth, swipe.startWidth + deltaX),
       );
       this.sidebarSwipeWidth.set(swipe.currentWidth);
@@ -622,7 +648,7 @@ export class AppShellComponent implements OnInit, OnDestroy {
     const swipe = this.sidebarSwipe;
     if (!swipe || event.pointerId !== swipe.pointerId) return;
     if (swipe.horizontal) {
-      const midpoint = (this.sidebarCollapsedWidth() + AppShellComponent.SIDEBAR_WIDTH) / 2;
+      const midpoint = (this.sidebarCollapsedWidth() + this.sidebarExpandedWidth()) / 2;
       this.settleSidebarSwipe(swipe.currentWidth >= midpoint);
     }
     const moved = swipe.horizontal || swipe.vertical;
@@ -713,7 +739,7 @@ export class AppShellComponent implements OnInit, OnDestroy {
   }
 
   private settleSidebarSwipe(open: boolean) {
-    const targetWidth = open ? AppShellComponent.SIDEBAR_WIDTH : this.sidebarCollapsedWidth();
+    const targetWidth = open ? this.sidebarExpandedWidth() : this.sidebarCollapsedWidth();
     this.setSidebarCollapsed(!open);
     this.sidebarSwipeSettling.set(true);
     this.sidebarSwipeWidth.set(targetWidth);
@@ -725,6 +751,12 @@ export class AppShellComponent implements OnInit, OnDestroy {
     this.sidebarSettleTimer = null;
     this.sidebarSwipeSettling.set(false);
     this.sidebarSwipeWidth.set(null);
+  }
+
+  private sidebarExpandedWidth(): number {
+    return this.isMobile()
+      ? Math.min(AppShellComponent.SIDEBAR_WIDTH_MOBILE, window.innerWidth - AppShellComponent.SIDEBAR_MOBILE_GUTTER)
+      : AppShellComponent.SIDEBAR_WIDTH;
   }
 
   private sidebarCollapsedWidth(): number {
@@ -889,7 +921,9 @@ export class AppShellComponent implements OnInit, OnDestroy {
     upNextChanged: this.myPriorities.changedSinceSeen,
     label: this.text.expandSidebar,
     open: () => this.openMobileSidebar(),
-    unreadNotifications: this.notifications.unreadCount,
+    // Cards, like the sidebar's bell and the drawer's own tab, so the phone header never shows a
+    // different number from the bell beside the menu.
+    unreadNotifications: this.notifications.unreadCardCount,
     notificationsLabel: this.notificationsLabel,
     openNotifications: () => this.openNotifications(),
   });
@@ -899,6 +933,12 @@ export class AppShellComponent implements OnInit, OnDestroy {
     if (!this.notificationsOpen()) this.togglePanel("notifications");
   }
   protected readonly showNavFallback = computed(() => this.isMobile() && !this.shellNav.hasHeaderTrigger());
+
+  openSearch(): void {
+    // On a phone the button sits in the open nav drawer, which stacks above the search dialog.
+    this.closeMobileSidebar();
+    this.search.open();
+  }
 
   toggleScratchpad(): void {
     this.closeMobileSidebar();
@@ -1745,6 +1785,18 @@ export class AppShellComponent implements OnInit, OnDestroy {
       .sort((a, b) => Number(a.board.position) - Number(b.board.position) || a.board.name.localeCompare(b.board.name, appLocale())), (item) => item.board);
   }
 
+  /** A workspace's boards on the rail: the tree's order, less the starred boards listed above them. */
+  railBoards(group: HomeGroup | GuestHomeGroup): ShellBoard[] {
+    const starred = this.railStarredIds();
+    const boards = this.collapsedBoardLinks(group);
+    return starred.size === 0 ? boards : boards.filter((board) => !starred.has(board.id));
+  }
+
+  railGuestBoards(org: GuestOrganisation): StandaloneBoardNavItem[] {
+    const starred = this.railStarredIds();
+    return this.guestCollapsedBoards(org).filter((item) => !starred.has(item.board.id));
+  }
+
   guestCollapsedBoards(org: GuestOrganisation): StandaloneBoardNavItem[] {
     const workspaceBoards = org.containers.flatMap((container) => container.kind === "workspace"
       ? this.collapsedBoardLinks(container.workspace).map((board) => ({ board, homeGroup: container.workspace }))
@@ -1792,23 +1844,9 @@ export class AppShellComponent implements OnInit, OnDestroy {
     return icu($localize`:Accessible name of a sidebar board link with unread activity:{count, plural, =1 {{board}, 1 unread card needing attention} other {{board}, {count} unread cards needing attention}}`, { count, board: board.name });
   }
 
-  boardAttentionBadge(boardId: string): string {
-    const count = this.boardAttentionCount(boardId);
-    return count > 99 ? "99+" : String(count);
-  }
-
-  /** A board glyph's colour: its own, else its workspace's; see navGlyphColor. */
-  boardAttentionColor(board: Pick<Board, "iconColor">, workspaceId: string): string | null {
-    return this.navGlyphColor(board.iconColor ?? this.accentColorForWorkspace(workspaceId));
-  }
-
-  /**
-   * A sidebar identity glyph's colour: the contrast-checked action tone where the theme has one
-   * (every hue in light, the dimmer hues in dark), else the identity colour. The raw identity
-   * colours are swatch tones; amber and green sat near 2:1 on the light sidebar.
-   */
-  navGlyphColor(color: string | null | undefined): string | null {
-    return color ? `var(--color-${color}-accent, var(--color-${color}))` : null;
+  /** A board tile's colour token: its own, else its workspace's (k-board-icon picks the readable tone). */
+  boardTileColor(board: Pick<Board, "iconColor">, workspaceId: string): string | null {
+    return board.iconColor ?? this.accentColorForWorkspace(workspaceId);
   }
 
   isBoardGroupCollapsed(workspaceId: string, groupId: string): boolean {
@@ -1900,18 +1938,20 @@ export class AppShellComponent implements OnInit, OnDestroy {
     });
   }
 
-  accentColorForWorkspace(workspaceId: string): string | null {
-    return this.workspaceService.accentColorForWorkspace(workspaceId);
-  }
+  /** The rail's tooltip for a workspace's Notes link, whose label it hides. The tree row's own text. */
+  readonly notesNavLabel = $localize`:Sidebar link to the workspace notes:Notes`;
 
   /**
-   * Nav icon colour for a workspace. A workspace with no accent must render as plain
-   * foreground text, not the app's green `--accent`, which would read as a deliberate
-   * colour choice the user never made. `--nav-text-strong` is the sidebar's
-   * theme-aware emphasis tone (near-white on dark, a softened slate on light).
+   * A workspace's bare glyph colour in the tree: the contrast-checked action tone where the theme has
+   * one, else the identity colour (the raw swatch tones sat near 2:1 on the light sidebar).
    */
   workspaceIconColor(workspaceId: string): string {
-    return this.navGlyphColor(this.accentColorForWorkspace(workspaceId)) ?? "var(--nav-text-strong)";
+    const color = this.accentColorForWorkspace(workspaceId);
+    return color ? `var(--color-${color}-accent, var(--color-${color}))` : "var(--accent)";
+  }
+
+  accentColorForWorkspace(workspaceId: string): string | null {
+    return this.workspaceService.accentColorForWorkspace(workspaceId);
   }
 
   async logout() {

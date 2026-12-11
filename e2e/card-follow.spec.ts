@@ -83,7 +83,7 @@ test("reminders and watching follow the user across sessions and processes, and 
     await otherTab.getByRole("button", { name: /^Notifications/ }).click();
     const notification = otherTab.locator(".notif-item").filter({ hasText: title });
     await expect(notification).toBeVisible({ timeout: 60_000 });
-    await expect(notification.locator(".notif-reminder-badge")).toHaveText("Your reminder");
+    await expect(notification.locator(".notif-status")).toHaveText("Your reminder");
     // Fired reminders no longer light the tile or the button.
     await expect(cardTile(otherTab, title).locator(".card-reminder-indicator")).toHaveCount(0);
     const reopened = await openCard(page, title);

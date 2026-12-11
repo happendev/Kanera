@@ -2,12 +2,14 @@ import {
   ChangeDetectionStrategy,
   Component,
   computed,
+  effect,
   inject,
   input,
   output,
   signal,
+  viewChild,
 } from "@angular/core";
-import type { OnDestroy } from "@angular/core";
+import type { ElementRef, OnDestroy } from "@angular/core";
 import type { WorkDoneEventType } from "@kanera/shared/dto";
 import type { WireCustomFieldOption } from "@kanera/shared/events";
 import type { CustomFieldType } from "@kanera/shared/schema";
@@ -74,6 +76,36 @@ const WORK_DONE_TYPE_OPTIONS: { id: WorkDoneEventType | null; label: string; ico
   { id: "checklistItemCompleted", label: $localize`:Activity type filter option - checklist items that were ticked off:Checklist items`, icon: "checkbox" },
 ];
 
+/** One active filter shown inline after the trigger (the chips input). */
+interface FilterChip {
+  id: string;
+  /** The dimension's name ("Labels"), or null where the value names itself ("Overdue"). */
+  dimension: string | null;
+  value: string;
+  /** Accessible name and tooltip: the dimension and value as one phrase. */
+  label: string;
+  remove: () => void;
+}
+
+/** Chip text, reusing the panel's own strings (same meaning and text, so the same translations). */
+const CHIP_TEXT = {
+  unread: $localize`:Quick filter - cards with unread activity:Unread`,
+  overdue: $localize`:Quick filter - cards past their due date:Overdue`,
+  blocked: $localize`:card state|Quick filter - cards waiting on another open card:Blocked`,
+  inactive: $localize`:Quick filter - cards with no recent activity:Inactive`,
+  inProgress: $localize`:Quick filter - only open cards whose time-in-progress clock is running:In progress`,
+  prioritySet: $localize`:Quick filter - cards in the viewer's Up next queue:In Up next`,
+  reminderSet: $localize`:Quick filter - cards the viewer set a reminder on:Reminder set`,
+  labels: $localize`:Filter dimension:Labels`,
+  members: $localize`:Filter dimension:Members`,
+  boards: $localize`:Filter dimension:Boards`,
+  lists: $localize`:Filter dimension:Lists`,
+  activityType: $localize`:Filter dimension - the kind of work-done activity:Activity type`,
+  completed: $localize`:Filter dimension - cards completed within a date range:Completed`,
+  archived: $localize`:Filter option - show archived cards:Archived`,
+  hideCompleted: $localize`:Filter option - hide completed cards:Hide completed`,
+};
+
 /** A generic selectable row used by the label / member / list / board / id-set pickers. */
 interface OptionRow {
   id: string;
@@ -111,7 +143,7 @@ function groupRows(rows: OptionRow[]): OptionSection[] {
  * popover drills into ONE dimension's options at a time. Everything — the active-selection
  * summaries, editing, and "Clear all" — is contained inside the popover so the toolbar stays
  * uncluttered; the button just carries a count badge. The panel reflows responsively (it
- * renders inline inside the ≤1024px compact toolbar rather than floating).
+ * renders inline inside the ≤720px compact toolbar rather than floating).
  *
  * The component is controlled: the parent owns the canonical `value` and each mutation emits
  * a fresh `FilterValue` via `valueChange`. Completed-range and archived are NOT part of
@@ -125,6 +157,7 @@ function groupRows(rows: OptionRow[]): OptionSection[] {
   standalone: true,
   imports: [AnchoredPanelDirective, AvatarComponent, DateRangePickerPopover, TooltipDirective],
   changeDetection: ChangeDetectionStrategy.OnPush,
+  host: { "[class.has-chips]": "chips() && chipList().length > 0" },
   template: `
     <div class="fb-wrap">
       <!-- The tooltip carries the active-condition count in words: the badge beside the icon says how
@@ -132,7 +165,7 @@ function groupRows(rows: OptionRow[]): OptionSection[] {
       <button
         #fbBtn
         type="button"
-        class="fb-btn"
+        class="fb-btn k-toolbar-collapsible-label"
         [class.active]="anyActive()"
         [class.is-compact]="compact()"
         [class.has-clear]="clearable()"
@@ -147,6 +180,31 @@ function groupRows(rows: OptionRow[]): OptionSection[] {
       </button>
       <!-- "Clear all" also lives at the foot of the panel, but that is two clicks and a scroll past
            the thing you want gone. Same output either way, so the page still runs one reset. -->
+      <!-- Active filters as chips beside the trigger (the chips input), so what is narrowing the cards is
+           readable without opening the panel. One row, never two: the chips that do not fit are
+           clipped and counted into "+n", which opens the panel (see measureChips). Below the compact
+           breakpoint the bar lives in the phone panel and the chips stand down for the count badge. -->
+      @if (chips() && chipList().length) {
+        <div class="fb-chips" #chipRow>
+          @for (chip of chipList(); track chip.id; let i = $index) {
+            <span class="fb-chip" role="group" [attr.aria-label]="chip.label" [class.is-clipped]="i >= visibleChipCount()" [attr.aria-hidden]="i >= visibleChipCount() ? 'true' : null">
+              <span class="fb-chip-text" [kTooltip]="chip.label">
+                @if (chip.dimension) { <span class="fb-chip-dim">{{ chip.dimension }}</span> }
+                <span class="fb-chip-value">{{ chip.value }}</span>
+              </span>
+              <button type="button" class="fb-chip-x" [disabled]="disabled()" [attr.tabindex]="i >= visibleChipCount() ? -1 : null" aria-label="Remove filter" i18n-aria-label (click)="chip.remove()">
+                <i aria-hidden="true" class="ti ti-x"></i>
+              </button>
+            </span>
+          }
+        </div>
+        @if (hiddenChipCount() > 0) {
+          <button type="button" class="fb-chip-more" [disabled]="disabled()" [kTooltip]="triggerLabel()" (click)="toggleOpen()">+{{ hiddenChipCount() }}</button>
+        }
+        @if (clearable()) {
+          <button type="button" class="fb-chips-clear" (click)="clearAll.emit()" i18n="Button - remove every filter">Clear all</button>
+        }
+      }
       @if (clearable()) {
         <button
           type="button"
@@ -487,8 +545,103 @@ function groupRows(rows: OptionRow[]): OptionSection[] {
     </div>
   `,
   styles: `
+    /* No min-width: 0 here: the bar's floor is its trigger (and "+n" / Clear all), so a crowded row
+       folds the chips into "+n" rather than sliding the next slot over the Filter button. */
     :host { display: inline-flex; }
-    .fb-wrap { position: relative; display: inline-flex; }
+    .fb-wrap { position: relative; display: inline-flex; align-items: center; }
+
+    /* ─── Inline chips (the chips input) ───
+       The chip row is the one item in the toolbar row that gives way: it shrinks to nothing and
+       clips, and measureChips folds whatever is clipped into "+n". Chips are the toolbar's quiet
+       outlined pill at --h-sm, so they read as values of the Filter button rather than as controls
+       of the same weight beside it. */
+    .fb-chips {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      flex: 0 1 auto;
+      min-width: 0;
+      margin-left: 6px;
+      overflow: hidden;
+    }
+    .fb-chip {
+      display: inline-flex;
+      align-items: center;
+      flex: none;
+      max-width: 200px;
+      height: var(--h-sm);
+      padding: 0 2px 0 8px;
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      background: var(--surface-2);
+      color: var(--text);
+      font-size: var(--text-sm);
+      font-weight: 500;
+    }
+    .fb-chip.is-clipped { visibility: hidden; }
+    .fb-chip-text {
+      display: inline-flex;
+      align-items: baseline;
+      gap: 5px;
+      min-width: 0;
+      overflow: hidden;
+      white-space: nowrap;
+    }
+    .fb-chip-dim { flex: none; color: var(--text-muted); font-weight: 500; }
+    .fb-chip-value { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+    /* height auto and the restated hover undo the global 36px button pin and its accent flood. */
+    .fb-chip-x {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex: none;
+      width: 20px;
+      height: 20px;
+      margin-left: 2px;
+      padding: 0;
+      border: 0;
+      border-radius: 999px;
+      background: transparent;
+      color: var(--text-muted);
+      cursor: pointer;
+      i { font-size: var(--text-sm); }
+      &:hover:not(:disabled) { background: var(--surface-hover); color: var(--text); }
+    }
+    .fb-chip-more, .fb-chips-clear {
+      display: inline-flex;
+      align-items: center;
+      flex: none;
+      height: var(--h-sm);
+      margin-left: 4px;
+      padding: 0 8px;
+      border: 0;
+      border-radius: 999px;
+      background: transparent;
+      color: var(--text-muted);
+      font-size: var(--text-sm);
+      font-weight: 600;
+      white-space: nowrap;
+      cursor: pointer;
+      &:hover:not(:disabled) { background: var(--surface-2); color: var(--text); }
+    }
+    .fb-chip-more { border: 1px solid var(--border); }
+    /* The text "Clear all" replaces the trigger's attached x while the chips show. */
+    :host(.has-chips) .fb-btn-clear { display: none; }
+    :host(.has-chips) .fb-btn.has-clear { border-radius: var(--radius); }
+
+    @media (hover: none), (pointer: coarse), (any-pointer: coarse) {
+      .fb-chip-x { width: 32px; height: 32px; }
+      .fb-chip { height: 36px; }
+      .fb-chip-more, .fb-chips-clear { min-height: 36px; }
+    }
+
+    /* Compact ($bp-compact): the bar is a row of the phone panel, where the count badge and the
+       attached x say the same thing in the room a phone has. */
+    @media (max-width: 720px) {
+      .fb-chips, .fb-chip-more, .fb-chips-clear { display: none; }
+      :host(.has-chips) .fb-btn-clear { display: inline-flex; }
+      :host(.has-chips) .fb-btn.has-clear { border-top-right-radius: 0; border-bottom-right-radius: 0; }
+    }
 
     /* Matches .k-toolbar-btn in shared/toolbar-styles.scss: this button sits in the same toolbar row
        as Group and Sort, and the pages hosting it used to nudge its height from outside
@@ -526,6 +679,10 @@ function groupRows(rows: OptionRow[]): OptionSection[] {
       i { font-size: 15px; }
     }
     .fb-btn.is-compact { padding-inline: 8px; }
+    /* A fitted toolbar row (kFitLabels) drops the word once the row runs out of room, as it does for
+       the row's other labelled buttons; the icon, the count badge and the tooltip stay. */
+    .fb-btn.is-label-dropped { padding-inline: 8px; }
+    .fb-btn.is-label-dropped > span:not(.fb-badge) { display: none; }
 
     /* Mirrors .k-toolbar-clear / .has-clear in shared/toolbar-styles.scss for the same reason the
        button above mirrors .k-toolbar-btn: this component is scoped, so it cannot pick up the
@@ -859,10 +1016,10 @@ function groupRows(rows: OptionRow[]): OptionSection[] {
 
     /* Inside k-page-toolbar's collapsed panel the trigger stretches to a full row so it stacks with
        the other stacked controls; the panel still floats at viewport level so it does not get
-       squeezed by that layout. 1024 is $bp-collapse in shared/_breakpoints.scss — the toolbar
+       squeezed by that layout. 720 is $bp-collapse in shared/_breakpoints.scss — the toolbar
        collapses at the same width precisely so the filter bar cannot go full-width mid-row while
        its neighbours stay auto-sized. */
-    @media (max-width: 1024px) {
+    @media (max-width: 720px) {
       :host { display: block; width: 100%; }
       .fb-wrap { width: 100%; }
       /* min-width:0 so the stacked row gives the clear its 26px instead of overflowing the panel. */
@@ -896,6 +1053,11 @@ export class FilterBarComponent implements OnDestroy {
   readonly currentUserId = input<string | null>(null);
   readonly disabled = input(false);
   readonly compact = input(false);
+  /**
+   * Shows the active filters as removable chips after the trigger, on one row that never wraps: the
+   * page toolbar's Filters slot. Off for embeddings without the room (the table's own toolbar).
+   */
+  readonly chips = input(false);
 
   readonly showMembers = input(false);
   readonly showBoards = input(false);
@@ -988,6 +1150,60 @@ export class FilterBarComponent implements OnDestroy {
     return n;
   });
 
+  /**
+   * One chip per engaged dimension, in the panel's own order: quick filters, then what a card is,
+   * then its status. Multi-select dimensions share one chip ("Labels  Reporting +1") so a filter on
+   * five labels does not push everything else into "+n". Each chip removes its whole dimension.
+   */
+  readonly chipList = computed<FilterChip[]>(() => {
+    if (!this.chips()) return [];
+    const v = this.value();
+    const chips: FilterChip[] = [];
+    const quick = (id: string, on: boolean, value: string, patch: Partial<FilterValue>) => {
+      if (on) chips.push({ id, dimension: null, value, label: value, remove: () => this.emit(patch) });
+    };
+    quick("unread", v.showUnreadOnly, CHIP_TEXT.unread, { showUnreadOnly: false });
+    quick("overdue", v.showOverdueOnly, CHIP_TEXT.overdue, { showOverdueOnly: false });
+    quick("blocked", v.showBlockedOnly, CHIP_TEXT.blocked, { showBlockedOnly: false });
+    quick("inactive", v.showInactiveOnly, CHIP_TEXT.inactive, { showInactiveOnly: false });
+    quick("inProgress", v.showInProgressOnly, CHIP_TEXT.inProgress, { showInProgressOnly: false });
+    quick("prioritySet", v.showPrioritySetOnly, CHIP_TEXT.prioritySet, { showPrioritySetOnly: false });
+    quick("reminderSet", v.showReminderSetOnly, CHIP_TEXT.reminderSet, { showReminderSetOnly: false });
+    const dimension = (id: string, name: string, summary: string, patch: Partial<FilterValue>) => {
+      if (summary) chips.push({ id, dimension: name, value: summary, label: `${name}: ${summary}`, remove: () => this.emit(patch) });
+    };
+    dimension("labels", CHIP_TEXT.labels, this.labelSummary(), { labelIds: [] });
+    dimension("members", CHIP_TEXT.members, this.memberSummary(), { memberIds: [] });
+    dimension("boards", CHIP_TEXT.boards, this.boardSummary(), { boardIds: [] });
+    dimension("lists", CHIP_TEXT.lists, this.listSummary(), { listIds: [] });
+    if (this.showWorkDoneType() && this.workDoneEventType() !== null) {
+      const value = this.workDoneEventTypeLabel();
+      chips.push({ id: "workDoneType", dimension: CHIP_TEXT.activityType, value, label: `${CHIP_TEXT.activityType}: ${value}`, remove: () => this.selectWorkDoneEventType(null) });
+    }
+    v.cfConditions.forEach((cond, index) => {
+      const field = this.fieldById().get(cond.fieldId);
+      if (!field) return;
+      const value = this.cfSummary(cond, field);
+      chips.push({ id: `cf:${index}`, dimension: null, value, label: value, remove: () => this.removeCondition(index) });
+    });
+    if (this.completedActive()) {
+      const value = this.completedLabel();
+      chips.push({ id: "completed", dimension: CHIP_TEXT.completed, value, label: `${CHIP_TEXT.completed}: ${value}`, remove: () => this.onCompletedClear() });
+    }
+    if (this.archived()) chips.push({ id: "archived", dimension: null, value: CHIP_TEXT.archived, label: CHIP_TEXT.archived, remove: () => this.archivedChange.emit(false) });
+    if (this.showHideCompleted() && this.hideCompleted()) {
+      chips.push({ id: "hideCompleted", dimension: null, value: CHIP_TEXT.hideCompleted, label: CHIP_TEXT.hideCompleted, remove: () => this.hideCompletedChange.emit(false) });
+    }
+    return chips;
+  });
+
+  private readonly chipRow = viewChild<ElementRef<HTMLElement>>("chipRow");
+  /** How many chips, from the start, fit unclipped; the rest are counted into "+n". */
+  protected readonly visibleChipCount = signal(Number.POSITIVE_INFINITY);
+  protected readonly hiddenChipCount = computed(() => Math.max(0, this.chipList().length - this.visibleChipCount()));
+  private chipObserver: ResizeObserver | null = null;
+  private observedChipRow: HTMLElement | null = null;
+
   readonly workDoneTypeOptions = WORK_DONE_TYPE_OPTIONS;
   readonly workDoneEventTypeLabel = computed(() => {
     const selected = this.workDoneEventType();
@@ -1000,7 +1216,44 @@ export class FilterBarComponent implements OnDestroy {
   private readonly boardsById = computed(() => new Map(this.boards().map((b) => [b.id, b])));
   readonly fieldById = computed(() => new Map(this.customFields().map((f) => [f.id, f])));
 
+  constructor() {
+    // The chip row is observed while it exists, and re-measured whenever the chips change: a chip
+    // added or removed need not resize the row (it may already be clipped at its widest).
+    effect(() => {
+      const row = this.chipRow()?.nativeElement ?? null;
+      this.chipList();
+      if (row !== this.observedChipRow) {
+        this.chipObserver?.disconnect();
+        this.observedChipRow = row;
+        if (row && typeof ResizeObserver !== "undefined") {
+          this.chipObserver = new ResizeObserver(() => this.measureChips());
+          this.chipObserver.observe(row);
+        }
+      }
+      if (row) requestAnimationFrame(() => this.measureChips());
+    });
+  }
+
+  /**
+   * Counts the chips that sit wholly inside the row's clipped box. The row always holds every chip
+   * (clipped ones are only hidden), so its content width never depends on this count and the
+   * decision cannot oscillate: showing "+n" can only narrow the row, which can only clip more.
+   */
+  private measureChips(): void {
+    const row = this.observedChipRow;
+    if (!row || row.clientWidth === 0) return;
+    const limit = row.getBoundingClientRect().right + 0.5;
+    let visible = 0;
+    for (const chip of Array.from(row.children) as HTMLElement[]) {
+      if (chip.getBoundingClientRect().right > limit) break;
+      visible++;
+    }
+    if (visible !== this.visibleChipCount()) this.visibleChipCount.set(visible);
+  }
+
   ngOnDestroy() {
+    this.chipObserver?.disconnect();
+    this.chipObserver = null;
     this.clearPendingCfPatch();
   }
 
