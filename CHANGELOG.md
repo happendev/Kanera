@@ -13,6 +13,7 @@ All notable changes to Kanera are documented here.
 
 - **Star your boards:** star the boards you use most with the star beside a board's name, or from a board's right-click menu in the sidebar. Starred boards get their own section at the top of the sidebar, above your workspaces, and you can drag them into the order you like. Stars are yours alone, follow you across your devices, and only show the boards you can open in the organisation you're in.
 - **Turn a checklist item into a card:** choose **Convert to card** from a checklist item's menu to give it a card of its own, placed directly below the card it came from in the same list. The new card takes the item's text, description, assignee and due date, and the item's nested checklists become the card's checklists. The item is removed from the original checklist.
+- **Preview checklist item notes on hover:** rest the mouse on a checklist item that has notes, or on its notes icon, to see the notes in a floating preview beside the pointer, without opening the item.
 
 ### Changed
 

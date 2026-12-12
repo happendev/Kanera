@@ -196,7 +196,6 @@ export class CardDetailComponent {
     changeDueDate: $localize`:Tooltip:Change due date`,
     changeItemAssignee: (person: string) => $localize`:Button label; person is the current assignee:Change checklist item assignee from ${person}:person:`,
     assignedTo: (person: string) => $localize`:Tooltip on a checklist item's assignee:Assigned to ${person}:person:`,
-    notes: $localize`:Tooltip - the checklist item has notes:Notes`,
     subItems: $localize`:Tooltip - the checklist item has a sub-checklist:Sub-items`,
     allTemplatesAdded: $localize`:Tooltip on a disabled button:All templates already added`,
     addFromTemplateTooltip: $localize`:Tooltip:Add checklist from template`,

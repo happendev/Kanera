@@ -169,7 +169,6 @@
       "src/app/app.routes.ts",
       "src/app/features/account-settings/storage/storage.page.ts",
       "src/app/features/board/board.page.ts",
-      "src/app/features/board/card-detail.component.ts",
       "src/app/features/home/getting-started.component.ts",
       "src/app/features/notes/notes-view.component.ts",
       "src/app/features/notes/workspace-notes.page.ts",
