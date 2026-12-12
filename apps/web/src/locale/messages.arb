@@ -12563,6 +12563,13 @@
       "src/app/shared/priority-queue/priority-queue.component.html"
     ]
   },
+  "3269140502282678961": "Convert to card",
+  "@3269140502282678961": {
+    "description": "Menu item: turn the checklist item into its own card, placed below this card",
+    "x-files": [
+      "src/app/features/board/card-detail-checklists.component.html"
+    ]
+  },
   "2674245503578689521": "{VAR_PLURAL, plural, other {{INTERPOLATION} completed hidden}}",
   "@2674245503578689521": {
     "description": "Note under a checklist",
@@ -13402,6 +13409,13 @@
   },
   "6017918571293314257": "Its description and nested checklists will also be deleted.",
   "@6017918571293314257": {
+    "x-files": [
+      "src/app/features/board/card-detail.component.ts"
+    ]
+  },
+  "6934152341352976718": "Converted to card {$key}.",
+  "@6934152341352976718": {
+    "description": "Toast after a checklist item becomes its own card; key is the new card's key, such as KAN-42",
     "x-files": [
       "src/app/features/board/card-detail.component.ts"
     ]

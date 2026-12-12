@@ -2114,8 +2114,24 @@ export class CardDetailComponent {
       danger: true,
     })) return;
     await this.api.delete(`/cards/${this.card().id}/checklists/${checklistId}/items/${item.id}`);
+    this.closeRemovedChecklistItem(item);
+  }
+
+  /**
+   * The new card takes the item's description and nested checklists with it, so unlike delete
+   * nothing is lost and there is no confirmation.
+   */
+  async convertChecklistItemToCard(item: WireCardChecklistItem) {
+    this.checklistItemActionsMenuId.set(null);
+    if (!this.canEdit()) return;
+    const card = await this.api.post<WireCard>(`/cards/${this.card().id}/checklist-items/${item.id}/convert-to-card`, {});
+    this.closeRemovedChecklistItem(item);
+    this.toasts.success($localize`:Toast after a checklist item becomes its own card; key is the new card's key, such as KAN-42:Converted to card ${card.key}:key:.`, "cards");
+  }
+
+  private closeRemovedChecklistItem(item: WireCardChecklistItem) {
     if (this.openChecklistItemId() !== item.id) return;
-    // Deleting the entity also discards its local-only description draft. Close directly instead
+    // Removing the entity also discards its local-only description draft. Close directly instead
     // of running the unsaved-navigation prompt for work that can no longer be published.
     this.editorDrafts.clear(this.currentUserId(), "checklist-item-description", item.id);
     this.recoveredChecklistItemDescriptionDraft.set(false);

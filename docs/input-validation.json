@@ -3260,6 +3260,14 @@
         "packages/shared/src/dto/boards.ts"
       ],
       "directValidator": "dto.reorderStarredBoardsBody.parse(req.body"
+    },
+    "v1be34a5167ab": {
+      "status": "validated",
+      "reason": "Runtime schema: dto.uuidParams(\"id\", \"itemId\"). Zod enforces declared fields; unrecognised object keys follow that schema's strip/strict policy.",
+      "references": [
+        "apps/api/src/modules/cards/checklist-items.routes.ts"
+      ],
+      "directValidator": "dto.uuidParams(\"id\", \"itemId\").parse(req.params"
     }
   },
   "evidenceFiles": {
@@ -3291,7 +3299,7 @@
     "apps/api/src/modules/cards/card-attachment-content.ts": "8afe8def4d230504e707bd0ed0c67e1965e741f30d3ff3ae157c0ac057ac76db",
     "apps/api/src/lib/read-attachment-upload.ts": "ebf486a8c818072931f776d1980649f09dd483dd9053e83e287d931b69643d08",
     "apps/api/src/modules/cards/bulk.routes.ts": "5433da759983092d89e5bfb673cc2554e286d8c17c2d552ebbc781f5e5b3b199",
-    "apps/api/src/modules/cards/checklist-items.routes.ts": "19de0b61265caaf161f8d55faa14d62100b0061ebd9b0b679ffb35d588f9f304",
+    "apps/api/src/modules/cards/checklist-items.routes.ts": "b6cd04708a25ab0865c34fc3327bc75a697087c28a26bd2350d43ffcdb67a676",
     "apps/api/src/modules/cards/checklists.routes.ts": "c4ade4260f6eaf0f1dcd8adc63fa67f67a23fc0c478f6e52ffced1c61b6ce84b",
     "apps/api/src/modules/cards/create.routes.ts": "d38484002c38ae63e60e730649b36c9567b1b4265ff3b3be603f2c23c7bd131d",
     "apps/api/src/modules/cards/custom-fields.routes.ts": "cb75ca1510c978c62b3981395543ca87536814e9bd184558754506e2f2b4d54e",
@@ -4970,6 +4978,14 @@
       "params": "vd0d3a824ef81",
       "query": "v322750628d67",
       "body": "vfe6efa3bf38b",
+      "headers": "v990063495562",
+      "cookies": "v66f21e980a63"
+    },
+    "apps/api/src/modules/cards/checklist-items.routes.ts#http:POST /cards/:id/checklist-items/:itemId/convert-to-card": {
+      "handlerSha256": "c3969ae96258f3ba64491593666815145b3218c03441b7669c1a68fa95aada9c",
+      "params": "v1be34a5167ab",
+      "query": "v322750628d67",
+      "body": "v322750628d67",
       "headers": "v990063495562",
       "cookies": "v66f21e980a63"
     },
