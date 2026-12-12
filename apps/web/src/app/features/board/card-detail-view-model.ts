@@ -60,7 +60,7 @@ export type CardDetailFieldsModel = Pick<CardDetailComponent, typeof fieldsKeys[
 
 const checklistsKeys = [
   "applyChecklistTemplate", "bulkSetChecklistItemAssignee", "bulkSetChecklistItemDueDate", "checklistItemActionsMenuPlacement", "createChecklist",
-  "createChecklistItem", "deleteChecklist", "deleteChecklistItemFromMenu", "dropChecklist", "dropChecklistItem",
+  "convertChecklistItemToCard", "createChecklistItem", "deleteChecklist", "deleteChecklistItemFromMenu", "dropChecklist", "dropChecklistItem",
   "saveChecklistItem", "saveChecklistTitle", "setChecklistItemAssignee", "setChecklistItemDueDate", "toggleChecklistItem",
   "addingChecklist", "addingItemChecklistId", "applyingChecklistTemplates", "assigneeIds", "availableChecklistTemplates",
   "bulkChecklistAssigneePickerId", "bulkChecklistDueDatePickerId", "canEdit", "canEditRole", "cancelAddChecklist",

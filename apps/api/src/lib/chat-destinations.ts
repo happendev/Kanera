@@ -1,3 +1,4 @@
+import { blankMarkdownAsSpaces } from "@kanera/shared/markdown-content";
 import { SOURCE_LOCALE, type Locale } from "@kanera/shared/locales";
 import { chatText } from "./i18n/messages/chat.js";
 import type {
@@ -70,7 +71,7 @@ export function chatDestinationConnectionSummary(endpoint: WebhookEndpoint, loca
 
 export function chatContentExcerpt(value: string | null | undefined, limit = 500): string | undefined {
   if (!value) return undefined;
-  const plain = value
+  const plain = blankMarkdownAsSpaces(value)
     .replace(/!\[([^\]]*)\]\([^)]*\)/g, "$1")
     .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
     .replace(/```[\s\S]*?```/g, " code ")

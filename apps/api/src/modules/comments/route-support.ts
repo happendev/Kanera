@@ -1,11 +1,25 @@
+import { trimBlankMarkdown } from "@kanera/shared/markdown-content";
 import { cardAttachments, comments, users } from "@kanera/shared/schema";
 import { and, eq, inArray, isNull } from "drizzle-orm";
 import { db } from "../../db.js";
 import { lockCardsForWrite } from "../../lib/card-write-lock.js";
-import { notFound } from "../../lib/errors.js";
+import { badRequest, notFound } from "../../lib/errors.js";
 import { signedAvatarUrl, unsignedMediaUrl, withSignedMedia } from "../../lib/media-keys.js";
 import { emitToBoard } from "../../realtime/emit.js";
 import { attachmentRowBaseColumns } from "../../lib/attachment-rows.js";
+
+/**
+ * Strips the blank paragraphs and line breaks around a comment before it is stored.
+ *
+ * The web editor saves an empty paragraph as `&nbsp;`, and agents often end text with newlines, so
+ * a body can pass `min(1)` yet draw a tall empty block in the thread, notification quotes and email
+ * excerpts. Trimming on write fixes it for every client (web, MCP, CLI, SDK) in one place.
+ */
+export function trimCommentBody(body: string): string {
+  const trimmed = trimBlankMarkdown(body);
+  if (!trimmed) throw badRequest("comment body must contain visible text");
+  return trimmed;
+}
 
 export async function linkAttachmentsToComment(params: {
   clientId: string;

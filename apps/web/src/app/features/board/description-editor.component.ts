@@ -37,7 +37,7 @@ import { EMOJI_ITEMS, shortcodeToEmoji, type EmojiItem } from "../../shared/emoj
 import type { AnchoredPanelPlacement, AnchorTarget } from "../../shared/anchored-panel";
 import { AnchoredPanelDirective } from "../../shared/anchored-panel.directive";
 import { AvatarComponent } from "../../shared/avatar.component";
-import { hasMarkdownContent, stripEmptyTaskItems } from "../../shared/markdown-content";
+import { hasMarkdownContent, stripEmptyTaskItems } from "@kanera/shared/markdown-content";
 import { TooltipDirective } from "../../shared/tooltip.directive";
 import { DescriptionEditorToolbarComponent } from "./description-editor-toolbar.component";
 import { DESCRIPTION_EDITOR_ACCEPT, DescriptionEditorUploader, type AttachmentTarget } from "./description-editor-uploader.service";

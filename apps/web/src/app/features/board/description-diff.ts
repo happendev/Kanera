@@ -1,5 +1,5 @@
 import { marked } from "marked";
-import { stripEmptyTaskItems } from "../../shared/markdown-content";
+import { stripEmptyTaskItems } from "@kanera/shared/markdown-content";
 
 /**
  * A run of the description shown in the change view. Each run is Markdown that the normal

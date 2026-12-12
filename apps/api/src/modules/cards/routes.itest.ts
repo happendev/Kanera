@@ -2973,6 +2973,57 @@ void test("deleting a checklist publishes the badge counts it removes", async ()
   );
 });
 
+void test("converting a checklist item creates a card right below its card and moves the item's detail", async () => {
+  const f = await seedChecklistTemplateApplyFixture("convert-item-to-card");
+  // A neighbour below the source card: the new card must land between them, not at the list end.
+  const [next] = await db.insert(cards).values({ listId: f.card.listId, boardId: f.board.id, title: "Next card", position: "2000.0000000000", createdById: f.card.createdById }).returning();
+  assert.ok(next);
+  // The item's assignee must be assignable on the board for the card to inherit them.
+  await db.insert(boardMembers).values({ boardId: f.board.id, userId: f.card.createdById, role: "editor" }).onConflictDoNothing();
+  const checklist = (await f.app.inject({ method: "POST", url: `/cards/${f.card.id}/checklists`, headers: f.auth, payload: { title: "Plan" } })).json<{ id: string }>();
+  const kept = await f.app.inject({ method: "POST", url: `/cards/${f.card.id}/checklists/${checklist.id}/items`, headers: f.auth, payload: { text: "Stays here" } });
+  assert.equal(kept.statusCode, 201, kept.body);
+  const itemResponse = await f.app.inject({
+    method: "POST",
+    url: `/cards/${f.card.id}/checklists/${checklist.id}/items`,
+    headers: f.auth,
+    payload: { text: "Add WebP output", description: "Both lossy and lossless", assigneeId: f.card.createdById, dueDateLocalDate: "2026-12-20" },
+  });
+  assert.equal(itemResponse.statusCode, 201, itemResponse.body);
+  const item = itemResponse.json<{ id: string }>();
+  const nested = (await f.app.inject({ method: "POST", url: `/cards/${f.card.id}/checklists`, headers: f.auth, payload: { title: "Formats", parentItemId: item.id } })).json<{ id: string }>();
+  const leaf = await f.app.inject({ method: "POST", url: `/cards/${f.card.id}/checklists/${nested.id}/items`, headers: f.auth, payload: { text: "Lossless" } });
+  assert.equal(leaf.statusCode, 201, leaf.body);
+
+  const converted = await f.app.inject({ method: "POST", url: `/cards/${f.card.id}/checklist-items/${item.id}/convert-to-card`, headers: f.auth, payload: {} });
+  assert.equal(converted.statusCode, 201, converted.body);
+  const card = converted.json<{ id: string; title: string; description: string | null; listId: string; position: string; dueDateLocalDate: string | null }>();
+  assert.equal(card.title, "Add WebP output");
+  assert.equal(card.description, "Both lossy and lossless");
+  assert.equal(card.dueDateLocalDate, "2026-12-20");
+  assert.equal(card.listId, f.card.listId);
+  assert.ok(Number(card.position) > Number(f.card.position) && Number(card.position) < Number(next.position), `position ${card.position}`);
+  assert.deepEqual(
+    (await db.select({ userId: cardAssignees.userId }).from(cardAssignees).where(eq(cardAssignees.cardId, card.id))).map((row) => row.userId),
+    [f.card.createdById],
+  );
+
+  // The item is gone from the source; its nested checklist is now a top-level checklist of the new card.
+  const sourceItems = await db.select({ id: cardChecklistItems.id }).from(cardChecklistItems).where(eq(cardChecklistItems.checklistId, checklist.id));
+  assert.deepEqual(sourceItems.map((row) => row.id), [kept.json<{ id: string }>().id]);
+  const [moved] = await db.select().from(cardChecklists).where(eq(cardChecklists.id, nested.id));
+  assert.deepEqual({ cardId: moved?.cardId, parentItemId: moved?.parentItemId }, { cardId: card.id, parentItemId: null });
+
+  const rows = await waitForBoardOutboxEvents(f.board.id, ["card:checklistItem:deleted", "card:created", "card:checklist:created"]);
+  const order = rows.map((row) => row.eventType).filter((type) => ["card:checklistItem:deleted", "card:created"].includes(type));
+  assert.deepEqual(order.slice(-2), ["card:checklistItem:deleted", "card:created"]);
+  const created = rows.filter((row) => row.eventType === "card:checklist:created").at(-1)?.payload as { cardId: string; checklist: { id: string; items: unknown[] } } | undefined;
+  assert.deepEqual({ cardId: created?.cardId, id: created?.checklist.id, items: created?.checklist.items.length }, { cardId: card.id, id: nested.id, items: 1 });
+
+  const again = await f.app.inject({ method: "POST", url: `/cards/${f.card.id}/checklist-items/${item.id}/convert-to-card`, headers: f.auth, payload: {} });
+  assert.equal(again.statusCode, 404, again.body);
+});
+
 void test("a card's planned start never sits after its due date", async () => {
   // The Timeline draws a card as a bar from start to due, so an explicit later start is the
   // caller's error and a due date pulled before the stored start drags the start with it.

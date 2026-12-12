@@ -36,6 +36,7 @@ concurrent request bursts do not replace deterministic database race tests.
 | [card-links](card-links.spec.ts) | Canonical clipboard links, two-way links and renames, SPA navigation, editor preservation, unlinking, and coalesced refreshes. |
 | [card-move](card-move.spec.ts) | List/board moves converging across Kanban and table with correct transfer activity; rapid single/bulk list reversals remove live and persisted activity/inbox entries while forward moves stay separate. |
 | [checklist-activity](checklist-activity.spec.ts) | Checklist activity coalescing and live row updates while delayed acknowledgements preserve the next draft. |
+| [checklist-convert](checklist-convert.spec.ts) | Converting a checklist item places its card below the source live for other viewers, with the item's notes as description and its sub-checklists as the card's checklists. |
 | [cli-oauth](cli-oauth.spec.ts) | Device consent, denial, token storage/rotation/revocation, read-only enforcement, catalogue reuse, logout, and live CLI/stdio writes. |
 | [client-board-sync](client-board-sync.spec.ts) | Client comments/files syncing live while internal fields and discussion remain private and later updates remain ordered. |
 | [comment-reply](comment-reply.spec.ts) | Caret and typed replies staying outside quotes in fresh, open, and existing-draft composers. |

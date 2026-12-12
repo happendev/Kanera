@@ -13,7 +13,7 @@ import { addCommentReaction, emitCommentReactionAdded, emitCommentReactionRemove
 import { cardFeedCursor, commentCursor, listCardComments } from "./comment-queries.js";
 import { bulkCreateComments, createComment, emitBulkCommentsCreated, emitCommentCreated } from "./create-comment.js";
 import { bulkDeleteComments, deleteComment, emitBulkCommentsDeleted, emitCommentDeleted } from "./delete-comment.js";
-import { canMutateComment } from "./route-support.js";
+import { canMutateComment, trimCommentBody } from "./route-support.js";
 import { emitCommentUpdated, updateComment } from "./update-comment.js";
 
 export async function commentRoutes(app: FastifyInstance) {
@@ -46,7 +46,8 @@ export async function commentRoutes(app: FastifyInstance) {
 
   app.post("/cards/:id/comments", async (req, reply) => {
     const { id: cardId } = dto.uuidParams("id").parse(req.params);
-    const body = dto.createCommentBody.parse(req.body);
+    const parsed = dto.createCommentBody.parse(req.body);
+    const body = { ...parsed, body: trimCommentBody(parsed.body) };
 
     const [card] = await db.select().from(cards).where(eq(cards.id, cardId)).limit(1);
     if (!card) throw notFound();
@@ -64,7 +65,8 @@ export async function commentRoutes(app: FastifyInstance) {
 
   app.post("/boards/:boardId/comments/bulk/create", async (req, reply) => {
     const { boardId } = dto.uuidParams("boardId").parse(req.params);
-    const body = dto.bulkCreateCommentsBody.parse(req.body);
+    const parsed = dto.bulkCreateCommentsBody.parse(req.body);
+    const body = { comments: parsed.comments.map((entry) => ({ ...entry, body: trimCommentBody(entry.body) })) };
     const boardAccess = await assertBoardAccess(req.auth, boardId, "editor");
     const cardIds = [...new Set(body.comments.map((entry) => entry.cardId))];
     const cardRows = await db.select().from(cards).where(inArray(cards.id, cardIds));
@@ -92,7 +94,8 @@ export async function commentRoutes(app: FastifyInstance) {
 
   app.patch("/comments/:id", async (req) => {
     const { id } = dto.uuidParams("id").parse(req.params);
-    const body = dto.updateCommentBody.parse(req.body);
+    const parsed = dto.updateCommentBody.parse(req.body);
+    const body = { ...parsed, body: trimCommentBody(parsed.body) };
 
     const [current] = await db.select().from(comments).where(eq(comments.id, id)).limit(1);
     if (!current) throw notFound();

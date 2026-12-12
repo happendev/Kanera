@@ -72,3 +72,78 @@ export function hasMarkdownContent(markdown: string | null | undefined): boolean
   if (!markdown) return false;
   return stripEmptyTaskItems(markdown).replace(BLANK_MARKDOWN_RE, "") !== "";
 }
+
+/**
+ * Replaces the editor's invisible markers (`&nbsp;` paragraphs, hard-break backslashes, `<br>`) with
+ * plain spaces, for one-line plain-text excerpts such as email and chat previews. Without it the
+ * marker text itself shows up, as in "great to hear! &nbsp;".
+ */
+export function blankMarkdownAsSpaces(markdown: string): string {
+  return markdown.replace(BLANK_MARKDOWN_RE, " ");
+}
+
+function isBlankMarkdownLine(line: string): boolean {
+  return line.replace(BLANK_MARKDOWN_RE, "") === "";
+}
+
+/**
+ * Trims the blank space a reader would see around and inside a comment.
+ *
+ * The editor saves an empty paragraph as `&nbsp;` and a Shift+Enter as a line-ending backslash, so
+ * pressing Enter after the last word leaves a visible empty paragraph that `trim()` cannot remove.
+ * In a short comment or a notification quote that blank block is most of the height.
+ *
+ * - Blank lines before the first and after the last visible line are dropped.
+ * - Inside, a run of blank lines keeps one visible blank (the first `&nbsp;` paragraph or hard break)
+ *   and one plain separator, so deliberate spacing survives without stacking up.
+ * - Fenced code is left untouched: whitespace there is content.
+ *
+ * Returns "" when nothing visible remains, so callers can reject a comment that only looked filled.
+ */
+export function trimBlankMarkdown(markdown: string): string {
+  const lines = markdown.split(/\r\n|\r|\n/);
+  let fence: { marker: "`" | "~"; length: number } | null = null;
+  const blank = lines.map((line) => {
+    const fenceMatch = FENCE_RE.exec(line);
+    if (fenceMatch) {
+      const run = fenceMatch[1]!;
+      if (!fence) {
+        fence = { marker: run.startsWith("`") ? "`" : "~", length: run.length };
+      } else if (run.startsWith(fence.marker) && run.length >= fence.length && fenceMatch[2]!.trim() === "") {
+        fence = null;
+      }
+      return false;
+    }
+    return !fence && isBlankMarkdownLine(line);
+  });
+
+  const first = blank.indexOf(false);
+  if (first === -1) return "";
+  const last = blank.lastIndexOf(false);
+
+  const output: string[] = [];
+  let keptVisibleBlank = false;
+  let keptSeparator = false;
+  for (let index = first; index <= last; index++) {
+    const line = lines[index]!;
+    if (!blank[index]) {
+      output.push(line);
+      keptVisibleBlank = false;
+      keptSeparator = false;
+      continue;
+    }
+    // An empty line is Markdown's block separator; `&nbsp;` or a lone backslash draws an empty row.
+    if (line.trim() === "") {
+      if (keptSeparator) continue;
+      keptSeparator = true;
+    } else {
+      if (keptVisibleBlank) continue;
+      keptVisibleBlank = true;
+      // The separator before this blank row belongs to it; the one after it needs its own slot.
+      keptSeparator = false;
+    }
+    output.push(line);
+  }
+
+  return output.join("\n").trimEnd();
+}
