@@ -1,3 +1,4 @@
+import { blankMarkdownAsSpaces } from "@kanera/shared/markdown-content";
 import { requestContext } from "@fastify/request-context";
 import { boards, cardAssignees, cardChecklistItems, cardChecklists, cards, users, workspaces, type CardDueDateSlot, type PushQueueReason } from "@kanera/shared/schema";
 import { eq, inArray } from "drizzle-orm";
@@ -851,7 +852,7 @@ function slotLabel(slot: CardDueDateSlot | null, labels: { morning: string; afte
 }
 
 function commentEmailExcerpt(markdown: string): string {
-  const text = markdown
+  const text = blankMarkdownAsSpaces(markdown)
     .replace(/!\[[^\]]*]\([^)]*\)/g, "")
     .replace(/\[([^\]]+)]\([^)]*\)/g, "$1")
     .replace(/[`*_>#-]/g, "")

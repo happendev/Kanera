@@ -24,7 +24,7 @@ import { isSignedMediaUrlExpired, visibleSignedMediaUrl } from "../../core/media
 import { attachmentIconClass } from "../../shared/attachment-icons";
 import { attachmentPreviewType, type AttachmentPreviewType } from "../../shared/attachment-preview";
 import { avatarFallbackColorStyle, avatarFallbackUri, documentThemeIsDark } from "../../shared/avatar.component";
-import { stripEmptyTaskItems } from "../../shared/markdown-content";
+import { stripEmptyTaskItems, trimBlankMarkdown } from "@kanera/shared/markdown-content";
 import { documentMermaidTheme, mermaidCacheKey, mermaidSources, renderMermaid, type MermaidTheme } from "../../shared/mermaid-diagram";
 import { TooltipDirective } from "../../shared/tooltip.directive";
 import { UserProfileCardService } from "../../shared/user-profile/user-profile-card.service";
@@ -830,6 +830,10 @@ export class DescriptionViewerComponent {
 
   readonly value = input.required<string>();
   readonly compact = input<boolean>(false);
+  // Comments, not descriptions: a description's empty paragraphs are deliberate layout, while blank
+  // rows around a comment only pad the thread and notification quotes. Older comments were stored
+  // before the API trimmed them, so the viewer trims too.
+  readonly trimBlank = input<boolean>(false);
   readonly workspaceId = input<string | null>(null);
   // Chips only need identity and avatar, so surfaces without a board roster (the notifications
   // panel) can pass plain user summaries.
@@ -868,7 +872,11 @@ export class DescriptionViewerComponent {
 
   readonly emptyIconClass = computed(() => `ti ti-${this.emptyIcon()}`);
   readonly copied = signal(false);
-  readonly visibleValue = computed(() => stripEmptyTaskItems(this.value()));
+  readonly visibleValue = computed(() => {
+    const value = stripEmptyTaskItems(this.value());
+    // A body with nothing visible keeps its old rendering rather than turning into the empty-state label.
+    return this.trimBlank() ? trimBlankMarkdown(value) || value : value;
+  });
   private readonly resolvedLinks = signal<Record<string, ResolvedInternalLink>>({});
   private seenLinkRevision: number | null = null;
   private readonly resolvedGitHubLinks = signal<Record<string, ResolvedGitHubLink>>({});

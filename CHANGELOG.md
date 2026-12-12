@@ -12,6 +12,7 @@ All notable changes to Kanera are documented here.
 - **Curate Up next from Team overview's panels:** with everyone in view, each person's Up next section lists their whole queue, not just its first few cards, and you can change it right there: drag a card in from their In progress or Assigned cards, drag rows to reorder, and remove one with its ×. The card stays assigned and goes back to Assigned. Selecting one teammate now always shows their queue beside their panel, and **Everyone** puts it away. On phones the queue stays in their panel instead. My overview's Up next section works the same way for your own queue.
 
 - **Star your boards:** star the boards you use most with the star beside a board's name, or from a board's right-click menu in the sidebar. Starred boards get their own section at the top of the sidebar, above your workspaces, and you can drag them into the order you like. Stars are yours alone, follow you across your devices, and only show the boards you can open in the organisation you're in.
+- **Turn a checklist item into a card:** choose **Convert to card** from a checklist item's menu to give it a card of its own, placed directly below the card it came from in the same list. The new card takes the item's text, description, assignee and due date, and the item's nested checklists become the card's checklists. The item is removed from the original checklist.
 
 ### Changed
 
@@ -19,6 +20,7 @@ All notable changes to Kanera are documented here.
 
 ### Fixed
 
+- **No more empty space under short comments:** blank lines typed before or after a comment trimmed.
 - Shift+Enter line breaks no longer leave stray `\` characters after saving. Older text with stray backslashes is repaired the next time it's saved.
 - MCP hosts that leave out the `resource` parameter when refreshing an OAuth token, such as Google Antigravity, no longer disconnect when the access token expires.
 - PDF attachments now open in the preview where the browser has no built-in PDF viewer and showed a broken-file icon.

@@ -219,6 +219,9 @@
                       <i aria-hidden="true" class="ti ti-arrow-down"></i><span i18n="Menu item: move the checklist item one place down">Move down</span>
                     </button>
                     }
+                    <button type="button" class="card-actions-item checklist-item-convert" (click)="vm.convertChecklistItemToCard(item)" role="menuitem">
+                      <i aria-hidden="true" class="ti ti-cards"></i><span i18n="Menu item: turn the checklist item into its own card, placed below this card">Convert to card</span>
+                    </button>
                     <button type="button" class="card-actions-item is-danger" (click)="vm.deleteChecklistItemFromMenu(checklist.id, item)" role="menuitem">
                       <i aria-hidden="true" class="ti ti-trash"></i><span i18n="Menu item: delete the checklist item">Delete</span>
                     </button>

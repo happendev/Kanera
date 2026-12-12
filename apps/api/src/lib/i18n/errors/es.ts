@@ -191,6 +191,12 @@ export const es: ErrorCatalog = {
     "No se encontró el anclaje de orden del tablero.",
   "boardId is required":
     "Se requiere boardId.",
+  "boardIds must be unique":
+    "Los boardIds no pueden repetirse.",
+  "starred board limit reached":
+    "Has alcanzado el límite de tableros destacados.",
+  "starred boards changed":
+    "Tus tableros destacados han cambiado. Actualiza e inténtalo de nuevo.",
   "callback verification failed":
     "No se pudo verificar la URL de retorno.",
   "cannot change an inherited board admin role":
@@ -203,6 +209,8 @@ export const es: ErrorCatalog = {
     "No puedes reaccionar a tu propio archivo adjunto.",
   "cannot react to your own comment":
     "No puedes reaccionar a tu propio comentario.",
+  "comment body must contain visible text":
+    "El comentario debe contener texto visible.",
   "cannot remove an inherited board admin":
     "No se puede quitar a un administrador del tablero heredado.",
   "cannot remove or downgrade the last workspace admin":

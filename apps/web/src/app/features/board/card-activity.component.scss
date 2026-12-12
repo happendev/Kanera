@@ -1060,9 +1060,13 @@ button.xs {
 
 // Agent run rail. An ended run's rows hang off its outcome row on a vertical rule that starts under
 // the header avatar, with a short branch to each row's (smaller) avatar. The rule's offsets span the
-// feed's 16px row gap so consecutive rows read as one line.
+// feed's 16px row gap so consecutive rows read as one line. The rail is structure, not content, so
+// it takes each theme's page hairline (--border) rather than --border-strong, which read as a hard
+// bar beside the comment bodies.
 .run-open,
 .run-member {
+  --run-rail: var(--border);
+
   position: relative;
 
   &::before {
@@ -1071,7 +1075,7 @@ button.xs {
     left: 15px;
     width: 2px;
     border-radius: 1px;
-    background: var(--border-strong, var(--border));
+    background: var(--run-rail);
   }
 }
 
@@ -1096,7 +1100,8 @@ button.xs {
     top: 12px;
     width: 11px;
     height: 2px;
-    background: var(--border-strong, var(--border));
+    border-radius: 1px;
+    background: var(--run-rail);
   }
 
   &.run-last::before {

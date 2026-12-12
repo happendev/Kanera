@@ -1,5 +1,5 @@
 import { Injectable } from "@angular/core";
-import { hasMarkdownContent } from "../../shared/markdown-content";
+import { hasMarkdownContent } from "@kanera/shared/markdown-content";
 import { sessionStorageBlocked } from "./session-storage";
 import { STORAGE_KEYS } from "./browser-contracts";
 

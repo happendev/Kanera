@@ -191,6 +191,12 @@ export const ptBR: ErrorCatalog = {
     "Âncora de ordenação do quadro não encontrada.",
   "boardId is required":
     "boardId é obrigatório.",
+  "boardIds must be unique":
+    "Os boardIds devem ser únicos.",
+  "starred board limit reached":
+    "Você atingiu o limite de quadros favoritos.",
+  "starred boards changed":
+    "Seus quadros favoritos mudaram. Atualize e tente novamente.",
   "callback verification failed":
     "Não foi possível verificar o callback.",
   "cannot change an inherited board admin role":
@@ -203,6 +209,8 @@ export const ptBR: ErrorCatalog = {
     "Você não pode reagir ao seu próprio anexo.",
   "cannot react to your own comment":
     "Você não pode reagir ao seu próprio comentário.",
+  "comment body must contain visible text":
+    "O comentário deve conter texto visível.",
   "cannot remove an inherited board admin":
     "Não é possível remover um administrador do quadro herdado.",
   "cannot remove or downgrade the last workspace admin":

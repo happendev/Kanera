@@ -140,11 +140,11 @@
         } @else if (savedEditCommentDraftId() === item.data.id && recoveredEditCommentDraft()) {
         <k-draft-banner mode="saved" [canEdit]="canMutate()" (edit)="startEditComment(item.data)" (discard)="discardEditCommentDraft()" />
         <div class="comment-body draft-preview dv-copy-hover-scope" [class.is-readonly]="!canMutate()" (click)="startEditComment(item.data)" [kTooltip]="canMutate() ? clickToEditLabel : ''">
-          <k-description-viewer [value]="editCommentBody()" [compact]="true" [workspaceId]="workspaceId()" [mentionMembers]="members()" [showCopy]="true" [handleAttachmentLinks]="true" (imageClick)="imageLightbox.open({ src: $event })" (attachmentClick)="openCommentAttachment($event)" />
+          <k-description-viewer [value]="editCommentBody()" [compact]="true" [trimBlank]="true" [workspaceId]="workspaceId()" [mentionMembers]="members()" [showCopy]="true" [handleAttachmentLinks]="true" (imageClick)="imageLightbox.open({ src: $event })" (attachmentClick)="openCommentAttachment($event)" />
         </div>
         } @else {
         <div class="comment-body dv-copy-hover-scope">
-          <k-description-viewer [value]="item.data.body" [compact]="true" [workspaceId]="workspaceId()" [mentionMembers]="members()" [showCopy]="true" [handleAttachmentLinks]="true" (imageClick)="imageLightbox.open({ src: $event })" (attachmentClick)="openCommentAttachment($event)" />
+          <k-description-viewer [value]="item.data.body" [compact]="true" [trimBlank]="true" [workspaceId]="workspaceId()" [mentionMembers]="members()" [showCopy]="true" [handleAttachmentLinks]="true" (imageClick)="imageLightbox.open({ src: $event })" (attachmentClick)="openCommentAttachment($event)" />
         </div>
         <div class="comment-footer">
           @let thumbs = reactionFor(item.data, 'thumbs_up');

@@ -191,6 +191,12 @@ export const ja: ErrorCatalog = {
     "ボードの並び順アンカーが見つかりません。",
   "boardId is required":
     "boardIdは必須です。",
+  "boardIds must be unique":
+    "boardIdsに重複があります。",
+  "starred board limit reached":
+    "スター付きボードの上限に達しました。",
+  "starred boards changed":
+    "スター付きボードが変更されました。再読み込みしてもう一度お試しください。",
   "callback verification failed":
     "コールバックの検証に失敗しました。",
   "cannot change an inherited board admin role":
@@ -203,6 +209,8 @@ export const ja: ErrorCatalog = {
     "自分の添付ファイルにはリアクションできません。",
   "cannot react to your own comment":
     "自分のコメントにはリアクションできません。",
+  "comment body must contain visible text":
+    "コメントには表示されるテキストが必要です。",
   "cannot remove an inherited board admin":
     "継承されたボード管理者は削除できません。",
   "cannot remove or downgrade the last workspace admin":

@@ -191,6 +191,12 @@ export const fr: ErrorCatalog = {
     "Ancre d'ordre du tableau introuvable.",
   "boardId is required":
     "boardId est requis.",
+  "boardIds must be unique":
+    "Les boardIds doivent être uniques.",
+  "starred board limit reached":
+    "Vous avez atteint la limite de tableaux favoris.",
+  "starred boards changed":
+    "Vos tableaux favoris ont changé. Actualisez et réessayez.",
   "callback verification failed":
     "La vérification du callback a échoué.",
   "cannot change an inherited board admin role":
@@ -203,6 +209,8 @@ export const fr: ErrorCatalog = {
     "Vous ne pouvez pas réagir à votre propre pièce jointe.",
   "cannot react to your own comment":
     "Vous ne pouvez pas réagir à votre propre commentaire.",
+  "comment body must contain visible text":
+    "Le commentaire doit contenir du texte visible.",
   "cannot remove an inherited board admin":
     "Impossible de retirer un administrateur de tableau hérité.",
   "cannot remove or downgrade the last workspace admin":

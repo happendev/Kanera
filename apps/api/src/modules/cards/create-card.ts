@@ -3,7 +3,7 @@ import { type WireCard, SERVER_EVENTS } from "@kanera/shared/events";
 import { ACTIVITY_ACTION, cardAssignees, cardCustomFieldValues, cardLabelAssignments, cardLabels, cards, cardWatchers, customFields, externalLinks, lists } from "@kanera/shared/schema";
 import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import type { AuthClaims } from "../../auth/plugin.js";
-import { db } from "../../db.js";
+import { db, type TxOnly } from "../../db.js";
 import { env } from "../../env.js";
 import { assertBoardAccess } from "../../lib/access.js";
 import { recordActivity } from "../../lib/activity.js";
@@ -29,7 +29,7 @@ import { emitToBoard } from "../../realtime/emit.js";
 import { assertGlobalWorkSeparatorContext, positionForGlobalWorkLaneInsert } from "../global-work-separators/routes.js";
 import { actorTimezone, emitCardActivityFeedItem } from "./route-support.js";
 
-interface CardCreatePlan {
+export interface CardCreatePlan {
   boardId: string;
   listId: string;
   ctx: Awaited<ReturnType<typeof assertBoardAccess>>;
@@ -186,7 +186,16 @@ export async function prepareBulkCardCreate({
 
 type CommittedCardCreate = Awaited<ReturnType<typeof createCard>>;
 
-export async function createCard({ auth, plan }: { auth: AuthClaims; plan: CardCreatePlan }) {
+/**
+ * `withinTransaction` runs after the card row and its initial values exist and before the create
+ * activity and automations, so a caller can make another write all-or-nothing with the create
+ * (converting a checklist item removes the item only if its card was created).
+ */
+export async function createCard({ auth, plan, withinTransaction }: {
+  auth: AuthClaims;
+  plan: CardCreatePlan;
+  withinTransaction?: (tx: TxOnly, card: typeof cards.$inferSelect) => Promise<void>;
+}) {
   const { boardId, listId, ctx, body, description, assigneeIds, labelIds, customFieldValues, dueDate, startDateLocalDate } = plan;
   return db.transaction(async (tx) => {
     // Graph lock first: automations below may complete or reopen a blocker, and every write that
@@ -298,6 +307,8 @@ export async function createCard({ auth, plan }: { auth: AuthClaims; plan: CardC
       sourceId: card.id,
       markdown: description,
     });
+
+    if (withinTransaction) await withinTransaction(tx, card);
 
     if (shouldAutoWatchAuthoredCards(auth)) {
       await tx
