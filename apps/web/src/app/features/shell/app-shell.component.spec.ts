@@ -13,29 +13,12 @@ import type { AuthOrganisation } from "../../core/auth/auth.service";
 import { BrowserPushService } from "../../core/notifications/browser-push.service";
 import { NotificationsService } from "../../core/notifications/notifications.service";
 import { OfflineCacheService, type GuestHomeGroup, type HomeGroup, type HomeResponse } from "../../core/offline/offline-cache.service";
-import type { AppSocket } from "../../core/realtime/socket.service";
+import { SocketStub } from "../../../test/socket-stub";
 import { SocketService } from "../../core/realtime/socket.service";
 import { ThemeService } from "../../core/theme/theme.service";
 import { UpdatesService } from "../../core/updates/updates.service";
 import { WorkspaceService } from "../../core/workspace/workspace.service";
 import { AppShellComponent } from "./app-shell.component";
-
-class SocketStub {
-  readonly handlers = new Map<string, (...args: unknown[]) => void>();
-  readonly on = vi.fn((event: string, handler: (...args: unknown[]) => void) => {
-    this.handlers.set(event, handler);
-    return this;
-  });
-  readonly off = vi.fn(() => this);
-
-  emitServer(event: string, payload: unknown) {
-    this.handlers.get(event)?.(payload);
-  }
-
-  asSocket(): AppSocket {
-    return this as unknown as AppSocket;
-  }
-}
 
 function workspace(overrides: Partial<Workspace & { role: string }> = {}): Workspace & { role: string } {
   return {
@@ -448,7 +431,14 @@ describe("AppShellComponent board search", () => {
     fixture.detectChanges();
 
     let resolveRefresh!: (response: HomeResponse) => void;
-    api.get.mockImplementationOnce(() => new Promise<HomeResponse>((resolve) => { resolveRefresh = resolve; }));
+    const defaultGet = api.get.getMockImplementation()!;
+    api.get.mockImplementation((path: string) => {
+      if (path === "/home/boards") {
+        api.get.mockImplementation(defaultGet);
+        return new Promise<HomeResponse>((resolve) => { resolveRefresh = resolve; });
+      }
+      return defaultGet(path);
+    });
     socket.emitServer("connect", undefined);
     fixture.detectChanges();
     expect(root.querySelector('a.board-link[href="/b/board-1"]')).toBe(link);

@@ -3,7 +3,8 @@ import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, computed, e
 import { cardPath } from "@kanera/shared/card-links";
 import type { CardRelationSummary, DependencyGraphBody, DependencyGraphResponse } from "@kanera/shared/dto";
 import { expandCardSummary, SERVER_EVENTS, type WireCardSummary, type WireCustomField } from "@kanera/shared/events";
-import { ApiClient, ApiError } from "../../core/api/api.client";
+import { ApiClient } from "../../core/api/api.client";
+import { extractApiOrFallback as apiMessage } from "../../core/api/api-error.util";
 import { APP_DOM_EVENTS } from "../../core/browser/browser-contracts";
 import { AuthService } from "../../core/auth/auth.service";
 import { OfflineCacheService } from "../../core/offline/offline-cache.service";
@@ -1210,13 +1211,4 @@ function readPreference(scope: string): StoredPreference {
 function writePreference(scope: string, value: StoredPreference): void {
   // Explicit falses clear a toggle the merge would otherwise keep.
   updateDependencyPreference(scope, { slim: false, critical: false, ...value });
-}
-
-/** The API's own message (already in the viewer's language, e.g. the loop rejection), else a fallback. */
-function apiMessage(error: unknown, fallback: string): string {
-  if (error instanceof ApiError) {
-    const message = (error.body as { message?: unknown } | null)?.message;
-    if (typeof message === "string" && message.trim()) return message;
-  }
-  return fallback;
 }

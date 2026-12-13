@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, HostListener, computed, inject, input, signal } from "@angular/core";
+import { ChangeDetectionStrategy, Component, computed, inject, input, signal } from "@angular/core";
 import { SegmentedComponent, type SegmentedOption } from "../../shared/segmented.component";
 import type { OnDestroy } from "@angular/core";
 import { RouterLink } from "@angular/router";
@@ -153,6 +153,7 @@ const SERVICE_POLL_MS = 1_500;
   standalone: true,
   imports: [RouterLink, IconPickerComponent, ColorPickerComponent, SegmentedComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
+  host: { "(window:beforeunload)": "onBeforeUnload($event)" },
   templateUrl: "./trello-import.page.html",
   styleUrl: "./trello-import.page.scss",
 })
@@ -404,7 +405,6 @@ export class TrelloImportPage implements OnDestroy {
     this.importNavigationGuard.setImportRunning(false);
   }
 
-  @HostListener("window:beforeunload", ["$event"])
   onBeforeUnload(event: BeforeUnloadEvent): void {
     if (!this.busy()) return;
     event.preventDefault();

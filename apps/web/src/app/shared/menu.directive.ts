@@ -1,4 +1,4 @@
-import { DestroyRef, Directive, ElementRef, HostListener, inject, input, type AfterViewInit } from "@angular/core";
+import { DestroyRef, Directive, ElementRef, inject, input, type AfterViewInit } from "@angular/core";
 import { hasCoarsePointer } from "../core/browser/input-modality";
 
 const ITEM_SELECTOR = '.k-menu-item:not([disabled]):not([aria-disabled="true"])';
@@ -28,7 +28,10 @@ const SUBMENU_FOCUS_FRAMES = 6;
 @Directive({
   selector: "[kMenu]",
   standalone: true,
-  host: { class: "k-menu" },
+  host: {
+    class: "k-menu",
+    "(keydown)": "onKeydown($event)",
+  },
 })
 export class MenuDirective implements AfterViewInit {
   private readonly el = inject<ElementRef<HTMLElement>>(ElementRef);
@@ -118,7 +121,6 @@ export class MenuDirective implements AfterViewInit {
     });
   }
 
-  @HostListener("keydown", ["$event"])
   onKeydown(event: KeyboardEvent): void {
     // A submenu that owns the key (a calendar grid, a time stepper) has already handled it.
     if (event.defaultPrevented) return;

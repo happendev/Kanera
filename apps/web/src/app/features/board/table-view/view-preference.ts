@@ -1,6 +1,7 @@
 import type { GradientToken } from "@kanera/shared/colors";
 import { GRADIENT_TOKENS } from "@kanera/shared/colors";
 import { viewPreferenceKey } from "../../../core/browser/browser-contracts";
+import { stringArray } from "../../../shared/parse.util";
 import type { CfFilterCondition, CfFilterOperator } from "./filter.types";
 import type { AggregateConfig, AggregateMetric, ColumnVisibility, GroupBy, SortBy } from "./table-view.types";
 
@@ -91,10 +92,6 @@ function hasAnyFilter(f: StoredFilters): boolean {
     f.showBlockedOnly ||
     f.hideCompleted
   );
-}
-
-function stringArray(value: unknown): string[] {
-  return Array.isArray(value) ? value.filter((v): v is string => typeof v === "string") : [];
 }
 
 function cfConditions(value: unknown): CfFilterCondition[] {

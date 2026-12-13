@@ -5,19 +5,22 @@ import { AutofocusDirective } from "../../../shared/autofocus.directive";
 import { ColorPickerComponent } from "../../../shared/color-picker.component";
 import { DocsLinkComponent } from "../../../shared/docs-link.component";
 import { TooltipDirective } from "../../../shared/tooltip.directive";
-import { WorkspaceSettingsPage } from "../workspace-settings.page";
+import { WorkspaceSettingsContext } from "../workspace-settings.context";
+import { LabelsSettingsService } from "./labels-settings.service";
 
 @Component({
   selector: "k-workspace-settings-labels",
   standalone: true,
   imports: [EmptyStateComponent, AutofocusDirective, CdkDrag, CdkDragHandle, CdkDropList, ColorPickerComponent, DocsLinkComponent, TooltipDirective],
   changeDetection: ChangeDetectionStrategy.OnPush,
+  providers: [LabelsSettingsService],
   templateUrl: "./labels.page.html",
 })
 export class WorkspaceSettingsLabelsPage {
-  protected readonly settings = inject(WorkspaceSettingsPage);
+  private readonly ctx = inject(WorkspaceSettingsContext);
+  readonly settings = inject(LabelsSettingsService);
 
   constructor() {
-    this.settings.selectedTab.set("labels");
+    this.ctx.selectedTab.set("labels");
   }
 }

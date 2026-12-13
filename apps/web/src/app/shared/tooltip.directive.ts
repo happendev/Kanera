@@ -2,7 +2,7 @@ import type { ConnectedPosition, OverlayRef } from "@angular/cdk/overlay";
 import { Overlay } from "@angular/cdk/overlay";
 import { ComponentPortal } from "@angular/cdk/portal";
 import type { ComponentRef, OnDestroy } from "@angular/core";
-import { ChangeDetectionStrategy, Component, Directive, ElementRef, HostListener, effect, inject, input } from "@angular/core";
+import { ChangeDetectionStrategy, Component, Directive, ElementRef, effect, inject, input } from "@angular/core";
 import { TOUCH_ONLY_QUERY } from "../core/browser/input-modality";
 
 export type TooltipPosition = "top" | "right" | "bottom" | "left";
@@ -90,6 +90,13 @@ class TooltipContentComponent {
 @Directive({
   selector: "[kTooltip]",
   standalone: true,
+  host: {
+    "(mouseenter)": "onMouseEnter()",
+    "(mouseleave)": "onMouseLeave()",
+    "(focusin)": "onFocusIn()",
+    "(focusout)": "onFocusOut()",
+    "(click)": "onClick()",
+  },
 })
 export class TooltipDirective implements OnDestroy {
   private readonly overlay = inject(Overlay);
@@ -134,29 +141,24 @@ export class TooltipDirective implements OnDestroy {
     });
   }
 
-  @HostListener("mouseenter")
   onMouseEnter() {
     if (recentlyTouched() || touchOnly()) return;
     this.scheduleShow();
   }
 
-  @HostListener("mouseleave")
   onMouseLeave() {
     this.hide();
   }
 
-  @HostListener("focusin")
   onFocusIn() {
     if (recentlyTouched() || recentlyPressedWithMouse() || touchOnly()) return;
     this.show();
   }
 
-  @HostListener("focusout")
   onFocusOut() {
     this.hide();
   }
 
-  @HostListener("click")
   onClick() {
     this.hide();
   }

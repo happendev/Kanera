@@ -275,17 +275,17 @@
     </span>
   </ng-template>
 
-  @if (savingEdit() || editError()) {
-    <div class="tv-edit-feedback" [class.is-error]="!!editError()">
-      <span [id]="editFeedbackId" role="status">
-        <strong>{{ editLabel() }}</strong>
-        {{ savingEdit() ? text.saving : editError() }}
+  @if (editor.savingEdit() || editor.editError()) {
+    <div class="tv-edit-feedback" [class.is-error]="!!editor.editError()">
+      <span [id]="editor.editFeedbackId" role="status">
+        <strong>{{ editor.editLabel() }}</strong>
+        {{ editor.savingEdit() ? text.saving : editor.editError() }}
       </span>
-      @if (!savingEdit()) {
-        @if (editFailed()) {
-          <button type="button" class="sm" (click)="retryEdit($event)" i18n="Button - retry saving an inline edit">Retry</button>
+      @if (!editor.savingEdit()) {
+        @if (editor.editFailed()) {
+          <button type="button" class="sm" (click)="editor.retryEdit($event)" i18n="Button - retry saving an inline edit">Retry</button>
         }
-        <button type="button" class="secondary sm" (click)="discardEdit($event)" i18n>Discard edit</button>
+        <button type="button" class="secondary sm" (click)="editor.discardEdit($event)" i18n>Discard edit</button>
       }
     </div>
   }
@@ -293,25 +293,25 @@
   <ng-template #cellEditor let-label="label" let-kind="kind">
     <input
       class="tv-cell-input"
-      [class.is-invalid]="!!editError()"
+      [class.is-invalid]="!!editor.editError()"
       [type]="kind === 'url' ? 'url' : 'text'"
       [attr.inputmode]="kind === 'number' ? 'decimal' : kind === 'url' ? 'url' : null"
       [attr.aria-label]="label"
-      [attr.aria-invalid]="!!editError()"
-      [attr.aria-describedby]="editError() || savingEdit() ? editFeedbackId : null"
-      [attr.aria-busy]="savingEdit()"
-      [readOnly]="savingEdit()"
+      [attr.aria-invalid]="!!editor.editError()"
+      [attr.aria-describedby]="editor.editError() || editor.savingEdit() ? editor.editFeedbackId : null"
+      [attr.aria-busy]="editor.savingEdit()"
+      [readOnly]="editor.savingEdit()"
       autofocus
-      [value]="editDraft()"
-      (input)="updateEditDraft($any($event.target).value)"
-      (keydown)="onEditKeydown($event)"
-      (blur)="onEditBlur($event)"
+      [value]="editor.editDraft()"
+      (input)="editor.updateEditDraft($any($event.target).value)"
+      (keydown)="editor.onEditKeydown($event)"
+      (blur)="editor.onEditBlur($event)"
     />
   </ng-template>
 
   <!-- No (scroll) binding: incremental row mounting is driven by a coalesced listener attached
        outside Angular in the constructor, so scrolling does not mark this component dirty per event. -->
-  <div #scrollEl class="tv-scroll" (mousedown)="startBackgroundPan(scrollEl, $event)">
+  <div #scrollEl class="tv-scroll" (mousedown)="layout.startBackgroundPan(scrollEl, $event)">
     <!-- Masks the grid's left indent so cells sliding out from under the frozen title column never
          show in it. First child, and above the rows but below the header and footer, which paint
          across it end to end. -->
@@ -489,7 +489,7 @@
             class="tv-row tv-row-grid"
             [attr.data-card-id]="card.id"
             [attr.data-group-key]="group.key"
-            (keydown)="onCellKeydown($event)"
+            (keydown)="editor.onCellKeydown($event)"
             [class.is-completed]="card.completedAt"
             [class.is-unread]="unreadCount(card.id) > 0"
             [class.is-selected]="selectedCardId() === card.id"
@@ -533,7 +533,7 @@
                 </span>
               }
               <span class="tv-cell-label" i18n="Table column header - card title">Title</span>
-              @if (isEditing(card.id, 'title', group.key)) {
+              @if (editor.isEditing(card.id, 'title', group.key)) {
                 <ng-container [ngTemplateOutlet]="cellEditor" [ngTemplateOutletContext]="{ label: text.title, kind: 'text' }" />
               } @else {
                 <button type="button" class="tv-title-trigger" [disabled]="!rowEditable" (click)="onTitleClick(card, $event)" (auxclick)="onTitleAuxClick(card, $event)">
@@ -573,21 +573,21 @@
                       class="tv-cell-trigger tv-status"
                       [style.--tv-status-color]="listColor(card) ? 'var(--color-' + listColor(card) + ')' : null"
                       [disabled]="!rowEditable"
-                      (click)="openCellPicker(card, col, $event)"
+                      (click)="editor.openCellPicker(card, col, $event)"
                     >
                       <span class="tv-chip">
                         <i aria-hidden="true" [class]="'ti ti-' + listIcon(card)"></i>
                         <span>{{ listName(card) }}</span>
                       </span>
                     </button>
-                    @if (pickerIsOpen(card.id, col)) {
+                    @if (editor.pickerIsOpen(card.id, col)) {
                       <k-anchored-picker
                         title="Change status"
                         i18n-title="Picker title - move the card to another list"
                         [groups]="statusGroupsFor(card)"
                         [selectedId]="card.listId"
-                        (picked)="setListForCard(card, $event)"
-                        (closed)="closePickers()"
+                        (picked)="editor.setListForCard(card, $event)"
+                        (closed)="editor.closePickers()"
                       />
                     }
                   }
@@ -609,7 +609,7 @@
                     }
                   }
                   @case ('assignees') {
-                    <button type="button" class="tv-cell-trigger" [disabled]="!rowEditable" (click)="openCellPicker(card, col, $event)">
+                    <button type="button" class="tv-cell-trigger" [disabled]="!rowEditable" (click)="editor.openCellPicker(card, col, $event)">
                       @let assignees = assigneesForCard(card.id);
                       <!-- Every assignee gets a face and a name: a stack of anonymous circles is the
                            least readable cell in the grid. One person keeps their full name, several
@@ -625,48 +625,48 @@
                         </span>
                       } @else { <span class="tv-muted">—</span> }
                     </button>
-                    @if (pickerIsOpen(card.id, col)) {
+                    @if (editor.pickerIsOpen(card.id, col)) {
                       <k-member-picker
                         [members]="members()"
                         [selectedIds]="assigneeIdsForCard(card.id)"
                         [currentUserId]="currentUserId()"
                         [workspaceId]="workspaceId()"
                         [allowClear]="true"
-                        (toggle)="toggleAssignee(card, $event)"
-                        (clear)="clearAssignees(card)"
-                        (close)="closePickers()"
+                        (toggle)="editor.toggleAssignee(card, $event)"
+                        (clear)="editor.clearAssignees(card)"
+                        (close)="editor.closePickers()"
                       />
                     }
                   }
                   @case ('start') {
-                    <button type="button" class="tv-cell-trigger" [disabled]="!rowEditable" (click)="openCellPicker(card, col, $event)">
+                    <button type="button" class="tv-cell-trigger" [disabled]="!rowEditable" (click)="editor.openCellPicker(card, col, $event)">
                       @if (card.startDateLocalDate) { <i aria-hidden="true" class="ti ti-calendar-time"></i><span>{{ formattedStart(card) }}</span> }
                       @else { <span class="tv-muted">—</span> }
                     </button>
-                    @if (pickerIsOpen(card.id, col)) {
+                    @if (editor.pickerIsOpen(card.id, col)) {
                       <k-date-picker
                         [value]="card.startDateLocalDate ?? ''"
                         [showSlots]="false"
                         [max]="card.dueDateLocalDate"
-                        (applyDate)="setStartDate(card, $event.value)"
-                        (clear)="setStartDate(card, '')"
-                        (close)="closePickers()"
+                        (applyDate)="editor.setStartDate(card, $event.value)"
+                        (clear)="editor.setStartDate(card, '')"
+                        (close)="editor.closePickers()"
                       />
                     }
                   }
                   @case ('due') {
-                    <button type="button" class="tv-cell-trigger" [disabled]="!rowEditable" (click)="openCellPicker(card, col, $event)">
+                    <button type="button" class="tv-cell-trigger" [disabled]="!rowEditable" (click)="editor.openCellPicker(card, col, $event)">
                       @if (card.dueDateLocalDate) { <span class="tv-due" [class.overdue]="isCardOverdue(card)" [class.due-soon]="isCardDueSoon(card)"><i aria-hidden="true" class="ti ti-calendar-due"></i><span>{{ formattedDue(card) }}</span></span> }
                       @else { <span class="tv-muted">—</span> }
                     </button>
-                    @if (pickerIsOpen(card.id, col)) {
+                    @if (editor.pickerIsOpen(card.id, col)) {
                       <k-date-picker
                         [value]="card.dueDateLocalDate ?? ''"
                         [slot]="$any(card.dueDateSlot ?? 'anyTime')"
                         [showSlots]="true"
-                        (applyDate)="setDueDate(card, $event.value, $event.slot)"
-                        (clear)="setDueDate(card, '')"
-                        (close)="closePickers()"
+                        (applyDate)="editor.setDueDate(card, $event.value, $event.slot)"
+                        (clear)="editor.setDueDate(card, '')"
+                        (close)="editor.closePickers()"
                       />
                     }
                   }
@@ -698,87 +698,87 @@
                     } @else { <span class="tv-muted">—</span> }
                   }
                   @case ('labels') {
-                    <button type="button" class="tv-cell-trigger" [disabled]="!rowEditable" (click)="openLabelsCellPicker(card, col, $event)">
+                    <button type="button" class="tv-cell-trigger" [disabled]="!rowEditable" (click)="editor.openLabelsCellPicker(card, col, $event)">
                       @if (labelsForCard(card.id).length) {
                         <!-- Two chips is what the default column fits; a third folds into "+N"
                              rather than running under the cell's fade. -->
                         <k-card-labels class="tv-labels" [labels]="labelsForCard(card.id)" [limit]="2" [showOverflow]="true" [interactive]="false" [alwaysExpanded]="true" />
                       } @else { <span class="tv-muted">—</span> }
                     </button>
-                    @if (pickerIsOpen(card.id, col)) {
-                      <k-label-picker [labels]="cardLabels()" [selectedIds]="labelIdsForCard(card.id)" (toggle)="toggleLabel(card, $event)" (close)="closePickers()" />
+                    @if (editor.pickerIsOpen(card.id, col)) {
+                      <k-label-picker [labels]="cardLabels()" [selectedIds]="labelIdsForCard(card.id)" (toggle)="editor.toggleLabel(card, $event)" (close)="editor.closePickers()" />
                     }
                   }
                   @default {
                     @if (customFieldForColumn(col); as field) {
                       @switch (field.type) {
                         @case ('text') {
-                          @if (isEditing(card.id, col, group.key)) {
+                          @if (editor.isEditing(card.id, col, group.key)) {
                             <ng-container [ngTemplateOutlet]="cellEditor" [ngTemplateOutletContext]="{ label: field.name, kind: field.type }" />
                           } @else {
-                            <button type="button" class="tv-cell-trigger tv-text-value" [disabled]="!canEditColumn(card, col)" (click)="beginEdit(card, col, textValue(card, field), $event)"><span>{{ displayValue(card, field) }}</span></button>
+                            <button type="button" class="tv-cell-trigger tv-text-value" [disabled]="!canEditColumn(card, col)" (click)="editor.beginEdit(card, col, textValue(card, field), $event)"><span>{{ displayValue(card, field) }}</span></button>
                           }
                         }
                         @case ('number') {
-                          @if (isEditing(card.id, col, group.key)) {
+                          @if (editor.isEditing(card.id, col, group.key)) {
                             <ng-container [ngTemplateOutlet]="cellEditor" [ngTemplateOutletContext]="{ label: field.name, kind: field.type }" />
                           } @else {
-                            <button type="button" class="tv-cell-trigger tv-number-value" [disabled]="!canEditColumn(card, col)" (click)="beginEdit(card, col, textValue(card, field), $event)"><span>{{ displayValue(card, field) }}</span></button>
+                            <button type="button" class="tv-cell-trigger tv-number-value" [disabled]="!canEditColumn(card, col)" (click)="editor.beginEdit(card, col, textValue(card, field), $event)"><span>{{ displayValue(card, field) }}</span></button>
                           }
                         }
                         @case ('url') {
-                          @if (isEditing(card.id, col, group.key)) {
+                          @if (editor.isEditing(card.id, col, group.key)) {
                             <ng-container [ngTemplateOutlet]="cellEditor" [ngTemplateOutletContext]="{ label: field.name, kind: field.type }" />
                           } @else {
-                            <button type="button" class="tv-cell-trigger tv-url-value" [disabled]="!canEditColumn(card, col)" (click)="beginEdit(card, col, textValue(card, field), $event)"><span>{{ displayValue(card, field) }}</span></button>
+                            <button type="button" class="tv-cell-trigger tv-url-value" [disabled]="!canEditColumn(card, col)" (click)="editor.beginEdit(card, col, textValue(card, field), $event)"><span>{{ displayValue(card, field) }}</span></button>
                           }
                         }
                         @case ('checkbox') {
-                          <button type="button" class="tv-cell-trigger tv-checkbox-value" [class.checked]="valueFor(card.id, field.id)?.valueCheckbox === true" [disabled]="!canEditColumn(card, col)" (click)="setCheckboxField(card, field, $event)">
+                          <button type="button" class="tv-cell-trigger tv-checkbox-value" [class.checked]="valueFor(card.id, field.id)?.valueCheckbox === true" [disabled]="!canEditColumn(card, col)" (click)="editor.setCheckboxField(card, field, $event)">
                             <i aria-hidden="true" class="ti" [class.ti-checkbox]="valueFor(card.id, field.id)?.valueCheckbox === true" [class.ti-square]="valueFor(card.id, field.id)?.valueCheckbox !== true"></i>
                             <span i18n="Checkbox field cell - the box is ticked">Yes</span>
                           </button>
                         }
                         @case ('select') {
-                          <button type="button" class="tv-cell-trigger" [disabled]="!canEditColumn(card, col)" (click)="openCellPicker(card, col, $event)"><span>{{ displayValue(card, field) }}</span></button>
-                          @if (pickerIsOpen(card.id, col)) {
+                          <button type="button" class="tv-cell-trigger" [disabled]="!canEditColumn(card, col)" (click)="editor.openCellPicker(card, col, $event)"><span>{{ displayValue(card, field) }}</span></button>
+                          @if (editor.pickerIsOpen(card.id, col)) {
                             <k-select-picker
                               [options]="optionsForField(field)"
-                              [selectedIds]="optionIdsFor(card, field.id)"
+                              [selectedIds]="editor.optionIdsFor(card, field.id)"
                               [allowMultiple]="field.allowMultiple"
                               [title]="field.name"
-                              (toggle)="toggleSelectOption(card, field, $event)"
-                              (clear)="clearCustomField(card, field)"
-                              (close)="closePickers()"
+                              (toggle)="editor.toggleSelectOption(card, field, $event)"
+                              (clear)="editor.clearCustomField(card, field)"
+                              (close)="editor.closePickers()"
                             />
                           }
                         }
                         @case ('date') {
-                          <button type="button" class="tv-cell-trigger" [disabled]="!canEditColumn(card, col)" (click)="openCellPicker(card, col, $event)">
+                          <button type="button" class="tv-cell-trigger" [disabled]="!canEditColumn(card, col)" (click)="editor.openCellPicker(card, col, $event)">
                             <i aria-hidden="true" class="ti ti-calendar"></i><span>{{ displayValue(card, field) }}</span>
                           </button>
-                          @if (pickerIsOpen(card.id, col)) {
+                          @if (editor.pickerIsOpen(card.id, col)) {
                             <k-date-picker
                               [value]="valueFor(card.id, field.id)?.valueDate ?? ''"
                               [showSlots]="false"
-                              (applyDate)="setDateField(card, field, $event.value)"
-                              (clear)="setDateField(card, field, '')"
-                              (close)="closePickers()"
+                              (applyDate)="editor.setDateField(card, field, $event.value)"
+                              (clear)="editor.setDateField(card, field, '')"
+                              (close)="editor.closePickers()"
                             />
                           }
                         }
                         @case ('user') {
-                          <button type="button" class="tv-cell-trigger" [disabled]="!canEditColumn(card, col)" (click)="openCellPicker(card, col, $event)"><span>{{ displayValue(card, field) }}</span></button>
-                          @if (pickerIsOpen(card.id, col)) {
+                          <button type="button" class="tv-cell-trigger" [disabled]="!canEditColumn(card, col)" (click)="editor.openCellPicker(card, col, $event)"><span>{{ displayValue(card, field) }}</span></button>
+                          @if (editor.pickerIsOpen(card.id, col)) {
                             <k-member-picker
                               [members]="members()"
-                              [selectedIds]="userIdsFor(card, field.id)"
+                              [selectedIds]="editor.userIdsFor(card, field.id)"
                               [currentUserId]="currentUserId()"
                               [workspaceId]="workspaceId()"
                               [allowClear]="true"
-                              (toggle)="toggleUserValue(card, field, $event)"
-                              (clear)="clearCustomField(card, field)"
-                              (close)="closePickers()"
+                              (toggle)="editor.toggleUserValue(card, field, $event)"
+                              (clear)="editor.clearCustomField(card, field)"
+                              (close)="editor.closePickers()"
                             />
                           }
                         }

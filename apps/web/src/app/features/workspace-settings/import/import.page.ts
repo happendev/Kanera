@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, inject, signal } from "@a
 import { DocsLinkComponent, type DocsPath } from "../../../shared/docs-link.component";
 import { LogoComponent } from "../../../shared/logo.component";
 import { TrelloImportPage, type ImportSource } from "../../import/trello-import.page";
-import { WorkspaceSettingsPage } from "../workspace-settings.page";
+import { WorkspaceSettingsContext } from "../workspace-settings.context";
 
 interface SourceOption {
   id: ImportSource;
@@ -23,7 +23,7 @@ const LOGOS = "/assets/import-sources";
   styleUrl: "./import.page.scss",
 })
 export class WorkspaceSettingsImportPage {
-  protected readonly settings = inject(WorkspaceSettingsPage);
+  protected readonly settings = inject(WorkspaceSettingsContext);
   protected readonly source = signal<ImportSource>("trello");
   protected readonly docsPath = computed<DocsPath>(() => this.source() === "csv" || this.source() === "excel" ? "csv-import" : "trello-import");
   /**

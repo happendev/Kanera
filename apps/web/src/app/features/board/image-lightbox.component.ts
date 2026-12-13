@@ -2,7 +2,6 @@ import { DIALOG_DATA, DialogRef } from "@angular/cdk/dialog";
 import {
   ChangeDetectionStrategy,
   Component,
-  HostListener,
   computed,
   effect,
   inject,
@@ -50,6 +49,13 @@ class PreviewTooLargeError extends Error {}
   standalone: true,
   imports: [DescriptionViewerComponent, PdfCanvasViewerComponent, TooltipDirective],
   changeDetection: ChangeDetectionStrategy.OnPush,
+  host: {
+    "(document:keydown.=)": "onKeyZoomIn()",
+    "(document:keydown.-)": "onKeyZoomOut()",
+    "(document:keydown.0)": "onKeyReset()",
+    "(document:keydown.arrowleft)": "onKeyPrevious($event)",
+    "(document:keydown.arrowright)": "onKeyNext($event)",
+  },
   template: `
     <div class="lb-shell" (click)="close()">
       @if (hasMultiple()) {
@@ -1044,23 +1050,18 @@ export class ImageLightboxComponent implements OnDestroy {
     return Math.min(Math.max(value, min), max);
   }
 
-  @HostListener("document:keydown.=")
   onKeyZoomIn() { this.zoomIn(); }
 
-  @HostListener("document:keydown.-")
   onKeyZoomOut() { this.zoomOut(); }
 
-  @HostListener("document:keydown.0")
   onKeyReset() { this.resetZoom(); }
 
-  @HostListener("document:keydown.arrowleft", ["$event"])
   onKeyPrevious(event: Event) {
     if (!this.hasMultiple()) return;
     (event as KeyboardEvent).preventDefault();
     this.showPrevious();
   }
 
-  @HostListener("document:keydown.arrowright", ["$event"])
   onKeyNext(event: Event) {
     if (!this.hasMultiple()) return;
     (event as KeyboardEvent).preventDefault();

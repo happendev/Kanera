@@ -1,7 +1,7 @@
 import type { CdkDragDrop, CdkDragMove } from "@angular/cdk/drag-drop";
 import { CdkDrag, CdkDragPreview, CdkDropList } from "@angular/cdk/drag-drop";
 import type { ElementRef, OnDestroy } from "@angular/core";
-import { ChangeDetectionStrategy, Component, HostBinding, computed, effect, inject, input, output, signal, viewChild } from "@angular/core";
+import { ChangeDetectionStrategy, Component, computed, effect, inject, input, output, signal, viewChild } from "@angular/core";
 import type { CardAttachmentRow, WireCard, WireCardSummary } from "@kanera/shared/events";
 import type { Card, CardCustomFieldValue, List } from "@kanera/shared/schema";
 import { visibleSignedMediaUrl } from "../../core/media/signed-media-url";
@@ -59,6 +59,10 @@ export interface GroupCardDropPayload {
   standalone: true,
   imports: [CdkDropList, CdkDrag, CdkDragPreview, AvatarComponent, CardComponent, TooltipDirective],
   changeDetection: ChangeDetectionStrategy.OnPush,
+  host: {
+    "[class.is-drop-target]": "receiving()",
+    "[attr.data-list-id]": "group().key",
+  },
   templateUrl: "./board-group-column.component.html",
   styleUrl: "./board-group-column.component.scss",
 })
@@ -115,20 +119,6 @@ export class BoardGroupColumnComponent implements OnDestroy {
     const color = this.group().color;
     return color ? `var(--color-${color})` : null;
   });
-
-  @HostBinding("class.is-drop-target")
-  get isDropTarget() {
-    return this.receiving();
-  }
-
-  /**
-   * The board canvas locates the column a drag started in (to arm edge scrolling and release mobile
-   * scroll snapping) by this attribute, the same way it locates a list column.
-   */
-  @HostBinding("attr.data-list-id")
-  get hostGroupKey() {
-    return this.group().key;
-  }
 
   constructor() {
     effect(() => {

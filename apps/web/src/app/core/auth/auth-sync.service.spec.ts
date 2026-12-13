@@ -1,30 +1,12 @@
 import { provideZonelessChangeDetection, signal } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
 import { Router } from "@angular/router";
-import { SERVER_EVENTS, type ServerToClientEvents } from "@kanera/shared/events";
+import { SERVER_EVENTS } from "@kanera/shared/events";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { SocketService, type AppSocket } from "../realtime/socket.service";
+import { SocketStub } from "../../../test/socket-stub";
+import { SocketService } from "../realtime/socket.service";
 import { AuthService, type AuthUser } from "./auth.service";
 import { AuthSyncService } from "./auth-sync.service";
-
-class SocketStub {
-  readonly on = vi.fn((event: string, handler: (...args: unknown[]) => void) => {
-    const handlers = this.handlers.get(event) ?? new Set<(...args: unknown[]) => void>();
-    handlers.add(handler);
-    this.handlers.set(event, handlers);
-    return this;
-  });
-  readonly off = vi.fn();
-  private readonly handlers = new Map<string, Set<(...args: unknown[]) => void>>();
-
-  trigger<E extends keyof ServerToClientEvents>(event: E, payload: Parameters<ServerToClientEvents[E]>[0]) {
-    for (const handler of this.handlers.get(event) ?? []) handler(payload);
-  }
-
-  asSocket(): AppSocket {
-    return this as unknown as AppSocket;
-  }
-}
 
 function user(overrides: Partial<AuthUser> = {}): AuthUser {
   return {

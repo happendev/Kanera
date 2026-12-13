@@ -1,15 +1,12 @@
 import type { AfterViewInit, ElementRef, OnInit } from "@angular/core";
-import { ChangeDetectionStrategy, Component, ViewChild, computed, inject, signal } from "@angular/core";
+import { ChangeDetectionStrategy, Component, computed, effect, inject, signal, viewChild } from "@angular/core";
 import { disabled, form, FormField, submit, validate } from "@angular/forms/signals";
 import { RouterLink } from "@angular/router";
 import { PublicAuthClient } from "../../core/auth/public-auth.client";
 import { TurnstileChallenge } from "../../core/auth/turnstile-challenge";
 import { LogoComponent } from "../../shared/logo.component";
+import { parseTurnstileAuthConfig, touchedFormError, validateEmail, validationError } from "./auth-form.util";
 import { LocaleSwitcherComponent } from "./locale-switcher.component";
-
-interface AuthConfigResponse {
-  turnstileSiteKey: string | null;
-}
 
 @Component({
   selector: "k-forgot-password",
@@ -35,14 +32,17 @@ export class ForgotPasswordPage implements OnInit, AfterViewInit {
   readonly turnstileSiteKey = this.turnstile.siteKey;
   readonly turnstileToken = this.turnstile.token;
 
-  @ViewChild("turnstileContainer")
-  set turnstileContainer(container: ElementRef<HTMLElement> | undefined) {
-    this.turnstile.setElement(container?.nativeElement ?? null);
+  private readonly turnstileContainerEl = viewChild<ElementRef<HTMLElement>>("turnstileContainer");
+
+  constructor() {
+    effect(() => {
+      this.turnstile.setElement(this.turnstileContainerEl()?.nativeElement ?? null);
+    });
   }
 
   ngOnInit() {
     void this.publicAuth.get("/auth/config")
-      .then(async (res) => (res.ok ? parseAuthConfigResponse(await res.json()) : { turnstileSiteKey: null }))
+      .then(async (res) => (res.ok ? parseTurnstileAuthConfig(await res.json()) : { turnstileSiteKey: null }))
       .then((config) => {
         this.turnstileSiteKey.set(config.turnstileSiteKey);
         this.turnstile.load();
@@ -79,26 +79,4 @@ export class ForgotPasswordPage implements OnInit, AfterViewInit {
     this.turnstile.initialize();
   }
 
-}
-
-function parseAuthConfigResponse(value: unknown): AuthConfigResponse {
-  if (!value || typeof value !== "object") throw new Error("Invalid auth config response");
-  const config = value as Partial<AuthConfigResponse>;
-  if (typeof config.turnstileSiteKey !== "string" && config.turnstileSiteKey !== null) throw new Error("Invalid auth config response");
-  return { turnstileSiteKey: config.turnstileSiteKey };
-}
-
-function validateEmail(email: string): string | null {
-  if (!email) return $localize`Email is required.`;
-  if (email.length > 254) return $localize`Email must be 254 characters or fewer.`;
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return $localize`Enter a valid email address.`;
-  return null;
-}
-
-function validationError(message: string | null) {
-  return message ? { kind: "validation", message } : undefined;
-}
-
-function touchedFormError(formTree: () => { touched(): boolean; errorSummary(): readonly { message?: string }[] }): string | null {
-  return formTree().touched() ? formTree().errorSummary()[0]?.message ?? null : null;
 }

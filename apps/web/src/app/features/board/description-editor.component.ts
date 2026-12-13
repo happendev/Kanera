@@ -6,7 +6,6 @@ import type {
 import {
   ChangeDetectionStrategy,
   Component,
-  ViewChild,
   ViewEncapsulation,
   effect,
   inject,
@@ -1213,8 +1212,8 @@ export class DescriptionEditorComponent implements AfterViewInit, OnDestroy {
    */
   readonly filesForHost = output<File[]>();
 
-  @ViewChild("host", { static: true }) hostRef!: ElementRef<HTMLDivElement>;
-  @ViewChild("shell", { static: true }) shellRef!: ElementRef<HTMLDivElement>;
+  private readonly hostRef = viewChild.required<ElementRef<HTMLDivElement>>("host");
+  private readonly shellRef = viewChild.required<ElementRef<HTMLDivElement>>("shell");
 
   editor: Editor | null = null;
 
@@ -1278,7 +1277,7 @@ export class DescriptionEditorComponent implements AfterViewInit, OnDestroy {
 
   ngAfterViewInit() {
     this.editor = new Editor({
-      element: this.hostRef.nativeElement,
+      element: this.hostRef().nativeElement,
       extensions: [
         MarkdownStarterKit.configure({
           paragraph: false,
@@ -1354,7 +1353,7 @@ export class DescriptionEditorComponent implements AfterViewInit, OnDestroy {
       this.unsavedBaseline() !== null && this.differsFromClean(this.value()),
     );
 
-    const shell = this.shellRef.nativeElement;
+    const shell = this.shellRef().nativeElement;
     shell.addEventListener("keydown", this.handleEditorKeydownCapture, { capture: true });
     shell.addEventListener("keyup", this.handleEditorKeyupCapture, { capture: true });
     shell.addEventListener("paste", this.handlePaste, { capture: true });
@@ -1374,7 +1373,7 @@ export class DescriptionEditorComponent implements AfterViewInit, OnDestroy {
     window.removeEventListener("resize", this.handleViewportChange);
     window.removeEventListener("scroll", this.handleViewportChange, true);
     if (this.editor) {
-      const shell = this.shellRef.nativeElement;
+      const shell = this.shellRef().nativeElement;
       shell.removeEventListener("keydown", this.handleEditorKeydownCapture, { capture: true });
       shell.removeEventListener("keyup", this.handleEditorKeyupCapture, { capture: true });
       shell.removeEventListener("paste", this.handlePaste, { capture: true });
@@ -1679,7 +1678,7 @@ export class DescriptionEditorComponent implements AfterViewInit, OnDestroy {
     if (event.currentTarget instanceof HTMLElement) this.emojiAnchor.set(event.currentTarget);
     this.emojiOpen.set(true);
     queueMicrotask(() => {
-      const input = this.shellRef.nativeElement.querySelector<HTMLInputElement>(".de-emoji-search input");
+      const input = this.shellRef().nativeElement.querySelector<HTMLInputElement>(".de-emoji-search input");
       input?.focus();
     });
   }
@@ -1860,7 +1859,7 @@ export class DescriptionEditorComponent implements AfterViewInit, OnDestroy {
     this.filteredEmojis.set(this.emojisForCategory(key));
     this.emojiIndex.set(0);
     queueMicrotask(() => {
-      const input = this.shellRef.nativeElement.querySelector<HTMLInputElement>(".de-emoji-search input");
+      const input = this.shellRef().nativeElement.querySelector<HTMLInputElement>(".de-emoji-search input");
       input?.focus();
     });
   }

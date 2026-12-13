@@ -4,6 +4,7 @@ import { disabled, form, FormField, minLength, required, submit, validate } from
 import type { SignInMethodsResponse } from "@kanera/shared/dto";
 import type { SignInProvider } from "@kanera/shared/schema";
 import { ApiClient, ApiError } from "../../../core/api/api.client";
+import { extractErrorMessage as extractApiError } from "../../../core/api/api-error.util";
 import { PublicAuthClient } from "../../../core/auth/public-auth.client";
 import { loadSignInProviders, PROVIDER_ICONS, PROVIDER_NAMES } from "../../auth/provider-sign-in.component";
 import { DocsLinkComponent } from "../../../shared/docs-link.component";
@@ -218,25 +219,20 @@ export class AccountSettingsAccountSecurityPage implements OnInit {
 }
 
 function extractErrorMessage(err: unknown): string {
-  if (err instanceof ApiError) {
-    const message = (err.body as { message?: unknown } | null)?.message;
-    if (message === "invalid verification code") return $localize`That verification code is incorrect. Try again.`;
-    if (message === "invalid password") return $localize`Your current password is incorrect.`;
-    if (message === "validation failed") return $localize`Check the highlighted details and try again.`;
-    if (typeof message === "string" && message.trim()) return message;
-    return $localize`Unable to update two-factor authentication. Try again.`;
-  }
-  if (err instanceof Error) return err.message;
-  return $localize`Something went wrong.`;
+  return extractApiError(err, {
+    apiFallback: $localize`Unable to update two-factor authentication. Try again.`,
+    mapApiMessage: (message) => {
+      if (message === "invalid verification code") return $localize`That verification code is incorrect. Try again.`;
+      if (message === "invalid password") return $localize`Your current password is incorrect.`;
+      if (message === "validation failed") return $localize`Check the highlighted details and try again.`;
+      return null;
+    },
+  });
 }
 
 function passwordErrorMessage(error: unknown): string {
-  if (error instanceof ApiError && error.status === 401) return $localize`Your current password is incorrect.`;
-  if (error instanceof ApiError) {
-    const message = (error.body as { message?: unknown } | null)?.message;
-    if (typeof message === "string" && message.trim()) return message;
-    return $localize`Unable to change your password. Try again.`;
-  }
-  if (error instanceof Error) return error.message;
-  return $localize`Unable to change your password. Try again.`;
+  return extractApiError(error, {
+    fallback: $localize`Unable to change your password. Try again.`,
+    mapApiMessage: (_message, err) => (err.status === 401 ? $localize`Your current password is incorrect.` : null),
+  });
 }

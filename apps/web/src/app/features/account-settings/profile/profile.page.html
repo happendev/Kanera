@@ -3,15 +3,15 @@
         <p class="settings-section-help" i18n>Upload a square avatar and adjust the circle crop before saving.</p>
         <div class="avatar-row">
           <div class="profile-avatar-preview">
-            <k-avatar [url]="settings.user()?.avatarUrl ?? null" [name]="settings.user()?.displayName || '?'" [size]="72" [userId]="settings.user()?.id ?? null" />
+            <k-avatar [url]="ctx.user()?.avatarUrl ?? null" [name]="ctx.user()?.displayName || '?'" [size]="72" [userId]="ctx.user()?.id ?? null" />
           </div>
           <div class="logo-actions">
             <label class="sm logo-button" [class.disabled]="avatarUploading()">
               <i aria-hidden="true" class="ti ti-upload"></i>
-              @if (settings.user()?.avatarUrl) { <ng-container i18n="Button">Replace picture</ng-container> } @else { <ng-container i18n="Button">Upload picture</ng-container> }
+              @if (ctx.user()?.avatarUrl) { <ng-container i18n="Button">Replace picture</ng-container> } @else { <ng-container i18n="Button">Upload picture</ng-container> }
               <input type="file" accept="image/png,image/jpeg,image/webp" (change)="selectAvatar($event)" [disabled]="avatarUploading()" hidden />
             </label>
-            @if (settings.user()?.avatarUrl) {
+            @if (ctx.user()?.avatarUrl) {
             <button class="ghost sm" type="button" (click)="deleteAvatar()" [disabled]="avatarUploading()" i18n="Button: remove the profile picture">Remove</button>
             }
           </div>
@@ -54,23 +54,23 @@
             <h3 class="settings-section-title"><i aria-hidden="true" class="ti ti-id"></i><span i18n="Settings section heading">Display name</span></h3>
             <p class="settings-section-help" i18n>Shown to teammates across the workspace.</p>
           </div>
-          <k-autosave-status [state]="settings.nameAutosave.state()" />
+          <k-autosave-status [state]="nameAutosave.state()" />
         </div>
         <div class="board-form">
-          <input name="displayName" placeholder="Your name" i18n-placeholder [value]="settings.displayName()" (input)="settings.displayName.set($any($event.target).value)" (blur)="settings.saveDisplayName()" (keydown.enter)="settings.saveDisplayName()" class="grow" />
+          <input name="displayName" placeholder="Your name" i18n-placeholder [value]="displayName()" (input)="displayName.set($any($event.target).value)" (blur)="saveDisplayName()" (keydown.enter)="saveDisplayName()" class="grow" />
         </div>
-        @if (settings.nameError()) { <p class="form-error">{{ settings.nameError() }}</p> }
+        @if (nameError()) { <p class="form-error">{{ nameError() }}</p> }
       </div>
 
       <div class="settings-section">
         <h3 class="settings-section-title"><i aria-hidden="true" class="ti ti-palette"></i><span i18n="Settings section heading">Appearance</span></h3>
         <p class="settings-section-help" i18n>Choose the theme, accent colour and density used on this device.</p>
-        <k-theme-picker [value]="settings.theme.theme()" (picked)="settings.setTheme($event)" />
+        <k-theme-picker [value]="theme.theme()" (picked)="setTheme($event)" />
 
         <p class="settings-section-help accent-help" i18n>Accent colour</p>
         <div class="accent-row">
           <div class="accent-options" role="radiogroup" aria-label="Accent colour" i18n-aria-label>
-            @for (accent of settings.accentOptions(); track accent.value) {
+            @for (accent of accentOptions(); track accent.value) {
             <!-- A row of colour dots rather than labelled tiles: the colour is the whole choice, and
                  the selected name is spelled out once beside the row. The swatch reads the option's
                  token rather than a hardcoded hex, so it previews the tone this accent actually
@@ -78,29 +78,29 @@
             <button
               type="button"
               class="accent-dot"
-              [class.active]="settings.theme.accent() === accent.value"
-              [attr.aria-checked]="settings.theme.accent() === accent.value"
+              [class.active]="theme.accent() === accent.value"
+              [attr.aria-checked]="theme.accent() === accent.value"
               [attr.aria-label]="accent.label"
               [kTooltip]="accent.label"
               role="radio"
               [style.--accent-dot]="'var(' + accent.token + ')'"
-              (click)="settings.setAccent(accent.value)"
+              (click)="setAccent(accent.value)"
             ></button>
             }
           </div>
-          <span class="accent-caption">{{ settings.accentLabel() }}</span>
+          <span class="accent-caption">{{ accentLabel() }}</span>
         </div>
 
         <p class="settings-section-help accent-help" i18n>Density</p>
         <div class="density-options" role="radiogroup" aria-label="Density" i18n-aria-label>
-          <button type="button" class="density-option" role="radio" [class.active]="settings.density.density() === 'comfortable'" [attr.aria-checked]="settings.density.density() === 'comfortable'" (click)="settings.density.setDensity('comfortable')">
+          <button type="button" class="density-option" role="radio" [class.active]="density.density() === 'comfortable'" [attr.aria-checked]="density.density() === 'comfortable'" (click)="density.setDensity('comfortable')">
             <i aria-hidden="true" class="ti ti-layout-rows"></i>
             <span class="density-option-text">
               <span i18n="Density option name">Comfortable</span>
               <small i18n="Density option description">Roomier sidebar rows and board cards.</small>
             </span>
           </button>
-          <button type="button" class="density-option" role="radio" [class.active]="settings.density.density() === 'compact'" [attr.aria-checked]="settings.density.density() === 'compact'" (click)="settings.density.setDensity('compact')">
+          <button type="button" class="density-option" role="radio" [class.active]="density.density() === 'compact'" [attr.aria-checked]="density.density() === 'compact'" (click)="density.setDensity('compact')">
             <i aria-hidden="true" class="ti ti-layout-list"></i>
             <span class="density-option-text">
               <span i18n="Density option name">Compact</span>
@@ -113,8 +113,8 @@
       <div class="settings-section">
         <h3 class="settings-section-title"><i aria-hidden="true" class="ti ti-language"></i><span i18n="Settings section heading">Language</span></h3>
         <p class="settings-section-help" i18n>Used across Kanera on every device you sign in to, and for your emails and notifications. Dates follow the language you choose.</p>
-        <k-language-menu [value]="settings.activeLocale" [disabled]="settings.localeSaving()" (picked)="settings.setLocale($event)" />
-        @if (settings.localeError()) { <p class="form-error">{{ settings.localeError() }}</p> }
+        <k-language-menu [value]="activeLocale" [disabled]="localeSaving()" (picked)="setLocale($event)" />
+        @if (localeError()) { <p class="form-error">{{ localeError() }}</p> }
       </div>
 
       @if (consent.available()) {
@@ -132,31 +132,31 @@
         <h3 class="settings-section-title"><i aria-hidden="true" class="ti ti-mail"></i><span i18n="Settings section heading: the account email address">Email</span></h3>
         <p class="settings-section-help">
           <ng-container i18n>Your email address is used to sign in.</ng-container>
-          @if (settings.emailVerificationEnabled()) {
+          @if (emailVerificationEnabled()) {
             <ng-container i18n>Changing it requires verifying the new address.</ng-container>
           }
         </p>
         <div class="board-form">
-          <input name="email" type="email" autocomplete="email" placeholder="you@example.com" [value]="settings.email()" (input)="settings.email.set($any($event.target).value)" [disabled]="settings.emailSaving() || settings.emailStep() === 'code'" class="grow" />
-          @if (settings.emailStep() === 'idle') {
-            <button class="sm" type="button" (click)="settings.requestEmailChange()" [disabled]="settings.emailSaving() || !settings.email().trim() || settings.email().trim() === settings.user()?.email">
-              @if (settings.emailSaving()) {
-                @if (settings.emailVerificationEnabled()) { <ng-container i18n="Button state">Sending...</ng-container> } @else { <ng-container i18n="Button state">Saving...</ng-container> }
+          <input name="email" type="email" autocomplete="email" placeholder="you@example.com" [value]="email()" (input)="email.set($any($event.target).value)" [disabled]="emailSaving() || emailStep() === 'code'" class="grow" />
+          @if (emailStep() === 'idle') {
+            <button class="sm" type="button" (click)="requestEmailChange()" [disabled]="emailSaving() || !email().trim() || email().trim() === ctx.user()?.email">
+              @if (emailSaving()) {
+                @if (emailVerificationEnabled()) { <ng-container i18n="Button state">Sending...</ng-container> } @else { <ng-container i18n="Button state">Saving...</ng-container> }
               } @else {
-                @if (settings.emailVerificationEnabled()) { <ng-container i18n="Button">Verify &amp; save</ng-container> } @else { <ng-container i18n="Button">Save</ng-container> }
+                @if (emailVerificationEnabled()) { <ng-container i18n="Button">Verify &amp; save</ng-container> } @else { <ng-container i18n="Button">Save</ng-container> }
               }
             </button>
           }
         </div>
-        @if (settings.emailStep() === 'code') {
-          <p class="settings-section-help" i18n>Enter the 6-digit code we sent to {{ settings.email() // i18n(ph="email") }}.</p>
+        @if (emailStep() === 'code') {
+          <p class="settings-section-help" i18n>Enter the 6-digit code we sent to {{ email() // i18n(ph="email") }}.</p>
           <div class="board-form">
-            <input name="emailCode" inputmode="numeric" autocomplete="one-time-code" placeholder="123456" maxlength="6" [value]="settings.emailCode()" (input)="settings.emailCode.set($any($event.target).value)" [disabled]="settings.emailSaving()" class="grow" />
-            <button class="sm" type="button" (click)="settings.confirmEmailChange()" [disabled]="settings.emailSaving() || settings.emailCode().trim().length !== 6">
-              @if (settings.emailSaving()) { <ng-container i18n="Button state">Saving...</ng-container> } @else { <ng-container i18n="Button">Confirm</ng-container> }
+            <input name="emailCode" inputmode="numeric" autocomplete="one-time-code" placeholder="123456" maxlength="6" [value]="emailCode()" (input)="emailCode.set($any($event.target).value)" [disabled]="emailSaving()" class="grow" />
+            <button class="sm" type="button" (click)="confirmEmailChange()" [disabled]="emailSaving() || emailCode().trim().length !== 6">
+              @if (emailSaving()) { <ng-container i18n="Button state">Saving...</ng-container> } @else { <ng-container i18n="Button">Confirm</ng-container> }
             </button>
-            <button class="sm secondary" type="button" (click)="settings.cancelEmailChange()" [disabled]="settings.emailSaving()" i18n="Button">Cancel</button>
+            <button class="sm secondary" type="button" (click)="cancelEmailChange()" [disabled]="emailSaving()" i18n="Button">Cancel</button>
           </div>
         }
-        @if (settings.emailError()) { <p class="form-error">{{ settings.emailError() }}</p> }
+        @if (emailError()) { <p class="form-error">{{ emailError() }}</p> }
       </div>

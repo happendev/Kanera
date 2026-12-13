@@ -12,40 +12,12 @@ import { NotificationsService } from "../../core/notifications/notifications.ser
 import { OfflineCacheService } from "../../core/offline/offline-cache.service";
 import { MyPrioritiesService } from "../../core/priorities/my-priorities.service";
 import { RecentBoardsService } from "../../core/recent-boards/recent-boards.service";
-import type { AppSocket } from "../../core/realtime/socket.service";
+import { SocketStub } from "../../../test/socket-stub";
 import { SocketService } from "../../core/realtime/socket.service";
 import { AppTitleService } from "../../core/title/app-title.service";
 import { WorkspaceService } from "../../core/workspace/workspace.service";
 import { BoardPage } from "./board.page";
 import type { BoardState } from "./board-state";
-
-class SocketStub {
-  connected = true;
-  readonly emit = vi.fn((event: string, ...args: unknown[]) => {
-    if (event === "board:join") {
-      const ack = args[1];
-      if (typeof ack === "function") (ack as (ok: boolean) => void)(true);
-    }
-    return this;
-  });
-  private readonly handlers = new Map<string, Set<(...args: unknown[]) => void>>();
-  readonly on = vi.fn((event: string, handler: (...args: unknown[]) => void) => {
-    const handlers = this.handlers.get(event) ?? new Set<(...args: unknown[]) => void>();
-    handlers.add(handler);
-    this.handlers.set(event, handlers);
-    return this;
-  });
-  readonly off = vi.fn((event: string, handler: (...args: unknown[]) => void) => {
-    this.handlers.get(event)?.delete(handler);
-    return this;
-  });
-  trigger(event: string, ...args: unknown[]) {
-    for (const handler of this.handlers.get(event) ?? []) handler(...args);
-  }
-  asSocket(): AppSocket {
-    return this as unknown as AppSocket;
-  }
-}
 
 function board(overrides: Partial<Board> = {}): Board {
   return {
@@ -205,7 +177,7 @@ describe("BoardPage", () => {
     cardUnreadCounts = signal<Record<string, number>>({});
     priorityRanks = signal(new Map<string, number>());
     router = { navigate: vi.fn(() => Promise.resolve(true)), navigateByUrl: vi.fn(() => Promise.resolve(true)) };
-    socket = new SocketStub();
+    socket = new SocketStub({ autoAckEvents: ["board:join"] });
 
     await TestBed.configureTestingModule({
       providers: [

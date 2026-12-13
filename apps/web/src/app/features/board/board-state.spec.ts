@@ -4,46 +4,14 @@ import type { CardAttachmentRow, WireBoardMemberUser, WireCard, WireCardChecklis
 import type { Board, Card, CardCustomFieldValue, CardLabel, List } from "@kanera/shared/schema";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { OfflineBoardSnapshot } from "../../core/offline/offline-cache.service";
-import { SocketService, type AppSocket } from "../../core/realtime/socket.service";
+import { SocketStub } from "../../../test/socket-stub";
+import { SocketService } from "../../core/realtime/socket.service";
 import { WorkspaceService } from "../../core/workspace/workspace.service";
 import { BoardSocketBridge } from "./board-socket-bridge";
 import { BoardState, type AnyCard } from "./board-state";
 
-class SocketStub {
-  connected = true;
-  readonly emit = vi.fn((event: string, ...args: unknown[]) => {
-    if (event === "board:join") {
-      const ack = args[1];
-      if (typeof ack === "function") {
-        (ack as (ok: boolean) => void)(true);
-      }
-    }
-    return this;
-  });
-
-  readonly on = vi.fn((event: string, handler: (...args: unknown[]) => void) => {
-    const handlers = this.handlers.get(event) ?? new Set<(...args: unknown[]) => void>();
-    handlers.add(handler);
-    this.handlers.set(event, handlers);
-    return this;
-  });
-
-  readonly off = vi.fn((event: string, handler: (...args: unknown[]) => void) => {
-    this.handlers.get(event)?.delete(handler);
-    return this;
-  });
-
-  private readonly handlers = new Map<string, Set<(...args: unknown[]) => void>>();
-
-  trigger(event: string, ...args: unknown[]) {
-    for (const handler of this.handlers.get(event) ?? []) {
-      handler(...args);
-    }
-  }
-
-  asSocket(): AppSocket {
-    return this as unknown as AppSocket;
-  }
+function createBoardSocket(): SocketStub {
+  return new SocketStub({ autoAckEvents: ["board:join"] });
 }
 
 function createBoard(overrides: Partial<Board> = {}): Board {
@@ -373,7 +341,7 @@ describe("BoardState realtime regressions", () => {
   // concurrent HTTP alone. The E2E revision test separately exercises the real outbox processes.
   it("hydrates an initial stale response and replays newer checklist events without double-counting", () => {
     state.cards.set([createCardSummary({ checklistTotalCount: 0, checklistDoneCount: 0 })]);
-    const socket = new SocketStub();
+    const socket = createBoardSocket();
     bridge.attach(socket.asSocket(), "board-1");
     const read = state.beginCardDetailRead("card-1");
     const checklist = createChecklist();
@@ -385,7 +353,7 @@ describe("BoardState realtime regressions", () => {
   });
 
   it("keeps a response that already includes a racing publication instead of replaying its older payload", () => {
-    const socket = new SocketStub();
+    const socket = createBoardSocket();
     bridge.attach(socket.asSocket(), "board-1");
     const read = state.beginCardDetailRead("card-1");
     socket.trigger(SERVER_EVENTS.CARD_UPDATED, { boardId: "board-1", card: createCard({ title: "Intermediate" }), detailRevision: "11" });
@@ -401,7 +369,7 @@ describe("BoardState realtime regressions", () => {
 
   it("uses each card's own revision for a rebalance racing two detail reads", () => {
     state.cards.set([createCard(), createCard({ id: "card-2" })]);
-    const socket = new SocketStub();
+    const socket = createBoardSocket();
     bridge.attach(socket.asSocket(), "board-1");
     const first = state.beginCardDetailRead("card-1");
     const second = state.beginCardDetailRead("card-2");
@@ -442,7 +410,7 @@ describe("BoardState realtime regressions", () => {
   });
 
   it("holds the board room through the ref-counted SocketService and never emits a raw leave", () => {
-    const socket = new SocketStub();
+    const socket = createBoardSocket();
 
     const detach = bridge.attach(socket.asSocket(), "board-1");
     expect(sockets.joinBoard).toHaveBeenCalledWith("board-1");
@@ -456,7 +424,7 @@ describe("BoardState realtime regressions", () => {
   });
 
   it("leaves room membership alone when the caller manages the room", () => {
-    const socket = new SocketStub();
+    const socket = createBoardSocket();
 
     bridge.attach(socket.asSocket(), "board-1", { manageRoom: false })();
 
@@ -465,7 +433,7 @@ describe("BoardState realtime regressions", () => {
   });
 
   it("notifies after each successful board join", () => {
-    const socket = new SocketStub();
+    const socket = createBoardSocket();
     const onJoined = vi.fn();
 
     bridge.attach(socket.asSocket(), "board-1", { onJoined });
@@ -478,7 +446,7 @@ describe("BoardState realtime regressions", () => {
   });
 
   it("applies board role changes to the roster and the active viewer in realtime", () => {
-    const socket = new SocketStub();
+    const socket = createBoardSocket();
     const viewer = createMember({ userId: "user-1", role: "editor", source: "board" });
     const teammate = createMember({ userId: "user-2", role: "editor", source: "board" });
     state.members.set([viewer, teammate]);
@@ -515,7 +483,7 @@ describe("BoardState realtime regressions", () => {
   });
 
   it("applies the authoritative membership fields when a board member is added", () => {
-    const socket = new SocketStub();
+    const socket = createBoardSocket();
     bridge.attach(socket.asSocket(), "board-1");
     const user = createMember({ userId: "user-2", role: "editor", source: "board" });
 
@@ -543,7 +511,7 @@ describe("BoardState realtime regressions", () => {
   });
 
   it("clears card and checklist assignments as soon as board membership is removed", () => {
-    const socket = new SocketStub();
+    const socket = createBoardSocket();
     const removed = createMember({ userId: "user-2" });
     state.members.set([createMember({ userId: "user-1" }), removed]);
     state.assignableMembers.set([createMember({ userId: "user-1" }), removed]);
@@ -569,7 +537,7 @@ describe("BoardState realtime regressions", () => {
   });
 
   it("advances the card detail revision for realtime moves and rebalances", () => {
-    const socket = new SocketStub();
+    const socket = createBoardSocket();
     bridge.attach(socket.asSocket(), "board-1");
     const inactiveAt = new Date(state.cardById("card-1")!.updatedAt).getTime();
 
@@ -593,7 +561,7 @@ describe("BoardState realtime regressions", () => {
   });
 
   it("ignores workspace membership changes for board member state", () => {
-    const socket = new SocketStub();
+    const socket = createBoardSocket();
     state.members.set([createMember({ userId: "board-user" })]);
     state.setCardAssignees("card-1", ["board-user"]);
     bridge.attach(socket.asSocket(), "board-1");
@@ -630,7 +598,7 @@ describe("BoardState realtime regressions", () => {
   });
 
   it("drops a deleted workspace label from every card's assignments", () => {
-    const socket = new SocketStub();
+    const socket = createBoardSocket();
     state.setCardLabels("card-1", ["label-gone", "label-kept"]);
     bridge.attach(socket.asSocket(), "board-1");
 
@@ -640,7 +608,7 @@ describe("BoardState realtime regressions", () => {
   });
 
   it("applies custom field value set and clear events to board and list card state", () => {
-    const socket = new SocketStub();
+    const socket = createBoardSocket();
     state.customFields.set([createCustomField()]);
     bridge.attach(socket.asSocket(), "board-1");
 
@@ -821,7 +789,7 @@ describe("BoardState realtime regressions", () => {
   });
 
   it("requests a resync when a board event references missing local state", () => {
-    const socket = new SocketStub();
+    const socket = createBoardSocket();
     socket.connected = false;
     const onDesync = vi.fn();
 
@@ -841,7 +809,7 @@ describe("BoardState realtime regressions", () => {
   });
 
   it("does not desync a detail-only state for assignment or mention activity on another card", () => {
-    const socket = new SocketStub();
+    const socket = createBoardSocket();
     socket.connected = false;
     const onDesync = vi.fn();
 
@@ -870,7 +838,7 @@ describe("BoardState realtime regressions", () => {
   });
 
   it("still desyncs a detail-only state when the open card is revoked", () => {
-    const socket = new SocketStub();
+    const socket = createBoardSocket();
     socket.connected = false;
     const onDesync = vi.fn();
 
@@ -885,7 +853,7 @@ describe("BoardState realtime regressions", () => {
   });
 
   it("applies card rebalance and delete socket events through board state", () => {
-    const socket = new SocketStub();
+    const socket = createBoardSocket();
     socket.connected = false;
     state.hydrate({
       board: createBoard(),
@@ -918,7 +886,7 @@ describe("BoardState realtime regressions", () => {
   });
 
   it("ignores list events from a different workspace", () => {
-    const socket = new SocketStub();
+    const socket = createBoardSocket();
     socket.connected = false;
 
     bridge.attach(socket.asSocket(), "board-1");
@@ -939,7 +907,7 @@ describe("BoardState realtime regressions", () => {
   });
 
   it("ignores label events from a different workspace", () => {
-    const socket = new SocketStub();
+    const socket = createBoardSocket();
     socket.connected = false;
 
     bridge.attach(socket.asSocket(), "board-1");
@@ -960,7 +928,7 @@ describe("BoardState realtime regressions", () => {
   });
 
   it("does not double-count duplicate comment create or delete events", () => {
-    const socket = new SocketStub();
+    const socket = createBoardSocket();
     socket.connected = false;
     state.hydrate({
       board: createBoard(),
@@ -986,7 +954,7 @@ describe("BoardState realtime regressions", () => {
   });
 
   it("does not double-count duplicate attachment create or delete events", () => {
-    const socket = new SocketStub();
+    const socket = createBoardSocket();
     socket.connected = false;
     state.hydrate({
       board: createBoard(),
@@ -1017,7 +985,7 @@ describe("BoardState realtime regressions", () => {
   // can't hide a finished upload. Either arrival order must count once, and a delete that beats
   // the slow upload response must not be undone by it.
   it("counts an upload once whichever of its response and realtime echo lands first", () => {
-    const socket = new SocketStub();
+    const socket = createBoardSocket();
     socket.connected = false;
     state.hydrate({
       board: createBoard(),
@@ -1049,7 +1017,7 @@ describe("BoardState realtime regressions", () => {
   });
 
   it("updates checklist progress counts from item realtime events", () => {
-    const socket = new SocketStub();
+    const socket = createBoardSocket();
     socket.connected = false;
     state.hydrate({
       board: createBoard(),
@@ -1093,7 +1061,7 @@ describe("BoardState realtime regressions", () => {
   });
 
   it("removes a deleted checklist's items from the progress badge without cached card detail", () => {
-    const socket = new SocketStub();
+    const socket = createBoardSocket();
     socket.connected = false;
     // The card was never opened in this tab: no checklist detail is cached, so the only source for
     // the subtraction is the counts carried by the deletion event itself.
@@ -1113,7 +1081,7 @@ describe("BoardState realtime regressions", () => {
   });
 
   it("ignores a deleted nested checklist's counts for the card progress badge", () => {
-    const socket = new SocketStub();
+    const socket = createBoardSocket();
     socket.connected = false;
     state.hydrate({
       board: createBoard(),
@@ -1135,7 +1103,7 @@ describe("BoardState realtime regressions", () => {
   // nested sub-items (excluded from the badge) from top-level items (counted). Without setCardDetail
   // here, the old cache-defaulting logic wrongly counted the nested item.
   it("uses checklistParentItemId to keep nested item events off the badge when the card detail is not cached", () => {
-    const socket = new SocketStub();
+    const socket = createBoardSocket();
     socket.connected = false;
     state.hydrate({
       board: createBoard(),

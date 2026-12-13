@@ -13,30 +13,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiClient, ApiError } from "../../core/api/api.client";
 import { AuthService } from "../../core/auth/auth.service";
 import { OfflineCacheService } from "../../core/offline/offline-cache.service";
+import { SocketStub } from "../../../test/socket-stub";
 import { SocketService } from "../../core/realtime/socket.service";
 import { CardDragCoordinator } from "../board/card-drag-coordinator.service";
 import { readGlobalWorkPreference, sanitizeGlobalWorkDefinition, writeGlobalWorkPreference } from "./global-work-preference";
 import { MyPrioritiesService } from "../../core/priorities/my-priorities.service";
 import { GlobalWorkState } from "./global-work.state";
-
-type Handler = (payload?: never) => void;
-
-class SocketStub {
-  connected = true;
-  readonly handlers = new Map<string, Handler>();
-  readonly on = vi.fn((event: string, handler: Handler) => {
-    this.handlers.set(event, handler);
-    return this;
-  });
-  readonly off = vi.fn((event: string) => {
-    this.handlers.delete(event);
-    return this;
-  });
-
-  trigger(event: string, payload: unknown): void {
-    this.handlers.get(event)?.(payload as never);
-  }
-}
 
 const catalog: WorkCatalog = {
   organisations: [
@@ -1205,6 +1187,24 @@ describe("GlobalWorkState priority queue", () => {
       filters: { ...stored.filters, assigneeIds: [TEAMMATE_ID] },
     }, "team", catalog, VIEWER_ID).filters.assigneeIds).toEqual([]);
     expect(sanitizeGlobalWorkDefinition(stored, "my", catalog, VIEWER_ID).display).toBe("overview");
+  });
+
+  it("caps legacy collapsedTableGroupKeys at 500 entries when upgrading a stored preference", () => {
+    localStorage.clear();
+    writeGlobalWorkPreference(VIEWER_ID, "my", { definition: cachedDefinition, selectedViewId: null });
+    const key = localStorage.key(0)!;
+    const stored = JSON.parse(localStorage.getItem(key)!) as Record<string, unknown>;
+    const legacyDefinition = { ...(stored["definition"] as Record<string, unknown>) };
+    delete legacyDefinition["table"];
+    localStorage.setItem(key, JSON.stringify({
+      ...stored,
+      definition: legacyDefinition,
+      collapsedTableGroupKeys: Array.from({ length: 650 }, (_, index) => `group-${index}`),
+    }));
+
+    const pref = readGlobalWorkPreference(VIEWER_ID, "my");
+    expect(pref?.definition.table.collapsedGroupKeys).toHaveLength(500);
+    expect(pref?.definition.table.collapsedGroupKeys[499]).toBe("group-499");
   });
 
   it("restores a cached snapshot written before the queue existed", async () => {

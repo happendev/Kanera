@@ -6,7 +6,6 @@ import {
   ChangeDetectionStrategy,
   Component,
   DestroyRef,
-  HostListener,
   computed,
   effect,
   inject,
@@ -128,6 +127,7 @@ const NO = () => $localize`:Checkbox field value in card activity:No`;
 @Component({
   selector: "k-card-activity",
   standalone: true,
+  host: { "(document:keydown.escape)": "onEscape()" },
   imports: [AgentIconPipe, CdkTrapFocus, 
     AnchoredPanelDirective,
     AvatarComponent,
@@ -601,7 +601,6 @@ export class CardActivityComponent {
     void this.refreshFeedFromNetwork(this.cardId());
   }
 
-  @HostListener("document:keydown.escape")
   onEscape() {
     this.closeDescriptionDiff();
   }

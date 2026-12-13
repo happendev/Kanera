@@ -6,7 +6,6 @@ import { ChangeDetectionStrategy, Component, computed, effect, inject, input, ou
 import type { CompletedCardsResponse } from "@kanera/shared/dto";
 import { SERVER_EVENTS, type WireBoardMemberUser, type WireCardLabel, type WireCardSummary, type WireCustomField, type WireList } from "@kanera/shared/events";
 import type { CardCustomFieldValue, CardLabel, CustomField, List } from "@kanera/shared/schema";
-import type { Cell, SheetData } from "write-excel-file/browser";
 import { ApiClient } from "../../core/api/api.client";
 import { visibleSignedMediaUrl } from "../../core/media/signed-media-url";
 import { SocketService } from "../../core/realtime/socket.service";
@@ -17,8 +16,8 @@ import {
   boardExportSnapshotFromCards,
   buildBoardExportPayload,
   buildWorkbookExport,
-  isWorkbookFormulaCell,
   sanitizeExportFileName,
+  styledSheetData,
   timestampForFileName,
   type BoardExportColumn,
   type BoardExportPayload,
@@ -492,15 +491,4 @@ export class CompletedCardsPanelComponent implements OnInit, OnDestroy {
     a.click();
     URL.revokeObjectURL(url);
   }
-}
-
-function styledSheetData(sheet: ReturnType<typeof buildWorkbookExport>["sheets"][number]): SheetData {
-  const boldRows = new Set(sheet.boldRows);
-  return sheet.rows.map((row, rowIndex) =>
-    row.map((value): Cell => {
-      if (value === null) return null;
-      if (isWorkbookFormulaCell(value)) return { value: value.value, type: "Formula" };
-      return boldRows.has(rowIndex) ? { value, fontWeight: "bold" } : value;
-    }),
-  );
 }

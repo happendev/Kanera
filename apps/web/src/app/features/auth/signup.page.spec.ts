@@ -95,16 +95,7 @@ describe("SignupPage", () => {
       imports: [SignupPage],
       providers: [
         provideZonelessChangeDetection(),
-        {
-          provide: ActivatedRoute,
-          useValue: {
-            snapshot: {
-              queryParamMap: {
-                get: (key: string) => key === "invite" ? inviteToken : key === "boardInviteToken" ? boardInviteToken : null,
-              },
-            },
-          },
-        },
+        { provide: ActivatedRoute, useValue: {} },
         { provide: Router, useValue: { navigateByUrl } },
         { provide: AuthService, useValue: { setSession } },
         { provide: ThemeService, useValue: { theme: vi.fn(() => "dark"), accent: vi.fn(() => "default"), accentOptions: vi.fn(() => []), isDark: vi.fn(() => true), setTheme: vi.fn(), setAccent: vi.fn() } },
@@ -114,6 +105,8 @@ describe("SignupPage", () => {
 
   async function createPage() {
     fixture = TestBed.createComponent(SignupPage);
+    if (inviteToken) fixture.componentRef.setInput("invite", inviteToken);
+    if (boardInviteToken) fixture.componentRef.setInput("boardInviteToken", boardInviteToken);
     fixture.detectChanges();
     await fixture.whenStable();
   }

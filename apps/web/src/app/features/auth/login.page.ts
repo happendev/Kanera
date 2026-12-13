@@ -7,16 +7,18 @@ import { PublicAuthClient } from "../../core/auth/public-auth.client";
 import { MFA_ENROLLMENT_HANDOFF_KEY, MFA_VERIFY_HANDOFF_KEY, parseAuthResponse } from "../../core/auth/auth-response";
 import { LogoComponent } from "../../shared/logo.component";
 import { mfaQrDataUrl } from "../../shared/mfa-qr";
+import {
+  environmentBannerLabel,
+  parseEnvironmentAuthConfig,
+  touchedFormError,
+  validateEmail,
+  validationError,
+  type KaneraEnvironment,
+} from "./auth-form.util";
 import { LocaleSwitcherComponent } from "./locale-switcher.component";
 import { ProviderSignInComponent } from "./provider-sign-in.component";
 
 const INVALID_CODE_MESSAGE = $localize`Invalid or expired verification code`;
-
-type KaneraEnvironment = "development" | "test" | "staging" | "production";
-
-interface AuthConfigResponse {
-  kaneraEnvironment: KaneraEnvironment;
-}
 
 @Component({
   selector: "k-login",
@@ -95,7 +97,7 @@ export class LoginPage implements OnInit {
 
   constructor() {
     void this.publicAuth.get("/auth/config")
-      .then(async (res) => (res.ok ? parseAuthConfigResponse(await res.json()) : { kaneraEnvironment: "production" as const }))
+      .then(async (res) => (res.ok ? parseEnvironmentAuthConfig(await res.json()) : { kaneraEnvironment: "production" as const }))
       .then((config) => this.kaneraEnvironment.set(config.kaneraEnvironment))
       .catch(() => this.kaneraEnvironment.set("production"));
   }
@@ -247,39 +249,4 @@ function invitationInReturnUrl(value: string | undefined): { kind: "org" | "boar
   } catch {
     return null;
   }
-}
-
-function parseAuthConfigResponse(value: unknown): AuthConfigResponse {
-  if (!value || typeof value !== "object") throw new Error("Invalid auth config response");
-  const config = value as Partial<AuthConfigResponse>;
-  if (!isKaneraEnvironment(config.kaneraEnvironment)) throw new Error("Invalid auth config response");
-  return { kaneraEnvironment: config.kaneraEnvironment };
-}
-
-function isKaneraEnvironment(value: unknown): value is KaneraEnvironment {
-  return value === "development" || value === "test" || value === "staging" || value === "production";
-}
-
-function environmentBannerLabel(value: KaneraEnvironment): string | null {
-  switch (value) {
-    case "production": return null;
-    case "development": return $localize`:Banner naming a non-production deployment:Development`;
-    case "test": return $localize`:Banner naming a non-production deployment:Test`;
-    case "staging": return $localize`:Banner naming a non-production deployment:Staging`;
-  }
-}
-
-function validateEmail(email: string): string | null {
-  if (!email) return $localize`Email is required.`;
-  if (email.length > 254) return $localize`Email must be 254 characters or fewer.`;
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return $localize`Enter a valid email address.`;
-  return null;
-}
-
-function validationError(message: string | null) {
-  return message ? { kind: "validation", message } : undefined;
-}
-
-function touchedFormError(formTree: () => { touched(): boolean; errorSummary(): readonly { message?: string }[] }): string | null {
-  return formTree().touched() ? formTree().errorSummary()[0]?.message ?? null : null;
 }

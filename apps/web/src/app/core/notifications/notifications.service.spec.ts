@@ -5,32 +5,10 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiClient } from "../api/api.client";
 import { AuthService } from "../auth/auth.service";
 import { organisationStorageKey, STORAGE_KEYS } from "../browser/browser-contracts";
-import type { AppSocket } from "../realtime/socket.service";
+import { SocketStub } from "../../../test/socket-stub";
 import { SocketService } from "../realtime/socket.service";
 import { MentionSoundService } from "./mention-sound.service";
 import { NotificationsService } from "./notifications.service";
-
-class SocketStub {
-  readonly on = vi.fn((event: string, handler: (...args: unknown[]) => void) => {
-    const handlers = this.handlers.get(event) ?? new Set<(...args: unknown[]) => void>();
-    handlers.add(handler);
-    this.handlers.set(event, handlers);
-    return this;
-  });
-  readonly off = vi.fn((event: string, handler: (...args: unknown[]) => void) => {
-    this.handlers.get(event)?.delete(handler);
-    return this;
-  });
-  private readonly handlers = new Map<string, Set<(...args: unknown[]) => void>>();
-
-  trigger(event: string, ...args: unknown[]) {
-    for (const handler of this.handlers.get(event) ?? []) handler(...args);
-  }
-
-  asSocket(): AppSocket {
-    return this as unknown as AppSocket;
-  }
-}
 
 function notification(overrides: Partial<NotificationRow> = {}): NotificationRow {
   return {

@@ -2,6 +2,7 @@ import { nextWorkingStart, trackingTimeZone, workingMs } from "@kanera/shared/ti
 import { appLocale } from "../../core/i18n/locale";
 import { icu } from "../../core/i18n/icu";
 import { formatDate, formatDateTime, formatTime } from "../../shared/date-format";
+import { toTimestampMs as toMs } from "../../shared/day-key.util";
 
 type DateLike = Date | string | null | undefined;
 type TimedCard = { inProgressSince?: DateLike; inProgressSeconds?: number | null; completedAt?: DateLike };
@@ -12,12 +13,6 @@ const SECOND = 1000;
 const MINUTE = 60 * SECOND;
 const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
-
-function toMs(value: DateLike): number | null {
-  if (!value) return null;
-  const ms = new Date(value).getTime();
-  return Number.isNaN(ms) ? null : ms;
-}
 
 /**
  * Wall-clock time in the card's running in-progress stint, or null when none is running. This is

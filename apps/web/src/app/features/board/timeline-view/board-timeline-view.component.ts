@@ -5,7 +5,8 @@ import type { CardRelationSummary, DependencyGraphEdge, ScheduleResponse } from 
 import { SERVER_EVENTS } from "@kanera/shared/events";
 import { barDurationDays, computeSchedule, dateKeyOf, dayNumber, endForMovedStart, plannedBar, type Schedule, type ScheduledCard } from "@kanera/shared/schedule";
 import { CachedViewService } from "../../../core/offline/cached-view.service";
-import { ApiClient, ApiError } from "../../../core/api/api.client";
+import { ApiClient } from "../../../core/api/api.client";
+import { extractApiOrFallback as apiMessage } from "../../../core/api/api-error.util";
 import { APP_DOM_EVENTS } from "../../../core/browser/browser-contracts";
 import { hasCoarsePointer } from "../../../core/browser/input-modality";
 import { icu } from "../../../core/i18n/icu";
@@ -1439,13 +1440,4 @@ export class BoardTimelineViewComponent implements OnInit {
   plannedBarOf(card: AnyCard): TimelineBar | null {
     return plannedBar(card);
   }
-}
-
-/** The API's own message (already in the viewer's language, e.g. a loop rejection), else a fallback. */
-function apiMessage(error: unknown, fallback: string): string {
-  if (error instanceof ApiError) {
-    const message = (error.body as { message?: unknown } | null)?.message;
-    if (typeof message === "string" && message.trim()) return message;
-  }
-  return fallback;
 }

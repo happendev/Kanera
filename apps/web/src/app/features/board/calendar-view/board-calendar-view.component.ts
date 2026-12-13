@@ -10,6 +10,7 @@ import { ToastService } from "../../../shared/toast.service";
 import { WorkspaceService } from "../../../core/workspace/workspace.service";
 import { AvatarComponent } from "../../../shared/avatar.component";
 import { CardKeyDisplayService } from "../../../shared/card-key-display.service";
+import { addDays } from "../../../shared/day-key.util";
 import { TooltipDirective } from "../../../shared/tooltip.directive";
 import { WEEKDAY_LABELS, startOfWeek, weekdayIndex } from "../../../shared/week-start";
 import { SegmentedComponent, type SegmentedOption } from "../../../shared/segmented.component";
@@ -640,10 +641,6 @@ function monthLabel(date: Date): string {
 /** Noon, so a local date key can never land on the previous day through a timezone offset. */
 function endOfWeek(date: Date): Date {
   return addDays(startOfWeek(date), 6);
-}
-
-function addDays(date: Date, days: number): Date {
-  return new Date(date.getFullYear(), date.getMonth(), date.getDate() + days);
 }
 
 function slotOrder(slot: DueDateSlot | null | undefined): number {

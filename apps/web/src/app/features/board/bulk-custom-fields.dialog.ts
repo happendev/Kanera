@@ -1,7 +1,7 @@
 import { CdkTrapFocus } from "@angular/cdk/a11y";
 import { ToastService } from "../../shared/toast.service";
 import type { OnInit } from "@angular/core";
-import { ChangeDetectionStrategy, Component, HostListener, computed, inject, input, output, signal } from "@angular/core";
+import { ChangeDetectionStrategy, Component, computed, inject, input, output, signal } from "@angular/core";
 import type { CompactCardCustomFieldValue, WireBoardMemberUser, WireCard, WireCardSummary, WireCustomFieldOption } from "@kanera/shared/events";
 import { expandCardCustomFieldValue } from "@kanera/shared/events";
 import type { Card, CardCustomFieldValue } from "@kanera/shared/schema";
@@ -61,6 +61,7 @@ function formatFieldNumber(value: number | string): string {
   standalone: true,
   imports: [CdkTrapFocus, AvatarComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
+  host: { "(document:keydown.escape)": "onEscape()" },
   template: `
     <div class="backdrop" (click)="dismiss()">
       <div class="dialog" (click)="$event.stopPropagation()" role="dialog" cdkTrapFocus [cdkTrapFocusAutoCapture]="true" aria-label="Edit custom fields" i18n-aria-label [attr.aria-busy]="loading() || saving()">
@@ -387,7 +388,6 @@ export class BulkCustomFieldsDialogComponent implements OnInit {
     ).finally(() => this.loading.set(false));
   }
 
-  @HostListener("document:keydown.escape")
   onEscape() {
     if (!this.saving()) this.dismiss();
   }

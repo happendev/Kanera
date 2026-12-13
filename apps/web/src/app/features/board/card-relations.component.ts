@@ -3,7 +3,8 @@ import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, computed, i
 import { cardPath } from "@kanera/shared/card-links";
 import type { CardRelationDirection } from "@kanera/shared/card-relations";
 import type { CardRelationCard, CardRelationSummary, CardSearchResult, WireSearchResults } from "@kanera/shared/dto";
-import { ApiClient, ApiError } from "../../core/api/api.client";
+import { ApiClient } from "../../core/api/api.client";
+import { extractApiOrFallback as errorMessage } from "../../core/api/api-error.util";
 import { AvatarComponent } from "../../shared/avatar.component";
 import { SegmentedComponent, type SegmentedOption } from "../../shared/segmented.component";
 import { ToastService } from "../../shared/toast.service";
@@ -616,13 +617,4 @@ export class CardRelationsComponent implements OnInit {
       this.removingId.set(null);
     }
   }
-}
-
-/** The API's own message (already in the viewer's language, e.g. the cycle rejection), else a fallback. */
-function errorMessage(error: unknown, fallback: string): string {
-  if (error instanceof ApiError) {
-    const message = (error.body as { message?: unknown } | null)?.message;
-    if (typeof message === "string" && message.trim()) return message;
-  }
-  return fallback;
 }

@@ -7,38 +7,8 @@ import { AuthService } from "../auth/auth.service";
 import { UpdatesService } from "../updates/updates.service";
 import { SOCKET_IO, SocketService } from "./socket.service";
 
-type Handler = (...args: unknown[]) => void;
-
-class SocketStub {
-  connected = true;
-  readonly io = {
-    on: vi.fn(),
-  };
-  readonly emit = vi.fn((event: string, _payload: unknown, ack?: (ok: boolean) => void) => {
-    if (event === "workspace:join") ack?.(true);
-    return this;
-  });
-  readonly on = vi.fn((event: string, handler: Handler) => {
-    const handlers = this.handlers.get(event) ?? new Set<Handler>();
-    handlers.add(handler);
-    this.handlers.set(event, handlers);
-    return this;
-  });
-  readonly connect = vi.fn(() => this);
-  readonly disconnect = vi.fn();
-  private readonly handlers = new Map<string, Set<Handler>>();
-
-  trigger(event: string, ...args: unknown[]) {
-    for (const handler of this.handlers.get(event) ?? []) handler(...args);
-  }
-
-  reset() {
-    this.handlers.clear();
-    this.connected = true;
-  }
-}
-
-const socket = new SocketStub();
+import { SocketStub } from "../../../test/socket-stub";
+const socket = new SocketStub({ autoAckEvents: ["workspace:join"] });
 
 describe("SocketService", () => {
   beforeEach(() => {

@@ -14,7 +14,7 @@ import { UnsavedWorkService } from "../../core/browser/unsaved-work.service";
 import { NotificationsService } from "../../core/notifications/notifications.service";
 import { OfflineCacheService } from "../../core/offline/offline-cache.service";
 import { PresenceService } from "../../core/realtime/presence.service";
-import type { AppSocket } from "../../core/realtime/socket.service";
+import { SocketStub } from "../../../test/socket-stub";
 import { SocketService } from "../../core/realtime/socket.service";
 import { WorkspaceService } from "../../core/workspace/workspace.service";
 import { ConfirmService } from "../../shared/confirm.service";
@@ -26,35 +26,6 @@ import { UserProfileCardService } from "../../shared/user-profile/user-profile-c
 import { CardDetailComponent } from "./card-detail.component";
 import { DescriptionEditorComponent } from "./description-editor.component";
 import { ImageLightboxService } from "./image-lightbox.service";
-
-class SocketStub {
-  connected = true;
-  readonly emit = vi.fn(() => this);
-
-  readonly on = vi.fn((event: string, handler: (...args: unknown[]) => void) => {
-    const handlers = this.handlers.get(event) ?? new Set<(...args: unknown[]) => void>();
-    handlers.add(handler);
-    this.handlers.set(event, handlers);
-    return this;
-  });
-
-  readonly off = vi.fn((event: string, handler: (...args: unknown[]) => void) => {
-    this.handlers.get(event)?.delete(handler);
-    return this;
-  });
-
-  private readonly handlers = new Map<string, Set<(...args: unknown[]) => void>>();
-
-  trigger(event: string, ...args: unknown[]) {
-    for (const handler of this.handlers.get(event) ?? []) {
-      handler(...args);
-    }
-  }
-
-  asSocket(): AppSocket {
-    return this as unknown as AppSocket;
-  }
-}
 
 class IntersectionObserverStub {
   static instances: IntersectionObserverStub[] = [];
@@ -594,13 +565,13 @@ describe("CardDetailComponent realtime regressions", () => {
 
     const file = new File(["x"], "large.mp4", { type: "video/mp4" });
     Object.defineProperty(file, "size", { value: 250 * 1024 * 1024 + 1 });
-    await fixture.componentInstance.onAttachmentSelected({
+    await fixture.componentInstance.attachmentsService.onAttachmentSelected({
       target: { files: [file], value: "C:\\fakepath\\large.mp4" },
     } as unknown as Event);
 
     expect(api.upload).toHaveBeenCalled();
     // The failed upload becomes a retryable queue item carrying the server-driven size message.
-    await vi.waitFor(() => expect(fixture.componentInstance.uploads.items()[0]?.error).toBe("File is too large (max 250 MB)"));
+    await vi.waitFor(() => expect(fixture.componentInstance.attachmentsService.uploads.items()[0]?.error).toBe("File is too large (max 250 MB)"));
   });
 
   it("does not merge a stale loadMore page into the feed after the card switches", async () => {
@@ -1148,7 +1119,7 @@ describe("CardDetailComponent realtime regressions", () => {
     expect(element.querySelector(".due-duration-hint")?.textContent?.trim()).toBe("5 working days");
 
     api.patch.mockResolvedValueOnce(createCard({ startDateLocalDate: null, dueDateLocalDate: "2026-05-15" }));
-    await fixture.componentInstance.setStartDate("");
+    await fixture.componentInstance.metadataService.setStartDate("");
     expect(api.patch).toHaveBeenCalledWith("/cards/card-1", { startDateLocalDate: null });
   });
 
@@ -1171,7 +1142,7 @@ describe("CardDetailComponent realtime regressions", () => {
     fixture.componentRef.setInput("assigneeIds", ["removed-user", "user-1"]);
     fixture.detectChanges();
 
-    await fixture.componentInstance.toggleAssignee("user-2");
+    await fixture.componentInstance.metadataService.toggleAssignee("user-2");
 
     expect(api.put).toHaveBeenCalledWith("/cards/card-1/assignees", { userIds: ["user-1", "user-2"] });
   });
@@ -1197,14 +1168,14 @@ describe("CardDetailComponent realtime regressions", () => {
       ? Promise.resolve({ blockedCardCount: 0 })
       : Promise.reject(new ApiError(403, { message: "That board is read-only." })));
 
-    await expect(component.toggleCompletion()).resolves.toBeUndefined();
-    expect(component.completionTickedCardId()).toBeNull();
-    expect(component.savingCompletion()).toBe(false);
+    await expect(component.metadataService.toggleCompletion()).resolves.toBeUndefined();
+    expect(component.metadataService.completionTickedCardId()).toBeNull();
+    expect(component.metadataService.savingCompletion()).toBe(false);
 
-    await expect(component.duplicateCard()).resolves.toBeUndefined();
-    expect(component.duplicating()).toBe(false);
-    await expect(component.copyToBoard({ boardId: "board-2", listId: "list-2" })).resolves.toBeUndefined();
-    await expect(component.moveToBoard({ boardId: "board-2", listId: "list-2" })).resolves.toBeUndefined();
+    await expect(component.metadataService.duplicateCard()).resolves.toBeUndefined();
+    expect(component.metadataService.duplicating()).toBe(false);
+    await expect(component.metadataService.copyToBoard({ boardId: "board-2", listId: "list-2" })).resolves.toBeUndefined();
+    await expect(component.metadataService.moveToBoard({ boardId: "board-2", listId: "list-2" })).resolves.toBeUndefined();
 
     expect(closed).not.toHaveBeenCalled();
     expect(errors()).toEqual([
@@ -1229,13 +1200,13 @@ describe("CardDetailComponent realtime regressions", () => {
     fixture.detectChanges();
     const component = fixture.componentInstance;
 
-    expect(component.canCreateLabels()).toBe(false);
-    await component.createLabel("Urgent");
+    expect(component.metadataService.canCreateLabels()).toBe(false);
+    await component.metadataService.createLabel("Urgent");
     expect(api.post).not.toHaveBeenCalled();
 
     viewerIsWorkspaceAdmin.set(true);
-    expect(component.canCreateLabels()).toBe(true);
-    await component.createLabel("Urgent");
+    expect(component.metadataService.canCreateLabels()).toBe(true);
+    await component.metadataService.createLabel("Urgent");
 
     expect(api.post).toHaveBeenCalledWith("/workspaces/workspace-1/card-labels", { name: "Urgent" });
     // Known to BoardState before the assignment echo, so that echo does not force a board resync.
@@ -1491,7 +1462,7 @@ describe("CardDetailComponent realtime regressions", () => {
     const confirm = vi.spyOn(TestBed.inject(ConfirmService), "open").mockResolvedValue(false);
     fixture.componentRef.setInput("card", createCard());
 
-    await fixture.componentInstance.deleteChecklist(checklist);
+    await fixture.componentInstance.checklistsService.deleteChecklist(checklist);
 
     expect(confirm).toHaveBeenCalledWith({
       title: `Delete "${checklist.title}"?`,
@@ -1521,21 +1492,21 @@ describe("CardDetailComponent realtime regressions", () => {
     fixture.detectChanges();
     await settleDetail(fixture);
     fixture.componentRef.setInput("checklists", [checklist, nested]);
-    fixture.componentInstance.openChecklistItemDetail(item);
+    fixture.componentInstance.itemDrawerService.openChecklistItemDetail(item);
     fixture.detectChanges();
 
     const deleteButton = (fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>(".checklist-item-panel-delete");
     deleteButton?.click();
     await vi.waitFor(() => expect(confirm).toHaveBeenCalledOnce());
     expect(api.delete).not.toHaveBeenCalled();
-    expect(fixture.componentInstance.openChecklistItemId()).toBe(item.id);
+    expect(fixture.componentInstance.itemDrawerService.openChecklistItemId()).toBe(item.id);
 
     deleteButton?.click();
     await vi.waitFor(() => expect(api.delete).toHaveBeenCalledWith(
       "/cards/card-1/checklists/checklist-1/items/item-1",
     ));
     expect(confirm).toHaveBeenCalledTimes(2);
-    expect(fixture.componentInstance.openChecklistItemId()).toBeNull();
+    expect(fixture.componentInstance.itemDrawerService.openChecklistItemId()).toBeNull();
   });
 
   it("persists checklist item description drafts and guards every drawer close path", async () => {
@@ -1555,9 +1526,9 @@ describe("CardDetailComponent realtime regressions", () => {
     fixture.detectChanges();
     await settleDetail(fixture);
     fixture.componentRef.setInput("checklists", [checklist]);
-    fixture.componentInstance.openChecklistItemDetail(item);
+    fixture.componentInstance.itemDrawerService.openChecklistItemDetail(item);
     fixture.detectChanges();
-    fixture.componentInstance.startEditChecklistItemDescription();
+    fixture.componentInstance.itemDrawerService.startEditChecklistItemDescription();
     fixture.detectChanges();
 
     fixture.componentInstance.checklistItemDescriptionEditor()?.setMarkdown("Local item draft");
@@ -1572,11 +1543,11 @@ describe("CardDetailComponent realtime regressions", () => {
 
     (fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>(".checklist-item-panel-scrim")?.click();
     fixture.detectChanges();
-    expect(fixture.componentInstance.openChecklistItemId()).toBe(item.id);
+    expect(fixture.componentInstance.itemDrawerService.openChecklistItemId()).toBe(item.id);
 
     fixture.componentInstance.onDocumentKeydown(new KeyboardEvent("keydown", { key: "Escape" }));
     fixture.detectChanges();
-    expect(fixture.componentInstance.openChecklistItemId()).toBeNull();
+    expect(fixture.componentInstance.itemDrawerService.openChecklistItemId()).toBeNull();
     expect(confirm).toHaveBeenCalledTimes(2);
     expect(api.patch).not.toHaveBeenCalled();
     expect(localStorage.getItem(STORAGE_KEYS.EDITOR_DRAFTS)).toContain("Local item draft");
@@ -1613,20 +1584,20 @@ describe("CardDetailComponent realtime regressions", () => {
     fixture.detectChanges();
     await settleDetail(fixture);
     fixture.componentRef.setInput("checklists", [checklist]);
-    fixture.componentInstance.openChecklistItemDetail(item);
+    fixture.componentInstance.itemDrawerService.openChecklistItemDetail(item);
     fixture.detectChanges();
 
-    expect(fixture.componentInstance.editingChecklistItemDescription()).toBe(true);
-    expect(fixture.componentInstance.checklistItemDescriptionInitialValue()).toBe("Recovered item draft");
+    expect(fixture.componentInstance.itemDrawerService.editingChecklistItemDescription()).toBe(true);
+    expect(fixture.componentInstance.itemDrawerService.checklistItemDescriptionInitialValue()).toBe("Recovered item draft");
     expect((fixture.nativeElement as HTMLElement).textContent).toContain("Unsaved draft.");
 
-    await fixture.componentInstance.saveChecklistItemDescription({ markdown: "Recovered item draft", attachmentIds: [] });
+    await fixture.componentInstance.itemDrawerService.saveChecklistItemDescription({ markdown: "Recovered item draft", attachmentIds: [] });
 
     expect(api.patch).toHaveBeenCalledWith("/cards/card-1/checklists/checklist-1/items/item-1", {
       description: "Recovered item draft",
     });
     expect(localStorage.getItem(STORAGE_KEYS.EDITOR_DRAFTS)).toBe("{}");
-    expect(fixture.componentInstance.recoveredChecklistItemDescriptionDraft()).toBe(false);
+    expect(fixture.componentInstance.itemDrawerService.recoveredChecklistItemDescriptionDraft()).toBe(false);
   });
 
   it("bulk assigns every checklist item, including completed items hidden by the filter", async () => {
@@ -1646,7 +1617,7 @@ describe("CardDetailComponent realtime regressions", () => {
     fixture.componentRef.setInput("members", []);
     fixture.componentRef.setInput("checklists", [checklist]);
     fixture.detectChanges();
-    fixture.componentInstance.hideCompletedChecklistItems.set(true);
+    fixture.componentInstance.checklistsService.hideCompletedChecklistItems.set(true);
     api.patch.mockResolvedValue({
       items: [
         { ...itemA, assigneeId: "user-3" },
@@ -1654,7 +1625,7 @@ describe("CardDetailComponent realtime regressions", () => {
       ],
     });
 
-    await fixture.componentInstance.bulkSetChecklistItemAssignee(checklist, "user-3");
+    await fixture.componentInstance.checklistsService.bulkSetChecklistItemAssignee(checklist, "user-3");
 
     expect(api.patch).toHaveBeenCalledWith("/cards/card-1/checklists/checklist-1/items/bulk", { assigneeId: "user-3" });
     expect(boardState.updateChecklistItem).toHaveBeenCalledWith("card-1", "checklist-1", expect.objectContaining({ id: "item-1", assigneeId: "user-3" }));

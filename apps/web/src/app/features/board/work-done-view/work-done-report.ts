@@ -4,7 +4,7 @@ import type { CardCustomFieldValue } from "@kanera/shared/schema";
 import { appLocale } from "../../../core/i18n/locale";
 import { icu } from "../../../core/i18n/icu";
 import { formatDate, formatRelativeTime } from "../../../shared/date-format";
-import { addDays, localDateKey } from "../../../shared/day-key.util";
+import { addDays, inclusiveDaysBetween as daysBetween, localDateKey, toTimestampMs as toMs } from "../../../shared/day-key.util";
 import { WEEKDAY_LABELS, weekdayIndex } from "../../../shared/week-start";
 import type { StatTileTone } from "../../../shared/stat-tile.component";
 import type { CardLabelPresentation } from "../card-labels.component";
@@ -306,12 +306,6 @@ function settingsFor(input: WorkDoneReportInput, card: AnyCard): WorkDoneReportW
   return own ?? { inProgressAlertDays: input.inProgressAlertDays, inactiveCardsDays: input.inactiveCardsDays, timeZone: input.timeZone };
 }
 
-function toMs(value: Date | string | null | undefined): number | null {
-  if (!value) return null;
-  const ms = new Date(value).getTime();
-  return Number.isNaN(ms) ? null : ms;
-}
-
 function median(values: number[]): number {
   const sorted = [...values].sort((a, b) => a - b);
   const mid = Math.floor(sorted.length / 2);
@@ -320,10 +314,6 @@ function median(values: number[]): number {
 
 function sum(values: readonly number[]): number {
   return values.reduce((total, value) => total + value, 0);
-}
-
-function daysBetween(from: Date, to: Date): number {
-  return Math.round((to.getTime() - from.getTime()) / DAY_MS) + 1;
 }
 
 /** Elapsed time in words for the report's medians: "under an hour", "6 hours", "3 days", "2 weeks". */
