@@ -1,39 +1,10 @@
 import type { KaneraHttpClient, RequestOptions } from "./client.js";
 import { KaneraApiError } from "./errors.js";
 import type { Uuid } from "./types.js";
-
-const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/iu;
-const CARD_KEY_PATTERN = /^[A-Z][A-Z0-9]{1,9}-[1-9][0-9]*$/iu;
-const ORGANISATION_KEY_PATTERN = /^[A-F0-9]{16}$/iu;
+import { CARD_KEY_PATTERN, parseCardUrl, UUID_PATTERN, type CanonicalCardReference } from "./card-reference-syntax.js";
 
 /** Per-call controls honoured while a card reference is being resolved. */
 export type ResolveCardOptions = Pick<RequestOptions, "signal" | "timeoutMs">;
-
-export interface CanonicalCardReference {
-  organisationKey: string;
-  cardKey: string;
-}
-
-/** Parse a canonical Kanera card URL (`…/o/{organisationKey}/c/{CARD-KEY}`). */
-export function parseCardUrl(value: string): CanonicalCardReference | null {
-  if (!value.startsWith("/") && !/^https?:\/\//iu.test(value)) return null;
-  try {
-    const url = new URL(value, "https://kanera.invalid");
-    if (url.protocol !== "http:" && url.protocol !== "https:") return null;
-    const segments = url.pathname.split("/").filter(Boolean).map((segment) => decodeURIComponent(segment));
-    if (segments.length !== 4 || segments[0] !== "o" || segments[2] !== "c") return null;
-    if (!ORGANISATION_KEY_PATTERN.test(segments[1]!) || !CARD_KEY_PATTERN.test(segments[3]!)) return null;
-    return { organisationKey: segments[1]!.toUpperCase(), cardKey: segments[3]!.toUpperCase() };
-  } catch {
-    return null;
-  }
-}
-
-/** True for a card UUID, a human key such as `MKT-42`, or a canonical card URL. */
-export function isCardReference(value: string): boolean {
-  const trimmed = value.trim();
-  return UUID_PATTERN.test(trimmed) || CARD_KEY_PATTERN.test(trimmed) || parseCardUrl(trimmed) !== null;
-}
 
 async function resolveInOrganisation(
   http: KaneraHttpClient,

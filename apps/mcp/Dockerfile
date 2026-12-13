@@ -11,6 +11,7 @@ WORKDIR /repo
 FROM base AS deps
 COPY pnpm-workspace.yaml package.json pnpm-lock.yaml ./
 COPY packages/shared/package.json packages/shared/
+COPY packages/sdk/package.json packages/sdk/
 COPY apps/mcp/package.json apps/mcp/
 RUN --mount=type=cache,id=pnpm,target=/root/.local/share/pnpm/store \
     pnpm install --frozen-lockfile --prod --filter @kanera/mcp...
@@ -28,6 +29,9 @@ COPY --from=deps /repo/packages/shared/node_modules packages/shared/node_modules
 COPY package.json pnpm-workspace.yaml pnpm-lock.yaml ./
 COPY tsconfig.base.json ./
 COPY packages/shared packages/shared
+# Only the SDK's card reference syntax is used, loaded from source via the tsconfig.base.json alias,
+# so the SDK is never built here.
+COPY packages/sdk/src/card-reference-syntax.ts packages/sdk/src/
 COPY apps/mcp apps/mcp
 WORKDIR /repo/apps/mcp
 EXPOSE 3002

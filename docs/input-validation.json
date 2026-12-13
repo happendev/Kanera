@@ -3359,7 +3359,7 @@
     "apps/api/src/modules/workspaces/routes.ts": "8944c55a0a6bd2fc16e8d94d826651e6bb390e40ddd9779f1bd1ed7ac6dfa38c",
     "apps/api/src/oauth/routes.ts": "e92dde1ff4a7c0aa5ab3fb32285d2813a591ba2b33d92b08dbb9a8c5935c5954",
     "apps/api/src/realtime/io.ts": "5e16bac3c339f1f240756ab8d1693c5914a431e3ff644e82e1d582b65c0ec5a5",
-    "apps/mcp/src/server.ts": "d46fc3c75251a6cb9d6d28676d9f7c9980bcba79ebffb38a835b6472f6a08b02",
+    "apps/mcp/src/server.ts": "0ae2277d8618a8f5cc044e4eb39b64fa21e8e1175100c0ffe0b7eeb03a5ae7e5",
     "packages/shared/src/dto/_colors.ts": "ab56baaaae121135856e8b06c544de99ae6106f43812d254188e531f14eb2f89",
     "packages/shared/src/dto/_icons.ts": "01e77b71b24b4b1cba94b725d58b423687322c7943cf8389dbca4579716f4bb2",
     "packages/shared/src/dto/_pagination.ts": "7ca05eb5e2a9d8523e33f00593446f66751f1e49ce3ed4e1360ea9a8f0e36d6f",

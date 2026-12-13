@@ -16,6 +16,7 @@
     "test:integration": "bash ../../scripts/test-mcp-integration.sh"
   },
   "dependencies": {
+    "@kanera/sdk": "workspace:*",
     "@kanera/shared": "workspace:*",
     "@modelcontextprotocol/node": "^2.1.2",
     "@modelcontextprotocol/server": "^2.5.0",

@@ -1,4 +1,7 @@
 import { format } from "node:util";
+import {
+  CARD_KEY_PATTERN, isCardReference, parseCardUrl, UUID_PATTERN, type CanonicalCardReference,
+} from "@kanera/sdk/card-reference-syntax";
 import { McpServer, ResourceTemplate, type CallToolResult, type SdkLogger, type ToolAnnotations } from "@modelcontextprotocol/server";
 import { registerKaneraEvents } from "./events.js";
 import { z } from "zod";
@@ -467,9 +470,6 @@ function formatIssuePath(path: ReadonlyArray<PropertyKey>): string {
     typeof segment === "number" ? `${out}[${segment}]` : out ? `${out}.${String(segment)}` : String(segment), "");
 }
 
-const CARD_KEY_PATTERN = /^[A-Z][A-Z0-9]{1,9}-[1-9][0-9]*$/iu;
-const ORGANISATION_KEY_PATTERN = /^[A-F0-9]{16}$/iu;
-const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/iu;
 type ToolArgs<T extends z.ZodRawShape> = z.infer<z.ZodObject<T>>;
 
 // Tool schemas are also user-facing API documentation. Keep this fallback map centralized so
@@ -1070,26 +1070,6 @@ function validationError(message: string): never {
   throw new KaneraApiError(400, "VALIDATION_ERROR", message);
 }
 
-type CanonicalCardReference = { organisationKey: string; cardKey: string };
-
-function canonicalCardReference(value: string): CanonicalCardReference | null {
-  if (!value.startsWith("/") && !/^https?:\/\//iu.test(value)) return null;
-  try {
-    const url = new URL(value, "https://kanera.invalid");
-    if (url.protocol !== "http:" && url.protocol !== "https:") return null;
-    const segments = url.pathname.split("/").filter(Boolean).map((segment) => decodeURIComponent(segment));
-    if (segments.length !== 4 || segments[0] !== "o" || segments[2] !== "c") return null;
-    if (!ORGANISATION_KEY_PATTERN.test(segments[1]!) || !CARD_KEY_PATTERN.test(segments[3]!)) return null;
-    return { organisationKey: segments[1]!.toUpperCase(), cardKey: segments[3]!.toUpperCase() };
-  } catch {
-    return null;
-  }
-}
-
-function isCardReference(value: string): boolean {
-  return UUID_PATTERN.test(value) || CARD_KEY_PATTERN.test(value) || canonicalCardReference(value) !== null;
-}
-
 const cardReference = z.string().trim().refine(isCardReference, {
   message: "use a card UUID, human key such as PROJ-123, or canonical Kanera card URL",
 }).describe("Card UUID, human key such as PROJ-123, or canonical Kanera card URL. Use the URL when the same key is visible in more than one organisation.");
@@ -1195,7 +1175,7 @@ const CARD_REFERENCE_CACHE_LIMIT = 10_000;
 const cardReferenceCache = new Map<string, { id: string; expiresAt: number }>();
 
 function cardReferenceCacheKey(api: KaneraClient, reference: string): string {
-  const canonical = canonicalCardReference(reference);
+  const canonical = parseCardUrl(reference);
   const normalized = canonical ? `url:${canonical.organisationKey}/${canonical.cardKey}` : `key:${reference.toUpperCase()}`;
   return `${api.credentialScope}\0${normalized}`;
 }
@@ -1221,7 +1201,7 @@ async function resolveCardReference(api: KaneraClient, rawReference: string): Pr
 
 async function resolveCardKeyOrUrl(api: KaneraClient, reference: string): Promise<string> {
 
-  const canonical = canonicalCardReference(reference);
+  const canonical = parseCardUrl(reference);
   if (canonical) {
     const id = await resolveCardInOrganisation(api, canonical);
     if (id) return id;
@@ -1257,7 +1237,7 @@ function cardReferenceResolver(api: KaneraClient) {
   const cache = new Map<string, Promise<string>>();
   return (reference: string): Promise<string> => {
     const normalized = reference.trim();
-    const canonical = canonicalCardReference(normalized);
+    const canonical = parseCardUrl(normalized);
     const cacheKey = canonical
       ? `${canonical.organisationKey}/${canonical.cardKey}`
       : CARD_KEY_PATTERN.test(normalized)

@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { CARD_KEY_PATTERN, ORGANISATION_KEY_PATTERN } from "@kanera/sdk/card-reference-syntax";
 
 /**
  * Stable, non-reversible identity for a credential, used to scope per-process caches and telemetry
@@ -46,14 +47,12 @@ export interface KaneraClientOptions {
 }
 
 const UUID_SEGMENT = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu;
-const CARD_KEY_SEGMENT = /^[A-Z][A-Z0-9]{1,9}-[1-9][0-9]*$/iu;
-const ORGANISATION_KEY_SEGMENT = /^[A-F0-9]{16}$/iu;
 
 function upstreamRouteTemplate(pathname: string): string {
   return pathname.split("/").map((segment) => {
     if (UUID_SEGMENT.test(segment)) return ":id";
-    if (CARD_KEY_SEGMENT.test(segment)) return ":cardKey";
-    if (ORGANISATION_KEY_SEGMENT.test(segment)) return ":organisationKey";
+    if (CARD_KEY_PATTERN.test(segment)) return ":cardKey";
+    if (ORGANISATION_KEY_PATTERN.test(segment)) return ":organisationKey";
     return segment;
   }).join("/");
 }

@@ -283,6 +283,9 @@ importers:
 
   apps/mcp:
     dependencies:
+      '@kanera/sdk':
+        specifier: workspace:*
+        version: link:../../packages/sdk
       '@kanera/shared':
         specifier: workspace:*
         version: link:../../packages/shared

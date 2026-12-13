@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createCardReferenceResolver, parseCardUrl, resolveCardReference } from "./card-reference.js";
+import { parseCardUrl } from "./card-reference-syntax.js";
+import { createCardReferenceResolver, resolveCardReference } from "./card-reference.js";
 import type { KaneraHttpClient } from "./client.js";
 import { KaneraApiError } from "./errors.js";
 
