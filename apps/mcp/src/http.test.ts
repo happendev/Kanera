@@ -170,8 +170,8 @@ void test("HTTP MCP endpoint lists Kanera Cloud-only tools only when the API rep
   assert.ok(address && typeof address !== "string");
   try {
     await withHttpServer(async (baseUrl) => {
-      const toolNames = async (token: string) => {
-        const response = await fetch(`${baseUrl}/mcp`, {
+      const toolNames = async (token: string, query = "") => {
+        const response = await fetch(`${baseUrl}/mcp${query}`, {
           method: "POST",
           headers: {
             authorization: `Bearer ${token}`,
@@ -191,6 +191,13 @@ void test("HTTP MCP endpoint lists Kanera Cloud-only tools only when the API rep
       assert.ok(selfHosted.includes("cards.update"));
       assert.ok(!selfHosted.includes("feedback.report"));
       assert.ok((await toolNames(`kanera_u_test_${"H".repeat(43)}`)).includes("feedback.report"));
+      // The URL flag for hosts that reject dotted tool names must reach the per-request server
+      // alongside the deployment verdict, and an unknown value must keep the canonical names.
+      const underscore = await toolNames(`kanera_u_test_${"H".repeat(43)}`, "?tool_names=underscore");
+      assert.ok(underscore.includes("feedback_report"));
+      assert.ok(underscore.every((name) => /^[A-Za-z0-9_-]+$/u.test(name)));
+      assert.ok(!(await toolNames(selfHostedToken, "?tool_names=underscore")).includes("feedback_report"));
+      assert.ok((await toolNames(selfHostedToken, "?tool_names=snake")).includes("cards.update"));
     }, { publicApiUrl: `http://127.0.0.1:${address.port}` });
   } finally {
     await new Promise<void>((resolve) => api.close(() => resolve()));

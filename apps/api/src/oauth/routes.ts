@@ -78,6 +78,10 @@ function mcpResource() {
 function canonicalResource(value: string) {
   const url = new URL(value);
   url.hash = "";
+  // `?tool_names=underscore` only changes how the MCP endpoint names its tools, for hosts such as
+  // Google Antigravity that reject dots. A host may send that address as its OAuth resource; it is
+  // the same protected resource, so it binds to the plain address the MCP bridge exchanges.
+  url.searchParams.delete("tool_names");
   if (url.pathname.length > 1) url.pathname = url.pathname.replace(/\/+$/u, "");
   return url.toString();
 }

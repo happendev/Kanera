@@ -788,6 +788,13 @@ export interface KaneraMcpContext {
    * could only fail there. Unset keeps them, so a failed lookup never shrinks the catalog.
    */
   hosted?: boolean;
+  /**
+   * How tool names appear on the wire. Unset serves the canonical dotted names (cards.get).
+   * "underscore" serves cards_get for hosts whose validators accept only letters, digits, `_` and
+   * `-` even though MCP allows dots (Google Antigravity greys out every dotted tool). It renames
+   * only what the host sees; handlers, annotations and telemetry keep the dotted name.
+   */
+  toolNames?: "underscore";
 }
 
 /**
@@ -864,11 +871,13 @@ function validationIssues(details: Record<string, unknown> | undefined): Array<{
   });
 }
 
-function errorResult(error: unknown): CallToolResult {
+function errorResult(error: unknown, presentText: PresentText): CallToolResult {
   if (error instanceof KaneraApiError) {
     const issues = validationIssues(error.details);
     const candidates = Array.isArray(error.details?.candidates) ? error.details.candidates : undefined;
-    const data = { error: { status: error.status, code: error.code, message: error.message, retryAfter: error.retryAfter ?? undefined, issues, candidates } };
+    // Error messages point at other tools ("call scratchpad.list for ids"); candidates carry
+    // user content and stay untouched.
+    const data = { error: { status: error.status, code: error.code, message: presentText(error.message), retryAfter: error.retryAfter ?? undefined, issues, candidates } };
     // Tool-domain failures must be marked as errors so the model can correct its arguments or ask
     // for authorization instead of treating the serialized problem document as a successful read.
     return {
@@ -1023,6 +1032,23 @@ const toolBehaviors: Record<string, ToolBehavior> = {
   "runs.list": READ,
   "feedback.report": ADD,
 };
+
+type PresentText = (text: string) => string;
+const keepText: PresentText = (text) => text;
+// Whole tool names only: `(?!\w)` keeps cards.get from matching inside cards.get_content, and the
+// lookbehind leaves dotted paths that merely end in a tool name alone. Non-tool dotted words such
+// as the my_day.ready event or changes.dueDateLocalDate are not in the set, so they never change.
+const toolNameMention = new RegExp(`(?<![\\w.])(?:${Object.keys(toolBehaviors).map((name) => name.replace(".", "\\.")).join("|")})(?!\\w)`, "gu");
+const underscoreToolNames: PresentText = (text) => text.replace(toolNameMention, (name) => name.replace(".", "_"));
+
+function wireToolName(name: string, ctx: KaneraMcpContext) {
+  return ctx.toolNames === "underscore" ? name.replace(".", "_") : name;
+}
+
+/** Kanera-authored text (descriptions, instructions, prompts, errors) must name tools as the host lists them. */
+function toolNameText(ctx: KaneraMcpContext): PresentText {
+  return ctx.toolNames === "underscore" ? underscoreToolNames : keepText;
+}
 
 function toolTitle(name: string) {
   return name
@@ -1614,13 +1640,24 @@ function stripRedundantKeywords(node: unknown): unknown {
   return out;
 }
 
-function draft7Schema<T extends z.ZodType>(schema: T): T {
+/** Rewrites only `description` strings, never enum values, defaults or other data. */
+function presentDescriptions(node: unknown, presentText: PresentText): unknown {
+  if (presentText === keepText) return node;
+  if (Array.isArray(node)) return node.map((item) => presentDescriptions(item, presentText));
+  if (node === null || typeof node !== "object") return node;
+  return Object.fromEntries(Object.entries(node).map(([key, value]) => [
+    key,
+    key === "description" && typeof value === "string" ? presentText(value) : presentDescriptions(value, presentText),
+  ]));
+}
+
+function draft7Schema<T extends z.ZodType>(schema: T, presentText: PresentText = keepText): T {
   return {
     "~standard": {
       ...schema["~standard"],
       jsonSchema: {
-        input: () => stripRedundantKeywords(z.toJSONSchema(schema, { target: "draft-7", io: "input" })),
-        output: () => stripRedundantKeywords(z.toJSONSchema(schema, { target: "draft-7", io: "output" })),
+        input: () => presentDescriptions(stripRedundantKeywords(z.toJSONSchema(schema, { target: "draft-7", io: "input" })), presentText),
+        output: () => presentDescriptions(stripRedundantKeywords(z.toJSONSchema(schema, { target: "draft-7", io: "output" })), presentText),
       },
     },
   } as unknown as T;
@@ -1733,19 +1770,20 @@ function registerKaneraTool<T extends z.ZodRawShape>(
     },
     callback: (args: unknown, handlerCtx?: { mcpReq: { signal: AbortSignal } }) => Promise<CallToolResult>,
   ) => void;
-  registerTool(name, {
+  const presentText = toolNameText(ctx);
+  registerTool(wireToolName(name, ctx), {
     title: toolTitle(name),
     // A creation remains non-idempotent without its optional replay key; avoid contradictory
     // retry guidance while keeping the discovery catalog within the host's size budget.
-    description: (supportsReplayProtection
+    description: presentText((supportsReplayProtection
       ? description.replace("This is not idempotent; do not retry after an ambiguous success.", "Without idempotencyKey, do not retry after ambiguous success.")
-      : description) + deliveryNote,
+      : description) + deliveryNote),
     // Input objects are strict at every level: a misspelled or invented field (say `dueDate` for
     // `dueDateLocalDate`) must fail loudly rather than be stripped, or the model believes it set a
     // value that was never written. stripRedundantKeywords keeps the catalog free of the matching
     // additionalProperties: false; enforcement happens here at call time.
-    inputSchema: draft7Schema(z.strictObject(describeInputParameters(registeredInputSchema))),
-    outputSchema: draft7Schema(outputSchema),
+    inputSchema: draft7Schema(z.strictObject(describeInputParameters(registeredInputSchema)), presentText),
+    outputSchema: draft7Schema(outputSchema, presentText),
     annotations,
     // SDK 2 serializes _meta but drops a top-level securitySchemes registration field.
     // OpenAI's compatibility location keeps the policy visible on tools/list in both eras.
@@ -1770,6 +1808,7 @@ function registerKaneraTool<T extends z.ZodRawShape>(
       console.info(JSON.stringify({
         event: "mcp_tool_call",
         tool: name,
+        ...(ctx.toolNames && { toolNames: ctx.toolNames }),
         version: mcpPackage.version,
         durationMs: roundMs(performance.now() - startedAt),
         outcome,
@@ -1804,7 +1843,7 @@ function registerKaneraTool<T extends z.ZodRawShape>(
       const errorCode = error instanceof KaneraApiError ? error.code : "INTERNAL";
       logCall("error", errorCode);
       mcpToolDuration.observe({ tool: name, outcome: "error", error_code: errorCode }, (performance.now() - startedAt) / 1_000);
-      return errorResult(error);
+      return errorResult(error, presentText);
     }
   });
 }
@@ -1823,6 +1862,9 @@ export const sdkLogger: SdkLogger = {
 };
 
 export function createKaneraMcpServer(ctx: KaneraMcpContext) {
+  const presentText = toolNameText(ctx);
+  // A shared cache keyed on the endpoint could hand one naming style's catalog to the other.
+  const sharedCatalog = !ctx.readOnly && ctx.toolNames === undefined;
   const server = new McpServer(
     {
       name: "kanera",
@@ -1836,14 +1878,14 @@ export function createKaneraMcpServer(ctx: KaneraMcpContext) {
     },
     {
       logger: sdkLogger,
-      instructions: [serverInstructions, ctx.readOnly && readOnlyInstructions, ctx.events && eventInstructions].filter(Boolean).join(" "),
+      instructions: presentText([serverInstructions, ctx.readOnly && readOnlyInstructions, ctx.events && eventInstructions].filter(Boolean).join(" ")),
       // ttlMs/cacheScope are REQUIRED on these 2026-07-28 results. Prompt and template catalogs are
       // identical for every credential; resource reads opt out per resource. The full tool catalog
       // stays public (serving it to a read-only key is harmless: the API refuses its writes), but
       // the read-only subset must never be shared with a credential that can write.
       cacheHints: {
-        "server/discover": { ttlMs: 3_600_000, cacheScope: ctx.readOnly ? "private" : "public" },
-        "tools/list": { ttlMs: 300_000, cacheScope: ctx.readOnly ? "private" : "public" },
+        "server/discover": { ttlMs: 3_600_000, cacheScope: sharedCatalog ? "public" : "private" },
+        "tools/list": { ttlMs: 300_000, cacheScope: sharedCatalog ? "public" : "private" },
         "prompts/list": { ttlMs: 300_000, cacheScope: "public" },
         "resources/list": { ttlMs: 300_000, cacheScope: "public" },
         "resources/templates/list": { ttlMs: 300_000, cacheScope: "public" },
@@ -1853,7 +1895,7 @@ export function createKaneraMcpServer(ctx: KaneraMcpContext) {
 
   registerTools(server, ctx);
   registerResources(server, ctx);
-  registerPrompts(server);
+  registerPrompts(server, presentText);
   if (ctx.events) registerKaneraEvents(server, () => client(ctx));
   return server;
 }
@@ -2889,12 +2931,12 @@ function registerResource(
   });
 }
 
-function registerPrompts(server: McpServer) {
+function registerPrompts(server: McpServer, presentText: PresentText) {
   server.registerPrompt("summarize_board_status", { description: "Summarize board progress, blockers, stale cards, and next actions.", argsSchema: z.object({ boardId: uuid }) }, (a) => ({
-    messages: [{ role: "user", content: { type: "text", text: `Call boards.get for ${a.boardId}, then page the relevant lists with cards.list. Use work.query_cards scoped to this board for overdue, unassigned, and stale-card evidence, and inspect cards.list_history only for cards that need chronology. Summarize progress, blockers, risks, and next actions; distinguish observed facts from inferences.` } }],
+    messages: [{ role: "user", content: { type: "text", text: presentText(`Call boards.get for ${a.boardId}, then page the relevant lists with cards.list. Use work.query_cards scoped to this board for overdue, unassigned, and stale-card evidence, and inspect cards.list_history only for cards that need chronology. Summarize progress, blockers, risks, and next actions; distinguish observed facts from inferences.`) } }],
   }));
   server.registerPrompt("prepare_standup_update", { description: "Prepare the connected user's cross-board standup update.", argsSchema: z.object({ period: z.enum(AGENT_WORK_HISTORY_PRESETS).default("yesterday") }) }, (a) => ({
-    messages: [{ role: "user", content: { type: "text", text: `Use work.query_history with preset ${a.period} and no userId for work I performed, then use work.query_cards with lens=my and completion=active for work in flight. Draft a concise accomplishments/current work/blockers update. Identify blockers only when supported by card data, and label any inference.` } }],
+    messages: [{ role: "user", content: { type: "text", text: presentText(`Use work.query_history with preset ${a.period} and no userId for work I performed, then use work.query_cards with lens=my and completion=active for work in flight. Draft a concise accomplishments/current work/blockers update. Identify blockers only when supported by card data, and label any inference.`) } }],
   }));
   server.registerPrompt("prepare_one_on_one", {
     description: "Prepare a read-only cross-project one-on-one review for a workspace member.",
@@ -2904,9 +2946,9 @@ function registerPrompts(server: McpServer) {
       period: z.enum(["this_week", "last_week", "this_month", "last_month"]).default("last_month"),
     }),
   }, (a) => ({
-    messages: [{ role: "user", content: { type: "text", text: `Do not make changes in Kanera. For workspace ${a.workspaceId} and user ${a.userId}, use work.query_cards twice with lens=team and that assignee: completion=active for current work, then completion=completed with the ${a.period} date range. Use work.query_history for the same user, workspace, and ${a.period}. Search and inspect only the most relevant supporting cards, comments, and notes. Summarize completed work, important progress, blockers or follow-ups, and 4–5 discussion points with canonical Kanera links. Distinguish observed facts from inferences.` } }],
+    messages: [{ role: "user", content: { type: "text", text: presentText(`Do not make changes in Kanera. For workspace ${a.workspaceId} and user ${a.userId}, use work.query_cards twice with lens=team and that assignee: completion=active for current work, then completion=completed with the ${a.period} date range. Use work.query_history for the same user, workspace, and ${a.period}. Search and inspect only the most relevant supporting cards, comments, and notes. Summarize completed work, important progress, blockers or follow-ups, and 4–5 discussion points with canonical Kanera links. Distinguish observed facts from inferences.`) } }],
   }));
   server.registerPrompt("draft_card_from_notes", { description: "Draft a card title and description from one note.", argsSchema: z.object({ noteId: uuid }) }, (a) => ({
-    messages: [{ role: "user", content: { type: "text", text: `Call notes.get for ${a.noteId} and draft a Kanera card title plus Markdown description. Do not create the card until asked.` } }],
+    messages: [{ role: "user", content: { type: "text", text: presentText(`Call notes.get for ${a.noteId} and draft a Kanera card title plus Markdown description. Do not create the card until asked.`) } }],
   }));
 }

@@ -1116,6 +1116,58 @@ void test("tools/list hides Kanera Cloud-only tools from a self-hosted deploymen
   assert.ok((await listedNames(undefined)).includes("feedback.report"));
 });
 
+// Hosts such as Google Antigravity disable every tool whose name has a dot. Failure modes pinned
+// here: a dotted name leaking into the underscore catalog, a description, schema, instruction,
+// prompt or error still pointing the model at a dotted name it cannot call, an underscore name
+// that does not route to its handler, and two tools collapsing onto one underscore name.
+void test("underscore tool-name mode lists and routes every tool without dots", async () => {
+  const connect = async (toolNames?: "underscore") => {
+    const server = createKaneraMcpServer({ apiKey: "kanera_live_test", publicApiUrl: "https://api.example.test", logToolCalls: false, events: true, toolNames });
+    const client = new Client({ name: "kanera-tool-names-test", version: "1" });
+    const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+    await Promise.all([server.connect(serverTransport), client.connect(clientTransport)]);
+    return { client, close: async () => { await client.close(); await server.close(); } };
+  };
+  const dotted = await connect();
+  const underscore = await connect("underscore");
+  const originalFetch = globalThis.fetch;
+  try {
+    const dottedNames = (await dotted.client.listTools()).tools.map((tool) => tool.name);
+    const { tools } = await underscore.client.listTools();
+    assert.deepEqual(tools.map((tool) => tool.name).sort(), dottedNames.map((name) => name.replace(".", "_")).sort());
+    assert.equal(new Set(tools.map((tool) => tool.name)).size, dottedNames.length);
+    const dottedMention = new RegExp(`(?<![\\w.])(?:${dottedNames.map((name) => name.replace(".", "\\.")).join("|")})(?!\\w)`, "u");
+    for (const tool of tools) {
+      assert.match(tool.name, /^[A-Za-z0-9_-]{1,64}$/u);
+      assert.doesNotMatch(JSON.stringify([tool.description, tool.inputSchema, tool.outputSchema]), dottedMention, tool.name);
+    }
+    // The rewrite must have had something to rewrite, or the checks above prove nothing.
+    assert.match(tools.find((tool) => tool.name === "cards_list")!.description!, /\bboards_list_accessible\b|\bboards_get\b/u);
+    const instructions = underscore.client.getInstructions() ?? "";
+    assert.match(instructions, /call cards_get directly/u);
+    assert.doesNotMatch(instructions, dottedMention);
+    // Event names are not tools and keep their dots.
+    assert.match(instructions, /my_day\.ready/u);
+    const prompt = await underscore.client.getPrompt({ name: "summarize_board_status", arguments: { boardId: B } });
+    const promptText = JSON.stringify(prompt.messages);
+    assert.match(promptText, /boards_get/u);
+    assert.doesNotMatch(promptText, dottedMention);
+
+    globalThis.fetch = async () => new Response(JSON.stringify({ userId: U, scope: "write" }), { status: 200 });
+    const session = await underscore.client.callTool({ name: "session_get", arguments: {} });
+    assert.notEqual(session.isError, true);
+    assert.equal((session.structuredContent as { userId?: string }).userId, U);
+    globalThis.fetch = async () => new Response(JSON.stringify({ code: "NOT_FOUND", message: "card not found; search with search.content" }), { status: 404, headers: { "content-type": "application/problem+json" } });
+    const failed = await underscore.client.callTool({ name: "cards_get", arguments: { cardId: C } });
+    assert.equal(failed.isError, true);
+    assert.match(String(failed.content[0]?.type === "text" && failed.content[0].text), /search with search_content/u);
+  } finally {
+    globalThis.fetch = originalFetch;
+    await dotted.close();
+    await underscore.close();
+  }
+});
+
 void test("date phrases resolve in the user's zone before reaching the public API", async () => {
   const tools = internals()._registeredTools;
   const originalFetch = globalThis.fetch;

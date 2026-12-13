@@ -125,6 +125,14 @@ void test("OAuth authorization-code, refresh rotation, and service client flows"
       isLoopbackRedirect: false,
       resource: MCP_RESOURCE,
     });
+    // Hosts that reject dotted tool names connect to the MCP address with ?tool_names=underscore
+    // and may send it as the resource; it must bind to the plain resource the bridge exchanges.
+    // Any other query still names a different resource.
+    const flaggedContext = await fixture.app.inject({ method: "GET", url: `/oauth/authorize/context?${new URLSearchParams({ ...authorization, resource: `${MCP_RESOURCE}?tool_names=underscore` }).toString()}`, headers: { authorization: `Bearer ${fixture.accessToken}` } });
+    assert.equal(flaggedContext.statusCode, 200);
+    assert.equal(flaggedContext.json<{ resource: string }>().resource, MCP_RESOURCE);
+    const otherQuery = await fixture.app.inject({ method: "GET", url: `/oauth/authorize/context?${new URLSearchParams({ ...authorization, resource: `${MCP_RESOURCE}?tenant=other` }).toString()}`, headers: { authorization: `Bearer ${fixture.accessToken}` } });
+    assert.equal(otherQuery.statusCode, 400);
 
     const denied = await fixture.app.inject({
       method: "POST",

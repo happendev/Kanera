@@ -69,6 +69,20 @@ export function mcpRequestPathname(url: string | undefined) {
   }
 }
 
+/**
+ * `?tool_names=underscore` on the endpoint URL serves cards_get instead of cards.get, for hosts
+ * that reject dots in tool names (Google Antigravity). A query flag rather than a header because
+ * every host lets the user paste a URL, while custom headers are not universal. Anything else
+ * keeps the canonical dotted names.
+ */
+function mcpToolNameStyle(url: string | undefined): "underscore" | undefined {
+  try {
+    return new URL(url ?? "/", "http://localhost").searchParams.get("tool_names") === "underscore" ? "underscore" : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 type RateLimitEntry = { count: number; resetAt: number };
 
 type McpTokenExchange = (token: string, resource: string) => Promise<string>;
@@ -178,6 +192,7 @@ export function createMcpHttpHandler(options: {
     publicApiUrl: options.publicApiUrl,
     readOnly: !authInfo!.scopes.includes(MCP_RESOURCE_SCOPES[1]),
     hosted: typeof authInfo!.extra?.hosted === "boolean" ? authInfo!.extra.hosted : undefined,
+    toolNames: authInfo!.extra?.toolNames === "underscore" ? "underscore" : undefined,
     // The events draft is defined against 2026-07-28 only. Keeping it off the legacy era leaves
     // what existing 2025-era clients (Claude, Codex, Cursor, opencode, ...) see unchanged.
     events: era === "modern",
@@ -344,8 +359,12 @@ export function createMcpHttpHandler(options: {
       }
       const catalog = await cachedCatalog(bearerToken, downstreamToken, options.publicApiUrl, now);
       const scopes = catalog.readOnly ? [MCP_RESOURCE_SCOPES[0]] : [...MCP_RESOURCE_SCOPES];
-      const extra = catalog.hosted === undefined ? undefined : { hosted: catalog.hosted };
-      await serveMcp(Object.assign(req, { auth: { token: downstreamToken, clientId: "kanera-mcp", scopes, ...(extra && { extra }) } }), res, body);
+      const toolNames = mcpToolNameStyle(req.url);
+      const extra = {
+        ...(catalog.hosted !== undefined && { hosted: catalog.hosted }),
+        ...(toolNames && { toolNames }),
+      };
+      await serveMcp(Object.assign(req, { auth: { token: downstreamToken, clientId: "kanera-mcp", scopes, ...(Object.keys(extra).length > 0 && { extra }) } }), res, body);
     } catch (error) {
       if (!res.headersSent) {
         const statusCode = error instanceof RequestBodyError ? error.statusCode : 500;
