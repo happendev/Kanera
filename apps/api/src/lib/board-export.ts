@@ -22,7 +22,7 @@ import {
 import { and, asc, desc, eq, inArray } from "drizzle-orm";
 import { db } from "../db.js";
 import { notFound } from "./errors.js";
-import { unsignedMediaUrl, withSignedMedia } from "./media-keys.js";
+import { parseMediaReference, unsignedMediaUrl, withSignedMedia } from "./media-keys.js";
 import { assignedCardVisibility } from "./access.js";
 import { commentAuthorColumns } from "./comment-rows.js";
 import { withDownloadFileName } from "./attachment-media.js";
@@ -49,7 +49,10 @@ type ExportAttachmentRow = Pick<
   uploadedByAvatarUrl: string | null;
 };
 
-function signAttachment(clientId: string, row: ExportAttachmentRow): BoardExportAttachment {
+function signAttachment(fallbackClientId: string, row: ExportAttachmentRow): BoardExportAttachment {
+  // Bytes live under the uploader's organisation, which for a cross-org guest is not the board's
+  // or the exporter's; the stored URL names it (see shapeAttachmentMedia).
+  const clientId = parseMediaReference(row.url)?.clientId ?? fallbackClientId;
   const signed = withSignedMedia(clientId, {
     url: unsignedMediaUrl(clientId, row.fileKey)!,
     thumbnailUrl: row.thumbnailFileKey ? unsignedMediaUrl(clientId, row.thumbnailFileKey) : row.thumbnailUrl,

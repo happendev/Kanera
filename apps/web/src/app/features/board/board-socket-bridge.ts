@@ -2,7 +2,7 @@ import { Injectable, effect, inject } from "@angular/core";
 import { CLIENT_EVENTS, expandWireCard, SERVER_EVENTS, type ServerToClientEvents } from "@kanera/shared/events";
 import { AuthService } from "../../core/auth/auth.service";
 import { registerSocketHandlers } from "../../core/realtime/socket-handlers";
-import type { AppSocket } from "../../core/realtime/socket.service";
+import { SocketService, type AppSocket } from "../../core/realtime/socket.service";
 import { BoardState } from "./board-state";
 import { CardDragCoordinator } from "./card-drag-coordinator.service";
 import { CardMotionService } from "./card-motion.service";
@@ -29,6 +29,7 @@ export class BoardSocketBridge {
   private readonly cardMotion = inject(CardMotionService);
   private readonly auth = inject(AuthService);
   private readonly cardDrag = inject(CardDragCoordinator);
+  private readonly sockets = inject(SocketService);
   /**
    * A card drag is pointer-anchored: CDK measured the lanes when it started and sorts against that
    * geometry until the drop. A teammate's move, create or tile change applied mid-drag shifts the
@@ -601,6 +602,11 @@ export class BoardSocketBridge {
     const unregisterHandlers = registerSocketHandlers(socket, handlers);
 
     const manageRoom = options.manageRoom !== false;
+    // Room membership is ref-counted in SocketService: My Priorities and the app shell may watch
+    // this board too, and a raw board:leave from here would eject the socket while their refs still
+    // read as joined, silently stopping their realtime until reconnect. The bridge's own join below
+    // is only for its acknowledgement (onJoined); joining an already-joined room is a no-op.
+    const releaseRoom = manageRoom ? this.sockets.joinBoard(boardId) : null;
     if (manageRoom) {
       socket.on("connect", joinBoard);
       if (socket.connected) joinBoard();
@@ -608,8 +614,8 @@ export class BoardSocketBridge {
 
     return () => {
       if (manageRoom) {
-        socket.emit(CLIENT_EVENTS.BOARD_LEAVE, boardId);
         socket.off("connect", joinBoard);
+        releaseRoom?.();
       }
       unregisterHandlers();
       this.releaseHeld = null;

@@ -91,12 +91,13 @@ export default fp(async (app) => {
     // on every request. A compromised admin token is cross-tenant catastrophic, so disabling or deleting
     // an admin must cut access within seconds — not wait out the access-token TTL.
     const [admin] = await db
-      .select({ id: adminUsers.id, disabledAt: adminUsers.disabledAt })
+      .select({ id: adminUsers.id, disabledAt: adminUsers.disabledAt, role: adminUsers.role })
       .from(adminUsers)
       .where(eq(adminUsers.id, claims.sub))
       .limit(1);
     if (!admin || admin.disabledAt) throw unauthorized();
 
-    req.adminAuth = claims;
+    // A demotion must take effect as fast as a disable, so the live role replaces the token's.
+    req.adminAuth = { ...claims, role: admin.role };
   });
 });

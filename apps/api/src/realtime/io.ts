@@ -45,8 +45,40 @@ export function maybeGetIo(): IoServer | null {
   return io;
 }
 
+// Admin and public-API processes hold no sockets and must keep emitting through the outbox (giving
+// them `io` would make broadcast.ts dispatch directly). They still revoke access, so they get an
+// adapter-only server used solely to reach sockets held by the app processes for eviction.
+let evictionIo: IoServer | null = null;
+let closeEvictionAdapterPair: (() => Promise<void>) | null = null;
+
+export async function setupEvictionIo(): Promise<void> {
+  await closeEvictionIo();
+  const server = new Server<ClientToServerEvents, ServerToClientEvents, never, SocketData>();
+  const adapterPair = await createAdapterPair();
+  closeEvictionAdapterPair = adapterPair.close;
+  server.adapter(createAdapter(adapterPair.pubClient, adapterPair.subClient));
+  evictionIo = server;
+}
+
+export async function closeEvictionIo(): Promise<void> {
+  const server = evictionIo;
+  const closeAdapter = closeEvictionAdapterPair;
+  evictionIo = null;
+  closeEvictionAdapterPair = null;
+  try {
+    // Adapter-only server: no engine, so Socket.IO's close() would throw (see closeRealtimeIo).
+    if (server) await server.sockets.adapter.close();
+  } finally {
+    await closeAdapter?.();
+  }
+}
+
+function serverForEviction(): IoServer | null {
+  return io ?? evictionIo;
+}
+
 export function disconnectUserRealtimeSockets(userId: string): void {
-  const server = maybeGetIo();
+  const server = serverForEviction();
   if (!server) return;
   // Existing sockets keep their joined rooms and handshake claims until a reconnect. Force any
   // access-sensitive membership or role change through the normal handshake/join authorization path.
@@ -68,7 +100,7 @@ export function disconnectUserRealtimeSockets(userId: string): void {
 // the row), but an already-open socket would otherwise keep receiving tenant events until JWT expiry.
 // Match by session id, not user id: the operator acts as the org owner, whose real sockets must stay.
 export function disconnectSupportSessionSockets(sessionId: string): void {
-  const server = maybeGetIo();
+  const server = serverForEviction();
   if (!server) return;
   for (const socket of server.sockets.sockets.values()) {
     if (socket.data.supportSessionId === sessionId) socket.disconnect(true);

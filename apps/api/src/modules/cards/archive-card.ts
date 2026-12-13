@@ -6,6 +6,7 @@ import type { assertCardAccess } from "../../lib/access.js";
 import { archiveCards, emitCardArchiveTransition, type CardArchiveTransition } from "../../lib/card-archive.js";
 import type { Mailer } from "../../lib/mailer.js";
 import { toWireCard } from "../../lib/wire-card.js";
+import { boardMediaTenants } from "../../lib/media-keys.js";
 
 type CardAccessContext = Awaited<ReturnType<typeof assertCardAccess>>;
 
@@ -26,11 +27,12 @@ export function archiveCard({ auth, card, ctx, archived }: {
 /** Post-commit fanout for `archiveCard`; returns the wire card the route responds with. */
 export async function emitArchivedCard(
   result: CardArchiveTransition,
-  { card, auth, mailer, log }: { card: typeof cards.$inferSelect; auth: AuthClaims; mailer: Mailer; log: { warn(obj: object, msg: string): void } },
+  { card, ctx, auth, mailer, log }: { card: typeof cards.$inferSelect; ctx: CardAccessContext; auth: AuthClaims; mailer: Mailer; log: { warn(obj: object, msg: string): void } },
 ) {
-  const [wireCard] = await emitCardArchiveTransition(result, { clientId: auth.cid, mailer, log });
+  const media = boardMediaTenants(ctx.clientId, auth.cid);
+  const [wireCard] = await emitCardArchiveTransition(result, { clientId: media, mailer, log });
   if (wireCard) return wireCard;
   // A concurrent request changed the card first and emitted it; respond with the row as it now is.
   const [current] = await db.select().from(cards).where(eq(cards.id, card.id)).limit(1);
-  return toWireCard(current ?? card, auth.cid);
+  return toWireCard(current ?? card, media);
 }

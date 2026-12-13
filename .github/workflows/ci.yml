@@ -56,6 +56,30 @@ jobs:
       # offline packaging locally, in Docker and in CI.
       - run: pnpm bundle:web:check
 
+  # API and MCP integration suites run against a real Postgres and Valkey (docker-compose.test.yml).
+  # They hold the only automated coverage of billing, tier limits, admin routes, rate limiting and
+  # concurrency races, so they gate every PR rather than running only on a developer's machine.
+  # Both scripts share one compose project, so they run one after the other in this job.
+  integration:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+
+      - run: corepack enable
+
+      - run: corepack prepare pnpm@11.23.0 --activate
+
+      - run: pnpm install --frozen-lockfile
+
+      - run: pnpm test:api:integration
+
+      - run: pnpm test:mcp:integration
+
   e2e-shard:
     name: E2E ${{ matrix.label }}
     runs-on: ubuntu-24.04

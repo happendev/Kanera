@@ -134,6 +134,11 @@ function redirectDetails(value: string) {
   };
 }
 
+/** Whether a request carries the shared secret only the Kanera MCP service holds. */
+export function isMcpServiceRequest(suppliedSecret: unknown): boolean {
+  return typeof suppliedSecret === "string" && safeEqual(suppliedSecret, env.MCP_INTERNAL_SECRET);
+}
+
 function safeEqual(left: string, right: string) {
   const a = Buffer.from(left);
   const b = Buffer.from(right);
@@ -265,6 +270,8 @@ async function authenticateMcpToken(raw: string, resource: string): Promise<Auth
       eq(oauthTokens.tokenHash, hashOpaqueToken(raw)),
       eq(oauthTokens.resource, resource),
       or(isNull(oauthTokens.grantId), eq(oauthGrants.resource, resource)),
+      // A revoked connection stops at once, even for an access token that escaped token revocation.
+      or(isNull(oauthTokens.grantId), isNull(oauthGrants.revokedAt)),
       gt(oauthTokens.expiresAt, now),
       isNull(oauthTokens.revokedAt),
       isNull(oauthClients.revokedAt),
@@ -399,8 +406,7 @@ export async function oauthPublicRoutes(app: FastifyInstance) {
   }));
 
   app.post("/oauth/mcp/delegate", async (req, reply) => {
-    const suppliedSecret = req.headers["x-kanera-mcp-secret"];
-    if (typeof suppliedSecret !== "string" || !safeEqual(suppliedSecret, env.MCP_INTERNAL_SECRET)) {
+    if (!isMcpServiceRequest(req.headers["x-kanera-mcp-secret"])) {
       throw unauthorized("invalid MCP service credential");
     }
     const body = z.object({
@@ -630,6 +636,17 @@ export async function oauthPublicRoutes(app: FastifyInstance) {
       // waits for the lock, observes revocation, and invalidates the whole family as required by
       // OAuth 2.1 instead of minting a second live refresh token.
       const rotation = await db.transaction(async (tx) => {
+        // Lock the grant before the token, in the same order DELETE /me/oauth-connections/:id takes
+        // them. Revocation then either commits first (seen here and refused) or waits for this
+        // rotation and revokes the tokens it minted; it can no longer slip between the two.
+        if (old.grantId) {
+          const [grant] = await tx.select({ revokedAt: oauthGrants.revokedAt }).from(oauthGrants)
+            .where(eq(oauthGrants.id, old.grantId)).for("update").limit(1);
+          if (!grant || grant.revokedAt) return { ok: false } as const;
+        }
+        const [owner] = await tx.select({ id: users.id }).from(users)
+          .where(and(eq(users.id, old.userId!), isNull(users.deletedAt))).limit(1);
+        if (!owner) return { ok: false } as const;
         const [locked] = await tx.select().from(oauthTokens).where(eq(oauthTokens.id, old.id)).for("update").limit(1);
         if (!locked || locked.revokedAt || locked.expiresAt <= new Date()) {
           if (locked) await tx.update(oauthTokens).set({ revokedAt: new Date() }).where(eq(oauthTokens.familyId, locked.familyId));
@@ -842,10 +859,16 @@ export async function oauthUserRoutes(app: FastifyInstance) {
     // revoke its owner's agent connections.
     if (req.auth.authKind !== "user") throw forbidden();
     const { id } = dto.uuidParams("id").parse(req.params);
-    const [grant] = await db.update(oauthGrants).set({ revokedAt: new Date(), updatedAt: new Date() })
-      .where(and(eq(oauthGrants.id, id), eq(oauthGrants.userId, req.auth.sub), isNull(oauthGrants.revokedAt))).returning();
+    // One transaction: the grant UPDATE holds the row lock that refresh rotation also takes, so a
+    // concurrent refresh cannot mint tokens between revoking the grant and revoking its tokens.
+    const grant = await db.transaction(async (tx) => {
+      const now = new Date();
+      const [revoked] = await tx.update(oauthGrants).set({ revokedAt: now, updatedAt: now })
+        .where(and(eq(oauthGrants.id, id), eq(oauthGrants.userId, req.auth.sub), isNull(oauthGrants.revokedAt))).returning();
+      if (revoked) await tx.update(oauthTokens).set({ revokedAt: now }).where(eq(oauthTokens.grantId, revoked.id));
+      return revoked;
+    });
     if (!grant) throw notFound("OAuth connection not found");
-    await db.update(oauthTokens).set({ revokedAt: new Date() }).where(eq(oauthTokens.grantId, grant.id));
     return reply.status(204).send();
   });
 }

@@ -880,6 +880,14 @@ export class DescriptionViewerComponent {
   private readonly resolvedLinks = signal<Record<string, ResolvedInternalLink>>({});
   private seenLinkRevision: number | null = null;
   private readonly resolvedGitHubLinks = signal<Record<string, ResolvedGitHubLink>>({});
+  /**
+   * URLs already sent for resolution. The resolve effects write the resolved maps, so they read
+   * them untracked and remember what they asked for: an unresolvable URL (or one the server
+   * canonicalises to a different key) is then asked about once, not on every write-triggered rerun.
+   * Link-revision refreshes re-resolve explicitly below.
+   */
+  private readonly requestedLinks = new Set<string>();
+  private readonly requestedGitHubLinks = new Set<string>();
   private readonly resolvedMentionUsers = signal<Record<string, MentionUser>>({});
   private copyResetTimer: number | null = null;
   private readonly diagramSources = computed(() => (this.diagrams() ? mermaidSources(this.visibleValue()) : []));
@@ -956,17 +964,21 @@ export class DescriptionViewerComponent {
     });
 
     effect(() => {
-      const resolved = this.resolvedLinks();
-      const urls = this.extractResolvableUrls(this.cleanHtml()).filter((url) => !resolved[url]);
-      if (!urls.length || !this.api) return;
+      const html = this.cleanHtml();
+      if (!this.api) return;
+      const resolved = untracked(() => this.resolvedLinks());
+      const urls = this.extractResolvableUrls(html).filter((url) => !resolved[url] && !this.requestedLinks.has(url));
+      if (!urls.length) return;
 
       const unique = [...new Set(urls)].slice(0, 50);
+      for (const url of unique) this.requestedLinks.add(url);
       void this.api.post<ResolveInternalLinksResponse>("/internal-links/resolve", { urls: unique })
         .then((response) => {
           if (!response.links || Object.keys(response.links).length === 0) return;
           this.resolvedLinks.update((links) => ({ ...links, ...response.links }));
         })
-        .catch(() => undefined);
+        // A failed request (offline) may be retried by the next change to the body.
+        .catch(() => { for (const url of unique) this.requestedLinks.delete(url); });
     });
 
     effect(() => {
@@ -995,20 +1007,24 @@ export class DescriptionViewerComponent {
     });
 
     effect(() => {
-      const resolved = this.resolvedGitHubLinks();
-      const urls = this.extractGitHubUrls(this.cleanHtml()).filter((url) => !resolved[url]);
-      if (!urls.length || !this.api) return;
+      const html = this.cleanHtml();
+      const workspaceId = this.workspaceId() ?? undefined;
+      if (!this.api) return;
+      const resolved = untracked(() => this.resolvedGitHubLinks());
+      const urls = this.extractGitHubUrls(html).filter((url) => !resolved[url] && !this.requestedGitHubLinks.has(url));
+      if (!urls.length) return;
 
       const unique = [...new Set(urls)].slice(0, 50);
+      for (const url of unique) this.requestedGitHubLinks.add(url);
       void this.api.post<ResolveGitHubLinksResponse>("/github-links/resolve", {
         urls: unique,
-        workspaceId: this.workspaceId() ?? undefined,
+        workspaceId,
       })
         .then((response) => {
           if (!response.links || Object.keys(response.links).length === 0) return;
           this.resolvedGitHubLinks.update((links) => ({ ...links, ...response.links }));
         })
-        .catch(() => undefined);
+        .catch(() => { for (const url of unique) this.requestedGitHubLinks.delete(url); });
     });
   }
 

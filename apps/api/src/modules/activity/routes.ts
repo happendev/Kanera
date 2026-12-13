@@ -6,7 +6,7 @@ import { db } from "../../db.js";
 import { assignedCardVisibility, assertBoardAccess } from "../../lib/access.js";
 import { fetchReactionsByComment } from "../../lib/comment-reactions.js";
 import { badRequest } from "../../lib/errors.js";
-import { signedAvatarUrl, signEmbeddedMediaUrls, withSignedDescriptionChange } from "../../lib/media-keys.js";
+import { signedAvatarUrl, signEmbeddedMediaUrls, withSignedDescriptionChange, boardMediaTenants } from "../../lib/media-keys.js";
 import { cardFeedSortPriority, compareCardFeedItems, feedAfterCursor } from "../../lib/card-feed.js";
 import { commentAuthorColumns } from "../../lib/comment-rows.js";
 
@@ -110,19 +110,20 @@ export async function activityRoutes(app: FastifyInstance) {
     ]);
 
     const reactionsMap = await fetchReactionsByComment(commentRows.map((c) => c.id));
+    const media = boardMediaTenants(access.clientId, req.auth.cid);
 
     const feed: dto.CardFeedItem[] = [
       ...activityRows
         .map(({ actorClientId, actorAvatarUrl, ...event }) => ({
           type: "activity" as const,
-          data: { ...withSignedDescriptionChange(event, req.auth.cid), actorAvatarUrl: signedAvatarUrl(actorClientId, actorAvatarUrl) },
+          data: { ...withSignedDescriptionChange(event, media), actorAvatarUrl: signedAvatarUrl(actorClientId, actorAvatarUrl) },
         })),
       ...commentRows.map(({ authorClientId, authorAvatarUrl, ...comment }) => ({
         type: "comment" as const,
         data: {
           ...comment,
           authorAvatarUrl: signedAvatarUrl(authorClientId, authorAvatarUrl),
-          body: signEmbeddedMediaUrls(comment.body, req.auth.cid) ?? comment.body,
+          body: signEmbeddedMediaUrls(comment.body, media) ?? comment.body,
           reactions: reactionsMap.get(comment.id) ?? [],
         },
       })),

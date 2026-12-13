@@ -28,6 +28,7 @@ import { notifyDependencyHandoffs, recordBlockersCleared, notifyDependencyAdded 
 import { env } from "../../env.js";
 import { requestScheduleRecheckForCards } from "../../lib/schedule-events.js";
 import type { CardRelationDirection } from "@kanera/shared/card-relations";
+import { boardMediaTenants } from "../../lib/media-keys.js";
 
 function oppositeDirection(direction: CardRelationDirection): CardRelationDirection {
   if (direction === "blocks") return "blocked_by";
@@ -146,7 +147,7 @@ export function cardRelationRoutes(app: FastifyInstance) {
         other: await record(other, card, oppositeDirection(body.direction)),
       };
       const effects = readyBefore
-        ? await runCardBlockedAutomations(tx, { cardIds: [stored.targetCardId], workspaceId: ctx.workspaceId, clientId: req.auth.cid, triggerActorId: req.auth.sub })
+        ? await runCardBlockedAutomations(tx, { cardIds: [stored.targetCardId], workspaceId: ctx.workspaceId, clientId: ctx.clientId, triggerActorId: req.auth.sub })
         : EMPTY_EFFECTS;
       // The card_blocked automations may have moved or completed either card; notifications and
       // the response describe the cards as committed, not as they were before the write.
@@ -173,7 +174,7 @@ export function cardRelationRoutes(app: FastifyInstance) {
       // relation is recorded without telling anyone they are blocked; reopening it later does not
       // re-announce either, matching the automations, which only fire on a real boundary. The same
       // goes for a card a card_blocked automation completed or archived in this very write.
-      if (stored.kind === "blocks") await emitBlockedByCountChanged([stored.targetCardId], req.auth.cid);
+      if (stored.kind === "blocks") await emitBlockedByCountChanged([stored.targetCardId], boardMediaTenants(ctx.clientId, req.auth.cid));
       if (stored.kind === "blocks" && !blocked.completedAt && !blocked.archivedAt) {
         // A failed notification must not turn a stored relation into an error response.
         await notifyDependencyAdded({
@@ -241,7 +242,8 @@ export function cardRelationRoutes(app: FastifyInstance) {
         payload: { relationId: relation.id, direction: relationDirectionFor(other.id, relation), otherCardId: card.id, otherCardKey: card.key },
       }) : null;
       const handoffs = await recordBlockersCleared(tx, { before, actorId: req.auth.sub });
-      const effects = await runCardUnblockedAutomations(tx, { handoffs, workspaceId: card.workspaceId, clientId: req.auth.cid, triggerActorId: req.auth.sub });
+      // Automation quota belongs to the board's organisation, not a cross-org guest's home org.
+      const effects = await runCardUnblockedAutomations(tx, { handoffs, workspaceId: card.workspaceId, clientId: ctx.clientId, triggerActorId: req.auth.sub });
       return { relation, otherCardId, activity, other, otherActivity, handoffs, effects };
     });
 
@@ -251,7 +253,7 @@ export function cardRelationRoutes(app: FastifyInstance) {
       .catch((err: unknown) => req.log.warn({ err }, "failed to send blockers-cleared notifications"));
     await emitAutomationEffects(removed.effects);
     await emitInternalLinksChanged({ cardIds: [card.id, removed.otherCardId], noteIds: [] });
-    if (removed.relation.kind === "blocks") await emitBlockedByCountChanged([removed.relation.targetCardId], req.auth.cid);
+    if (removed.relation.kind === "blocks") await emitBlockedByCountChanged([removed.relation.targetCardId], boardMediaTenants(ctx.clientId, req.auth.cid));
     return reply.code(204).send();
   });
 }

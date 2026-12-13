@@ -63,8 +63,9 @@ import { searchRoutes } from "./modules/search/routes.js";
 import { separatorRoutes } from "./modules/separators/routes.js";
 import { workspaceRoutes } from "./modules/workspaces/routes.js";
 import { setRealtimeLogger } from "./realtime/metrics.js";
-import { oauthPublicRoutes } from "./oauth/routes.js";
+import { isMcpServiceRequest, oauthPublicRoutes } from "./oauth/routes.js";
 import { initRedis } from "./redis.js";
+import { closeEvictionIo, setupEvictionIo } from "./realtime/io.js";
 
 declare module "@fastify/request-context" {
   interface RequestContextData {
@@ -284,10 +285,17 @@ export async function buildPublicApiServer(options: BuildPublicApiServerOptions 
     return true;
   };
 
-  app.addHook("preHandler", async (req, reply) => {
+  // onRequest, not preHandler: unauthenticated routes such as PUT /uploads/:token accept large
+  // bodies, and the IP limit must refuse a flood before Fastify buffers any of them.
+  app.addHook("onRequest", async (req, reply) => {
     // Docs and discovery helpers are unauthenticated, so protect them by client IP.
     // /metrics is exempt: it is token-gated (not IP-gated) and scraped on a fixed interval by Prometheus.
     if (req.method === "OPTIONS" || req.url === "/health" || req.url === "/metrics" || req.url.startsWith("/api/v1/")) return;
+    // The MCP service calls the delegation endpoint once per OAuth MCP request, from one container
+    // IP for every user combined; an IP bucket there would throttle the whole platform. Only a
+    // caller proving the internal secret skips it; the minted delegation token is then metered per
+    // credential under /api/v1 like any other agent request.
+    if (req.url.startsWith("/oauth/mcp/delegate") && isMcpServiceRequest(req.headers["x-kanera-mcp-secret"])) return;
     if (await checkRateLimit(`ip:${clientIpForRequest(req)}`, { limit: rateLimitOptions.ipLimitPerMinute, windowMs: rateLimitOptions.windowMs }, reply)) return reply;
   });
 
@@ -318,6 +326,10 @@ export async function buildPublicApiServer(options: BuildPublicApiServerOptions 
 
   app.addHook("onClose", async () => productAnalytics.shutdown());
   app.addHook("onClose", async () => rateLimiter?.close());
+  // This process holds no sockets, yet support-session ends, plan changes and membership removals
+  // made here must still evict sockets held by the app processes (see realtime/io.ts).
+  app.addHook("onReady", setupEvictionIo);
+  app.addHook("onClose", closeEvictionIo);
   app.get("/health", async () => ({ ok: true, service: "public-api" }));
   // Token-gated inside registerMetrics: this server is the internet-facing one, so /metrics must not be
   // anonymously scrapeable. It is registered before the /api/v1 rate-limit scope so scrapes are not throttled.

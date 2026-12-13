@@ -20,6 +20,7 @@ import type {
 } from "@kanera/shared/dto";
 import type { createBoardBody, createWorkspaceBody } from "@kanera/shared/dto";
 import type { createWebhookEndpointBody, updateWebhookEndpointBody } from "@kanera/shared/dto";
+import type { archiveListCardsBody, moveListCardsBody } from "@kanera/shared/dto";
 import type { WorkspaceTemplateId as SharedWorkspaceTemplateId } from "@kanera/shared/workspace-templates";
 import type {
   BulkCreateCardInput, ChecklistItemUpdate, CreateCardInput, CreateChecklistInput, CreateChecklistItemInput, CustomFieldValueInput,
@@ -30,7 +31,7 @@ import type { StartRunInput, UpdateRunInput } from "./resources/runs.js";
 import type { SearchInput } from "./resources/search.js";
 import type { ScheduleScope } from "./resources/work.js";
 import type { UpdateSeparatorInput } from "./resources/separators.js";
-import type { ReorderLaneResult } from "./resources/boards.js";
+import type { Lists, ReorderLaneResult } from "./resources/boards.js";
 import type { CreateWebhookEndpointInput, UpdateWebhookEndpointInput } from "./resources/webhook-endpoints.js";
 import type {
   CardRelationDirection, CreateBoardInput, CreateWorkspaceInput, LaneItemReference, Schedule, ScheduleAttention, WorkFilters, WorkScope, WorkSort, WorkspaceTemplateId,
@@ -150,3 +151,10 @@ type _UpdateRun = AssertAssignable<UpdateRunInput, z.input<typeof updateAgentRun
 // Webhook endpoints.
 type _CreateWebhookEndpoint = AssertAssignable<CreateWebhookEndpointInput, z.input<typeof createWebhookEndpointBody>>;
 type _UpdateWebhookEndpoint = AssertAssignable<UpdateWebhookEndpointInput, z.input<typeof updateWebhookEndpointBody>>;
+
+// Whole-list card actions. Zod strips unknown keys, so an SDK field the API does not read (the old
+// `atTop`) would be silently ignored; asserting strict key equality catches that as well.
+type MoveListCardsInput = Parameters<Lists["moveCards"]>[1];
+type _MoveListCards = AssertAssignable<MoveListCardsInput, z.input<typeof moveListCardsBody>>;
+type _MoveListCardsKeys = AssertAssignable<keyof MoveListCardsInput, keyof z.input<typeof moveListCardsBody>>;
+type _ArchiveListCardsKeys = AssertAssignable<"boardId", keyof z.input<typeof archiveListCardsBody>>;

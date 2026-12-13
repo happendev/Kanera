@@ -36,6 +36,7 @@ import { emitClearedCardReminders, type ClearedCardReminder } from "../../lib/ca
 import { captureUnblockedDependents, captureBlockedDependents, emitDependentsChanged, emitRelationNeighboursChanged } from "../../lib/card-relations.js";
 import { notifyDependencyHandoffs, type DependencyHandoff } from "../../lib/dependency-notifications.js";
 import type { AuthClaims } from "../../auth/plugin.js";
+import type { MediaTenants } from "../../lib/media-keys.js";
 
 const CARD_ASSIGNEE_MISTAKE_WINDOW_MS = 2 * 60 * 1000; // 2 minutes
 
@@ -433,7 +434,7 @@ export async function applyCardCompletion(
 /** Post-commit fanout for `applyCardCompletion`, including the queue audiences board rooms miss. */
 export async function emitCardCompletion(
   rows: readonly CardCompletionWrite[],
-  opts: { clientId: string; completed: boolean; mailer: Mailer; log: FastifyBaseLogger },
+  opts: { clientId: MediaTenants; completed: boolean; mailer: Mailer; log: FastifyBaseLogger },
 ): Promise<void> {
   for (const { card, activity, automationEffects, clearedReminders } of rows) {
     await emitToBoard(card.boardId, SERVER_EVENTS.CARD_UPDATED, { boardId: card.boardId, card: toWireCard(card, opts.clientId) });

@@ -10,6 +10,7 @@ import { replaceCardMentions } from "../../lib/mentions.js";
 import { emitToBoard } from "../../realtime/emit.js";
 import { selectCommentRow } from "./comment-queries.js";
 import { linkAttachmentsToComment } from "./route-support.js";
+import { type MediaTenants } from "../../lib/media-keys.js";
 
 /**
  * `PATCH /comments/:id`: rewrites the body and mentions, links any attachments and returns the
@@ -19,12 +20,15 @@ export async function updateComment({
   auth,
   commentId: id,
   card,
+  media,
   body,
   commentBody,
 }: {
   auth: AuthClaims;
   commentId: string;
   card: typeof cards.$inferSelect;
+  /** Organisations whose embedded media the returned and broadcast rows may sign. */
+  media: MediaTenants;
   body: dto.UpdateCommentBody;
   commentBody: string;
 }) {
@@ -51,7 +55,6 @@ export async function updateComment({
 
   if (body.attachmentIds && body.attachmentIds.length > 0) {
     await linkAttachmentsToComment({
-      clientId: auth.cid,
       attachmentIds: body.attachmentIds,
       cardId: card.id,
       boardId: card.boardId,
@@ -60,8 +63,8 @@ export async function updateComment({
     });
   }
 
-  const commentRow = await selectCommentRow(comment!.id, auth.cid);
-  await touchCardActivity(card.id, auth.cid);
+  const commentRow = await selectCommentRow(comment!.id, media);
+  await touchCardActivity(card.id, media);
   return { cardId: card.id, boardId: card.boardId, commentRow };
 }
 

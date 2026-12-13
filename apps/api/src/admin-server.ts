@@ -26,6 +26,7 @@ import mailerPlugin from "./lib/mailer-plugin.js";
 import { applyRateLimitHeaders, FixedWindowRateLimiter } from "./lib/rate-limit.js";
 import { helmetSecurityOptionsWithoutCsp, registerSecurityHeaderFallbacks } from "./lib/security-headers.js";
 import { initRedis } from "./redis.js";
+import { closeEvictionIo, setupEvictionIo } from "./realtime/io.js";
 
 declare module "@fastify/request-context" {
   interface RequestContextData {
@@ -81,6 +82,10 @@ export async function buildAdminServer(options: BuildAdminServerOptions = {}) {
   // Keyed by IP; throttles unauthenticated login, invite lookups and rejected refresh cookies.
   const loginRateLimiter = new FixedWindowRateLimiter();
   app.addHook("onClose", async () => loginRateLimiter.close());
+  // This process holds no sockets, yet support-session ends, plan changes and membership removals
+  // made here must still evict sockets held by the app processes (see realtime/io.ts).
+  app.addHook("onReady", setupEvictionIo);
+  app.addHook("onClose", closeEvictionIo);
 
   await app.register(fastifyRequestContext, {
     defaultStoreValues: (req) => ({

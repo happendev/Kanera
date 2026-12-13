@@ -6,6 +6,7 @@ import {
   boardMirrors,
   boards,
   cards,
+  clientMembers,
   clients,
   externalLinks,
   lists,
@@ -335,17 +336,33 @@ export async function listMirrorSourceBoards(auth: AuthClaims, targetBoardId: st
     .innerJoin(workspaces, eq(workspaces.id, boards.workspaceId))
     .innerJoin(clients, eq(clients.id, workspaces.clientId))
     .leftJoin(boardMembers, and(eq(boardMembers.boardId, boards.id), eq(boardMembers.userId, auth.sub)))
+    .leftJoin(clientMembers, and(eq(clientMembers.clientId, workspaces.clientId), eq(clientMembers.userId, auth.sub)))
     .leftJoin(standaloneBoardGroups, eq(standaloneBoardGroups.id, boards.standaloneGroupId))
     .where(and(
       eq(workspaces.boardLinkingEnabled, true),
+      // The picker discloses board, workspace, list and organisation names, so it follows the same
+      // live-organisation and active-membership rules as loadAccessibleBoards' explicit grants.
+      isNull(clients.suspendedAt),
+      isNull(clients.deletedAt),
       env.KANERA_DEPLOYMENT_MODE === "hosted" ? eq(clients.plan, "paid") : undefined,
       env.KANERA_DEPLOYMENT_MODE === "hosted" ? inArray(clients.billingStatus, PAID_BILLING_STATUSES) : undefined,
       isNull(boards.archivedAt),
       isNull(workspaces.archivedAt),
       sql`${boards.id} <> ${targetBoardId}`,
-      isOrgAdmin(auth)
-        ? or(eq(workspaces.clientId, auth.cid), eq(boardMembers.role, "editor"))
-        : eq(boardMembers.role, "editor"),
+      or(
+        isOrgAdmin(auth) ? eq(workspaces.clientId, auth.cid) : undefined,
+        and(
+          eq(boardMembers.role, "editor"),
+          // An assigned-items-only editor cannot read the whole board, so it cannot be a source.
+          eq(boardMembers.assignedItemsOnly, false),
+          // Same-org grants count only in the active organisation while the membership is active;
+          // a retained board row of a suspended/removed member is not guest access.
+          or(
+            and(eq(workspaces.clientId, auth.cid), isNull(clientMembers.suspendedAt), isNull(clientMembers.removedAt)),
+            isNull(clientMembers.userId),
+          ),
+        ),
+      ),
       // Creation still performs the authoritative locked checks. These matching predicates keep
       // stale, reverse, duplicate, and chained choices out of the target-first selector.
       notExists(db.select({ id: boardMirrors.id }).from(boardMirrors).where(eq(boardMirrors.targetBoardId, boards.id))),

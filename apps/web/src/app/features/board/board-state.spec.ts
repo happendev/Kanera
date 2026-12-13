@@ -4,7 +4,7 @@ import type { CardAttachmentRow, WireBoardMemberUser, WireCard, WireCardChecklis
 import type { Board, Card, CardCustomFieldValue, CardLabel, List } from "@kanera/shared/schema";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { OfflineBoardSnapshot } from "../../core/offline/offline-cache.service";
-import type { AppSocket } from "../../core/realtime/socket.service";
+import { SocketService, type AppSocket } from "../../core/realtime/socket.service";
 import { WorkspaceService } from "../../core/workspace/workspace.service";
 import { BoardSocketBridge } from "./board-socket-bridge";
 import { BoardState, type AnyCard } from "./board-state";
@@ -339,15 +339,20 @@ describe("BoardState realtime regressions", () => {
   let state: BoardState;
   let bridge: BoardSocketBridge;
   let workspaceService: { cacheLists: ReturnType<typeof vi.fn>; registerBoards: ReturnType<typeof vi.fn> };
+  let releaseRoom: ReturnType<typeof vi.fn>;
+  let sockets: { joinBoard: ReturnType<typeof vi.fn> };
 
   beforeEach(() => {
     workspaceService = { cacheLists: vi.fn(), registerBoards: vi.fn() };
+    releaseRoom = vi.fn();
+    sockets = { joinBoard: vi.fn(() => releaseRoom) };
 
     TestBed.configureTestingModule({
       providers: [
         BoardState,
         BoardSocketBridge,
         { provide: WorkspaceService, useValue: workspaceService },
+        { provide: SocketService, useValue: sockets },
       ],
     });
 
@@ -434,6 +439,29 @@ describe("BoardState realtime regressions", () => {
 
     expect(itemIds([state.cardById("card-a")!])).toEqual(["card-a", "separator-a", "separator-b"]);
     expect(itemIds([])).toEqual(["separator-a", "separator-b"]);
+  });
+
+  it("holds the board room through the ref-counted SocketService and never emits a raw leave", () => {
+    const socket = new SocketStub();
+
+    const detach = bridge.attach(socket.asSocket(), "board-1");
+    expect(sockets.joinBoard).toHaveBeenCalledWith("board-1");
+
+    detach();
+
+    // Another watcher (My Priorities, the app shell) may still hold this room; only the shared
+    // ref-count may decide to leave it.
+    expect(releaseRoom).toHaveBeenCalledTimes(1);
+    expect(socket.emit).not.toHaveBeenCalledWith("board:leave", "board-1");
+  });
+
+  it("leaves room membership alone when the caller manages the room", () => {
+    const socket = new SocketStub();
+
+    bridge.attach(socket.asSocket(), "board-1", { manageRoom: false })();
+
+    expect(sockets.joinBoard).not.toHaveBeenCalled();
+    expect(socket.emit).not.toHaveBeenCalledWith("board:leave", "board-1");
   });
 
   it("notifies after each successful board join", () => {

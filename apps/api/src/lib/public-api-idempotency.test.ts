@@ -78,3 +78,53 @@ void test("rejects reuse of an idempotency key for a different request", async (
   assert.equal(writes(), 1);
   await app.close();
 });
+
+void test("a rate-limited attempt is not replayed, so a retry with the same key runs", async () => {
+  const app = Fastify({ logger: false });
+  let calls = 0;
+  app.addHook("preHandler", async (req) => {
+    req.auth = { sub: "user-1", cid: "client-1", role: "member", apiKeyId: "key-1" };
+  });
+  registerPublicApiIdempotency(app, { redis: new MemoryRedis() as unknown as RedisClient });
+  registerErrorHandler(app, { service: "public-api" });
+  app.post("/items", async (_req, reply) => {
+    calls += 1;
+    // The organisation bucket is charged inside the handler, after the key was claimed.
+    if (calls === 1) return reply.status(429).send({ code: "RATE_LIMITED", message: "rate limit exceeded" });
+    return reply.status(201).send({ calls });
+  });
+  await app.ready();
+  const request = { method: "POST" as const, url: "/items", headers: { "idempotency-key": "retry-me" }, payload: { title: "x" } };
+
+  assert.equal((await app.inject(request)).statusCode, 429);
+  const retried = await app.inject(request);
+  assert.equal(retried.statusCode, 201);
+  assert.equal(retried.headers["idempotency-replayed"], undefined);
+  assert.equal(calls, 2);
+  await app.close();
+});
+
+void test("a pending claim expires within minutes, not with the 24-hour replay window", async () => {
+  const ttls: number[] = [];
+  const redis = new MemoryRedis();
+  const recording = {
+    set: (key: string, value: string, ...args: string[]) => {
+      const ex = args.indexOf("EX");
+      if (value.includes('"pending"') && ex >= 0) ttls.push(Number(args[ex + 1]));
+      return redis.set(key, value, ...args);
+    },
+    get: (key: string) => redis.get(key),
+    del: (key: string) => redis.del(key),
+  };
+  const app = Fastify({ logger: false });
+  app.addHook("preHandler", async (req) => {
+    req.auth = { sub: "user-1", cid: "client-1", role: "member", apiKeyId: "key-1" };
+  });
+  registerPublicApiIdempotency(app, { redis: recording as unknown as RedisClient });
+  app.post("/items", async (_req, reply) => reply.status(201).send({}));
+  await app.ready();
+  await app.inject({ method: "POST", url: "/items", headers: { "idempotency-key": "k" }, payload: {} });
+  assert.equal(ttls.length, 1);
+  assert.ok(ttls[0]! <= 300, `pending TTL was ${ttls[0]}s`);
+  await app.close();
+});

@@ -14,6 +14,7 @@ import { loadCardAttachmentContent, parseAttachmentContentVariant } from "./card
 import { removeCardAttachment } from "./card-attachment-remove.js";
 import { prepareCardUpload, storeCardAttachment } from "./card-attachment-store.js";
 import { setCardCover } from "./card-cover.js";
+import { boardMediaTenants } from "../../lib/media-keys.js";
 
 export { attachmentResponse } from "./card-attachments.js";
 export { removeCardAttachment } from "./card-attachment-remove.js";
@@ -111,6 +112,7 @@ export async function cardAttachmentRoutes(app: FastifyInstance, options: { expo
       workspaceId: ctx.workspaceId,
       actorId: req.auth.sub,
       mediaClientId: req.auth.cid,
+      media: boardMediaTenants(ctx.clientId, req.auth.cid),
       log: req.log,
     });
 

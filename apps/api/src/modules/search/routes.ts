@@ -14,6 +14,8 @@ import {
   boards,
   cardAttachments,
   cards,
+  clientMembers,
+  clients,
   comments,
   lists,
   notes,
@@ -49,23 +51,48 @@ async function buildAccessScope(claims: AuthClaims, requestedScope?: WorkScope):
   // pair to avoid multiplying pool demand for concurrent searches.
   const accessibleBoards = await loadAccessibleBoards(claims);
   const interactive = claims.authKind !== "apiKey" && claims.apiKeyKind !== "personal";
+  const workspaceKey = claims.authKind === "apiKey" && claims.apiKeyKind !== "personal";
+  // Workspace-level notes follow the same organisation context as assertWorkspaceAccess: only the
+  // active organisation, only while it is live, and only while the caller's own membership in it
+  // is active. A retained workspace_members row must not outlive a suspended/removed org membership.
+  const liveWorkspaceMembership = (extra: SQL) => db
+    .select({ id: workspaceMembers.workspaceId })
+    .from(workspaceMembers)
+    .innerJoin(workspaces, eq(workspaces.id, workspaceMembers.workspaceId))
+    .innerJoin(clients, eq(clients.id, workspaces.clientId))
+    .innerJoin(clientMembers, and(eq(clientMembers.clientId, workspaces.clientId), eq(clientMembers.userId, claims.sub)))
+    .where(and(
+      eq(workspaceMembers.userId, claims.sub),
+      eq(workspaces.clientId, claims.cid),
+      isNull(workspaces.archivedAt),
+      isNull(clients.suspendedAt),
+      isNull(clients.deletedAt),
+      isNull(clientMembers.suspendedAt),
+      isNull(clientMembers.removedAt),
+      extra,
+    ));
   const [memberWorkspaces, orgWorkspaces] = await Promise.all([
-    interactive ? db
-      .select({ id: workspaceMembers.workspaceId })
-      .from(workspaceMembers)
-      .innerJoin(workspaces, and(eq(workspaces.id, workspaceMembers.workspaceId), isNull(workspaces.archivedAt)))
-      .where(eq(workspaceMembers.userId, claims.sub)) : [],
+    interactive
+      ? liveWorkspaceMembership(sql`true`)
+      : workspaceKey && claims.apiKeyWorkspaceId
+        ? liveWorkspaceMembership(eq(workspaces.id, claims.apiKeyWorkspaceId))
+        : [],
     interactive && isOrgAdmin(claims) ? db
       .select({ id: workspaces.id })
       .from(workspaces)
-      .where(and(eq(workspaces.clientId, claims.cid), isNull(workspaces.archivedAt))) : [],
+      .innerJoin(clients, eq(clients.id, workspaces.clientId))
+      .where(and(
+        eq(workspaces.clientId, claims.cid),
+        isNull(workspaces.archivedAt),
+        isNull(clients.suspendedAt),
+        isNull(clients.deletedAt),
+      )) : [],
   ]);
   let workspaceIds: string[];
   // Personal keys mirror the owner's real reach, so they follow the normal-user path below with the
-  // owner's actual org-admin visibility. Only pinned workspace keys use the single-workspace scope.
-  if (claims.authKind === "apiKey" && claims.apiKeyKind !== "personal") {
-    workspaceIds = claims.apiKeyWorkspaceId ? [claims.apiKeyWorkspaceId] : [];
-  } else if (claims.apiKeyKind === "personal") {
+  // owner's actual org-admin visibility. Pinned workspace keys resolve only their own workspace,
+  // and only while it and its organisation are live and the key owner is still an active member.
+  if (claims.apiKeyKind === "personal") {
     workspaceIds = Array.from(new Set(
         accessibleBoards.filter((board) => board.canAccessWorkspace).map((board) => board.workspaceId),
       ));

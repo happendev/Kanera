@@ -43,6 +43,6 @@ export function cardMoveRoutes(app: FastifyInstance, options: { allowGlobalWorkL
     await emitCardMovedToBoard({ auth: req.auth, result });
     // Replay the move then its automation effects above; the HTTP response represents the final
     // state so optimistic callers cannot overwrite those effects with the intermediate card.
-    return toWireCard(result.finalCard, req.auth.cid);
+    return toWireCard(result.finalCard, result.media);
   });
 }

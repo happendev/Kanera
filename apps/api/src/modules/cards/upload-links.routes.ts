@@ -2,7 +2,7 @@ import { dto } from "@kanera/shared";
 import { getAllowedAttachmentExtension, inferAttachmentMimeType } from "@kanera/shared/attachments";
 import { cardAttachmentUploadLinks, oauthGrants, users, workspaceApiKeys } from "@kanera/shared/schema";
 import { and, eq, gt, isNull, lt } from "drizzle-orm";
-import type { FastifyInstance } from "fastify";
+import type { FastifyInstance, FastifyRequest } from "fastify";
 import { applyBearerAuthContext, type AuthClaims } from "../../auth/plugin.js";
 import { db } from "../../db.js";
 import { env } from "../../env.js";
@@ -84,19 +84,22 @@ export async function uploadLinkRoutes(app: FastifyInstance) {
 async function credentialStillLive(claims: AuthClaims): Promise<boolean> {
   const [user] = await db.select({ id: users.id }).from(users).where(and(eq(users.id, claims.sub), isNull(users.deletedAt))).limit(1);
   if (!user) return false;
-  const grantId = claims.agentGrantId ?? (claims.apiKeyId?.startsWith("oauth_grant_") ? claims.apiKeyId.slice("oauth_grant_".length) : undefined);
-  if (grantId) {
-    const [grant] = await db.select({ revokedAt: oauthGrants.revokedAt }).from(oauthGrants).where(eq(oauthGrants.id, grantId)).limit(1);
-    // A pre-grant OAuth token keys its bucket on a token family rather than a grant; there is no
-    // grant row to consult, and the 15-minute link lifetime bounds that case.
-    return !grant || grant.revokedAt === null;
+  // agentGrantId is set only for grant-bound OAuth tokens, so a missing row means the connection
+  // was deleted: fail closed. A pre-grant OAuth token keys apiKeyId on a token family rather than a
+  // grant; there is no grant row to consult, and the 15-minute link lifetime bounds that case.
+  if (claims.agentGrantId) {
+    const [grant] = await db.select({ revokedAt: oauthGrants.revokedAt }).from(oauthGrants).where(eq(oauthGrants.id, claims.agentGrantId)).limit(1);
+    return Boolean(grant && grant.revokedAt === null);
   }
+  if (claims.apiKeyId?.startsWith("oauth_grant_")) return true;
   if (claims.authKind === "apiKey" && claims.apiKeyId) {
     const [key] = await db.select({ id: workspaceApiKeys.id }).from(workspaceApiKeys).where(and(eq(workspaceApiKeys.id, claims.apiKeyId), isNull(workspaceApiKeys.revokedAt))).limit(1);
     return Boolean(key);
   }
   return true;
 }
+
+const UPLOAD_TOKEN = /^[A-Za-z0-9_-]{20,128}$/u;
 
 /**
  * The link itself is the credential, so this sits outside `/api/v1` and its bearer authentication.
@@ -107,9 +110,30 @@ export async function attachmentUploadRoutes(app: FastifyInstance) {
   app.removeAllContentTypeParsers();
   app.addContentTypeParser("*", { parseAs: "buffer", bodyLimit: env.ATTACHMENT_MAX_BYTES }, (_req, body, done) => done(null, body));
 
-  app.put("/uploads/:token", { bodyLimit: env.ATTACHMENT_MAX_BYTES }, async (req, reply) => {
+  // Fastify buffers the whole body before preHandler/handler run, so an unauthenticated PUT could
+  // otherwise pin up to ATTACHMENT_MAX_BYTES of RAM per request. Reject a malformed or dead token,
+  // and a declared Content-Length above the link's own cap, before any body byte is read. This is a
+  // read-only pre-check; the handler still claims the link atomically.
+  const preCheck = async (req: FastifyRequest) => {
     const { token } = req.params as { token: string };
-    if (!/^[A-Za-z0-9_-]{20,128}$/u.test(token)) throw notFound();
+    if (!UPLOAD_TOKEN.test(token)) throw notFound();
+    const [link] = await db
+      .select({ maxBytes: cardAttachmentUploadLinks.maxBytes })
+      .from(cardAttachmentUploadLinks)
+      .where(and(
+        eq(cardAttachmentUploadLinks.tokenHash, hashOpaqueToken(token)),
+        isNull(cardAttachmentUploadLinks.usedAt),
+        gt(cardAttachmentUploadLinks.expiresAt, new Date()),
+      ))
+      .limit(1);
+    if (!link) throw new AppError(404, "UPLOAD_LINK_INVALID", "upload link is invalid, expired, or already used; create a new one");
+    const declared = Number(req.headers["content-length"]);
+    if (Number.isFinite(declared) && declared > link.maxBytes) throw fileTooLargeError(link.maxBytes, declared);
+  };
+
+  app.put("/uploads/:token", { bodyLimit: env.ATTACHMENT_MAX_BYTES, onRequest: preCheck }, async (req, reply) => {
+    const { token } = req.params as { token: string };
+    if (!UPLOAD_TOKEN.test(token)) throw notFound();
     // Claim the link before doing any work: single use holds even for concurrent PUTs, and a failed
     // upload burns it (minting another is one call).
     const [link] = await db

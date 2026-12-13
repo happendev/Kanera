@@ -1113,13 +1113,13 @@ export const publicOpenApiDocument: Record<string, unknown> = {
       },
       CardAttachment: {
         type: "object",
-        required: ["id", "cardId", "fileName", "mimeType", "sizeBytes", "url", "createdAt"],
+        required: ["id", "cardId", "fileName", "mimeType", "byteSize", "url", "createdAt"],
         properties: {
           id: uuid,
           cardId: uuid,
           fileName: { type: "string" },
           mimeType: { type: "string" },
-          sizeBytes: { type: "integer" },
+          byteSize: { type: "integer" },
           url: { type: "string", format: "uri" },
           thumbnailUrl: nullable({ type: "string", format: "uri" }),
           coverImageUrl: nullable({ type: "string", format: "uri" }),

@@ -139,7 +139,7 @@ export async function boardRoutes(app: FastifyInstance) {
   app.get("/boards/:id/export", async (req) => {
     const { id } = dto.uuidParams("id").parse(req.params);
     const ctx = await assertBoardAccess(req.auth, id, "editor");
-    return buildBoardExportArchive(id, req.auth.cid, ctx.assignedItemsOnly ? req.auth.sub : undefined);
+    return buildBoardExportArchive(id, ctx.clientId, ctx.assignedItemsOnly ? req.auth.sub : undefined);
   });
 
   // Full custom-field values for every card on the board. The board-open payload only inlines

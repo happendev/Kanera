@@ -13,7 +13,7 @@ import { ensureBoardMembershipForUsers } from "../../lib/card-assignment.js";
 import { assertCardActive } from "../../lib/card-guards.js";
 import { blockedByCounts, emitRelationNeighboursChanged, lockWorkspaceRelations } from "../../lib/card-relations.js";
 import { badRequest, notFound } from "../../lib/errors.js";
-import { signedAvatarUrl } from "../../lib/media-keys.js";
+import { signedAvatarUrl, boardMediaTenants } from "../../lib/media-keys.js";
 import { emitRelocatedNotifications, relocateNotificationsForCard } from "../../lib/notifications.js";
 import { requestScheduleRecheckForBoards, requestScheduleRecheckForCards } from "../../lib/schedule-events.js";
 import { toWireCard } from "../../lib/wire-card.js";
@@ -191,6 +191,8 @@ export async function moveCardToBoard({
     fromBoardId,
     toBoardId: body.boardId,
     targetListId,
+    // Signs the card's embedded media for the destination board's organisation and the mover's.
+    media: boardMediaTenants(dstCtx.clientId, auth.cid),
     checklistAssignments,
     droppedAssigneeIds,
     updated,
@@ -215,6 +217,7 @@ export async function emitCardMovedToBoard({ auth, result }: { auth: AuthClaims;
     fromBoardId,
     toBoardId,
     targetListId,
+    media,
     checklistAssignments,
     droppedAssigneeIds,
     updated,
@@ -224,7 +227,7 @@ export async function emitCardMovedToBoard({ auth, result }: { auth: AuthClaims;
     automationEffects,
   } = result;
   await emitToBoard(fromBoardId, SERVER_EVENTS.CARD_DELETED, { boardId: fromBoardId, cardId: id });
-  const wireUpdated = toWireCard(updated!, auth.cid);
+  const wireUpdated = toWireCard(updated!, media);
   // The destination board has never seen this card, so the arrival carries its open-blocker
   // count; without it viewers there would show it unblocked until they reload.
   await emitToBoard(toBoardId, SERVER_EVENTS.CARD_CREATED, { boardId: toBoardId, card: wireUpdated, blockedByCount: (await blockedByCounts(db, [id])).get(id) ?? 0 });

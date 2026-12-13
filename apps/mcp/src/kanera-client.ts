@@ -68,6 +68,7 @@ export class KaneraClient {
   private readonly fetchImpl: typeof fetch;
   private phaseDepth = 0;
   private digest: string | null = null;
+  private mutationCount = 0;
 
   constructor(private readonly options: KaneraClientOptions) {
     this.baseUrl = new URL(options.baseUrl);
@@ -232,8 +233,23 @@ export class KaneraClient {
       // activity from other API-key traffic. It grants no capability and is never trusted for auth.
       "x-kanera-client": "mcp",
       ...(json ? { "content-type": "application/json" } : {}),
-      ...(mutation && this.options.idempotencyKey ? { "idempotency-key": this.options.idempotencyKey } : {}),
+      ...(mutation ? this.idempotencyHeader() : {}),
     };
+  }
+
+  /**
+   * One tool call may issue several writes (a create plus its relations, set_relations' deletes and
+   * posts). The public API binds a key to one request, so reusing the tool's key on every write made
+   * the second one a 409. Each write gets its own key derived from the tool's key and its position:
+   * tools issue their writes sequentially, so a retry of the same call re-derives the same keys and
+   * every completed step replays. The first write keeps the bare key, so single-write tools and
+   * keys already stored by earlier calls are unchanged.
+   */
+  private idempotencyHeader(): Record<string, string> {
+    const base = this.options.idempotencyKey;
+    if (!base) return {};
+    const index = this.mutationCount++;
+    return { "idempotency-key": index === 0 ? base : `${base}.${index}` };
   }
 
   private signal(): AbortSignal {

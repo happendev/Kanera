@@ -25,3 +25,7 @@ When an AI agent works on a card, its card activity now shows the work run by ru
 - [Editor] Shift+Enter line breaks no longer leave stray backslashes after saving
 - [AI agents] Google Antigravity and other MCP hosts no longer lose their Kanera connection when the sign-in token refreshes
 - [Mobile] PDF attachments open in the preview on Android phones instead of showing a broken-file icon
+- [Boards] Leaving a board no longer stops live updates in My priorities and the sidebar until you reload
+- [Boards] Guests from another organisation now see images inside card descriptions and comments
+- [Security] Removing a member, suspending an organisation or disconnecting an AI agent now takes effect everywhere immediately
+- [AI agents] Creating a card with relations, or setting relations, no longer fails with a conflict when the agent passes an idempotency key

@@ -1,5 +1,5 @@
 import "../test/setup.integration.js";
-import { activityEvents, boards, cardAssignees, cards, clientMembers, clients, comments, lists, notifications, oauthTokens, workspaceMembers, workspaces } from "@kanera/shared/schema";
+import { activityEvents, boards, cardAssignees, cards, clientMembers, clients, comments, lists, notifications, oauthGrants, oauthTokens, workspaceMembers, workspaces } from "@kanera/shared/schema";
 import { eq } from "drizzle-orm";
 import assert from "node:assert/strict";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
@@ -686,6 +686,14 @@ void test("revoking a token or a connection ends the whole grant", async () => {
     assert.notEqual((await delegation(second.access_token)).statusCode, 200);
     assert.equal((await refresh(second.refresh_token)).statusCode, 401);
     assert.equal((await connections()).length, 0);
+
+    // A revoked grant is authoritative on its own: tokens that escaped token revocation (the window
+    // a concurrent refresh used to exploit) can neither authenticate nor refresh.
+    const third = await connect();
+    const [thirdGrant] = await connections();
+    await db.update(oauthGrants).set({ revokedAt: new Date() }).where(eq(oauthGrants.id, thirdGrant!.id));
+    assert.notEqual((await delegation(third.access_token)).statusCode, 200);
+    assert.equal((await refresh(third.refresh_token)).statusCode, 401);
   } finally {
     await Promise.all([publicApi.close(), fixture.app.close()]);
   }

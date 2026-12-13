@@ -26,6 +26,13 @@ All notable changes to Kanera are documented here.
 - Shift+Enter line breaks no longer leave stray `\` characters after saving. Older text with stray backslashes is repaired the next time it's saved.
 - MCP hosts that leave out the `resource` parameter when refreshing an OAuth token, such as Google Antigravity, no longer disconnect when the access token expires.
 - PDF attachments now open in the preview where the browser has no built-in PDF viewer and showed a broken-file icon.
+- Leaving a board no longer stops live updates in My priorities or the sidebar for that board until the page is reloaded.
+- Removing someone from an organisation, suspending an organisation or ending a support session now also takes effect for workspace notes in search, the board-sync source picker, and connections the person already had open.
+- Removing an AI agent connection now stops it at once, even if it was refreshing its sign-in at the same moment.
+- Deleting an attachment a board guest uploaded now removes the file and its inline images, instead of leaving them behind.
+- Board guests from another organisation now see the host's images inside card descriptions and comments, along with images they uploaded themselves.
+- AI agents creating a card with relations, or setting a card's relations, no longer fail with a conflict when they pass an `idempotencyKey`.
+- SDK: `automations.executions()` now pages with `limit`/`offset` and returns the runs as an array (plus a new `iterateExecutions()`); `workspaces.get()` returns labels as `cardLabels`; the `Automation` type describes the real trigger fields; `lists.moveCards()` and `lists.archiveCards()` accept `boardId`, and `moveCards` no longer offers `atTop`, which the API never honoured; `notes.deleteAttachment()`, which the public API never served, is removed. The OpenAPI document now names an attachment's size `byteSize`, as the API returns it.
 
 ## [1.12.0] - 2026-12-07
 

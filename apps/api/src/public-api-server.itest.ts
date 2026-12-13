@@ -80,6 +80,29 @@ void test("public API keys are rate limited by API key id", async () => {
   }
 });
 
+void test("the MCP delegation endpoint is IP-limited only for callers without the MCP service secret", async () => {
+  const publicApi = await buildPublicApiServer({
+    enableWebhookDeliveryScheduler: false,
+    logger: false,
+    rateLimit: { ipLimitPerMinute: 1, windowMs: 60_000 },
+    uploadsDir: testUploadsDir("test-public-uploads"),
+  });
+  const delegate = (secret: string) => publicApi.inject({
+    method: "POST",
+    url: "/oauth/mcp/delegate",
+    headers: { "x-kanera-mcp-secret": secret },
+    payload: { token: `kanera_mcp_${"a".repeat(43)}`, resource: "https://mcp.example.test/mcp" },
+  });
+  try {
+    // Every OAuth MCP request arrives from the one MCP container IP; it must never share a bucket.
+    for (let i = 0; i < 3; i += 1) assert.notEqual((await delegate(process.env.MCP_INTERNAL_SECRET!)).statusCode, 429);
+    assert.notEqual((await delegate("wrong-secret")).statusCode, 429);
+    assert.equal((await delegate("wrong-secret")).statusCode, 429, "secret guessing stays IP-limited");
+  } finally {
+    await publicApi.close();
+  }
+});
+
 void test("failed public API key auth is rate limited by IP", async () => {
   const publicApi = await buildPublicApiServer({
     enableWebhookDeliveryScheduler: false,

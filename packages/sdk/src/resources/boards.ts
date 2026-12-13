@@ -130,11 +130,18 @@ export class Lists {
   constructor(private readonly ctx: ResourceContext) {}
 
   /** Archive every card in a list. Destructive; there is no bulk unarchive. */
-  archiveCards(listId: Uuid, options: CallOptions = {}): Promise<{ archived: number }> {
-    return this.ctx.http.patch(`/api/v1/lists/${listId}/cards/archive`, undefined, options);
+  /**
+   * Archive the list's cards. Lists are shared by every board in a workspace, so pass `boardId` to
+   * act on one board's cards as a board editor; without it the call needs workspace-admin authority
+   * and covers the list on every board.
+   */
+  archiveCards(listId: Uuid, options: { boardId?: Uuid } & CallOptions = {}): Promise<{ archived: number }> {
+    const { boardId, ...call } = options;
+    return this.ctx.http.patch(`/api/v1/lists/${listId}/cards/archive`, boardId ? { boardId } : {}, call);
   }
 
-  moveCards(listId: Uuid, body: { targetListId: Uuid; atTop?: boolean }, options: CallOptions = {}): Promise<{ moved: number }> {
+  /** Move the list's cards to another list. `boardId` scopes it to one board, as for {@link archiveCards}. */
+  moveCards(listId: Uuid, body: { targetListId: Uuid; boardId?: Uuid }, options: CallOptions = {}): Promise<{ moved: number }> {
     return this.ctx.http.post(`/api/v1/lists/${listId}/cards/move`, body, options);
   }
 

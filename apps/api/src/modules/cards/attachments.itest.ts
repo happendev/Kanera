@@ -380,6 +380,84 @@ void test("cross-org board guests receive host-owned attachment and cover media 
   assert.equal(coverDownload.statusCode, 200);
 });
 
+void test("deleting a guest-uploaded attachment removes the blob and inline references from the guest's tenant", async () => {
+  const { app, accessToken, board, card } = await setupCard();
+  const guestSignup = await app.inject({
+    method: "POST",
+    url: "/auth/signup",
+    payload: { orgName: "Guest Org", email: "attachment-uploader-guest@example.com", password: "Abc12345", displayName: "Guest" },
+  });
+  assert.equal(guestSignup.statusCode, 200);
+  const guest = guestSignup.json<{ accessToken: string; user: { id: string; clientId: string } }>();
+  await db.insert(boardMembers).values({ boardId: board.id, userId: guest.user.id, role: "editor" });
+  const guestAuth = { authorization: `Bearer ${guest.accessToken}` };
+
+  const upload = await app.inject({ method: "POST", url: `/cards/${card.id}/attachments?source=description`, headers: guestAuth, payload: svgForm("guest.svg") });
+  assert.equal(upload.statusCode, 201, upload.body);
+  const attachment = upload.json<{ id: string; url: string }>();
+  // Bytes stay under the uploader's tenant by design.
+  assert.match(new URL(attachment.url).pathname, new RegExp(`/media/${guest.user.clientId}/`));
+  const embedded = await app.inject({ method: "PATCH", url: `/cards/${card.id}`, headers: guestAuth, payload: { description: `Look\n\n![shot](${attachment.url})` } });
+  assert.equal(embedded.statusCode, 200, embedded.body);
+  assert.equal((await app.inject({ method: "GET", url: mediaPath(attachment.url) })).statusCode, 200);
+
+  // The host owner removes it: the guest-tenant blob and its inline reference must both go.
+  const removed = await app.inject({ method: "DELETE", url: `/cards/${card.id}/attachments/${attachment.id}`, headers: { authorization: `Bearer ${accessToken}` } });
+  assert.equal(removed.statusCode, 204, removed.body);
+  assert.equal((await app.inject({ method: "GET", url: mediaPath(attachment.url) })).statusCode, 404);
+  const [stored] = await db.select({ description: cards.description }).from(cards).where(eq(cards.id, card.id));
+  assert.equal(stored?.description?.includes(guest.user.clientId), false, stored?.description ?? "");
+});
+
+void test("a cross-org guest sees the host's inline images and their own, and nothing from other tenants", async () => {
+  const { app, accessToken, board, card } = await setupCard();
+  const hostAuth = { authorization: `Bearer ${accessToken}` };
+  const guestSignup = await app.inject({
+    method: "POST",
+    url: "/auth/signup",
+    payload: { orgName: "Guest Org", email: "inline-media-guest@example.com", password: "Abc12345", displayName: "Guest" },
+  });
+  assert.equal(guestSignup.statusCode, 200);
+  const guest = guestSignup.json<{ accessToken: string; user: { id: string; clientId: string } }>();
+  await db.insert(boardMembers).values({ boardId: board.id, userId: guest.user.id, role: "editor" });
+  const guestAuth = { authorization: `Bearer ${guest.accessToken}` };
+
+  const hostUpload = await app.inject({ method: "POST", url: `/cards/${card.id}/attachments?source=description`, headers: hostAuth, payload: svgForm("host.svg") });
+  assert.equal(hostUpload.statusCode, 201, hostUpload.body);
+  const guestUpload = await app.inject({ method: "POST", url: `/cards/${card.id}/attachments?source=description`, headers: guestAuth, payload: svgForm("guest.svg") });
+  assert.equal(guestUpload.statusCode, 201, guestUpload.body);
+  const hostUrl = hostUpload.json<{ url: string }>().url;
+  const guestUrl = guestUpload.json<{ url: string }>().url;
+  // A reference into an organisation neither party belongs to must never be signed for them.
+  const foreignPath = new URL(guestUrl).pathname.replace(guest.user.clientId, "00000000-0000-4000-8000-000000000000");
+  const markdown = `![host](${hostUrl})\n\n![guest](${guestUrl})\n\n![foreign](${foreignPath})`;
+  const imageUrls = (text: string) => [...text.matchAll(/!\[[^\]]*\]\(([^)\s]+)\)/gu)].map((match) => match[1]!);
+  const assertGuestView = async (text: string) => {
+    const [host, own, foreign] = imageUrls(text);
+    assert.equal((await app.inject({ method: "GET", url: mediaPath(new URL(host!, "http://x").toString()) })).statusCode, 200, `host image unsigned: ${host}`);
+    assert.equal((await app.inject({ method: "GET", url: mediaPath(new URL(own!, "http://x").toString()) })).statusCode, 200, `own image unsigned: ${own}`);
+    assert.equal(foreign, foreignPath);
+  };
+
+  // The guest pastes the host's signed URL; it is stored as a bare path like their own upload.
+  const edited = await app.inject({ method: "PATCH", url: `/cards/${card.id}`, headers: guestAuth, payload: { description: markdown } });
+  assert.equal(edited.statusCode, 200, edited.body);
+  await assertGuestView(edited.json<{ description: string }>().description);
+  const [stored] = await db.select({ description: cards.description }).from(cards).where(eq(cards.id, card.id));
+  for (const url of imageUrls(stored!.description!)) assert.equal(url.includes("?"), false, `stored signed URL: ${url}`);
+
+  const detail = await app.inject({ method: "GET", url: `/cards/${card.id}/detail`, headers: guestAuth });
+  assert.equal(detail.statusCode, 200, detail.body);
+  await assertGuestView(detail.json<{ card: { description: string } }>().card.description);
+
+  const comment = await app.inject({ method: "POST", url: `/cards/${card.id}/comments`, headers: guestAuth, payload: { body: markdown } });
+  assert.equal(comment.statusCode, 201, comment.body);
+  await assertGuestView(comment.json<{ body: string }>().body);
+  const listed = await app.inject({ method: "GET", url: `/cards/${card.id}/comments`, headers: guestAuth });
+  assert.equal(listed.statusCode, 200, listed.body);
+  await assertGuestView(listed.json<{ items: { body: string }[] }>().items[0]!.body);
+});
+
 void test("API key requests reject inline media that was not uploaded to Kanera", async () => {
   const { app, accessToken, workspace, list, board, card } = await setupCard();
 

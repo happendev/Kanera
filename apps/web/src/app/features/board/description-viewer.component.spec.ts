@@ -93,6 +93,28 @@ describe("DescriptionViewerComponent mentions", () => {
     expect(chip?.querySelector(".internal-link-hint")?.textContent).toBe("Launch - Todo");
   });
 
+  it("asks about each link once even when the server answers under a different key", async () => {
+    const boardId = "123e4567-e89b-12d3-a456-426614174000";
+    const cardId = "123e4567-e89b-12d3-a456-426614174001";
+    const href = `/b/${boardId}/c/${cardId}`;
+    // The server canonicalises the URL, so the requested key never appears as resolved. Each write
+    // used to re-trigger the tracked effect, which re-posted the still-"missing" URL indefinitely.
+    let calls = 0;
+    const post = vi.fn(async (_path: string, _body: unknown) => {
+      calls += 1;
+      return { links: { [`https://board.example.test${href}?v=${calls}`]: { kind: "card", title: "Other", href } } };
+    });
+
+    const { fixture } = await render(`See ${href} and ${href}`, { post } as Partial<ApiClient>);
+    for (let i = 0; i < 5; i += 1) {
+      await fixture.whenStable();
+      fixture.detectChanges();
+      await Promise.resolve();
+    }
+
+    expect(post.mock.calls.filter(([path]) => path === "/internal-links/resolve")).toHaveLength(1);
+  });
+
   it("renders a bare GitHub pull request URL as a resolved GitHub card", async () => {
     const href = "https://github.com/acme/kanera/pull/42";
     const post = vi.fn(async (path: string) => {

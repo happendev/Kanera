@@ -100,6 +100,32 @@ void test("revoking the creating key kills its outstanding upload links", async 
   }
 });
 
+void test("upload links refuse dead tokens and oversized bodies before reading them, without spending the link", async () => {
+  const { publicApi, cardId, key } = await seed("upload-link-precheck");
+  const writeKey = await key("write");
+  try {
+    const unknown = await publicApi.inject({ method: "PUT", url: `/uploads/${"x".repeat(40)}`, payload: Buffer.from("data") });
+    assert.equal(unknown.statusCode, 404);
+    assert.equal(unknown.json<{ code: string }>().code, "UPLOAD_LINK_INVALID");
+
+    const minted = await publicApi.inject({ method: "POST", url: `/api/v1/cards/${cardId}/attachments/upload-links`, headers: { authorization: `Bearer ${writeKey.secret}` }, payload: { fileName: "run.log" } });
+    assert.equal(minted.statusCode, 201, minted.body);
+    const path = new URL(minted.json<{ uploadUrl: string }>().uploadUrl).pathname;
+    await db.update(cardAttachmentUploadLinks).set({ maxBytes: 8 }).where(eq(cardAttachmentUploadLinks.cardId, cardId));
+
+    const oversized = await publicApi.inject({ method: "PUT", url: path, payload: Buffer.from("0123456789abcdef") });
+    assert.equal(oversized.statusCode, 400, oversized.body);
+    assert.equal(oversized.json<{ code: string }>().code, "FILE_TOO_LARGE");
+    const [link] = await db.select().from(cardAttachmentUploadLinks).where(eq(cardAttachmentUploadLinks.cardId, cardId));
+    assert.equal(link?.usedAt, null, "a declared-oversize request is refused before the link is claimed");
+
+    const fits = await publicApi.inject({ method: "PUT", url: path, payload: Buffer.from("short") });
+    assert.equal(fits.statusCode, 201, fits.body);
+  } finally {
+    await publicApi.close();
+  }
+});
+
 void test("the scratchpad is a personal-credential inbox on the public API", async () => {
   const { app, auth, publicApi, workspaceId, key } = await seed("scratchpad");
   const writeKey = await key("write");

@@ -14,7 +14,7 @@ import { resolveDueDatePatch, resolveStartDatePatch } from "../../lib/due-date.j
 import { badRequest, notFound } from "../../lib/errors.js";
 import { EMPTY_LINK_FANOUT, emitInternalLinksChanged, linkNeighbours, mergeLinkFanout, replaceInternalLinksForSource, type LinkFanout } from "../../lib/internal-links.js";
 import type { Mailer } from "../../lib/mailer.js";
-import { stripSignedEmbeddedMediaUrls } from "../../lib/media-keys.js";
+import { stripSignedEmbeddedMediaUrls, boardMediaTenants, type MediaTenants } from "../../lib/media-keys.js";
 import { replaceCardMentions } from "../../lib/mentions.js";
 import { requestScheduleRecheckForCards } from "../../lib/schedule-events.js";
 import { toWireCard } from "../../lib/wire-card.js";
@@ -33,6 +33,8 @@ type UpdatedCard = {
   hasDueDateUpdate: boolean;
   renamed: boolean;
   workspaceId: string;
+  /** Whose embedded media the description may sign: the board's organisation and the editor's. */
+  media: MediaTenants;
 };
 
 /**
@@ -48,7 +50,7 @@ export async function updateCard({ auth, card: loaded, ctx, body }: {
   const id = loaded.id;
   const description = body.description === undefined
     ? undefined
-    : stripSignedEmbeddedMediaUrls(body.description, auth.cid);
+    : stripSignedEmbeddedMediaUrls(body.description, boardMediaTenants(ctx.clientId, auth.cid));
   const hasDueDateUpdate = body.dueDateLocalDate !== undefined || body.dueDateSlot !== undefined;
   const timezone = hasDueDateUpdate ? await actorTimezone(auth.sub) : "UTC";
   const { card, previous: current, activity, linkFanout } = await db.transaction(async (tx) => {
@@ -174,15 +176,15 @@ export async function updateCard({ auth, card: loaded, ctx, body }: {
     return { card: card!, previous: current, activity, linkFanout };
   });
   const renamed = body.title !== undefined && body.title !== current.title;
-  return { card, previous: current, activity, linkFanout, hasDueDateUpdate, renamed, workspaceId: ctx.workspaceId };
+  return { card, previous: current, activity, linkFanout, hasDueDateUpdate, renamed, workspaceId: ctx.workspaceId, media: boardMediaTenants(ctx.clientId, auth.cid) };
 }
 
 /** Post-commit fanout for `updateCard`; returns the wire card the route responds with. */
 export async function emitUpdatedCard(
-  { card, previous: current, activity, linkFanout, hasDueDateUpdate, renamed, workspaceId }: UpdatedCard,
+  { card, previous: current, activity, linkFanout, hasDueDateUpdate, renamed, workspaceId, media }: UpdatedCard,
   { auth, mailer }: { auth: AuthClaims; mailer: Mailer },
 ) {
-  if (!activity) return toWireCard(card, auth.cid);
+  if (!activity) return toWireCard(card, media);
   const id = card.id;
   if (hasDueDateUpdate || card.startDateLocalDate !== current.startDateLocalDate) {
     await enqueueDueDateChangedEmails({
@@ -205,7 +207,7 @@ export async function emitUpdatedCard(
       nextStart: card.startDateLocalDate,
     });
   }
-  const wireCard = toWireCard(card, auth.cid);
+  const wireCard = toWireCard(card, media);
   await emitToBoard(current.boardId, SERVER_EVENTS.CARD_UPDATED, { boardId: current.boardId, card: wireCard });
   if ("status" in activity) await emitCoalescedCardActivityFeedItem(current.boardId, id, activity);
   else await emitCardActivityFeedItem(current.boardId, id, activity);

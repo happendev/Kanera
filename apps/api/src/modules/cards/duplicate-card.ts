@@ -35,7 +35,7 @@ import { shapeAttachmentMedia } from "../../lib/attachment-media.js";
 import { allocateCardKeys } from "../../lib/card-keys.js";
 import { emptyValueColumns, hasCustomFieldValue, type CustomFieldValueColumns } from "../../lib/custom-fields.js";
 import { badRequest } from "../../lib/errors.js";
-import { parseMediaReference, unsignedMediaUrl, withSignedMedia } from "../../lib/media-keys.js";
+import { parseMediaReference, unsignedMediaUrl, withSignedMedia, type MediaTenants } from "../../lib/media-keys.js";
 import { EMPTY_LINK_FANOUT, emitInternalLinksChanged, replaceInternalLinksForSource, type LinkFanout } from "../../lib/internal-links.js";
 import { replaceCardMentions } from "../../lib/mentions.js";
 import type { StorageProvider } from "../../lib/storage/index.js";
@@ -1000,9 +1000,12 @@ export async function emitDuplicatedCardIntoBoard({
   assigneeIds,
   customFieldValues,
   attachmentRows,
+  media,
 }: {
   actor: AuthClaims;
   boardId: string;
+  /** Organisations whose embedded media the copied description may sign. */
+  media: MediaTenants;
   card: typeof cards.$inferSelect;
   activity: ActivityEvent;
   labelIds: string[];
@@ -1010,7 +1013,7 @@ export async function emitDuplicatedCardIntoBoard({
   customFieldValues: DuplicateFieldValueRow[];
   attachmentRows: (typeof cardAttachments.$inferSelect)[];
 }) {
-  const wireCard = toWireCard(card, actor.cid);
+  const wireCard = toWireCard(card, media);
   await emitToBoard(boardId, SERVER_EVENTS.CARD_CREATED, { boardId, card: wireCard });
   await emitCardActivityFeedItem(boardId, card.id, activity);
 

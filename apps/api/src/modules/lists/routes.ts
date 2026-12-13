@@ -22,6 +22,7 @@ import { emitToBoard, emitToWorkspace } from "../../realtime/emit.js";
 import { captureBlockedDependents, emitBlockedByCountChanged, emitRelationNeighboursChanged, lockWorkspaceRelations, relationNeighbourIds } from "../../lib/card-relations.js";
 import { requestScheduleRecheckForCards } from "../../lib/schedule-events.js";
 import { emitLaneReordered, reorderLane } from "./reorder-lane.js";
+import { boardMediaTenants } from "../../lib/media-keys.js";
 
 // Reorder requests only need the anchor and its immediate neighbor. Keep this
 // as targeted indexed probes so large workspaces do not pay for a full list scan.
@@ -131,7 +132,7 @@ export async function listRoutes(app: FastifyInstance) {
     const { id } = dto.uuidParams("id").parse(req.params);
     const [current] = await db.select().from(lists).where(eq(lists.id, id)).limit(1);
     if (!current) throw notFound();
-    await assertWorkspaceAccess(req.auth, current.workspaceId, "admin");
+    const { clientId: workspaceClientId } = await assertWorkspaceAccess(req.auth, current.workspaceId, "admin");
     const listCards = await db.select({ id: cards.id }).from(cards).where(eq(cards.listId, id));
     const storage = await getStorageForClient(req.auth.cid);
     await deleteAttachmentFiles(storage, listCards.map((c) => c.id));
@@ -150,7 +151,7 @@ export async function listRoutes(app: FastifyInstance) {
       await requestScheduleRecheckForCards(tx, [...listCardIds]);
       await tx.delete(lists).where(eq(lists.id, id));
       const handoffs = await recordBlockersCleared(tx, { before, actorId: req.auth.sub });
-      const effects = await runCardUnblockedAutomations(tx, { handoffs, workspaceId: current.workspaceId, clientId: req.auth.cid, triggerActorId: req.auth.sub });
+      const effects = await runCardUnblockedAutomations(tx, { handoffs, workspaceId: current.workspaceId, clientId: workspaceClientId, triggerActorId: req.auth.sub });
       return { handoffs, effects, survivingDependents, neighbours };
     });
     await notifyDependencyHandoffs({ handoffs, mailer: app.mailer, webOrigin: env.WEB_ORIGIN })
@@ -167,7 +168,7 @@ export async function listRoutes(app: FastifyInstance) {
       payload: { name: current.name },
     });
     await emitToWorkspace(current.workspaceId, "list:deleted", { workspaceId: current.workspaceId, listId: id });
-    await emitBlockedByCountChanged(survivingDependents, req.auth.cid);
+    await emitBlockedByCountChanged(survivingDependents, boardMediaTenants(workspaceClientId, req.auth.cid));
     return reply.status(204).send();
   });
 
@@ -357,7 +358,7 @@ export async function listRoutes(app: FastifyInstance) {
       });
       return transition;
     });
-    await emitCardArchiveTransition(result, { clientId: req.auth.cid, mailer: app.mailer, log: req.log });
+    await emitCardArchiveTransition(result, { clientId: boardMediaTenants(clientId, req.auth.cid), mailer: app.mailer, log: req.log });
     return { archived: result.rows.length };
   });
 

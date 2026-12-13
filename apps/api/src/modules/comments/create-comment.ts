@@ -15,6 +15,7 @@ import { queueNotificationFanout } from "../../lib/notifications.js";
 import { emitToBoard } from "../../realtime/emit.js";
 import { selectCommentRow, selectCommentRows } from "./comment-queries.js";
 import { commentAttribution, linkAttachmentsToComment } from "./route-support.js";
+import { boardMediaTenants } from "../../lib/media-keys.js";
 
 type CardAccessContext = Awaited<ReturnType<typeof assertCardAccess>>;
 type BoardAccessContext = Awaited<ReturnType<typeof assertBoardAccess>>;
@@ -59,7 +60,6 @@ export async function createComment({
 
   if (body.attachmentIds && body.attachmentIds.length > 0) {
     await linkAttachmentsToComment({
-      clientId: auth.cid,
       attachmentIds: body.attachmentIds,
       cardId,
       boardId: card.boardId,
@@ -68,8 +68,9 @@ export async function createComment({
     });
   }
 
-  const selectedCommentRow = await selectCommentRow(comment.id, auth.cid);
-  await touchCardActivity(cardId, auth.cid);
+  const media = boardMediaTenants(ctx.clientId, auth.cid);
+  const selectedCommentRow = await selectCommentRow(comment.id, media);
+  await touchCardActivity(cardId, media);
 
   const commentCreatedActivity = await recordActivity(db, {
     boardId: card.boardId,
@@ -180,8 +181,9 @@ export async function bulkCreateComments({
     return results;
   });
 
-  const selectedRows = await selectCommentRows(created.map((entry) => entry.id), auth.cid);
-  for (const cardId of cardIds) await touchCardActivity(cardId, auth.cid);
+  const media = boardMediaTenants(boardAccess.clientId, auth.cid);
+  const selectedRows = await selectCommentRows(created.map((entry) => entry.id), media);
+  for (const cardId of cardIds) await touchCardActivity(cardId, media);
   return { boardId, created, selectedRows };
 }
 

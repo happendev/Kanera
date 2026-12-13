@@ -1,7 +1,7 @@
 import "../../test/setup.integration.js";
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { activityEvents, boardMembers, boardMirrors, boards, cards, clientMembers, directRealtimeOutbox, eventOutbox, externalLinks, lists, users } from "@kanera/shared/schema";
+import { activityEvents, boardMembers, boardMirrors, boards, cards, clientMembers, clients, directRealtimeOutbox, eventOutbox, externalLinks, lists, users } from "@kanera/shared/schema";
 import { and, eq, inArray } from "drizzle-orm";
 import { db } from "../../db.js";
 import { env } from "../../env.js";
@@ -507,9 +507,20 @@ void test("a member limited to assigned items cannot mirror the board out", asyn
   const discovery = await fixture.app.inject({ method: "GET", url: `/mirror-target-boards?sourceBoardId=${fixture.source.id}`, headers: guestAuth });
   assert.equal(discovery.statusCode, 403, discovery.body);
   assert.equal((await db.select().from(boardMirrors).where(eq(boardMirrors.sourceBoardId, fixture.source.id))).length, 0);
+  const sourceOptionIds = async () => {
+    const res = await fixture.app.inject({ method: "GET", url: `/mirror-source-boards?targetBoardId=${guestBoard!.id}`, headers: guestAuth });
+    assert.equal(res.statusCode, 200, res.body);
+    return res.json<{ sources: Array<{ id: string }> }>().sources.map((board) => board.id);
+  };
+  assert.equal((await sourceOptionIds()).includes(fixture.source.id), false, "restricted editors are not offered the board as a source");
 
   // Control: the same editor without the restriction may create it.
   await db.update(boardMembers).set({ assignedItemsOnly: false }).where(and(eq(boardMembers.boardId, fixture.source.id), eq(boardMembers.userId, guest.user.id)));
+  assert.equal((await sourceOptionIds()).includes(fixture.source.id), true);
+  // A suspended host organisation's boards drop out of the picker.
+  await db.update(clients).set({ suspendedAt: new Date() }).where(eq(clients.id, fixture.user.clientId));
+  assert.equal((await sourceOptionIds()).includes(fixture.source.id), false, "suspended organisations are not disclosed");
+  await db.update(clients).set({ suspendedAt: null }).where(eq(clients.id, fixture.user.clientId));
   const allowed = await fixture.app.inject({ method: "POST", url: `/boards/${fixture.source.id}/mirrors`, headers: guestAuth, payload });
   assert.equal(allowed.statusCode, 201, allowed.body);
 });

@@ -264,3 +264,18 @@ void test("a disabled admin cannot use an already-issued access token", async ()
   const after = await app.inject({ method: "GET", url: "/admin/orgs", headers: adminAuthHeader(accessToken) });
   assert.equal(after.statusCode, 401);
 });
+
+void test("a demoted superadmin loses superadmin routes on an already-issued access token", async () => {
+  const app = await buildAdminIntegrationServer();
+  const adminId = await createAdmin("demoted@test.local", "correct-password", "superadmin");
+  const { accessToken } = await loginAdmin(app, "demoted@test.local", "correct-password");
+
+  const before = await app.inject({ method: "GET", url: "/admin/admins", headers: adminAuthHeader(accessToken) });
+  assert.equal(before.statusCode, 200, before.body);
+
+  await db.update(adminUsers).set({ role: "staff" }).where(eq(adminUsers.id, adminId));
+
+  // The per-request account check uses the live role, not the token's.
+  const after = await app.inject({ method: "GET", url: "/admin/admins", headers: adminAuthHeader(accessToken) });
+  assert.equal(after.statusCode, 403);
+});

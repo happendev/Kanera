@@ -9,6 +9,7 @@ import { lockCardsForWrite } from "../../lib/card-write-lock.js";
 import { badRequest } from "../../lib/errors.js";
 import { clearNotificationsForComments } from "../../lib/notifications.js";
 import { emitToBoard } from "../../realtime/emit.js";
+import { boardMediaTenants } from "../../lib/media-keys.js";
 
 type CardAccessContext = Awaited<ReturnType<typeof assertCardAccess>>;
 type BoardAccessContext = Awaited<ReturnType<typeof assertBoardAccess>>;
@@ -33,7 +34,7 @@ export async function deleteComment({
     await tx.delete(comments).where(eq(comments.id, id));
     await clearNotificationsForComments(tx, [id]);
   });
-  await touchCardActivity(card.id, auth.cid);
+  await touchCardActivity(card.id, boardMediaTenants(ctx.clientId, auth.cid));
   await recordActivity(db, {
     boardId: card.boardId,
     workspaceId: ctx.workspaceId,
@@ -114,7 +115,7 @@ export async function bulkDeleteComments({
   });
 
   for (const cardId of new Set(rows.map((row) => row.card.id))) {
-    await touchCardActivity(cardId, auth.cid);
+    await touchCardActivity(cardId, boardMediaTenants(boardAccess.clientId, auth.cid));
   }
   return { boardId, commentIds, byId, deletedIds };
 }

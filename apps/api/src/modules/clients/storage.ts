@@ -19,6 +19,7 @@ import { getPlanUsage } from "../../lib/tier-limits.js";
 import { emitClientEntitlementsChanged } from "../../realtime/emit.js";
 import { removeCardAttachment } from "../cards/attachments.routes.js";
 import { removeNoteAttachment } from "../notes/routes.js";
+import { boardMediaTenants } from "../../lib/media-keys.js";
 
 type Totals = { bytes: number; count: number };
 
@@ -245,6 +246,7 @@ export async function clientStorageRoutes(app: FastifyInstance) {
         workspaceId: ctx.workspaceId,
         actorId: req.auth.sub,
         mediaClientId: clientId,
+        media: boardMediaTenants(ctx.clientId, req.auth.cid),
         log: req.log,
       });
       deletedCount += 1;
