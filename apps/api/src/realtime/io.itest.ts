@@ -8,8 +8,7 @@ import { eq } from "drizzle-orm";
 import { db } from "../db.js";
 import { buildIntegrationServer } from "../test/integration.js";
 import { emitBoardRebalancedToVisibleUsers, emitToWorkspace, emitToWorkspaceAdmins } from "./emit.js";
-
-type SignupResponse = { accessToken: string; user: { id: string; clientId: string } };
+import { signupOwner } from "../test/api-fixtures.js";
 
 async function listenWithRealtime() {
   const app = await buildIntegrationServer({ enableRealtime: true });
@@ -17,21 +16,6 @@ async function listenWithRealtime() {
   const address = app.server.address();
   if (!address || typeof address === "string") throw new Error("test server did not bind a TCP port");
   return { app, url: `http://127.0.0.1:${address.port}` };
-}
-
-async function signupOwner(app: Awaited<ReturnType<typeof listenWithRealtime>>["app"], email: string): Promise<SignupResponse> {
-  const signup = await app.inject({
-    method: "POST",
-    url: "/auth/signup",
-    payload: {
-      orgName: "Realtime Test",
-      email,
-      password: "Abc12345",
-      displayName: "Owner",
-    },
-  });
-  assert.equal(signup.statusCode, 200);
-  return signup.json<SignupResponse>();
 }
 
 async function createWorkspace(app: Awaited<ReturnType<typeof listenWithRealtime>>["app"], accessToken: string): Promise<{ id: string }> {
@@ -166,7 +150,7 @@ function noEvent(socket: Socket, event: string, timeoutMs = 150): Promise<void> 
 
 void test("workspace member removal disconnects the user's live sockets", async () => {
   const { app, url } = await listenWithRealtime();
-  const owner = await signupOwner(app, "socket-evict-owner@example.com");
+  const owner = await signupOwner(app, { orgName: "Realtime Test", email: "socket-evict-owner@example.com" });
   const workspace = await createWorkspace(app, owner.accessToken);
   const [member] = await insertTestUsers(db, {
       clientId: owner.user.clientId,
@@ -194,7 +178,7 @@ void test("workspace member removal disconnects the user's live sockets", async 
 
 void test("socket handshake uses the current org role instead of stale JWT role claims", async () => {
   const { app, url } = await listenWithRealtime();
-  const owner = await signupOwner(app, "socket-stale-role-owner@example.com");
+  const owner = await signupOwner(app, { orgName: "Realtime Test", email: "socket-stale-role-owner@example.com" });
   const workspace = await createWorkspace(app, owner.accessToken);
   const [member] = await insertTestUsers(db, {
       clientId: owner.user.clientId,
@@ -217,16 +201,16 @@ void test("socket handshake uses the current org role instead of stale JWT role 
 
 void test("cross-org board guests can join workspace presence without joining workspace event rooms", async () => {
   const { app, url } = await listenWithRealtime();
-  const owner = await signupOwner(app, "socket-guest-presence-owner@example.com");
+  const owner = await signupOwner(app, { orgName: "Realtime Test", email: "socket-guest-presence-owner@example.com" });
   const workspace = await createWorkspace(app, owner.accessToken);
   const [board] = await db
     .insert(boards)
     .values({ workspaceId: workspace.id, name: "Guest board", position: "1000.0000000000" })
     .returning();
   assert.ok(board);
-  const guest = await signupOwner(app, "socket-guest-presence-guest@external.test");
+  const guest = await signupOwner(app, { orgName: "Realtime Test", email: "socket-guest-presence-guest@external.test" });
   assert.notEqual(guest.user.clientId, owner.user.clientId);
-  const outsider = await signupOwner(app, "socket-guest-presence-outsider@external.test");
+  const outsider = await signupOwner(app, { orgName: "Realtime Test", email: "socket-guest-presence-outsider@external.test" });
   assert.notEqual(outsider.user.clientId, owner.user.clientId);
   await db.insert(boardMembers).values({ boardId: board.id, userId: guest.user.id, role: "editor" });
 
@@ -274,16 +258,16 @@ void test("cross-org board guests can join workspace presence without joining wo
 
 void test("board-visible workspace metadata reaches ordinary and restricted guests without leaking membership events", async () => {
   const { app, url } = await listenWithRealtime();
-  const owner = await signupOwner(app, "socket-guest-metadata-owner@example.com");
+  const owner = await signupOwner(app, { orgName: "Realtime Test", email: "socket-guest-metadata-owner@example.com" });
   const workspace = await createWorkspace(app, owner.accessToken);
   const [board] = await db
     .insert(boards)
     .values({ workspaceId: workspace.id, name: "Guest metadata", position: "1000.0000000000" })
     .returning();
   assert.ok(board);
-  const guest = await signupOwner(app, "socket-guest-metadata-member@external.test");
-  const restrictedGuest = await signupOwner(app, "socket-guest-metadata-restricted@external.test");
-  const outsider = await signupOwner(app, "socket-guest-metadata-outsider@external.test");
+  const guest = await signupOwner(app, { orgName: "Realtime Test", email: "socket-guest-metadata-member@external.test" });
+  const restrictedGuest = await signupOwner(app, { orgName: "Realtime Test", email: "socket-guest-metadata-restricted@external.test" });
+  const outsider = await signupOwner(app, { orgName: "Realtime Test", email: "socket-guest-metadata-outsider@external.test" });
   await db.insert(boardMembers).values([
     { boardId: board.id, userId: guest.user.id, role: "observer" },
     {
@@ -327,7 +311,7 @@ void test("board-visible workspace metadata reaches ordinary and restricted gues
 
 void test("board lifecycle events reach only users with board access", async () => {
   const { app, url } = await listenWithRealtime();
-  const owner = await signupOwner(app, "socket-board-lifecycle-owner@example.com");
+  const owner = await signupOwner(app, { orgName: "Realtime Test", email: "socket-board-lifecycle-owner@example.com" });
   const workspace = await createWorkspace(app, owner.accessToken);
   const [board] = await db
     .insert(boards)
@@ -352,7 +336,7 @@ void test("board lifecycle events reach only users with board access", async () 
     .returning();
   assert.ok(workspaceOnly);
   assert.ok(boardMember);
-  const guest = await signupOwner(app, "socket-board-lifecycle-guest@external.test");
+  const guest = await signupOwner(app, { orgName: "Realtime Test", email: "socket-board-lifecycle-guest@external.test" });
   await db.insert(workspaceMembers).values([
     { workspaceId: workspace.id, userId: workspaceOnly.id, role: "member" },
     { workspaceId: workspace.id, userId: boardMember.id, role: "member" },
@@ -405,7 +389,7 @@ void test("board lifecycle events reach only users with board access", async () 
 
 void test("board rebalance payloads are filtered to each user's visible boards", async () => {
   const { app, url } = await listenWithRealtime();
-  const owner = await signupOwner(app, "socket-board-rebalance-owner@example.com");
+  const owner = await signupOwner(app, { orgName: "Realtime Test", email: "socket-board-rebalance-owner@example.com" });
   const workspace = await createWorkspace(app, owner.accessToken);
   const [visibleBoard, hiddenBoard] = await db
     .insert(boards)
@@ -416,7 +400,7 @@ void test("board rebalance payloads are filtered to each user's visible boards",
     .returning();
   assert.ok(visibleBoard);
   assert.ok(hiddenBoard);
-  const guest = await signupOwner(app, "socket-board-rebalance-guest@external.test");
+  const guest = await signupOwner(app, { orgName: "Realtime Test", email: "socket-board-rebalance-guest@external.test" });
   await db.insert(boardMembers).values({ boardId: visibleBoard.id, userId: guest.user.id, role: "observer" });
 
   const ownerSocket = await connectSocket(url, owner.accessToken);
@@ -442,7 +426,7 @@ void test("board rebalance payloads are filtered to each user's visible boards",
 
 void test("workspace admin filtered events exclude ordinary workspace members", async () => {
   const { app, url } = await listenWithRealtime();
-  const owner = await signupOwner(app, "socket-admin-filter-owner@example.com");
+  const owner = await signupOwner(app, { orgName: "Realtime Test", email: "socket-admin-filter-owner@example.com" });
   const workspace = await createWorkspace(app, owner.accessToken);
   const [member] = await insertTestUsers(db, {
       clientId: owner.user.clientId,
@@ -471,7 +455,7 @@ void test("workspace admin filtered events exclude ordinary workspace members", 
 
 void test("board guests see presence only for members of their shared boards", async () => {
   const { app, url } = await listenWithRealtime();
-  const owner = await signupOwner(app, "socket-private-guest-presence-owner@example.com");
+  const owner = await signupOwner(app, { orgName: "Realtime Test", email: "socket-private-guest-presence-owner@example.com" });
   const workspace = await createWorkspace(app, owner.accessToken);
   const [board] = await db
     .insert(boards)
@@ -489,7 +473,7 @@ void test("board guests see presence only for members of their shared boards", a
   assert.ok(hiddenMember);
   await db.insert(workspaceMembers).values({ workspaceId: workspace.id, userId: hiddenMember.id, role: "member" });
 
-  const guest = await signupOwner(app, "socket-private-guest-presence-guest@external.test");
+  const guest = await signupOwner(app, { orgName: "Realtime Test", email: "socket-private-guest-presence-guest@external.test" });
   // The guest and owner share the board; the hidden member is only a workspace member. Board
   // membership is the access model, so the guest may see the owner's presence but not the hidden
   // member, who shares no board with them.
@@ -527,7 +511,7 @@ void test("board guests see presence only for members of their shared boards", a
 
 void test("socket handshake rejects suspended users", async () => {
   const { app, url } = await listenWithRealtime();
-  const owner = await signupOwner(app, "socket-suspended-owner@example.com");
+  const owner = await signupOwner(app, { orgName: "Realtime Test", email: "socket-suspended-owner@example.com" });
   const [member] = await insertTestUsers(db, {
       clientId: owner.user.clientId,
       clientRole: "member",
@@ -549,7 +533,7 @@ void test("socket handshake rejects suspended users", async () => {
 
 void test("self-leave reaches board and non-board tabs before disconnecting every departing session", async () => {
   const { app, url } = await listenWithRealtime();
-  const owner = await signupOwner(app, "leave-realtime-owner@example.com");
+  const owner = await signupOwner(app, { orgName: "Realtime Test", email: "leave-realtime-owner@example.com" });
   const workspace = await createWorkspace(app, owner.accessToken);
   const [board] = await db.insert(boards).values({ workspaceId: workspace.id, name: "Leave realtime", position: "1000" }).returning();
   const [member] = await insertTestUsers(db, { clientId: owner.user.clientId, email: "leave-realtime-member@example.com", passwordHash: "x", displayName: "Member" }).returning();

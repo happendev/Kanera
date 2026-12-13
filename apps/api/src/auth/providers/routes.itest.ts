@@ -13,6 +13,7 @@ import { env } from "../../env.js";
 import { productAnalytics, type ServerAnalyticsEvent } from "../../lib/product-analytics.js";
 import { buildIntegrationServer } from "../../test/integration.js";
 import type { ProviderProfile } from "./adapters.js";
+import { signupOwner } from "../../test/api-fixtures.js";
 
 // Drives the real begin → provider → callback → complete flow against a stub OAuth server (the
 // KANERA_TEST_OAUTH_ISSUER adapters). Failures caught here: login CSRF through a missing browser
@@ -105,9 +106,7 @@ async function signIn(app: FastifyInstance, provider: SignInProvider, profile: P
 }
 
 async function passwordSignup(app: FastifyInstance, email: string) {
-  const res = await app.inject({ method: "POST", url: "/auth/signup", payload: { orgName: "Acme", email, password: "Abc12345", displayName: "Owner" } });
-  assert.equal(res.statusCode, 200, res.body);
-  return res.json<{ accessToken: string; user: { id: string; clientId: string } }>();
+  return signupOwner(app, { email });
 }
 
 async function latestEmail(email: string, type: "account_security" | "email_verification") {

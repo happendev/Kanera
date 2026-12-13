@@ -8,6 +8,7 @@ import { db } from "../../db.js";
 import { env } from "../../env.js";
 import { buildIntegrationServer } from "../../test/integration.js";
 import { encryptSecret } from "../../lib/secrets.js";
+import { signupOwner } from "../../test/api-fixtures.js";
 
 type GitHubInstallationResponse = {
   accountLogin: string;
@@ -34,22 +35,6 @@ afterEach(() => {
   env.GITHUB_APP_CLIENT_SECRET = originalEnv.clientSecret;
   globalThis.fetch = originalFetch;
 });
-
-async function signupOwner(app: Awaited<ReturnType<typeof buildIntegrationServer>>, email: string) {
-  const signup = await app.inject({
-    method: "POST",
-    url: "/auth/signup",
-    payload: {
-      orgName: "GitHub Org",
-      email,
-      password: "Abc12345",
-      displayName: "GitHub Owner",
-    },
-  });
-
-  assert.equal(signup.statusCode, 200);
-  return signup.json() as { accessToken: string; user: { clientId: string } };
-}
 
 function configureHostedGitHubApp() {
   const { privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
@@ -103,7 +88,7 @@ function installGitHubFetchStub(requestedPaths: string[]) {
 
 void test("GitHub link resolver fetches public repositories and issues without an installation token", async () => {
   const app = await buildIntegrationServer();
-  const owner = await signupOwner(app, "github-link-resolve-public@example.com");
+  const owner = await signupOwner(app, { orgName: "GitHub Org", email: "github-link-resolve-public@example.com", displayName: "GitHub Owner" });
   const repoUrl = "https://github.com/acme/kanera";
   const issueUrl = "https://github.com/EPPlusSoftware/EPPlus/issues/2392";
   const releaseUrl = "https://github.com/EPPlusSoftware/EPPlus/releases/tag/v8.6.1";
@@ -201,7 +186,7 @@ void test("GitHub link resolver fetches public repositories and issues without a
 
 void test("hosted org admins can complete and disconnect their GitHub App installation", async () => {
   const app = await buildIntegrationServer();
-  const owner = await signupOwner(app, "hosted-github-install@example.com");
+  const owner = await signupOwner(app, { orgName: "GitHub Org", email: "hosted-github-install@example.com", displayName: "GitHub Owner" });
   configureHostedGitHubApp();
 
   const requestedPaths: string[] = [];
@@ -271,7 +256,7 @@ void test("hosted org admins can complete and disconnect their GitHub App instal
 
 void test("an organisation cannot bind a GitHub installation its authorizing user cannot see", async () => {
   const app = await buildIntegrationServer();
-  const owner = await signupOwner(app, "hosted-github-cross-tenant@example.com");
+  const owner = await signupOwner(app, { orgName: "GitHub Org", email: "hosted-github-cross-tenant@example.com", displayName: "GitHub Owner" });
   configureHostedGitHubApp();
   installGitHubFetchStub([]);
 
@@ -301,8 +286,8 @@ void test("an organisation cannot bind a GitHub installation its authorizing use
 
 void test("an installation already bound to another organisation cannot be rebound", async () => {
   const app = await buildIntegrationServer();
-  const first = await signupOwner(app, "hosted-github-first@example.com");
-  const second = await signupOwner(app, "hosted-github-second@example.com");
+  const first = await signupOwner(app, { orgName: "GitHub Org", email: "hosted-github-first@example.com", displayName: "GitHub Owner" });
+  const second = await signupOwner(app, { orgName: "GitHub Org", email: "hosted-github-second@example.com", displayName: "GitHub Owner" });
   configureHostedGitHubApp();
   installGitHubFetchStub([]);
 
@@ -330,7 +315,7 @@ void test("an installation already bound to another organisation cannot be rebou
 
 void test("hosted mode still blocks GitHub App credential bootstrap routes", async () => {
   const app = await buildIntegrationServer();
-  const owner = await signupOwner(app, "hosted-github-manifest@example.com");
+  const owner = await signupOwner(app, { orgName: "GitHub Org", email: "hosted-github-manifest@example.com", displayName: "GitHub Owner" });
   configureHostedGitHubApp();
 
   const createManifest = await app.inject({
@@ -364,8 +349,8 @@ void test("hosted mode still blocks GitHub App credential bootstrap routes", asy
  */
 void test("self-hosted: an organisation admin cannot replace or forget an app other organisations use", async () => {
   const app = await buildIntegrationServer();
-  const user = await signupOwner(app, "selfhost-github-user@example.com");
-  const other = await signupOwner(app, "selfhost-github-other@example.com");
+  const user = await signupOwner(app, { orgName: "GitHub Org", email: "selfhost-github-user@example.com", displayName: "GitHub Owner" });
+  const other = await signupOwner(app, { orgName: "GitHub Org", email: "selfhost-github-other@example.com", displayName: "GitHub Owner" });
   env.KANERA_DEPLOYMENT_MODE = "self_hosted";
   env.GITHUB_APP_ID = undefined;
   env.GITHUB_APP_SLUG = undefined;

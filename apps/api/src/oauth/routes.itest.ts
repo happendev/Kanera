@@ -9,6 +9,7 @@ import { db } from "../db.js";
 import { waitForNotificationFanoutForTests } from "../lib/notifications.js";
 import { hashOpaqueToken } from "../lib/tokens.js";
 import { buildIntegrationServer } from "../test/integration.js";
+import { signupOwner } from "../test/api-fixtures.js";
 
 const MCP_RESOURCE = "http://localhost:3002/mcp";
 
@@ -30,12 +31,7 @@ function form(values: Record<string, string>) {
 async function ownerFixture() {
   const app = await buildIntegrationServer();
   const suffix = randomUUID();
-  const signup = await app.inject({
-    method: "POST", url: "/auth/signup",
-    payload: { orgName: `Agent OAuth ${suffix}`, email: `agent-oauth-${suffix}@example.com`, password: "Abc12345", displayName: "Agent Owner" },
-  });
-  assert.equal(signup.statusCode, 200);
-  const auth = signup.json<{ accessToken: string; user: { id: string } }>();
+  const auth = await signupOwner(app, { orgName: `Agent OAuth ${suffix}`, email: `agent-oauth-${suffix}@example.com`, displayName: "Agent Owner" });
   const workspaceResponse = await app.inject({
     method: "POST", url: "/workspaces", headers: { authorization: `Bearer ${auth.accessToken}` }, payload: { name: "Agent workspace" },
   });
@@ -731,10 +727,7 @@ void test("revoking a token or a connection ends the whole grant", async () => {
     // The user removing the connection in Settings.
     const second = await connect();
     const [grant] = await connections();
-    const stranger = await fixture.app.inject({
-      method: "POST", url: "/auth/signup", payload: { orgName: "Stranger", email: `stranger-${randomUUID()}@example.com`, password: "Abc12345", displayName: "Stranger" },
-    });
-    const strangerAuth = { authorization: `Bearer ${stranger.json<{ accessToken: string }>().accessToken}` };
+    const { auth: strangerAuth } = await signupOwner(fixture.app, { orgName: "Stranger", email: `stranger-${randomUUID()}@example.com`, displayName: "Stranger" });
     assert.equal((await fixture.app.inject({ method: "DELETE", url: `/me/oauth-connections/${grant!.id}`, headers: strangerAuth })).statusCode, 404, "only the owner can remove it");
     assert.equal((await delegation(second.access_token)).statusCode, 200);
     assert.equal((await fixture.app.inject({ method: "DELETE", url: `/me/oauth-connections/${grant!.id}`, headers: user })).statusCode, 204);

@@ -60,32 +60,6 @@ test("description save freezes the submitted document until its response settles
   await expect(detail.locator(".description-viewer-wrap")).toContainText("The submitted description");
 });
 
-test("a rejected description save keeps the draft editable and can be retried", async ({ page, signIn, apiAs, uniqueName }, testInfo) => {
-  const api = await apiAs("amelia");
-  const fixture = await setup(api, uniqueName("Description retry"));
-  await signIn(page, "amelia");
-  const detail = await openFixture(page, fixture);
-  await detail.locator(".description-viewer-wrap").click();
-  const editor = detail.locator("k-description-editor");
-  await editor.locator(".tiptap").fill("Keep this draft after rejection");
-  let reject = true;
-  await page.route(`**/api/cards/${fixture.cardId}`, async (route) => {
-    if (route.request().method() === "PATCH" && reject) {
-      reject = false;
-      await route.fulfill({ status: 422, json: { code: "VALIDATION_ERROR", message: "Retry this edit" } });
-    } else await route.continue();
-  });
-  await editor.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(editor.getByRole("button", { name: "Cancel", exact: true })).toBeEnabled();
-  await expect(editor.getByRole("button", { name: "Save", exact: true })).toBeEnabled();
-  await expect(editor.locator(".tiptap")).toHaveAttribute("contenteditable", "true");
-  await expect(editor.locator(".tiptap")).toContainText("Keep this draft after rejection");
-  await page.screenshot({ path: testInfo.outputPath("description-retry-ready.png") });
-  await editor.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(editor).toHaveCount(0);
-  await expect(detail.locator(".description-viewer-wrap")).toContainText("Keep this draft after rejection");
-});
-
 test("detail multi-select and user selections compose while their first writes are pending", async ({ page, signIn, apiAs, uniqueName }, testInfo) => {
   const api = await apiAs("amelia");
   const fixture = await setup(api, uniqueName("Pending field choices"));

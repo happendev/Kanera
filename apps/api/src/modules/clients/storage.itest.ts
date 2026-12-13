@@ -10,15 +10,9 @@ import { db } from "../../db.js";
 import { env } from "../../env.js";
 import { unsignedMediaUrl } from "../../lib/media-keys.js";
 import { runStorageWarningSweep } from "../../lib/storage-warning.js";
-import { signupOwner } from "../../test/api-fixtures.js";
+import { signupOwner, textForm } from "../../test/api-fixtures.js";
 import { buildIntegrationServer } from "../../test/integration.js";
 import { insertTestUsers } from "../../test/user-fixtures.js";
-
-function textForm(fileName: string, body: string) {
-  const form = new FormData();
-  form.append("file", new Blob([body], { type: "text/plain" }), fileName);
-  return form;
-}
 
 async function setupOrg(seed: string) {
   const app = await buildIntegrationServer();

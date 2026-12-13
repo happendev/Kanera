@@ -234,9 +234,9 @@ E2Es were run. Preserve existing focused checks and use the isolated E2E runner 
 change:
 
 ```bash
-pnpm test:e2e -- board.spec.ts reconnect.spec.ts live-card-edits.spec.ts \
+pnpm test:e2e -- board.spec.ts reconciliation.spec.ts live-card-edits.spec.ts \
   shared-fields.spec.ts guest-access.spec.ts angular-state-races.spec.ts \
-  board-overview.spec.ts drag-and-drop.spec.ts lane-insert.spec.ts
+  board-navigation.spec.ts drag-and-drop.spec.ts
 ```
 
 For pagination, add coverage that places search/filter matches, selected cards and a deep-linked

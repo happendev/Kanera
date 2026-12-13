@@ -21,9 +21,9 @@ void test("offset pagination stops on a short page without an extra request", as
   let requests = 0;
   const iterator = paginateOffset<number>((limit, offset) => {
     requests += 1;
-    return Promise.resolve(offset === 0 ? [1, 2] : []);
+    return Promise.resolve([1, 2, 3].slice(offset, offset + limit));
   }, 2);
-  assert.deepEqual(await iterator.all(), [1, 2]);
+  assert.deepEqual(await iterator.all(), [1, 2, 3]);
   assert.equal(requests, 2);
 });
 

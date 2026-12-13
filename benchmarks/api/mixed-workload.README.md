@@ -97,7 +97,7 @@ pooled percentiles. Service logs, nginx configuration, image IDs, source patch a
 are saved beside them. This models a local HTTP/1.1 deployment: it does not establish production
 capacity, WAN/TLS/HTTP2 behavior, hosted billing performance, browser rendering or notification-email
 throughput. Real browser and webhook behavior is covered separately by `pnpm test:e2e --
-board.spec.ts reconnect.spec.ts shared-fields.spec.ts guest-access.spec.ts live-card-edits.spec.ts
+board.spec.ts reconciliation.spec.ts shared-fields.spec.ts guest-access.spec.ts live-card-edits.spec.ts
 public-api.spec.ts`.
 
 ## Warmed timing, CPU profiles and proxy experiments

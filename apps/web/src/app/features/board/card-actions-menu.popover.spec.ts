@@ -35,6 +35,7 @@ describe("CardQuickEditPopover assignee rollback", () => {
   it("toggles members optimistically and rolls back on failure", async () => {
     const api = { put: vi.fn(() => Promise.reject(new Error("nope"))), patch: vi.fn() };
     const state = boardState({ assigneeIdsForCard: vi.fn(() => ["user-1"]) } as Partial<BoardState>);
+    TestBed.overrideComponent(CardQuickEditPopover, { set: { template: "", imports: [] } });
     TestBed.configureTestingModule({
       imports: [CardQuickEditPopover],
       providers: [
@@ -65,6 +66,7 @@ describe("CardQuickEditPopover assignee rollback", () => {
         { userId: "user-2", displayName: "Ada", avatarUrl: null, role: "editor", source: "workspace" },
       ]),
     } as Partial<BoardState>);
+    TestBed.overrideComponent(CardQuickEditPopover, { set: { template: "", imports: [] } });
     TestBed.configureTestingModule({
       imports: [CardQuickEditPopover],
       providers: [

@@ -119,13 +119,7 @@ void test("merging a list threads one cursor so cross-board cards keep order wit
 
 void test("a guest editor can move all cards on their board without moving other boards' cards", async () => {
   const app = await buildIntegrationServer();
-  const ownerSignup = await app.inject({
-    method: "POST",
-    url: "/auth/signup",
-    payload: { orgName: "Bulk Move Host", email: "bulk-move-host@example.com", password: "Abc12345", displayName: "Host" },
-  });
-  assert.equal(ownerSignup.statusCode, 200);
-  const owner = ownerSignup.json<{ accessToken: string; user: { id: string } }>();
+  const owner = await signupOwner(app, { orgName: "Bulk Move Host", email: "bulk-move-host@example.com", displayName: "Host" });
   const workspaceResponse = await app.inject({
     method: "POST",
     url: "/workspaces",
@@ -135,13 +129,7 @@ void test("a guest editor can move all cards on their board without moving other
   assert.equal(workspaceResponse.statusCode, 201);
   const workspace = workspaceResponse.json<{ id: string }>();
 
-  const guestSignup = await app.inject({
-    method: "POST",
-    url: "/auth/signup",
-    payload: { orgName: "Guest Org", email: "bulk-move-guest@example.com", password: "Abc12345", displayName: "Guest" },
-  });
-  assert.equal(guestSignup.statusCode, 200);
-  const guest = guestSignup.json<{ accessToken: string; user: { id: string } }>();
+  const guest = await signupOwner(app, { orgName: "Guest Org", email: "bulk-move-guest@example.com", displayName: "Guest" });
 
   const [guestBoard, otherBoard] = await db.insert(boards).values([
     { workspaceId: workspace.id, name: "Guest board", position: "1000.0000000000" },
@@ -209,13 +197,7 @@ void test("a guest editor can move all cards on their board without moving other
 
 void test("a restricted editor bulk-moves and archives only cards assigned to them", async () => {
   const app = await buildIntegrationServer();
-  const ownerSignup = await app.inject({
-    method: "POST",
-    url: "/auth/signup",
-    payload: { orgName: "Restricted Host", email: "restricted-host@example.com", password: "Abc12345", displayName: "Host" },
-  });
-  assert.equal(ownerSignup.statusCode, 200);
-  const owner = ownerSignup.json<{ accessToken: string; user: { id: string } }>();
+  const owner = await signupOwner(app, { orgName: "Restricted Host", email: "restricted-host@example.com", displayName: "Host" });
   const workspaceResponse = await app.inject({
     method: "POST",
     url: "/workspaces",
@@ -225,13 +207,7 @@ void test("a restricted editor bulk-moves and archives only cards assigned to th
   assert.equal(workspaceResponse.statusCode, 201);
   const workspace = workspaceResponse.json<{ id: string }>();
 
-  const guestSignup = await app.inject({
-    method: "POST",
-    url: "/auth/signup",
-    payload: { orgName: "Restricted Guest Org", email: "restricted-guest@example.com", password: "Abc12345", displayName: "Guest" },
-  });
-  assert.equal(guestSignup.statusCode, 200);
-  const guest = guestSignup.json<{ accessToken: string; user: { id: string } }>();
+  const guest = await signupOwner(app, { orgName: "Restricted Guest Org", email: "restricted-guest@example.com", displayName: "Guest" });
 
   const [board] = await db.insert(boards).values({ workspaceId: workspace.id, name: "Board", position: "1000.0000000000" }).returning();
   assert.ok(board);

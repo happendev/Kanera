@@ -2,7 +2,7 @@ import type { APIResponse, Locator, Page } from "@playwright/test";
 import { webOrigin } from "./support/env";
 import { expect, test } from "./support/fixtures";
 import { SocketLink } from "./support/socket";
-import { cardTile, expectBoardLoaded, openCard } from "./support/ui";
+import { cardTile, expectBoardLoaded, openBoard, openCard } from "./support/ui";
 
 // Optimistic writes and their settlement must never undo state the viewer has since received. Each
 // test holds the viewer's own request at the browser boundary while a teammate's newer write lands
@@ -160,4 +160,63 @@ test("a disconnected board and Global Work converge on a public API edit after r
     await publicApi.dispose();
     expect.soft((await api.delete(`/api/me/api-keys/${key.id}`)).ok()).toBe(true);
   }
+});
+
+test("agent badges, My Cards and Team Cards recover updates missed during one outage", async ({ page, context, signIn, apiAs, testWorkspace, uniqueName }) => {
+  const link = await SocketLink.install(context);
+  const api = await apiAs("amelia");
+  const title = uniqueName("Agent recovery");
+  const created = await api.post(`/api/boards/${testWorkspace.boardId}/lists/${testWorkspace.lists.get("Backlog")!}/cards`, { data: { title } });
+  expect(created.ok()).toBeTruthy();
+  const card = await created.json() as { id: string };
+  await signIn(page, "amelia");
+  await openBoard(page, testWorkspace.boardName);
+  const badge = cardTile(page, title).locator(".card-agent-run");
+  await expect(badge).toHaveCount(0);
+  const started = await api.post(`/api/cards/${card.id}/agent-runs`, { data: { title: "Working" } });
+  expect(started.ok()).toBeTruthy();
+  const run = await started.json() as { id: string };
+  await expect(badge).toBeVisible();
+  const blocked = await api.patch(`/api/agent-runs/${run.id}`, { data: { status: "blocked" } });
+  expect(blocked.ok()).toBeTruthy();
+  await expect(badge).toHaveClass(/is-blocked/);
+  // Cut all three open views together so recovery only waits for one reconnect watchdog.
+  const lenses = [];
+  for (const lens of ["my", "team"] as const) {
+    // Team Cards excludes the viewer; use a real teammate assignment for that lens.
+    const assigneeApi = await apiAs(lens === "team" ? "priya" : "amelia");
+    const assigneeResponse = await assigneeApi.get("/api/me");
+    expect(assigneeResponse.ok()).toBe(true);
+    const assignee = await assigneeResponse.json() as { id: string };
+    const title = uniqueName(`Foreground ${lens} work`);
+    const created = await api.post(`/api/boards/${testWorkspace.boardId}/lists/${testWorkspace.lists.get("Backlog")!}/cards`, {
+      data: { title, assigneeIds: [assignee.id] },
+    });
+    expect(created.ok()).toBe(true);
+    const card = await created.json() as { id: string };
+    const work = await context.newPage();
+    await work.goto(`/${lens}-cards`);
+    const cardTitle = (value: string) => work.getByText(value, { exact: true }).first();
+    await expect(cardTitle(title)).toBeVisible();
+    // A live edit proves the realtime subscription is up before it is cut.
+    const liveTitle = `${title} live`;
+    expect((await api.patch(`/api/cards/${card.id}`, { data: { title: liveTitle } })).ok()).toBe(true);
+    await expect(cardTitle(liveTitle)).toBeVisible();
+
+    lenses.push({ card, cardTitle, title, liveTitle });
+  }
+  await link.cut();
+  await expect.poll(() => link.refusedAttempts).toBeGreaterThan(0);
+  const ended = await api.patch(`/api/agent-runs/${run.id}`, { data: { status: "succeeded" } });
+  expect(ended.ok()).toBeTruthy();
+  for (const view of lenses) {
+    const changed = await api.patch(`/api/cards/${view.card.id}`, { data: { title: `${view.title} recovered` } });
+    expect(changed.ok()).toBe(true);
+  }
+  await page.waitForTimeout(1_000);
+  await expect(badge).toBeVisible();
+  for (const view of lenses) await expect(view.cardTitle(view.liveTitle)).toBeVisible();
+  link.restore();
+  await expect(badge).toHaveCount(0, { timeout: 30_000 });
+  for (const view of lenses) await expect(view.cardTitle(`${view.title} recovered`)).toBeVisible({ timeout: 30_000 });
 });

@@ -1,6 +1,6 @@
 # Browser E2E suite
 
-Run `pnpm test:e2e` from the repository root, or pass spec names after `--` to run a subset (`pnpm test:e2e -- guest-access reconnect`). Everything after `--` is forwarded to `playwright test`, so `-g "<title>"` and `--repeat-each 3` work too.
+Run `pnpm test:e2e` from the repository root, or pass spec names after `--` to run a subset (`pnpm test:e2e -- guest-access reconciliation`). Everything after `--` is forwarded to `playwright test`, so `-g "<title>"` and `--repeat-each 3` work too.
 
 The runner:
 
@@ -113,7 +113,7 @@ Rules that keep results trustworthy:
 - **Wait for data, not for a route.** Use `expectBoardLoaded(page, name)`: the board `h1` appears only once the board has loaded. `k-board` and the page header render before the access check, so a denied user passes a check on either of them.
 - **Own the state you change.** A test that revokes access, deletes something, or changes shared settings creates its own board, card, or field first. It must not depend on which spec ran before it.
 - **Unique names are not cleanup.** Use `testWorkspace` for ordinary board behavior; keep explicit `finally` cleanup for personal keys, reminders and webhook receivers. Remove webhook subscriptions before closing a local receiver. If historical state cannot be created through today's API, scope direct database setup to test-owned IDs in the fixed E2E Docker project; never depend on demo content to manufacture it.
-- **Prove the negative before relying on it.** If a test disconnects something, assert that the disconnection happened, as `reconnect.spec.ts` does with `refusedAttempts` and a bounded check that nothing arrived.
+- **Prove the negative before relying on it.** If a test disconnects something, assert that the disconnection happened, as `reconciliation.spec.ts` does with `refusedAttempts` and a bounded check that nothing arrived.
 - **Check a new assertion can fail.** When adding a check for a bug, run it once against the unfixed behaviour and confirm it fails.
 - **Mind the lane render cap.** A lane mounts only its first 15 cards (`INITIAL_RENDER_CAP` in `list.component.ts`). Tests that exercise crowded lanes must create that volume themselves; a later tile can be in state but not in an observing page's DOM. Assert late tiles with `expectCardTileMounted(page, title, listId?)`. Do not remove crowded-lane or pagination coverage when simplifying fixtures.
 - **Coverage map.** Update `COVERAGE.md` only when test coverage changes, with one short summary per spec. Keep run history and pass/fail results out of it.

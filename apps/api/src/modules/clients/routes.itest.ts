@@ -13,24 +13,10 @@ import { hashPassword } from "../../auth/password.js";
 import { setStripeClientForTests } from "../../lib/billing.js";
 import { buildIntegrationServer } from "../../test/integration.js";
 import { hashOpaqueToken } from "../../lib/tokens.js";
+import { signupOwner } from "../../test/api-fixtures.js";
 
-async function signupOwner(app: Awaited<ReturnType<typeof buildIntegrationServer>>, email: string, orgName: string) {
-  const signup = await app.inject({
-    method: "POST",
-    url: "/auth/signup",
-    payload: {
-      orgName,
-      email,
-      password: "Abc12345",
-      displayName: orgName,
-    },
-  });
-
-  assert.equal(signup.statusCode, 200);
-  const body = signup.json() as {
-    accessToken: string;
-    user: { id: string; clientId: string; email: string; displayName: string; deploymentMode: "self_hosted" | "hosted" };
-  };
+async function signupClientOwner(app: Awaited<ReturnType<typeof buildIntegrationServer>>, email: string, orgName: string) {
+  const body = await signupOwner(app, { orgName, email, displayName: orgName });
   assert.equal(body.user.deploymentMode, env.KANERA_DEPLOYMENT_MODE);
   return body;
 }
@@ -87,7 +73,7 @@ void test("one identity can create multiple independently billed organisations",
   await withHostedMode(async () => {
     const app = await buildIntegrationServer();
     try {
-      const initial = await signupOwner(app, "multi-org-creator@example.com", "First organisation");
+      const initial = await signupClientOwner(app, "multi-org-creator@example.com", "First organisation");
       const firstAdditional = await app.inject({
         method: "POST",
         url: "/clients",
@@ -193,7 +179,7 @@ async function waitForUserDirectOutboxEvent(userId: string, eventType: keyof Ser
 void test("standalone board group names create, reuse, and remove implicit groups with tenant-safe board assignment", async () => {
   const app = await buildIntegrationServer();
   try {
-    const owner = await signupOwner(app, "standalone-groups-owner@example.com", "Grouped Org");
+    const owner = await signupClientOwner(app, "standalone-groups-owner@example.com", "Grouped Org");
     const auth = { authorization: `Bearer ${owner.accessToken}` };
     const member = await signupOrgMember(app, owner.user.clientId, "standalone-groups-member@example.com");
     const [standaloneWorkspace, standardWorkspace] = await db.insert(workspaces).values([
@@ -211,7 +197,7 @@ void test("standalone board group names create, reuse, and remove implicit group
     const standardRejected = await app.inject({ method: "PATCH", url: `/clients/me/standalone-boards/${standardBoard!.id}/group`, headers: auth, payload: { groupTitle: "Product" } });
     assert.equal(standardRejected.statusCode, 400);
 
-    const other = await signupOwner(app, "standalone-groups-other@example.com", "Other Org");
+    const other = await signupClientOwner(app, "standalone-groups-other@example.com", "Other Org");
     const crossTenantRejected = await app.inject({ method: "PATCH", url: `/clients/me/standalone-boards/${standaloneBoard!.id}/group`, headers: { authorization: `Bearer ${other.accessToken}` }, payload: { groupTitle: "Product" } });
     assert.equal(crossTenantRejected.statusCode, 404);
 
@@ -256,8 +242,8 @@ void test("standalone board group names create, reuse, and remove implicit group
 
 void test("enabling org push generates one shared VAPID config and reuses it across organisations", async () => {
   const app = await buildIntegrationServer();
-  const first = await signupOwner(app, "owner-one@example.com", "Acme");
-  const second = await signupOwner(app, "owner-two@example.com", "Beta");
+  const first = await signupClientOwner(app, "owner-one@example.com", "Acme");
+  const second = await signupClientOwner(app, "owner-two@example.com", "Beta");
 
   const before = await app.inject({
     method: "GET",
@@ -350,7 +336,7 @@ void test("hosted mode bootstraps push messaging for existing and new organisati
     assert.ok(storedConfig?.vapidPublicKey);
     assert.ok(storedConfig?.vapidPrivateKey);
 
-    const owner = await signupOwner(app, "hosted-push-owner@example.com", "Hosted Push Org");
+    const owner = await signupClientOwner(app, "hosted-push-owner@example.com", "Hosted Push Org");
     const [newClient] = await db.select().from(clients).where(eq(clients.id, owner.user.clientId)).limit(1);
     assert.equal(newClient?.pushEnabled, true);
 
@@ -399,7 +385,7 @@ void test("hosted mode bootstraps push messaging for existing and new organisati
 void test("hosted admins can start Stripe Checkout without changing the billed interval before payment", async () => {
   await withHostedStripe(async () => {
     const app = await buildIntegrationServer();
-    const owner = await signupOwner(app, "billing-owner@example.com", "Billing Org");
+    const owner = await signupClientOwner(app, "billing-owner@example.com", "Billing Org");
 
     await insertTestUsers(db, {
       clientId: owner.user.clientId,
@@ -463,7 +449,7 @@ void test("hosted admins can start Stripe Checkout without changing the billed i
 void test("hosted billing summary exposes pricing, status, period, Stripe flags, and active seat count", async () => {
   await withHostedMode(async () => {
     const app = await buildIntegrationServer();
-    const owner = await signupOwner(app, "billing-me-owner@example.com", "Billing Me Org");
+    const owner = await signupClientOwner(app, "billing-me-owner@example.com", "Billing Me Org");
     await insertOrgUser(owner.user.clientId, "billing-me-active@example.com");
     await insertOrgUser(owner.user.clientId, "billing-me-suspended@example.com", "member", { suspendedAt: new Date() });
     const periodEnd = new Date("2026-07-01T00:00:00.000Z");
@@ -512,7 +498,7 @@ void test("hosted billing summary exposes pricing, status, period, Stripe flags,
 void test("billing summary and checkout reject non-admins and self-hosted billing", async () => {
   await withHostedStripe(async () => {
     const app = await buildIntegrationServer();
-    const owner = await signupOwner(app, "billing-member-owner@example.com", "Billing Member Org");
+    const owner = await signupClientOwner(app, "billing-member-owner@example.com", "Billing Member Org");
     const member = await signupOrgMember(app, owner.user.clientId, "billing-member@example.com");
 
     const summary = await app.inject({
@@ -535,7 +521,7 @@ void test("billing summary and checkout reject non-admins and self-hosted billin
   env.KANERA_DEPLOYMENT_MODE = "self_hosted";
   try {
     const app = await buildIntegrationServer();
-    const owner = await signupOwner(app, "billing-selfhosted-owner@example.com", "Billing Self Hosted Org");
+    const owner = await signupClientOwner(app, "billing-selfhosted-owner@example.com", "Billing Self Hosted Org");
     const summary = await app.inject({
       method: "GET",
       url: "/billing/me",
@@ -556,7 +542,7 @@ function emptyStripeList() {
 void test("checkout validates input, Stripe configuration, existing customer reuse, metadata, URLs, and missing URL", async () => {
   await withHostedStripe(async () => {
     const app = await buildIntegrationServer();
-    const owner = await signupOwner(app, "checkout-edges-owner@example.com", "Checkout Edges Org");
+    const owner = await signupClientOwner(app, "checkout-edges-owner@example.com", "Checkout Edges Org");
     await db.update(clients).set({ stripeCustomerId: "cus_existing" }).where(eq(clients.id, owner.user.clientId));
 
     const invalid = await app.inject({
@@ -622,7 +608,7 @@ void test("checkout validates input, Stripe configuration, existing customer reu
     env.STRIPE_SECRET_KEY = "";
     try {
       const app = await buildIntegrationServer();
-      const owner = await signupOwner(app, "checkout-config-owner@example.com", "Checkout Config Org");
+      const owner = await signupClientOwner(app, "checkout-config-owner@example.com", "Checkout Config Org");
       const res = await app.inject({
         method: "POST",
         url: "/billing/checkout",
@@ -639,7 +625,7 @@ void test("checkout validates input, Stripe configuration, existing customer reu
 void test("hosted billing portal defaults an empty body to home and validates intent", async () => {
   await withHostedStripe(async () => {
     const app = await buildIntegrationServer();
-    const owner = await signupOwner(app, "portal-default-owner@example.com", "Portal Default Org");
+    const owner = await signupClientOwner(app, "portal-default-owner@example.com", "Portal Default Org");
     await db.update(clients).set({ stripeCustomerId: "cus_portal_default" }).where(eq(clients.id, owner.user.clientId));
 
     const sessions: Stripe.BillingPortal.SessionCreateParams[] = [];
@@ -677,7 +663,7 @@ void test("hosted billing portal defaults an empty body to home and validates in
 void test("hosted billing portal creates subscription cancellation and payment method flows", async () => {
   await withHostedStripe(async () => {
     const app = await buildIntegrationServer();
-    const owner = await signupOwner(app, "portal-flows-owner@example.com", "Portal Flows Org");
+    const owner = await signupClientOwner(app, "portal-flows-owner@example.com", "Portal Flows Org");
 
     await db
       .update(clients)
@@ -721,7 +707,7 @@ void test("hosted billing portal creates subscription cancellation and payment m
 void test("hosted billing portal cancellation flow requires a Stripe subscription", async () => {
   await withHostedStripe(async () => {
     const app = await buildIntegrationServer();
-    const owner = await signupOwner(app, "portal-no-sub-owner@example.com", "Portal No Sub Org");
+    const owner = await signupClientOwner(app, "portal-no-sub-owner@example.com", "Portal No Sub Org");
 
     await db.update(clients).set({ stripeCustomerId: "cus_no_sub" }).where(eq(clients.id, owner.user.clientId));
 
@@ -739,7 +725,7 @@ void test("hosted billing portal cancellation flow requires a Stripe subscriptio
 void test("hosted billing portal is restricted to organisation admins", async () => {
   await withHostedStripe(async () => {
     const app = await buildIntegrationServer();
-    const owner = await signupOwner(app, "portal-admin-owner@example.com", "Portal Admin Org");
+    const owner = await signupClientOwner(app, "portal-admin-owner@example.com", "Portal Admin Org");
     const member = await signupOrgMember(app, owner.user.clientId, "portal-member@example.com");
 
     const portal = await app.inject({
@@ -757,7 +743,7 @@ void test("plan changes are rejected in self-hosted mode", async () => {
   env.KANERA_DEPLOYMENT_MODE = "self_hosted";
   try {
     const app = await buildIntegrationServer();
-    const owner = await signupOwner(app, "self-hosted-plan@example.com", "Self Hosted Plan Org");
+    const owner = await signupClientOwner(app, "self-hosted-plan@example.com", "Self Hosted Plan Org");
 
     const upgrade = await app.inject({
       method: "POST",
@@ -790,10 +776,10 @@ void test("plan changes are rejected in self-hosted mode", async () => {
 
 void test("account users list suspended members, scopes workspace membership, and requires admin", async () => {
   const app = await buildIntegrationServer();
-  const owner = await signupOwner(app, "users-list-owner@example.com", "Users List Org");
+  const owner = await signupClientOwner(app, "users-list-owner@example.com", "Users List Org");
   const member = await signupOrgMember(app, owner.user.clientId, "users-list-member@example.com");
   const suspended = await insertOrgUser(owner.user.clientId, "users-list-suspended@example.com", "member", { suspendedAt: new Date("2026-06-01T00:00:00.000Z") });
-  const other = await signupOwner(app, "users-list-other@example.com", "Users List Other Org");
+  const other = await signupClientOwner(app, "users-list-other@example.com", "Users List Other Org");
   const [workspace] = await db.insert(workspaces).values({ clientId: owner.user.clientId, name: "Scoped Workspace" }).returning();
   await db.insert(workspaceMembers).values({ workspaceId: workspace!.id, userId: suspended.id, role: "member" });
 
@@ -820,10 +806,10 @@ void test("account users list suspended members, scopes workspace membership, an
 
 void test("account guest-seat listing shows external guests consuming seats with board context", async () => {
   const app = await buildIntegrationServer();
-  const owner = await signupOwner(app, "guest-seats-owner@example.com", "Guest Seats Org");
+  const owner = await signupClientOwner(app, "guest-seats-owner@example.com", "Guest Seats Org");
   const member = await signupOrgMember(app, owner.user.clientId, "guest-seats-member@example.com");
-  const external = await signupOwner(app, "guest-seats-external@example.com", "Guest Seats External");
-  const other = await signupOwner(app, "guest-seats-other@example.com", "Guest Seats Other");
+  const external = await signupClientOwner(app, "guest-seats-external@example.com", "Guest Seats External");
+  const other = await signupClientOwner(app, "guest-seats-other@example.com", "Guest Seats Other");
   const [workspace] = await db.insert(workspaces).values({ clientId: owner.user.clientId, name: "Client Work" }).returning();
   const [board] = await db.insert(boards).values({ workspaceId: workspace!.id, name: "Shared Roadmap", position: "1" }).returning();
   await db.insert(boardMembers).values({ boardId: board!.id, userId: external.user.id, role: "observer" });
@@ -858,7 +844,7 @@ void test("account guest-seat listing shows external guests consuming seats with
 void test("archived workspace listing exposes archived workspaces to admins only", async () => {
   await withHostedMode(async () => {
     const app = await buildIntegrationServer();
-    const owner = await signupOwner(app, "archived-list-owner@example.com", "Archived List Org");
+    const owner = await signupClientOwner(app, "archived-list-owner@example.com", "Archived List Org");
     const member = await signupOrgMember(app, owner.user.clientId, "archived-list-member@example.com");
     await db.insert(workspaces).values([
       { clientId: owner.user.clientId, name: "Keep", createdAt: new Date("2026-01-01T00:00:00.000Z") },
@@ -885,7 +871,7 @@ void test("archived workspace listing exposes archived workspaces to admins only
 void test("account role updates and removal protect owners, clean memberships, revoke refresh tokens, and leave billed capacity unchanged", async () => {
   await withHostedStripe(async () => {
     const app = await buildIntegrationServer();
-    const owner = await signupOwner(app, "account-owner@example.com", "Account Org");
+    const owner = await signupClientOwner(app, "account-owner@example.com", "Account Org");
     const admin = await insertOrgUser(owner.user.clientId, "account-admin@example.com", "admin");
     const member = await insertOrgUser(owner.user.clientId, "account-member@example.com", "member");
     const secondOwner = await insertOrgUser(owner.user.clientId, "account-second-owner@example.com", "owner");
@@ -938,7 +924,7 @@ void test("account role updates and removal protect owners, clean memberships, r
 
     // Organisation removal is identity-wide, so explicit guest access in another organisation
     // must not survive merely because the retained user tombstone belongs to this organisation.
-    const externalHost = await signupOwner(app, "account-external-host@example.com", "External Host Org");
+    const externalHost = await signupClientOwner(app, "account-external-host@example.com", "External Host Org");
     const [externalWorkspace] = await db.insert(workspaces).values({ clientId: externalHost.user.clientId, name: "External Workspace" }).returning();
     const [externalBoard] = await db.insert(boards).values({ workspaceId: externalWorkspace!.id, name: "External Guest Board", position: "1000.0000000000" }).returning();
     const [externalList] = await db.insert(lists).values({ workspaceId: externalWorkspace!.id, name: "Todo", position: "1000.0000000000" }).returning();
@@ -1097,7 +1083,7 @@ void test("account role updates and removal protect owners, clean memberships, r
     assert.ok([401, 403].includes(removedUserRequest.statusCode));
     assert.equal(updatedQuantity, undefined);
 
-    const onlyOwner = await signupOwner(app, "only-owner@example.com", "Only Owner Org");
+    const onlyOwner = await signupClientOwner(app, "only-owner@example.com", "Only Owner Org");
     const lastOwner = await app.inject({
       method: "PATCH",
       url: `/clients/me/users/${onlyOwner.user.id}`,

@@ -132,8 +132,8 @@ the runner and this report are versioned.
   conflict notifications. Reproduce:
 
   ```bash
-  PG_POOL_MAX=5 pnpm test:e2e -- public-api.spec.ts card-follow.spec.ts performance-async.spec.ts \
-    checklist-activity.spec.ts guest-access.spec.ts timeline-notifications.spec.ts
+  PG_POOL_MAX=5 pnpm test:e2e -- public-api.spec.ts card-follow.spec.ts board-mirrors.spec.ts \
+    checklists.spec.ts guest-access.spec.ts timeline-notifications.spec.ts
   ```
 
   Traces, screenshots and service logs:

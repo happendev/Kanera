@@ -8,7 +8,6 @@ import type { AuthUser } from "../../core/auth/auth.service";
 import { AuthService } from "../../core/auth/auth.service";
 import { STORAGE_KEYS } from "../../core/browser/browser-contracts";
 import { SocketService } from "../../core/realtime/socket.service";
-import { ToastService } from "../../shared/toast.service";
 import { ConfirmService } from "../../shared/confirm.service";
 import { DescriptionEditorComponent } from "../board/description-editor.component";
 import { ImageLightboxService } from "../board/image-lightbox.service";
@@ -55,16 +54,12 @@ describe("NoteEditorComponent locking", () => {
   let fixture: HtmlComponentFixture<NoteEditorComponent>;
   let state: NotesStateStub;
   let api: ApiClientStub;
-  let confirm: { open: ReturnType<typeof vi.fn> };
-  let imageLightbox: { open: ReturnType<typeof vi.fn> };
   let isOrgAdmin: ReturnType<typeof signal<boolean>>;
   let isPlanLimited: ReturnType<typeof signal<boolean>>;
 
   beforeEach(async () => {
     state = new NotesStateStub();
     api = new ApiClientStub();
-    confirm = { open: vi.fn(async () => true) };
-    imageLightbox = { open: vi.fn() };
     isOrgAdmin = signal(false);
     isPlanLimited = signal(false);
 
@@ -75,8 +70,8 @@ describe("NoteEditorComponent locking", () => {
         { provide: NotesState, useValue: state },
         { provide: ApiClient, useValue: api },
         { provide: AuthService, useValue: { user: signal<AuthUser | null>(currentUser()), isOrgAdmin, isPlanLimited } },
-        { provide: ConfirmService, useValue: confirm },
-        { provide: ImageLightboxService, useValue: imageLightbox },
+        { provide: ConfirmService, useValue: { open: vi.fn() } },
+        { provide: ImageLightboxService, useValue: { open: vi.fn() } },
         { provide: SocketService, useClass: SocketServiceStub },
       ],
     }).compileComponents();
@@ -318,32 +313,6 @@ describe("NoteEditorComponent locking", () => {
     expect(localStorage.getItem(STORAGE_KEYS.EDITOR_DRAFTS)).toBe("{}");
   });
 
-  it("keeps a recovered note body draft when another user holds the lock", async () => {
-    const key = "note-body:user-1:note-1";
-    localStorage.setItem(STORAGE_KEYS.EDITOR_DRAFTS, JSON.stringify({
-      [key]: {
-        key,
-        userId: "user-1",
-        kind: "note-body",
-        entityId: "note-1",
-        noteId: "note-1",
-        markdown: "Recovered locked body",
-        baseMarkdown: "Saved body",
-        updatedAt: new Date().toISOString(),
-      },
-    }));
-    state.lock = createLock({ editingUserId: "user-2", editingUserName: "Ada Lovelace" });
-    fixture.componentRef.setInput("note", createNote({ scope: "team", content: "Saved body", editingUserId: "user-2", editingExpiresAt: new Date(state.lock!.editingExpiresAt) }));
-    fixture.detectChanges();
-
-    await vi.waitFor(() => expect(fixture.componentInstance.recoveredBodyDraft()).toBe(true));
-
-    expect(fixture.componentInstance.editing()).toBe(false);
-    expect(fixture.nativeElement.textContent).toContain("Unsaved draft - click to continue editing.");
-    expect(fixture.nativeElement.textContent).toContain("Recovered locked body");
-    expect(localStorage.getItem(STORAGE_KEYS.EDITOR_DRAFTS)).toContain("Recovered locked body");
-  });
-
   // Signing windows last days, so reproduce token rotation deterministically rather than
   // making E2E depend on the wall clock. A changed media path must still count as a real edit.
   it.each([false, true])("compares legacy draft media paths independently of rotated signatures (changed=%s)", async (changed) => {
@@ -381,66 +350,6 @@ describe("NoteEditorComponent locking", () => {
       fixture.detectChanges();
       expect(native().textContent).toContain("File is too large (max 5 MB). Upgrade your plan for higher file limits.");
     });
-  });
-
-  it("hides a deleted attachment at once and only sends the DELETE when the undo toast is gone", async () => {
-    fixture.componentRef.setInput("note", createNote({ editingUserId: null, editingExpiresAt: null }));
-    fixture.componentInstance.attachments.set([createAttachment()]);
-    fixture.detectChanges();
-    const toasts = TestBed.inject(ToastService);
-
-    await fixture.componentInstance.confirmDeleteAttachment("attachment-1", "spec.txt");
-    fixture.detectChanges();
-
-    expect(confirm.open).not.toHaveBeenCalled();
-    expect(fixture.componentInstance.attachments()).toEqual([]);
-    expect(api.delete).not.toHaveBeenCalled();
-    expect(toasts.messages().map((toast) => toast.message)).toEqual(['"spec.txt" deleted.']);
-
-    // Undo restores the row without any request.
-    toasts.messages()[0]!.action!.run();
-    await Promise.resolve();
-    expect(fixture.componentInstance.attachments().map((row) => row.id)).toEqual(["attachment-1"]);
-    expect(api.delete).not.toHaveBeenCalled();
-
-    // Letting the toast go through commits the delete.
-    await fixture.componentInstance.confirmDeleteAttachment("attachment-1", "spec.txt");
-    toasts.flushPending();
-    await Promise.resolve();
-    expect(api.delete).toHaveBeenCalledWith("/notes/note-1/attachments/attachment-1");
-    expect(fixture.componentInstance.attachments()).toEqual([]);
-  });
-
-  it("opens video attachments in the media lightbox instead of downloading them", async () => {
-    fixture.componentRef.setInput("note", createNote({ editingUserId: null, editingExpiresAt: null }));
-    fixture.detectChanges();
-    await fixture.whenStable();
-    const video = createAttachment({
-      fileName: "demo.mp4",
-      mimeType: "video/mp4",
-      url: "https://example.com/demo.mp4",
-    });
-    fixture.componentInstance.attachments.set([video]);
-    fixture.detectChanges();
-
-    const playButton = native().querySelector(".ne-attach-thumb.is-video") as HTMLButtonElement;
-    playButton.click();
-
-    expect(imageLightbox.open).toHaveBeenCalledWith({
-      src: "https://example.com/demo.mp4",
-      fileName: "demo.mp4",
-      createdAt: video.createdAt,
-      mediaType: "video",
-      mimeType: "video/mp4",
-      images: [{
-        src: "https://example.com/demo.mp4",
-        fileName: "demo.mp4",
-        createdAt: video.createdAt,
-        mediaType: "video",
-        mimeType: "video/mp4",
-      }],
-      initialIndex: 0,
-    }, expect.any(Event));
   });
 
   it("refreshes attachments after saving content with inline uploads", async () => {

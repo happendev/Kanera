@@ -5,6 +5,7 @@ import { and, eq } from "drizzle-orm";
 import { clientMembers, clients, users } from "@kanera/shared/schema";
 import { db } from "../db.js";
 import { buildIntegrationServer } from "../test/integration.js";
+import { signupOwner } from "../test/api-fixtures.js";
 
 type Session = {
   accessToken: string;
@@ -23,13 +24,7 @@ function refreshCookie(response: { cookies: Array<{ name: string; value: string 
 
 void test("switching and tab-local refresh resolve only active memberships", async () => {
   const app = await buildIntegrationServer();
-  const signup = await app.inject({
-    method: "POST",
-    url: "/auth/signup",
-    payload: { orgName: "Home Org", email: "switcher@example.com", password: "Abc12345", displayName: "Switcher" },
-  });
-  assert.equal(signup.statusCode, 200, signup.body);
-  const original = signup.json<Session>();
+  const original = await signupOwner(app, { orgName: "Home Org", email: "switcher@example.com", displayName: "Switcher" });
   const homeClientId = original.user.clientId;
 
   const [target, suspended, removed, unavailable] = await db.insert(clients).values([

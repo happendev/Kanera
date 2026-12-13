@@ -68,8 +68,12 @@ void test("every command the skill teaches parses, resolves, and only uses real 
       }
     }
 
-    // Any tool named anywhere in the documents (prose included) must exist in the catalog.
-    for (const [name] of documents.join("\n").matchAll(/kanera_[a-z_]+/gu)) {
+    // Check prose as well as examples. Exclude URLs and dotted flag paths, which
+    // use the same punctuation as domain.action names.
+    const prose = documents.join("\n").replace(/https?:\/\/\S+|--\S+/gu, "");
+    const mentions = [...prose.matchAll(/\b[a-z][a-z0-9_]*\.[a-z][a-z0-9_]*\b/gu)];
+    assert.ok(mentions.length > 0, "expected concrete tool examples in the skill");
+    for (const [name] of mentions) {
       assert.ok(session.tools.some((tool) => tool.name === name), `the skill mentions unknown tool ${name}`);
     }
   } finally {

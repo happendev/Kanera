@@ -104,3 +104,22 @@ void test("only a strictly newer stable release counts as an update", () => {
   assert.equal(isNewer("1.6.9", "1.7.0"), false);
   assert.equal(isNewer("1.8.0-beta.1", "1.7.0"), false);
 });
+
+void test("declining throttles registry checks and prompts until exactly 24 hours later", async () => {
+  let now = 1_000_000;
+  const h = harness({ now: () => now, ask: async () => { h.calls.ask += 1; return "n"; } });
+  try {
+    await startUpdateCheck(h.deps)!.offer();
+    now += 24 * 60 * 60 * 1000 - 1;
+    await startUpdateCheck(h.deps)!.offer();
+    assert.equal(h.calls.fetch, 1);
+    assert.equal(h.calls.ask, 1);
+    now += 1;
+    await startUpdateCheck(h.deps)!.offer();
+    assert.equal(h.calls.fetch, 2);
+    assert.equal(h.calls.ask, 2);
+    assert.deepEqual(h.calls.install, []);
+  } finally {
+    h.cleanup();
+  }
+});

@@ -47,6 +47,7 @@ describe("BoardPickerPopover", () => {
   beforeEach(async () => {
     get.mockReset();
     get.mockResolvedValue([]);
+    TestBed.overrideComponent(BoardPickerPopover, { set: { template: "", imports: [] } });
     await TestBed.configureTestingModule({
       imports: [BoardPickerPopover],
       providers: [

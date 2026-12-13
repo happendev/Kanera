@@ -3,10 +3,8 @@ import path from "node:path";
 import type { Locator, Page } from "@playwright/test";
 import { expect, test } from "./support/fixtures";
 
-// Every import source in workspace settings, driven through the real wizard with a sample export
-// (e2e/fixtures/imports). Service connectors (Azure DevOps, ClickUp, GitHub) also read live APIs
-// with a token; those paths are covered by API integration tests with a stubbed service, since an
-// E2E run cannot reach the real services. Here each service is imported from its own file export.
+// Drive one export per wizard. GitHub covers the service file switch and delimited-file
+// mapping. csv/derive.test.ts checks the Azure DevOps, ClickUp and plain CSV fixtures.
 const fixture = (name: string) => readFileSync(path.join(__dirname, "fixtures", name));
 
 interface ImportedCard { title: string; startDateLocalDate: string | null; dueDateLocalDate: string | null; completedAt: string | null; archivedAt: string | null }
@@ -41,19 +39,6 @@ const SAMPLES: Record<string, Sample> = {
       expect(cards.some((card) => card.title === "Old idea")).toBe(false);
     },
   },
-  "Azure DevOps": {
-    source: /^Azure DevOps/,
-    fileMode: /Upload CSV export/,
-    file: { name: "azure-devops.csv", mimeType: "text/csv", buffer: fixture("imports/azure-devops.csv") },
-    commitPath: /\/imports\/csv\/[^/]+\/commit$/,
-    check: (cards) => {
-      const checkout = byTitle(cards, "Checkout redesign");
-      expect(checkout.startDateLocalDate).toBe("2025-05-01");
-      expect(checkout.dueDateLocalDate).toBe("2025-05-30");
-      byTitle(cards, "Saved cards");
-      byTitle(cards, "Fix tax rounding");
-    },
-  },
   GitHub: {
     source: /^GitHub/,
     fileMode: /Upload TSV export/,
@@ -65,26 +50,6 @@ const SAMPLES: Record<string, Sample> = {
       expect(login.dueDateLocalDate).toBe("2025-03-07");
       byTitle(cards, "Write API docs");
       byTitle(cards, "Ship dark mode");
-    },
-  },
-  ClickUp: {
-    source: /^ClickUp/,
-    fileMode: /Upload CSV export/,
-    file: { name: "clickup.csv", mimeType: "text/csv", buffer: fixture("imports/clickup.csv") },
-    commitPath: /\/imports\/csv\/[^/]+\/commit$/,
-    check: (cards) => {
-      expect(byTitle(cards, "Write launch post").dueDateLocalDate).toMatch(/^2025-0(1-31|2-01)$/);
-      byTitle(cards, "Record demo video");
-      byTitle(cards, "Book podcast slot");
-    },
-  },
-  CSV: {
-    source: /^CSV/,
-    file: { name: "cards.csv", mimeType: "text/csv", buffer: fixture("imports/cards.csv") },
-    commitPath: /\/imports\/csv\/[^/]+\/commit$/,
-    check: (cards) => {
-      expect(byTitle(cards, "Plan the offsite").dueDateLocalDate).toBe("2025-04-10");
-      expect(cards).toHaveLength(3);
     },
   },
   Kanera: {

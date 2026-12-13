@@ -10,6 +10,7 @@ import { seedFirstAdmin } from "./bootstrap.js";
 import { ADMIN_REFRESH_REUSE_GRACE_MS } from "./jwt.js";
 import * as OTPAuth from "otpauth";
 import { hashOpaqueToken } from "../lib/tokens.js";
+import { signupOwner } from "../test/api-fixtures.js";
 
 const SILENT_LOG = { warn() {}, info() {} } as unknown as Parameters<typeof seedFirstAdmin>[0];
 
@@ -247,13 +248,7 @@ void test("concurrent admin refreshes create only one usable successor", async (
 
 void test("adminAuthenticate rejects a tenant JWT (isolation)", async () => {
   const tenantApp = await buildIntegrationServer();
-  const signup = await tenantApp.inject({
-    method: "POST",
-    url: "/auth/signup",
-    payload: { orgName: "Iso Co", email: "iso-owner@test.local", password: "Abc12345", displayName: "Owner" },
-  });
-  assert.equal(signup.statusCode, 200);
-  const tenantToken = signup.json<{ accessToken: string }>().accessToken;
+  const { accessToken: tenantToken } = await signupOwner(tenantApp, { orgName: "Iso Co", email: "iso-owner@test.local" });
 
   const adminApp = await buildAdminIntegrationServer();
   const res = await adminApp.inject({ method: "GET", url: "/admin/orgs", headers: adminAuthHeader(tenantToken) });

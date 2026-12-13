@@ -267,9 +267,7 @@ void test("deleting a participating board emits mirror removal to the surviving 
 void test("cross-organisation mirror metadata follows ownership and either side can govern from the opposite board", async () => {
   const app = await buildIntegrationServer();
   const signup = async (orgName: string, email: string, displayName: string) => {
-    const response = await app.inject({ method: "POST", url: "/auth/signup", payload: { orgName, email, password: "Abc12345", displayName } });
-    assert.equal(response.statusCode, 200, response.body);
-    return response.json<{ accessToken: string; user: { id: string; clientId: string } }>();
+    return signupOwner(app, { orgName, email, displayName });
   };
   const createWorkspace = async (token: string, name: string) => {
     const response = await app.inject({ method: "POST", url: "/workspaces", headers: { authorization: `Bearer ${token}` }, payload: { name } });
@@ -403,13 +401,7 @@ void test("a guest-created board sync is plan-blocked when either participating 
   try {
     const app = await buildIntegrationServer();
     const signup = async (orgName: string, email: string) => {
-      const response = await app.inject({
-        method: "POST",
-        url: "/auth/signup",
-        payload: { orgName, email, password: "Abc12345", displayName: `${orgName} owner` },
-      });
-      assert.equal(response.statusCode, 200, response.body);
-      return response.json<{ accessToken: string; user: { id: string; clientId: string } }>();
+      return signupOwner(app, { orgName, email, displayName: `${orgName} owner` });
     };
     const sourceOwner = await signup("Expiring Trial Source", "mirror-expiring-source@example.com");
     const targetOwner = await signup("Paid Sync Target", "mirror-paid-target@example.com");

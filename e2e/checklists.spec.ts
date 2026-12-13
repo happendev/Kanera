@@ -1,0 +1,328 @@
+import type { Locator, Page } from "@playwright/test";
+import { expect, test } from "./support/scenario";
+import { boardIdOf, openBoard, openCard } from "./support/ui";
+
+// Items added one Enter at a time fold into a single "added N checklist items" activity row per
+// checklist. The viewer's card was open before any add, so every assertion on it is realtime: the
+// first add arriving as a new row, each later add updating that row in place.
+
+function activityRows(detail: Locator, text: string | RegExp): Locator {
+  return detail.locator(".activity-item").filter({ hasText: text });
+}
+
+test("checklist items added from card detail collapse into one live activity row per checklist", async ({ page, signIn, pageAs, apiAs, uniqueName }) => {
+  const title = uniqueName("E2E checklist activity");
+  const launch = uniqueName("Launch");
+  const followUp = uniqueName("Follow-up");
+  await signIn(page, "amelia");
+  const api = await apiAs("amelia");
+  const boardId = await boardIdOf(page, "E2E primary board");
+  const board = (await (await api.get(`/api/boards/${boardId}?includeCards=false`)).json()) as { lists: { id: string; name: string }[] };
+  const backlog = board.lists.find((list) => list.name === "Backlog")!;
+  const created = await api.post(`/api/boards/${boardId}/lists/${backlog.id}/cards`, { data: { title } });
+  expect(created.ok(), await created.text()).toBe(true);
+  const cardId = ((await created.json()) as { id: string }).id;
+  const checklistIds = new Map<string, string>();
+  for (const checklistTitle of [launch, followUp]) {
+    const checklist = await api.post(`/api/cards/${cardId}/checklists`, { data: { title: checklistTitle } });
+    expect(checklist.ok(), await checklist.text()).toBe(true);
+    checklistIds.set(checklistTitle, ((await checklist.json()) as { id: string }).id);
+  }
+
+  const viewer = await pageAs("marcus");
+  await openBoard(viewer, "E2E primary board");
+  const viewerDetail = await openCard(viewer, title);
+
+  await openBoard(page, "E2E primary board");
+  const detail = await openCard(page, title);
+  const addItems = async (checklistTitle: string, texts: string[]) => {
+    const checklist = detail.locator(`.checklist-block[data-checklist-id="${checklistIds.get(checklistTitle)}"]`);
+    const input = checklist.getByPlaceholder("Add an item…");
+    // The add form stays open after Enter for batch entry, so only open it when it is closed.
+    if (!(await input.isVisible())) await checklist.getByRole("button", { name: "Add an item" }).click();
+    for (const text of texts) {
+      await input.fill(text);
+      await input.press("Enter");
+      await expect(checklist.getByText(text, { exact: true })).toBeVisible();
+    }
+  };
+
+  await addItems(launch, ["Draft release note"]);
+  await expect(activityRows(viewerDetail, "added checklist item Draft release note")).toHaveCount(1);
+
+  const launchChecklist = detail.locator(`.checklist-block[data-checklist-id="${checklistIds.get(launch)}"]`);
+  const nextItemInput = launchChecklist.getByPlaceholder("Add an item…");
+  let releaseResponse!: () => void;
+  const pendingResponse = new Promise<void>((resolve) => { releaseResponse = resolve; });
+  const endpoint = `/api/cards/${cardId}/checklists/${checklistIds.get(launch)}/items`;
+  await page.route(`**${endpoint}`, async (route) => {
+    if (route.request().method() !== "POST" || (route.request().postDataJSON() as { text: string }).text !== "Tag the release") {
+      await route.continue();
+      return;
+    }
+    // Commit the item and deliver its realtime echo before its HTTP acknowledgement, matching CI.
+    const response = await route.fetch();
+    await pendingResponse;
+    await route.fulfill({ response });
+  });
+  try {
+    await addItems(launch, ["Tag the release"]);
+    await nextItemInput.fill("Publish the build");
+    const acknowledged = page.waitForResponse((response) => response.url().endsWith(endpoint)
+      && response.request().method() === "POST" && (response.request().postDataJSON() as { text: string }).text === "Tag the release");
+    releaseResponse();
+    await (await acknowledged).finished();
+    // Let the released fetch's signal update render before checking the next draft.
+    await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+    await expect(nextItemInput).toHaveValue("Publish the build");
+    await page.screenshot({ path: test.info().outputPath("next-checklist-draft-desktop.png") });
+  } finally {
+    releaseResponse();
+  }
+  await nextItemInput.press("Enter");
+  await expect(launchChecklist.getByText("Publish the build", { exact: true })).toBeVisible();
+  await addItems(followUp, ["Announce"]);
+
+  for (const pane of [viewerDetail, detail]) {
+    await expect(activityRows(pane, `added 3 checklist items to ${launch}`)).toHaveCount(1);
+    await expect(activityRows(pane, "added checklist item Announce")).toHaveCount(1);
+    // The first add's row was updated in place, not left beside the collapsed row.
+    await expect(activityRows(pane, /added checklist item (Draft release note|Tag the release|Publish the build)/)).toHaveCount(0);
+  }
+  await viewer.screenshot({ path: test.info().outputPath("viewer-checklist-activity.png") });
+});
+
+// Converting a checklist item gives it a card of its own directly below its card. The item's notes
+// become the card's description and its sub-checklists become the card's checklists. A second
+// user watching the board is the observer, so the placement check is realtime.
+
+function itemLabels(block: Locator): Locator {
+  return block.locator(".checklist-items > .checklist-item .checklist-item-label");
+}
+
+test("a checklist item converts to a card below its card, taking its notes and sub-checklists", async ({ page, signIn, pageAs, apiAs, uniqueName }) => {
+  const sourceTitle = uniqueName("E2E convert source");
+  const nextTitle = uniqueName("E2E convert next");
+  const itemText = uniqueName("E2E converted item");
+  const notes = "Cover both lossy and lossless output.";
+  await signIn(page, "amelia");
+  const api = await apiAs("amelia");
+  const boardId = await boardIdOf(page, "E2E primary board");
+  const board = (await (await api.get(`/api/boards/${boardId}?includeCards=false`)).json()) as { lists: { id: string; name: string }[] };
+  const backlog = board.lists.find((list) => list.name === "Backlog")!;
+  // The neighbour below proves the new card is inserted under its source, not appended to the list.
+  const sourceCard = await api.post(`/api/boards/${boardId}/lists/${backlog.id}/cards`, { data: { title: sourceTitle } });
+  expect(sourceCard.ok(), await sourceCard.text()).toBe(true);
+  const nextCard = await api.post(`/api/boards/${boardId}/lists/${backlog.id}/cards`, { data: { title: nextTitle } });
+  expect(nextCard.ok(), await nextCard.text()).toBe(true);
+  const sourceId = ((await sourceCard.json()) as { id: string }).id;
+  const checklist = await api.post(`/api/cards/${sourceId}/checklists`, {
+    data: {
+      title: "Release",
+      items: [
+        { text: itemText, description: notes, subChecklists: [{ title: "Formats", items: [{ text: "Lossy" }, { text: "Lossless", completed: true }] }] },
+        { text: "Stays behind" },
+      ],
+    },
+  });
+  expect(checklist.ok(), await checklist.text()).toBe(true);
+  const checklistId = ((await checklist.json()) as { id: string }).id;
+
+  const viewer = await pageAs("marcus");
+  await openBoard(viewer, "E2E primary board");
+  const viewerLane = viewer.locator("k-list").filter({ hasText: "Backlog" });
+  const viewerTitles = viewerLane.locator("k-card .card-title-text");
+  await expect(viewerTitles).toHaveText([sourceTitle, nextTitle]);
+
+  await openBoard(page, "E2E primary board");
+  const block = (await openCard(page, sourceTitle)).locator(`.checklist-block[data-checklist-id="${checklistId}"]`);
+  await block.locator(".checklist-items > .checklist-item")
+    .filter({ has: page.locator(".checklist-item-label", { hasText: itemText }) })
+    .getByRole("button", { name: "Checklist item actions" })
+    // The menu button is revealed on hover; the keyboard path reaches it directly.
+    .press("Enter");
+  await page.getByRole("menuitem", { name: "Convert to card" }).press("Enter");
+
+  await expect(page.getByText(/Converted to card \S+\./)).toBeVisible();
+  await expect(itemLabels(block)).toHaveText(["Stays behind"]);
+  // Realtime: the observer sees the new card arrive between the source and its old neighbour.
+  await expect(viewerTitles).toHaveText([sourceTitle, itemText, nextTitle]);
+
+  const converted = await openCard(viewer, itemText);
+  await expect(converted.locator(".description-viewer-wrap")).toContainText(notes);
+  const formats = converted.locator(".checklist-block").filter({ hasText: "Formats" });
+  await expect(itemLabels(formats)).toHaveText(["Lossy", "Lossless"]);
+  await expect(formats.locator(".checklist-items > .checklist-item").filter({ hasText: "Lossless" }).locator(".checklist-check")).toHaveClass(/checked/);
+});
+
+// Checklist items drag between sibling checklists: top-level checklists on the card, and an item's
+// sub-checklists in its detail drawer. A second user's open card observes each move in realtime.
+
+function labels(block: Locator): Locator {
+  return block.locator(".checklist-items > .checklist-item .checklist-item-text");
+}
+
+function row(block: Locator, text: string): Locator {
+  return block.locator(".checklist-items > .checklist-item").filter({ has: block.page().locator(".checklist-item-text", { hasText: new RegExp(`^${text}$`) }) });
+}
+
+/**
+ * Drags an item by its grip with real pointer events, approaching the target from the side it
+ * should land on (CDK sorts by where the pointer enters a list), then waits for the move request.
+ */
+async function dragItem(page: Page, item: Locator, target: Locator, side: "above" | "below" | "into") {
+  const grip = item.locator(".checklist-item-grip");
+  await target.scrollIntoViewIfNeeded();
+  await grip.scrollIntoViewIfNeeded();
+  const from = (await grip.boundingBox())!;
+  const to = (await target.boundingBox())!;
+  const startX = from.x + from.width / 2;
+  const startY = from.y + from.height / 2;
+  // "into" targets an empty item list, which has no height until the drag gives it one row.
+  const endY = side === "into" ? to.y + 18 : side === "below" ? to.y + to.height * 0.8 : to.y + to.height * 0.2;
+  const approachY = side === "into" ? endY : side === "below" ? to.y + to.height + 6 : to.y - 6;
+  await page.mouse.move(startX, startY);
+  await page.mouse.down();
+  await page.mouse.move(startX, startY + 8, { steps: 4 });
+  await page.mouse.move(startX, approachY, { steps: 20 });
+  await page.mouse.move(startX, endY, { steps: 10 });
+  const moved = page.waitForResponse((response) => /\/api\/cards\/[^/]+\/checklists\/[^/]+\/items\/[^/]+\/move$/.test(response.url()) && response.request().method() === "POST");
+  await page.mouse.up();
+  const response = await moved;
+  expect(response.ok(), await response.text()).toBe(true);
+}
+
+test("checklist items drag between checklists and between an item's sub-checklists, live for other viewers", async ({ page, signIn, pageAs, apiAs, uniqueName }) => {
+  const title = uniqueName("E2E checklist drag");
+  await signIn(page, "amelia");
+  const api = await apiAs("amelia");
+  const boardId = await boardIdOf(page, "E2E primary board");
+  const board = (await (await api.get(`/api/boards/${boardId}?includeCards=false`)).json()) as { lists: { id: string; name: string }[] };
+  const backlog = board.lists.find((list) => list.name === "Backlog")!;
+  const created = await api.post(`/api/boards/${boardId}/lists/${backlog.id}/cards`, { data: { title } });
+  expect(created.ok(), await created.text()).toBe(true);
+  const cardId = ((await created.json()) as { id: string }).id;
+  const createChecklist = async (data: unknown) => {
+    const response = await api.post(`/api/cards/${cardId}/checklists`, { data });
+    expect(response.ok(), await response.text()).toBe(true);
+    return (await response.json()) as { id: string; items: { id: string; text: string }[] };
+  };
+  // Empty and above the others, so reaching it means dragging up into a list with no height.
+  const empty = await createChecklist({ title: "Empty" });
+  const alpha = await createChecklist({
+    title: "Alpha",
+    items: [
+      { text: "Parent", subChecklists: [{ title: "Steps", items: [{ text: "Draft" }, { text: "Review" }] }, { title: "Checks", items: [{ text: "Lint" }] }] },
+      { text: "Mover" },
+    ],
+  });
+  const beta = await createChecklist({ title: "Beta", items: [{ text: "First" }, { text: "Second" }] });
+  const gamma = await createChecklist({ title: "Gamma" });
+
+  const viewer = await pageAs("marcus");
+  await openBoard(viewer, "E2E primary board");
+  const viewerDetail = await openCard(viewer, title);
+  await openBoard(page, "E2E primary board");
+  const detail = await openCard(page, title);
+
+  // Top level: an item leaves one checklist for a sibling.
+  const alphaBlock = detail.locator(`.checklist-block[data-checklist-id="${alpha.id}"]`);
+  const betaBlock = detail.locator(`.checklist-block[data-checklist-id="${beta.id}"]`);
+  await dragItem(page, row(alphaBlock, "Mover"), row(betaBlock, "First"), "below");
+  await expect(labels(alphaBlock)).toHaveText(["Parent"]);
+  await expect(labels(betaBlock)).toHaveText(["First", "Mover", "Second"]);
+  await expect(labels(viewerDetail.locator(`.checklist-block[data-checklist-id="${beta.id}"]`))).toHaveText(["First", "Mover", "Second"]);
+
+  // Empty checklists accept a drop, below and above the source: an empty item list has no height
+  // at rest, so it must gain a row before CDK measures it at drag start.
+  const gammaBlock = detail.locator(`.checklist-block[data-checklist-id="${gamma.id}"]`);
+  await dragItem(page, row(betaBlock, "Second"), gammaBlock.locator(".checklist-items"), "into");
+  await expect(labels(betaBlock)).toHaveText(["First", "Mover"]);
+  await expect(labels(gammaBlock)).toHaveText(["Second"]);
+  const emptyBlock = detail.locator(`.checklist-block[data-checklist-id="${empty.id}"]`);
+  await dragItem(page, row(betaBlock, "Mover"), emptyBlock.locator(".checklist-items"), "into");
+  await expect(labels(betaBlock)).toHaveText(["First"]);
+  await expect(labels(emptyBlock)).toHaveText(["Mover"]);
+
+  // Sub-checklists: a leaf moves between two sub-checklists of the same item in its drawer. Moving
+  // down, the list below shifts up a row as the item leaves, so the drop aims below its last row.
+  await row(alphaBlock, "Parent").locator(".checklist-item-text").click();
+  const drawer = page.getByRole("dialog", { name: "Checklist item detail: Parent" });
+  await expect(drawer).toBeVisible();
+  const steps = drawer.locator(".checklist-block").filter({ has: page.locator(".checklist-title", { hasText: "Steps" }) });
+  const checks = drawer.locator(".checklist-block").filter({ has: page.locator(".checklist-title", { hasText: "Checks" }) });
+  await dragItem(page, row(steps, "Review"), row(checks, "Lint"), "below");
+  await expect(labels(steps)).toHaveText(["Draft"]);
+  await expect(labels(checks)).toHaveText(["Lint", "Review"]);
+
+  // The move persisted: a fresh read shows the same split.
+  const after = (await (await api.get(`/api/cards/${cardId}/checklists`)).json()) as { checklists: { title: string; items: { text: string }[] }[] };
+  const textsOf = (name: string) => after.checklists.find((checklist) => checklist.title === name)!.items.map((item) => item.text);
+  expect(textsOf("Steps")).toEqual(["Draft"]);
+  expect(textsOf("Checks")).toEqual(["Lint", "Review"]);
+  expect(textsOf("Beta")).toEqual(["First"]);
+  expect(textsOf("Empty")).toEqual(["Mover"]);
+  expect(textsOf("Gamma")).toEqual(["Second"]);
+});
+
+// Sub-items expand inline under their checklist item and tick there, and the item menu reorders by
+// keyboard. A second user's open card is the observer, so every check on it is realtime.
+
+function itemRow(block: Locator, text: string): Locator {
+  return block.locator(".checklist-items > .checklist-item").filter({ has: block.page().locator(".checklist-item-label", { hasText: text }) });
+}
+
+test("sub-items tick inline and items reorder from the keyboard, live for other viewers", async ({ page, signIn, pageAs, apiAs, uniqueName }) => {
+  const title = uniqueName("E2E checklist sub-items");
+  await signIn(page, "amelia");
+  const api = await apiAs("amelia");
+  const boardId = await boardIdOf(page, "E2E primary board");
+  const board = (await (await api.get(`/api/boards/${boardId}?includeCards=false`)).json()) as { lists: { id: string; name: string }[] };
+  const backlog = board.lists.find((list) => list.name === "Backlog")!;
+  const created = await api.post(`/api/boards/${boardId}/lists/${backlog.id}/cards`, { data: { title } });
+  expect(created.ok(), await created.text()).toBe(true);
+  const cardId = ((await created.json()) as { id: string }).id;
+  const checklist = await api.post(`/api/cards/${cardId}/checklists`, {
+    data: {
+      title: "Release",
+      items: [
+        { text: "Write notes", subChecklists: [{ title: "Steps", items: [{ text: "Draft" }, { text: "Review", completed: true }] }] },
+        { text: "Tag build" },
+        { text: "Announce" },
+      ],
+    },
+  });
+  expect(checklist.ok(), await checklist.text()).toBe(true);
+  const checklistId = ((await checklist.json()) as { id: string }).id;
+
+  const viewer = await pageAs("marcus");
+  await openBoard(viewer, "E2E primary board");
+  const viewerBlock = (await openCard(viewer, title)).locator(`.checklist-block[data-checklist-id="${checklistId}"]`);
+  await openBoard(page, "E2E primary board");
+  const block = (await openCard(page, title)).locator(`.checklist-block[data-checklist-id="${checklistId}"]`);
+
+  const notes = itemRow(block, "Write notes");
+  const toggle = notes.getByRole("button", { name: "Sub-items" });
+  await toggle.click();
+  const draft = notes.locator(".checklist-subitem").filter({ hasText: "Draft" });
+  await draft.locator(".checklist-check").click();
+  await expect(draft.locator(".checklist-check")).toHaveClass(/checked/);
+  await expect(toggle).toHaveText(/2\/2/);
+  // The observer never expanded the row; its count still converges on the tick.
+  await expect(itemRow(viewerBlock, "Write notes").getByRole("button", { name: "Sub-items" })).toHaveText(/2\/2/);
+
+  // Keyboard reorder: a move returns focus to the moved row's menu button so the next step is one
+  // key press away.
+  const labels = block.locator(".checklist-items > .checklist-item .checklist-item-label");
+  const announceMenu = itemRow(block, "Announce").getByRole("button", { name: "Checklist item actions" });
+  await announceMenu.press("Enter");
+  await page.getByRole("menuitem", { name: "Move up" }).press("Enter");
+  await expect(labels).toHaveText(["Write notes", "Announce", "Tag build"]);
+  await expect(itemRow(block, "Announce").getByRole("button", { name: "Checklist item actions" })).toBeFocused();
+  await expect(viewerBlock.locator(".checklist-items > .checklist-item .checklist-item-label")).toHaveText(["Write notes", "Announce", "Tag build"]);
+
+  await page.keyboard.press("Enter");
+  await page.getByRole("menuitem", { name: "Move down" }).press("Enter");
+  await expect(labels).toHaveText(["Write notes", "Tag build", "Announce"]);
+  await expect(viewerBlock.locator(".checklist-items > .checklist-item .checklist-item-label")).toHaveText(["Write notes", "Tag build", "Announce"]);
+});

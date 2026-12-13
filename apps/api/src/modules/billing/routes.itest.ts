@@ -13,9 +13,9 @@ import type { InternalCheckoutNotification, InternalSaleNotification } from "../
 import { ANALYTICS_EVENT_VERSION, productAnalytics, type ServerAnalyticsEvent } from "../../lib/product-analytics.js";
 import { runSeatReconcileSweep } from "../../lib/seat-reconcile.js";
 import { buildIntegrationServer } from "../../test/integration.js";
+import { signupOwner } from "../../test/api-fixtures.js";
 
 const periodEnd = 1_893_456_000;
-type SignupResponse = { accessToken: string };
 
 async function createClient(email: string, values: Partial<typeof clients.$inferInsert> = {}) {
   const [client] = await db
@@ -144,20 +144,10 @@ async function withSelfHosted<T>(fn: () => Promise<T>): Promise<T> {
   }
 }
 
-async function signupOwner(app: Awaited<ReturnType<typeof buildIntegrationServer>>, email: string): Promise<string> {
-  const res = await app.inject({
-    method: "POST",
-    url: "/auth/signup",
-    payload: { orgName: email, email, password: "Abc12345", displayName: "Owner" },
-  });
-  assert.equal(res.statusCode, 200);
-  return res.json<SignupResponse>().accessToken;
-}
-
 void test("self-hosted billing routes reject before Stripe handling", async () => {
   await withSelfHosted(async () => {
     const app = await buildIntegrationServer();
-    const token = await signupOwner(app, "self-hosted-billing@example.com");
+    const token = (await signupOwner(app, { orgName: "self-hosted-billing@example.com", email: "self-hosted-billing@example.com" })).accessToken;
     const auth = { authorization: `Bearer ${token}` };
 
     for (const request of [
@@ -183,7 +173,7 @@ void test("self-hosted billing routes reject before Stripe handling", async () =
 void test("hosted free billing summary exposes the Free member allowance as effective seats", async () => {
   await withHostedStripe(async () => {
     const app = await buildIntegrationServer();
-    const token = await signupOwner(app, "free-seat-summary@example.com");
+    const token = (await signupOwner(app, { orgName: "free-seat-summary@example.com", email: "free-seat-summary@example.com" })).accessToken;
     const [ownerUser] = await db.select({ clientId: users.clientId }).from(users).where(eq(users.email, "free-seat-summary@example.com")).limit(1);
     assert.ok(ownerUser);
     await db
@@ -226,7 +216,7 @@ void test("hosted free billing summary exposes the Free member allowance as effe
 void test("POST /billing/seats rejects trial capacity changes, invoices active increases, and rejects below usage", async () => {
   await withHostedStripe(async () => {
     const app = await buildIntegrationServer();
-    const token = await signupOwner(app, "seat-capacity-owner@example.com");
+    const token = (await signupOwner(app, { orgName: "seat-capacity-owner@example.com", email: "seat-capacity-owner@example.com" })).accessToken;
     const auth = { authorization: `Bearer ${token}` };
     const [ownerUser] = await db.select({ clientId: users.clientId }).from(users).where(eq(users.email, "seat-capacity-owner@example.com")).limit(1);
     assert.ok(ownerUser);

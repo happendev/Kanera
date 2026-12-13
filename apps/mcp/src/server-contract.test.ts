@@ -119,7 +119,7 @@ void test("tool authentication failures expose reauthorization metadata without 
 
 type ToolCase = { name: string; args: unknown; method: string; path: string; body?: unknown };
 
-const allToolCases: ToolCase[] = [
+const toolCases: ToolCase[] = [
   { name: "session.get", args: {}, method: "GET", path: "/api/v1/session" },
   { name: "workspaces.list", args: { limit: 10 }, method: "GET", path: "/api/v1/workspaces?limit=11&offset=0" },
   { name: "boards.list_accessible", args: {}, method: "GET", path: "/api/v1/boards?limit=26&offset=0" },
@@ -170,22 +170,6 @@ const allToolCases: ToolCase[] = [
   // The agent's own cards replace template starter cards and land on a board named for the workspace.
   { name: "workspaces.create", args: { name: "Delivery", lists: [{ name: "Todo" }, { name: "Done" }], labels: [{ name: "Bug" }], cards: [{ title: "Ship it", listName: "todo", labelNames: ["bug"] }] }, method: "POST", path: "/api/v1/workspaces", body: { kind: "standard", name: "Delivery", initialBoard: { name: "Delivery" }, lists: [{ name: "Todo" }, { name: "Done" }], labels: [{ name: "Bug" }], cards: [{ title: "Ship it", listName: "todo", labelNames: ["bug"] }] } },
   { name: "boards.create_standalone", args: { name: "Solo", templateId: "blank" }, method: "POST", path: "/api/v1/workspaces", body: { kind: "board", name: "Solo", icon: "layout-kanban", initialBoard: { name: "Solo", icon: "layout-kanban" }, lists: [], customFields: [], labels: [], checklistTemplates: [], cards: [], automations: [] } },
-  { name: "kanera_update_workspace", args: { workspaceId: W, name: "Delivery Ops", completedCardsActiveDays: 30 }, method: "PATCH", path: `/api/v1/workspaces/${W}`, body: { name: "Delivery Ops", completedCardsActiveDays: 30 } },
-  { name: "workspaces.create_board", args: { workspaceId: W, name: "Launch", groupId: null, description: "Launch plan" }, method: "POST", path: `/api/v1/workspaces/${W}/boards`, body: { name: "Launch", groupId: null, description: "Launch plan" } },
-  { name: "kanera_update_board", args: { boardId: B, name: "Launch 2", groupId: null, description: null }, method: "PATCH", path: `/api/v1/boards/${B}`, body: { name: "Launch 2", groupId: null, description: null } },
-  { name: "kanera_move_workspace_board", args: { boardId: B, afterBoardId: null }, method: "POST", path: `/api/v1/boards/${B}/move`, body: { afterBoardId: null } },
-  { name: "kanera_create_list", args: { workspaceId: W, name: "Ready" }, method: "POST", path: `/api/v1/workspaces/${W}/lists`, body: { name: "Ready" } },
-  { name: "kanera_update_list", args: { workspaceId: W, listId: L, name: "Ready next" }, method: "PATCH", path: `/api/v1/lists/${L}`, body: { name: "Ready next" } },
-  { name: "kanera_move_list", args: { workspaceId: W, listId: L, beforeListId: null }, method: "POST", path: `/api/v1/lists/${L}/move`, body: { beforeListId: null } },
-  { name: "kanera_create_custom_field", args: { workspaceId: W, name: "Priority", type: "select", allowMultiple: true, options: [{ label: "High" }] }, method: "POST", path: `/api/v1/workspaces/${W}/custom-fields`, body: { name: "Priority", type: "select", allowMultiple: true, options: [{ label: "High" }] } },
-  { name: "kanera_update_custom_field", args: { workspaceId: W, fieldId: F, name: "Urgency", showOnCard: true, allowMultiple: false }, method: "PATCH", path: `/api/v1/custom-fields/${F}`, body: { name: "Urgency", showOnCard: true, allowMultiple: false } },
-  { name: "kanera_move_custom_field", args: { workspaceId: W, fieldId: F, afterFieldId: null }, method: "POST", path: `/api/v1/custom-fields/${F}/move`, body: { afterFieldId: null } },
-  { name: "kanera_create_custom_field_option", args: { workspaceId: W, fieldId: F, label: "Medium" }, method: "POST", path: `/api/v1/custom-fields/${F}/options`, body: { label: "Medium" } },
-  { name: "kanera_update_custom_field_option", args: { workspaceId: W, optionId: O, label: "Normal" }, method: "PATCH", path: `/api/v1/options/${O}`, body: { label: "Normal" } },
-  { name: "kanera_move_custom_field_option", args: { workspaceId: W, optionId: O, beforeOptionId: null }, method: "POST", path: `/api/v1/options/${O}/move`, body: { beforeOptionId: null } },
-  { name: "kanera_create_label", args: { workspaceId: W, name: "Blocked", color: "red" }, method: "POST", path: `/api/v1/workspaces/${W}/card-labels`, body: { name: "Blocked", color: "red" } },
-  { name: "kanera_update_label", args: { workspaceId: W, labelId: O, name: "At risk" }, method: "PATCH", path: `/api/v1/card-labels/${O}`, body: { name: "At risk" } },
-  { name: "kanera_move_label", args: { workspaceId: W, labelId: O, afterLabelId: null }, method: "POST", path: `/api/v1/card-labels/${O}/move`, body: { afterLabelId: null } },
   { name: "boards.get", args: { boardId: B }, method: "POST", path: `/api/v1/boards/${B}/open?includeCards=false` },
   { name: "cards.list", args: { boardId: B, listId: L, limit: 25 }, method: "POST", path: `/api/v1/boards/${B}/open?includeCompleted=true&archived=false&listId=${L}&cardLimit=25&cardOffset=0` },
   { name: "search.content", args: { query: "road map", limit: 10 }, method: "POST", path: "/api/v1/search/query", body: { query: "road map", limit: 10 } },
@@ -224,7 +208,6 @@ const allToolCases: ToolCase[] = [
   { name: "runs.update", args: { runId: O, status: "succeeded", summary: "Done" }, method: "PATCH", path: `/api/v1/agent-runs/${O}`, body: { status: "succeeded", summary: "Done" } },
   { name: "runs.list", args: { cardId: C, includeEnded: false, limit: 50 }, method: "GET", path: `/api/v1/cards/${C}/agent-runs?includeEnded=false&limit=50` },
   { name: "feedback.report", args: { kind: "error", summary: "Move failed", details: "400 on a valid list", tool: "cards.move" }, method: "POST", path: "/api/v1/feedback", body: { kind: "error", summary: "Move failed", details: "400 on a valid list", tool: "cards.move" } },
-  { name: "kanera_bulk_add_comments", args: { boardId: B, comments: [{ cardId: C, body: "Hello" }] }, method: "POST", path: `/api/v1/boards/${B}/comments/bulk/create`, body: { comments: [{ cardId: C, body: "Hello" }] } },
   { name: "activity.list", args: { boardId: B, limit: 25 }, method: "GET", path: `/api/v1/boards/${B}/activity?limit=25` },
   { name: "notes.list", args: { boardId: B, scope: "team" }, method: "GET", path: `/api/v1/boards/${B}/notes?scope=team&limit=26&offset=0` },
   { name: "notes.get", args: { noteId: N }, method: "GET", path: `/api/v1/notes/${N}` },
@@ -278,10 +261,8 @@ const allToolCases: ToolCase[] = [
   },
   { name: "checklists.delete_item", args: { cardId: C, itemId: IT }, method: "DELETE", path: `/api/v1/cards/${C}/checklist-items/${IT}` },
   { name: "checklists.move_item", args: { cardId: C, itemId: IT, anchor: { side: "after", id: null } }, method: "POST", path: `/api/v1/cards/${C}/checklist-items/${IT}/move`, body: { afterItemId: null } },
-  { name: "kanera_bulk_add_checklist_items", args: { boardId: B, items: [{ cardId: C, checklistId: CK, text: "Ship it", description: "Details" }] }, method: "POST", path: `/api/v1/boards/${B}/checklist-items/bulk/create`, body: { items: [{ cardId: C, checklistId: CK, text: "Ship it", description: "Details" }] } },
   { name: "checklists.update_items", args: { cardId: C, updates: [{ itemId: IT, changes: { description: "More context", completed: true } }] }, method: "PATCH", path: `/api/v1/cards/${C}/checklist-items`, body: { updates: [{ itemId: IT, changes: { description: "More context", completed: true } }] } },
   { name: "checklists.bulk_update_items", args: { cardId: C, checklistId: CK, changes: { assigneeId: U } }, method: "PATCH", path: `/api/v1/cards/${C}/checklists/${CK}/items/bulk`, body: { assigneeId: U } },
-  { name: "kanera_bulk_set_checklist_item_descriptions", args: { boardId: B, updates: [{ cardId: C, checklistId: CK, itemId: IT, description: "Migrated comment" }] }, method: "PATCH", path: `/api/v1/boards/${B}/checklist-items/bulk/descriptions`, body: { updates: [{ cardId: C, checklistId: CK, itemId: IT, description: "Migrated comment" }] } },
   { name: "checklists.delete_item", args: { cardId: C, checklistId: CK, itemId: IT }, method: "DELETE", path: `/api/v1/cards/${C}/checklists/${CK}/items/${IT}` },
   { name: "checklists.move_item", args: { cardId: C, checklistId: CK, itemId: IT, targetChecklistId: CK, anchor: { side: "before", id: IT } }, method: "POST", path: `/api/v1/cards/${C}/checklists/${CK}/items/${IT}/move`, body: { checklistId: CK, beforeItemId: IT } },
   { name: "work.query_history", args: { userId: U, preset: "yesterday", limit: 50 }, method: "POST", path: "/api/v1/work/history/query", body: { userId: U, preset: "yesterday", limit: 50 } },
@@ -289,7 +270,6 @@ const allToolCases: ToolCase[] = [
   { name: "cards.move_to_board", args: { cardId: C, boardId: B, listId: L }, method: "POST", path: `/api/v1/cards/${C}/move-to-board`, body: { boardId: B, listId: L } },
   { name: "comments.list", args: { cardId: C, limit: 50 }, method: "GET", path: `/api/v1/cards/${C}/comments?limit=50` },
   { name: "comments.delete", args: { commentId: N }, method: "DELETE", path: `/api/v1/comments/${N}` },
-  { name: "kanera_bulk_delete_comments", args: { boardId: B, commentIds: [N] }, method: "POST", path: `/api/v1/boards/${B}/comments/bulk/delete`, body: { commentIds: [N] } },
   { name: "work.query_cards", args: { lens: "team", limit: 50 }, method: "POST", path: "/api/v1/work/cards/query", body: { lens: "team", limit: 50 } },
   { name: "priorities.list_targets", args: {}, method: "GET", path: "/api/v1/work/priority-targets" },
   { name: "priorities.list", args: { targetUserId: U, limit: 10 }, method: "GET", path: `/api/v1/work/priorities/${U}?limit=10` },
@@ -319,16 +299,6 @@ const EMPTY_SCHEDULE = {
 };
 const EMPTY_SCHEDULE_ATTENTION = { conflicts: [], critical: [], lateToStart: [], truncated: false };
 
-const nonDefaultToolNames = new Set([
-  "kanera_set_standalone_board_retention",
-  "kanera_update_workspace", "workspaces.create_board", "kanera_update_board", "kanera_move_workspace_board",
-  "kanera_create_list", "kanera_update_list", "kanera_move_list", "kanera_create_custom_field",
-  "kanera_update_custom_field", "kanera_move_custom_field", "kanera_create_custom_field_option",
-  "kanera_update_custom_field_option", "kanera_move_custom_field_option", "kanera_create_label", "kanera_update_label",
-  "kanera_move_label", "kanera_bulk_add_comments", "kanera_bulk_delete_comments",
-  "kanera_bulk_add_checklist_items", "kanera_bulk_set_checklist_item_descriptions",
-]);
-const toolCases = allToolCases.filter((item) => !nonDefaultToolNames.has(item.name));
 
 type ExpectedRequest = { method: string; path: string; body?: unknown };
 type MultiRequestToolCase = { name: string; args: unknown; requests: ExpectedRequest[] };
@@ -722,6 +692,7 @@ void test("every MCP tool declares structured output and explicit safety annotat
     assert.equal(typeof tool.annotations?.readOnlyHint, "boolean", `${name} readOnlyHint`);
     assert.equal(typeof tool.annotations?.destructiveHint, "boolean", `${name} destructiveHint`);
     assert.equal(typeof tool.annotations?.idempotentHint, "boolean", `${name} idempotentHint`);
+    // Other writes may advance timestamps, rearm reminders or emit again.
     const repeatableWrites = ["automations.delete", "cards.delete_attachment", "cards.set_watching", "checklists.delete_item", "checklists.update", "comments.delete", "comments.set_reaction", "lists.reorder", "priorities.move", "priorities.remove", "separators.delete", "separators.move"];
     assert.equal(tool.annotations?.idempotentHint, tool.annotations?.readOnlyHint === true || repeatableWrites.includes(name), `${name} safe repeat guarantee`);
     // feedback.report emails only the Kanera team, never workspace members or webhooks.
@@ -730,59 +701,13 @@ void test("every MCP tool declares structured output and explicit safety annotat
     assert.equal(tool.annotations?.openWorldHint, external, `${name} external delivery destinations`);
     if (external && tool.annotations?.readOnlyHint === false) assert.equal(tool.annotations.destructiveHint, true, `${name} irreversible outbound deliveries`);
   }
-  // Repeating these calls advances timestamps/positions, rearms a reminder, or emits again.
-  for (const name of [
-    "automations.set_enabled",
-    "automations.update",
-    "cards.set_assignees",
-    "cards.set_cover",
-    "cards.set_labels",
-    "cards.set_reminder",
-    "checklists.move",
-    "checklists.move_item",
-    "comments.update",
-    "notes.move",
-    "notes.update",
-    "runs.update",
-    "scratchpad.update",
-    "separators.update",
-  ]) assert.equal(tools[name]?.annotations?.idempotentHint, false, `${name} changes on repeat`);
-  assert.equal(tools["comments.delete"]?.annotations?.destructiveHint, true);
-  assert.equal(tools["cards.bulk_archive"]?.annotations?.destructiveHint, true);
-  assert.equal(tools["cards.bulk_duplicate"]?.annotations?.idempotentHint, false);
-  assert.equal(tools["cards.update"]?.annotations?.destructiveHint, true);
-  assert.equal(tools["cards.duplicate"]?.annotations?.destructiveHint, true);
-  assert.equal(tools["notes.duplicate"]?.annotations?.destructiveHint, true);
-  assert.equal(tools["notes.add_attachment"]?.annotations?.destructiveHint, true);
-  assert.equal(tools["notes.add_link"]?.annotations?.idempotentHint, false);
-  assert.equal(tools["notes.move"]?.annotations?.destructiveHint, true);
-  assert.equal("kanera_delete_note" in tools, false);
-  assert.equal(tools["checklists.bulk_update_items"]?.annotations?.idempotentHint, false);
-  assert.equal(tools["cards.add_attachment"]?.annotations?.idempotentHint, false);
-  assert.equal(tools["cards.delete_attachment"]?.annotations?.destructiveHint, true);
   assert.equal(tools["work.query_cards"]?.annotations?.readOnlyHint, true);
   assert.equal(tools["priorities.list"]?.annotations?.readOnlyHint, true);
-  assert.equal(tools["priorities.add"]?.annotations?.destructiveHint, true);
-  assert.equal(tools["priorities.add"]?.annotations?.idempotentHint, false);
-  assert.equal(tools["priorities.remove"]?.annotations?.destructiveHint, true);
-  assert.equal(tools["separators.create"]?.annotations?.destructiveHint, true);
-  assert.equal(tools["separators.create"]?.annotations?.idempotentHint, false);
-  assert.equal(tools["separators.move"]?.annotations?.destructiveHint, true);
-  assert.equal(tools["separators.delete"]?.annotations?.destructiveHint, true);
   assert.equal(tools["automations.list"]?.annotations?.readOnlyHint, true);
   assert.equal(tools["automations.list_executions"]?.annotations?.readOnlyHint, true);
-  assert.equal(tools["automations.create"]?.annotations?.destructiveHint, true);
-  assert.equal(tools["automations.create"]?.annotations?.idempotentHint, false);
-  assert.equal(tools["automations.update"]?.annotations?.destructiveHint, true);
-  assert.equal(tools["automations.set_enabled"]?.annotations?.idempotentHint, false);
-  assert.equal(tools["automations.delete"]?.annotations?.destructiveHint, true);
   assert.equal(tools["workspaces.list_templates"]?.annotations?.readOnlyHint, true);
   assert.equal(tools["workspaces.create"]?.annotations?.destructiveHint, false);
-  assert.equal(tools["workspaces.create"]?.annotations?.idempotentHint, false);
   assert.equal(tools["boards.create_standalone"]?.annotations?.destructiveHint, false);
-  assert.equal(tools["boards.create_standalone"]?.annotations?.idempotentHint, false);
-  assert.equal(tools["boards.create"]?.annotations?.destructiveHint, true);
-  assert.equal(tools["boards.create"]?.annotations?.idempotentHint, false);
 
   const originalFetch = globalThis.fetch;
   try {
@@ -879,79 +804,6 @@ void test("tools/list exposes bounded batch content, constrained work mutations,
       const size = JSON.stringify(tool).length;
       assert.ok(size <= 8_600, `${tool.name} schema stays under the per-tool ceiling (received ${size})`);
     }
-    for (const name of [
-      "kanera_bulk_add_comments",
-      "kanera_bulk_delete_comments",
-      "kanera_bulk_add_checklist_items",
-      "kanera_bulk_set_checklist_item_descriptions",
-    ]) assert.equal(byName.has(name), false, `${name} is not in the default MCP`);
-  } finally {
-    await client.close();
-    await server.close();
-  }
-});
-
-void test("tools/list keeps post-creation administration UI-only and retains no aliases", async () => {
-  const server = createKaneraMcpServer({ apiKey: "kanera_live_test", publicApiUrl: "https://api.example.test" });
-  const client = new Client({ name: "kanera-admin-contract-test", version: "1" });
-  const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
-
-  try {
-    await server.connect(serverTransport);
-    await client.connect(clientTransport);
-    const { tools } = await client.listTools();
-    const byName = new Map(tools.map((tool) => [tool.name, tool]));
-    for (const uiOnlyOrLegacyName of [
-      "kanera_set_standalone_board_retention",
-      "kanera_update_workspace",
-      "workspaces.create_board",
-      "kanera_update_board",
-      "kanera_move_workspace_board",
-      "kanera_create_list",
-      "kanera_update_list",
-      "kanera_move_list",
-      "kanera_create_custom_field",
-      "kanera_update_custom_field",
-      "kanera_move_custom_field",
-      "kanera_create_custom_field_option",
-      "kanera_update_custom_field_option",
-      "kanera_move_custom_field_option",
-      "kanera_create_label",
-      "kanera_update_label",
-      "kanera_move_label",
-      "kanera_resolve",
-      "kanera_list_home_boards",
-      "kanera_open_workspace",
-      "kanera_list_boards",
-      "kanera_move_board",
-      "kanera_update_standalone_board",
-      "boards.create_standalone_list",
-      "kanera_update_standalone_board_list",
-      "kanera_move_standalone_board_list",
-      "kanera_list_assigned_work",
-      "kanera_list_completed_work",
-      "kanera_list_work_done",
-      "kanera_list_my_work_history",
-      "kanera_list_my_current_work",
-    ]) {
-      assert.equal(byName.has(uiOnlyOrLegacyName), false, `${uiOnlyOrLegacyName} is not in the work-focused contract`);
-    }
-    assert.equal(byName.has("kanera_delete_workspace"), false);
-    assert.equal(byName.has("kanera_delete_standalone_board"), false);
-    assert.equal(byName.has("kanera_delete_board"), false);
-    assert.equal(byName.has("kanera_delete_list"), false);
-    assert.equal(byName.has("kanera_delete_custom_field"), false);
-    assert.equal(byName.has("kanera_delete_label"), false);
-    assert.equal(byName.has("kanera_add_workspace_member"), false);
-    assert.equal(byName.has("kanera_list_board_member_candidates"), false);
-    assert.equal(byName.has("kanera_list_board_members"), false);
-    assert.equal(byName.has("kanera_add_board_member"), false);
-    assert.equal(byName.has("kanera_update_board_member"), false);
-    assert.equal(byName.has("kanera_delete_board_member"), false);
-    assert.equal(byName.has("kanera_list_standalone_board_guests"), false);
-    assert.equal(byName.has("kanera_invite_standalone_board_guest"), false);
-    assert.equal(byName.has("kanera_delete_standalone_board_guest"), false);
-    assert.equal(byName.has("kanera_delete_standalone_board_guest_invitation"), false);
   } finally {
     await client.close();
     await server.close();

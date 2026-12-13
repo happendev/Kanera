@@ -1,7 +1,8 @@
+import type { AuthResponse } from "@kanera/shared/dto";
 import assert from "node:assert/strict";
 import type { FastifyInstance } from "fastify";
-import { boards, lists, oauthClients, oauthGrants, oauthTokens } from "@kanera/shared/schema";
-import { and, asc, eq } from "drizzle-orm";
+import { lists, oauthClients, oauthGrants, oauthTokens } from "@kanera/shared/schema";
+import { asc, eq } from "drizzle-orm";
 import { randomBytes, randomUUID } from "node:crypto";
 import { db } from "../db.js";
 import { hashOpaqueToken } from "../lib/tokens.js";
@@ -21,15 +22,12 @@ import { hashOpaqueToken } from "../lib/tokens.js";
 /** The password every integration fixture uses; it only has to satisfy the signup policy. */
 export const TEST_PASSWORD = "Abc12345";
 
-/** The signup response shape, previously re-declared in most `.itest.ts` files. */
-export interface SignupResponse {
-  accessToken: string;
-  user: { id: string; clientId: string; hasWorkspace: boolean; email: string; displayName: string };
-}
+export type SignupResponse = AuthResponse;
 
 export interface SignedUpOwner extends SignupResponse {
   /** Ready-to-spread request headers: `headers: owner.auth`. */
   auth: { authorization: string };
+  refreshCookie: string | undefined;
   email: string;
   orgName: string;
 }
@@ -68,25 +66,21 @@ export async function signupOwner(
   });
   assert.equal(response.statusCode, 200);
   const { accessToken, user } = response.json<SignupResponse>();
-  return { accessToken, auth: { authorization: `Bearer ${accessToken}` }, user, email, orgName };
+  const refreshCookie = response.cookies.find(cookie => cookie.name === "kanera_rt")?.value;
+  return { accessToken, refreshCookie, auth: { authorization: `Bearer ${accessToken}` }, user, email, orgName };
 }
 
 export interface SeededWorkspace {
   id: string;
   cardKeyPrefix: string;
-  /** The workspace's default board, created alongside it. */
+  /** The board created for this fixture. */
   boardId: string;
+  boardName: string;
   /** The workspace's first default list, in position order. */
   listId: string;
 }
 
-/**
- * Create a workspace and resolve the default board and first list the API seeds with it.
- *
- * Lists and boards are read straight from the database rather than a follow-up request: they are
- * created as a side effect of `POST /workspaces`, and the tests that use this only need their ids.
- * The list is ordered by position so `listId` is deterministically the leftmost one.
- */
+/** Create a board in a fresh workspace and select its leftmost seeded list. */
 export async function seedWorkspace(
   app: FastifyInstance,
   owner: Pick<SignedUpOwner, "auth">,
@@ -104,15 +98,13 @@ export async function seedWorkspace(
     .limit(1);
   assert.ok(list, "workspace should be seeded with at least one list");
 
-  const [board] = await db
-    .select()
-    .from(boards)
-    .where(and(eq(boards.workspaceId, workspace.id)))
-    .orderBy(asc(boards.position))
-    .limit(1);
-  assert.ok(board, "workspace should be seeded with a default board");
+  const createdBoard = await app.inject({
+    method: "POST", url: `/workspaces/${workspace.id}/boards`, headers: owner.auth, payload: { name: "Roadmap" },
+  });
+  assert.equal(createdBoard.statusCode, 201, createdBoard.body);
+  const board = createdBoard.json<{ id: string; name: string }>();
 
-  return { id: workspace.id, cardKeyPrefix: workspace.cardKeyPrefix, boardId: board.id, listId: list.id };
+  return { id: workspace.id, cardKeyPrefix: workspace.cardKeyPrefix, boardId: board.id, boardName: board.name, listId: list.id };
 }
 
 /**
@@ -156,4 +148,22 @@ export async function mintAgentToken(
   });
   assert.equal(delegated.statusCode, 200, delegated.body);
   return { authorization: `Bearer ${delegated.json<{ accessToken: string }>().accessToken}`, grantId: grant.id };
+}
+
+export function svgForm(fileName: string): FormData {
+  const form = new FormData();
+  form.append(
+    "file",
+    new Blob([
+      '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"><rect width="16" height="16" fill="red"/></svg>',
+    ], { type: "image/svg+xml" }),
+    fileName,
+  );
+  return form;
+}
+
+export function textForm(fileName: string, body: string): FormData {
+  const form = new FormData();
+  form.append("file", new Blob([body], { type: "text/plain" }), fileName);
+  return form;
 }

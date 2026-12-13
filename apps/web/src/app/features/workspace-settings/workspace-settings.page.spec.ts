@@ -221,6 +221,7 @@ describe("WorkspaceSettingsPage", () => {
   }
 
   async function render(auth: {
+    renderTemplate?: boolean;
     tab?: WorkspaceSettingsTab;
     standalone?: boolean;
     emptyStandaloneGroups?: boolean;
@@ -333,6 +334,15 @@ describe("WorkspaceSettingsPage", () => {
       } satisfies WireAutomation)),
     };
     const upgradePromptOpen = vi.fn(async () => undefined);
+
+    if (!auth.renderTemplate) {
+      // Keep the outlet so child routes still provide their own settings services.
+      TestBed.overrideTemplate(WorkspaceSettingsPage, "<router-outlet />");
+      for (const component of [
+        WorkspaceSettingsGeneralPage, WorkspaceSettingsListsPage, WorkspaceSettingsBoardsPage,
+        WorkspaceSettingsAutomationsPage, WorkspaceSettingsGuestsPage, WorkspaceSettingsMembersPage,
+      ]) TestBed.overrideTemplate(component, "");
+    }
 
     await TestBed.configureTestingModule({
       providers: [
@@ -466,7 +476,7 @@ describe("WorkspaceSettingsPage", () => {
   });
 
   it("keeps board linking enabled when destructive confirmation is cancelled", async () => {
-    const { api, root, tabService } = await render({ tab: "general", boardLinkCount: 1, confirmResult: false });
+    const { api, root, tabService } = await render({ renderTemplate: true, tab: "general", boardLinkCount: 1, confirmResult: false });
     const general = tabService(WorkspaceSettingsGeneralPage, GeneralSettingsService);
     const checkbox = root().querySelector<HTMLInputElement>('[aria-label="Enable board linking"]');
     expect(checkbox?.checked).toBe(true);
@@ -555,7 +565,7 @@ describe("WorkspaceSettingsPage", () => {
   });
 
   it("keeps the board form enabled but blocks an over-limit submission in the handler", async () => {
-    const { api, upgradePromptOpen, root, tabService } = await render({ tab: "boards", maxBoards: 1 });
+    const { api, upgradePromptOpen, root, tabService } = await render({ renderTemplate: true, tab: "boards", maxBoards: 1 });
     const boards = tabService(WorkspaceSettingsBoardsPage, BoardsSettingsService);
     boards.newBoardName.set("Blocked board");
     harness.detectChanges();
@@ -576,6 +586,7 @@ describe("WorkspaceSettingsPage", () => {
 
   it("disables custom webhook and chat destination activation on Free", async () => {
     const { openTab, root } = await render({
+      renderTemplate: true,
       tab: "api",
       webhooksAllowed: false,
       webhooks: [{

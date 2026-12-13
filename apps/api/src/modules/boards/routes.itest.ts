@@ -1,86 +1,20 @@
 import "../../test/setup.integration.js";
-import { insertTestNotifications } from "../../test/notification-fixtures.js";
 import { insertTestUsers } from "../../test/user-fixtures.js";
 import type { BoardExportArchive } from "@kanera/shared/dto";
 import { expandCardCustomFieldValue } from "@kanera/shared/events";
 import { DEFAULT_COMPLETED_CARDS_ACTIVE_DAYS } from "@kanera/shared/workspace-defaults";
-import {
-  activityEvents,
-  boardInvitations,
-  boardInvitationGrants,
-  boardMembers,
-  boards,
-  cardAssignees,
-  cardAttachments,
-  cardChecklistItems,
-  cardChecklists,
-  checklistTemplates,
-  cardCustomFieldValues,
-  cardLabelAssignments,
-  cardLabels,
-  cardWatchers,
-  cards,
-  clientGuestSeats,
-  clients,
-  commentReactions,
-  comments,
-  customFields,
-  emailQueue,
-  eventOutbox,
-  lists,
-  notifications,
-  planActions,
-  users,
-  workspaceMembers,
-  workspaces,
-} from "@kanera/shared/schema";
-import { and, asc, eq, inArray, isNull } from "drizzle-orm";
+import { boardMembers, boards, cardAssignees, cardAttachments, cardChecklistItems, cardChecklists, cardCustomFieldValues, cardLabelAssignments, cardLabels, cardWatchers, cards, clients, commentReactions, comments, customFields, lists, planActions, workspaceMembers, workspaces, activityEvents, eventOutbox } from "@kanera/shared/schema";
+import { and, asc, eq, isNull, inArray } from "drizzle-orm";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { db } from "../../db.js";
 import { env } from "../../env.js";
-import { setStripeClientForTests } from "../../lib/billing.js";
 import { buildIntegrationServer } from "../../test/integration.js";
 import { signupOwner } from "../../test/api-fixtures.js";
-
-type SignupResponse = {
-  accessToken: string;
-  user: { id: string; clientId: string };
-};
-
-type WorkspaceResponse = {
-  id: string;
-};
-
-type BoardCardSummaryResponse = {
-  id: string;
-  organisationKey: string;
-  key: string;
-  labelIds: string[];
-  assigneeIds: string[];
-  customFieldValues: { fieldId: string; valueText: string | null }[];
-  commentCount: number;
-  attachmentCount: number;
-  checklistDoneCount: number;
-  checklistTotalCount: number;
-  hasDescription: boolean;
-  dueDateLocalDate: string | null;
-  dueDateSlot: string | null;
-  completedAt: string | null;
-  coverUrl: string | null;
-};
-
-type BoardResponse = {
-  cards: BoardCardSummaryResponse[];
-  workspaceCardKeyPrefixes?: string[];
-  members?: { userId: string; role: string; source: string }[];
-  viewerRole?: string;
-  viewerSource?: string;
-  viewerCanAccessWorkspace?: boolean;
-  viewerIsWorkspaceAdmin?: boolean;
-  customFieldValuesComplete?: boolean;
-  checklistTemplates?: { id: string; title: string }[];
-};
+import type { BoardCardSummaryResponse, BoardResponse, WorkspaceResponse } from "../../test/boards-fixtures.js";
+import type { BoardTileSummary } from "@kanera/shared/dto";
+import { randomUUID } from "node:crypto";
+import { addDays, localDateInTimezone } from "../../lib/due-date.js";
 
 type CustomFieldValuesResponse = {
   customFieldValues: { cardId: string; fieldId: string; valueText: string | null }[];
@@ -643,1168 +577,6 @@ void test("board export returns a complete all-card archive with signed attachme
   assert.match(body.attachments[0]!.coverImageUrl ?? "", /^https?:\/\/.+\/api\/media\/.+\?t=.+&e=\d+$/);
 });
 
-void test("board open derives the viewer role from the board_member grant", async () => {
-  const app = await buildIntegrationServer();
-
-  const { accessToken, user: owner } = await signupOwner(app, { orgName: "Acme Role", email: "role-owner@example.com", displayName: "Owner" });
-
-  const wsCreated = await app.inject({
-    method: "POST",
-    url: "/workspaces",
-    headers: { authorization: `Bearer ${accessToken}` },
-    payload: { name: "Delivery" },
-  });
-  assert.equal(wsCreated.statusCode, 201);
-  const workspace = wsCreated.json<WorkspaceResponse>();
-
-  const [ownerRow] = await db.select({ clientId: users.clientId }).from(users).where(eq(users.id, owner.id)).limit(1);
-  assert.ok(ownerRow);
-  const [member] = await insertTestUsers(db, {
-      clientId: ownerRow.clientId,
-      email: "workspace-observer@example.com",
-      passwordHash: "hash",
-      displayName: "Workspace Observer",
-      clientRole: "member",
-    })
-    .returning();
-  assert.ok(member);
-
-  const [board] = await db
-    .insert(boards)
-    .values({ workspaceId: workspace.id, name: "Roadmap", position: "1000.0000000000" })
-    .returning();
-  assert.ok(board);
-  // Board membership is the sole access model: the board_member role is authoritative even when the
-  // workspace role differs (here a plain workspace member but a board editor).
-  await db.insert(workspaceMembers).values({ workspaceId: workspace.id, userId: member.id, role: "member" });
-  await db.insert(boardMembers).values({ boardId: board.id, userId: member.id, role: "editor" });
-
-  const memberToken = app.jwt.sign({ sub: member.id, cid: ownerRow.clientId, role: "member" });
-  const open = await app.inject({
-    method: "POST",
-    url: `/boards/${board.id}/open`,
-    headers: { authorization: `Bearer ${memberToken}` },
-    payload: {},
-  });
-  assert.equal(open.statusCode, 200);
-  const body = open.json<BoardResponse>();
-  assert.equal(body.viewerRole, "editor");
-  const memberPayload = body.members?.find((m) => m.userId === member.id);
-  assert.ok(memberPayload);
-  assert.equal(memberPayload.role, "editor");
-  assert.equal(memberPayload.source, "board");
-});
-
-void test("board observers cannot mutate cards or move lists", async () => {
-  const app = await buildIntegrationServer();
-
-  const { accessToken, user: owner } = await signupOwner(app, { orgName: "Acme Observer Guard", email: "observer-guard-owner@example.com", displayName: "Owner" });
-
-  const wsCreated = await app.inject({
-    method: "POST",
-    url: "/workspaces",
-    headers: { authorization: `Bearer ${accessToken}` },
-    payload: { name: "Delivery" },
-  });
-  assert.equal(wsCreated.statusCode, 201);
-  const workspace = wsCreated.json<WorkspaceResponse>();
-
-  const [ownerRow] = await db.select({ clientId: users.clientId }).from(users).where(eq(users.id, owner.id)).limit(1);
-  assert.ok(ownerRow);
-  const [observer] = await insertTestUsers(db, {
-      clientId: ownerRow.clientId,
-      email: "guarded-observer@example.com",
-      passwordHash: "hash",
-      displayName: "Guarded Observer",
-      clientRole: "member",
-    })
-    .returning();
-  assert.ok(observer);
-
-  const [firstList] = await db.select().from(lists).where(eq(lists.workspaceId, workspace.id)).limit(1);
-  assert.ok(firstList);
-  const [secondList] = await db
-    .insert(lists)
-    .values({ workspaceId: workspace.id, name: "Later", position: "2000.0000000000" })
-    .returning();
-  assert.ok(secondList);
-  const [board] = await db
-    .insert(boards)
-    .values({ workspaceId: workspace.id, name: "Roadmap", position: "1000.0000000000" })
-    .returning();
-  assert.ok(board);
-  const [card] = await db
-    .insert(cards)
-    .values({
-      listId: firstList.id,
-      boardId: board.id,
-      title: "Do not edit",
-      position: "1000.0000000000",
-      createdById: owner.id,
-    })
-    .returning();
-  assert.ok(card);
-  // A plain workspace member who is a board observer: board membership gates card/comment mutations
-  // (observer is read-only) and workspace-scoped list moves require workspace admin, so a member is
-  // blocked there too — this actor must be blocked on all of them.
-  await db.insert(workspaceMembers).values({ workspaceId: workspace.id, userId: observer.id, role: "member" });
-  await db.insert(boardMembers).values({ boardId: board.id, userId: observer.id, role: "observer" });
-
-  const observerToken = app.jwt.sign({ sub: observer.id, cid: ownerRow.clientId, role: "member" });
-  const headers = { authorization: `Bearer ${observerToken}` };
-
-  const home = await app.inject({ method: "GET", url: "/home/boards", headers });
-  assert.equal(home.statusCode, 200);
-  const homeBoard = home
-    .json<{ groups: { boards: { id: string; viewerRole: string }[] }[] }>()
-    .groups.flatMap((group) => group.boards)
-    .find((candidate) => candidate.id === board.id);
-  assert.equal(homeBoard?.viewerRole, "observer");
-
-  const editCard = await app.inject({
-    method: "PATCH",
-    url: `/cards/${card.id}`,
-    headers,
-    payload: { title: "Edited by observer" },
-  });
-  assert.equal(editCard.statusCode, 403);
-
-  const moveCard = await app.inject({
-    method: "POST",
-    url: `/cards/${card.id}/move`,
-    headers,
-    payload: { listId: secondList.id, beforeCardId: null },
-  });
-  assert.equal(moveCard.statusCode, 403);
-
-  const moveList = await app.inject({
-    method: "POST",
-    url: `/lists/${firstList.id}/move`,
-    headers,
-    payload: { beforeListId: null },
-  });
-  assert.equal(moveList.statusCode, 403);
-
-  const bulkMoveCards = await app.inject({
-    method: "POST",
-    url: `/lists/${firstList.id}/cards/move`,
-    headers,
-    payload: { targetListId: secondList.id },
-  });
-  assert.equal(bulkMoveCards.statusCode, 403);
-
-  const exportBoard = await app.inject({
-    method: "GET",
-    url: `/boards/${board.id}/export`,
-    headers,
-  });
-  assert.equal(exportBoard.statusCode, 403);
-
-  const [unchangedCard] = await db.select().from(cards).where(eq(cards.id, card.id)).limit(1);
-  assert.equal(unchangedCard?.title, "Do not edit");
-  assert.equal(unchangedCard?.listId, firstList.id);
-  const [unchangedList] = await db.select().from(lists).where(eq(lists.id, firstList.id)).limit(1);
-  assert.equal(unchangedList?.position, firstList.position);
-});
-
-void test("a workspace admin adds a same-org member, changes their role, and cannot change a pinned admin's board role", async () => {
-  const app = await buildIntegrationServer();
-
-  const { user: owner, auth: auth } = await signupOwner(app, { orgName: "Acme Access", email: "access-owner@example.com", displayName: "Owner" });
-
-  const wsCreated = await app.inject({ method: "POST", url: "/workspaces", headers: auth, payload: { name: "Delivery" } });
-  assert.equal(wsCreated.statusCode, 201);
-  const workspace = wsCreated.json<WorkspaceResponse>();
-
-  // Create the board through the API. The creator is a workspace admin, so board creation
-  // materializes a pinned editor row for them (workspace admins are on every board).
-  const boardCreated = await app.inject({
-    method: "POST",
-    url: `/workspaces/${workspace.id}/boards`,
-    headers: auth,
-    payload: { name: "Roadmap" },
-  });
-  assert.equal(boardCreated.statusCode, 201);
-  const board = boardCreated.json<{ id: string }>();
-  const [ownerMember] = await db.select().from(boardMembers).where(and(eq(boardMembers.boardId, board.id), eq(boardMembers.userId, owner.id)));
-  assert.equal(ownerMember?.role, "editor", "creator is seeded as a board editor");
-  assert.equal(ownerMember?.pinned, true, "workspace admin's board row is pinned");
-
-  // A same-org workspace member (not an org admin) who is not yet on the board.
-  const [ownerRow] = await db.select({ clientId: users.clientId }).from(users).where(eq(users.id, owner.id)).limit(1);
-  assert.ok(ownerRow);
-  const [member] = await insertTestUsers(db, { clientId: ownerRow.clientId, email: "access-member@example.com", passwordHash: "hash", displayName: "Member", clientRole: "member" })
-    .returning();
-  assert.ok(member);
-  await db.insert(workspaceMembers).values({ workspaceId: workspace.id, userId: member.id, role: "member" });
-
-  // POST /boards/:id/members now accepts same-org users (previously rejected).
-  const added = await app.inject({
-    method: "POST",
-    url: `/boards/${board.id}/members`,
-    headers: auth,
-    payload: { userId: member.id, role: "editor" },
-  });
-  assert.equal(added.statusCode, 201);
-
-  // PATCH changes the member's board role (editor -> observer) and emits board:member:updated.
-  const patched = await app.inject({
-    method: "PATCH",
-    url: `/boards/${board.id}/members/${member.id}`,
-    headers: auth,
-    payload: { role: "observer" },
-  });
-  assert.equal(patched.statusCode, 200);
-  const [updatedMember] = await db.select().from(boardMembers).where(and(eq(boardMembers.boardId, board.id), eq(boardMembers.userId, member.id)));
-  assert.equal(updatedMember?.role, "observer");
-  // The board:member:updated emit is fire-and-forget, so poll the durable outbox for it.
-  let sawUpdatedEvent = false;
-  for (let attempt = 0; attempt < 20 && !sawUpdatedEvent; attempt++) {
-    const rows = await db.select().from(eventOutbox).where(and(eq(eventOutbox.boardId, board.id), eq(eventOutbox.eventType, "board:member:updated")));
-    sawUpdatedEvent = rows.length >= 1;
-    if (!sawUpdatedEvent) await new Promise((resolve) => setTimeout(resolve, 25));
-  }
-  assert.ok(sawUpdatedEvent, "board:member:updated is published to the outbox");
-
-  // PATCH on a user with no board_member row is a 404.
-  const missing = await app.inject({
-    method: "PATCH",
-    url: `/boards/${board.id}/members/00000000-0000-4000-8000-0000000009f9`,
-    headers: auth,
-    payload: { role: "editor" },
-  });
-  assert.equal(missing.statusCode, 404);
-
-  // The creator's row is pinned because they are a workspace admin; a pinned row's board role
-  // cannot be changed board-by-board, so downgrading them to observer is rejected.
-  const demoteOwner = await app.inject({
-    method: "PATCH",
-    url: `/boards/${board.id}/members/${owner.id}`,
-    headers: auth,
-    payload: { role: "observer" },
-  });
-  assert.equal(demoteOwner.statusCode, 400);
-  const [stillOwner] = await db.select().from(boardMembers).where(and(eq(boardMembers.boardId, board.id), eq(boardMembers.userId, owner.id)));
-  assert.equal(stillOwner?.role, "editor");
-  assert.equal(stillOwner?.pinned, true);
-
-  const [boardList] = await db.select().from(lists).where(eq(lists.workspaceId, workspace.id)).limit(1);
-  assert.ok(boardList);
-  const [assignedCard] = await db.insert(cards).values({ boardId: board.id, listId: boardList.id, title: "Assigned before removal", position: "1000.0000000000", createdById: owner.id }).returning();
-  assert.ok(assignedCard);
-  await db.insert(cardAssignees).values({ cardId: assignedCard.id, userId: member.id });
-  const [checklist] = await db.insert(cardChecklists).values({ cardId: assignedCard.id, title: "Release", position: "1000.0000000000" }).returning();
-  assert.ok(checklist);
-  const [checklistItem] = await db.insert(cardChecklistItems).values({ checklistId: checklist.id, text: "Member task", position: "1000.0000000000", assigneeId: member.id }).returning();
-  assert.ok(checklistItem);
-  const [notification] = await insertTestNotifications(db, {
-    userId: member.id,
-    cardId: assignedCard.id,
-    listId: boardList.id,
-    boardId: board.id,
-    workspaceId: workspace.id,
-    reason: "assigned",
-  }).returning();
-  assert.ok(notification);
-
-  const removed = await app.inject({
-    method: "DELETE",
-    url: `/boards/${board.id}/members/${member.id}`,
-    headers: auth,
-  });
-  assert.equal(removed.statusCode, 204);
-  assert.equal(await db.$count(cardAssignees, and(eq(cardAssignees.cardId, assignedCard.id), eq(cardAssignees.userId, member.id))), 0);
-  const [unassignedChecklistItem] = await db.select({ assigneeId: cardChecklistItems.assigneeId }).from(cardChecklistItems).where(eq(cardChecklistItems.id, checklistItem.id));
-  assert.equal(unassignedChecklistItem?.assigneeId, null);
-  assert.equal(await db.$count(notifications, eq(notifications.id, notification.id)), 0);
-  const cleanupActivities = await db
-    .select({ action: activityEvents.action })
-    .from(activityEvents)
-    .where(and(eq(activityEvents.entityId, assignedCard.id), inArray(activityEvents.action, ["assignees:set", "checklistItem:assignee:set"])));
-  assert.deepEqual(new Set(cleanupActivities.map((row) => row.action)), new Set(["assignees:set", "checklistItem:assignee:set"]));
-
-  const readded = await app.inject({
-    method: "POST",
-    url: `/boards/${board.id}/members`,
-    headers: auth,
-    payload: { userId: member.id, role: "editor" },
-  });
-  assert.equal(readded.statusCode, 201);
-  assert.equal(await db.$count(cardAssignees, and(eq(cardAssignees.cardId, assignedCard.id), eq(cardAssignees.userId, member.id))), 0, "removed assignments do not return with membership");
-  const [stillUnassignedChecklistItem] = await db.select({ assigneeId: cardChecklistItems.assigneeId }).from(cardChecklistItems).where(eq(cardChecklistItems.id, checklistItem.id));
-  assert.equal(stillUnassignedChecklistItem?.assigneeId, null, "removed checklist assignments do not return with membership");
-});
-
-void test("cross-org board guests open workspace boards through explicit membership", async () => {
-  const app = await buildIntegrationServer();
-
-  const { accessToken: ownerToken, user: owner } = await signupOwner(app, { orgName: "Host Org", email: "guest-host-owner@example.com", displayName: "Host Owner" });
-
-  const wsCreated = await app.inject({
-    method: "POST",
-    url: "/workspaces",
-    headers: { authorization: `Bearer ${ownerToken}` },
-    payload: { name: "Host Workspace" },
-  });
-  assert.equal(wsCreated.statusCode, 201);
-  const workspace = wsCreated.json<WorkspaceResponse>();
-
-  const [board] = await db
-    .insert(boards)
-    .values({ workspaceId: workspace.id, name: "Shared Board", position: "1000.0000000000" })
-    .returning();
-  assert.ok(board);
-
-  const { accessToken: guestToken, user: guest } = await signupOwner(app, { orgName: "Guest Org", email: "external-board-guest@external.test", displayName: "External Guest" });
-  assert.notEqual(guest.clientId, owner.clientId);
-
-  await db.insert(boardMembers).values({ boardId: board.id, userId: guest.id, role: "editor" });
-  const [template] = await db.insert(checklistTemplates).values({
-    workspaceId: workspace.id,
-    title: "Guest-visible template",
-    position: "1000.0000000000",
-  }).returning();
-  const [editorTarget, observerTarget, inaccessibleTarget] = await db.insert(boards).values([
-    { workspaceId: workspace.id, name: "Editor target", position: "2000.0000000000" },
-    { workspaceId: workspace.id, name: "Observer target", position: "3000.0000000000" },
-    { workspaceId: workspace.id, name: "Private target", position: "4000.0000000000" },
-  ]).returning();
-  assert.ok(template && editorTarget && observerTarget && inaccessibleTarget);
-  await db.insert(boardMembers).values([
-    { boardId: editorTarget.id, userId: guest.id, role: "editor" },
-    { boardId: observerTarget.id, userId: guest.id, role: "observer" },
-  ]);
-
-  const open = await app.inject({
-    method: "POST",
-    url: `/boards/${board.id}/open`,
-    headers: { authorization: `Bearer ${guestToken}` },
-    payload: {},
-  });
-  assert.equal(open.statusCode, 200);
-  const body = open.json<BoardResponse>();
-  assert.equal(body.viewerRole, "editor");
-  assert.equal(body.viewerSource, "board");
-  assert.equal(body.viewerCanAccessWorkspace, false);
-  assert.deepEqual(body.checklistTemplates?.map((row) => row.title), ["Guest-visible template"]);
-  const guestMember = body.members?.find((m) => m.userId === guest.id);
-  assert.ok(guestMember);
-  assert.equal(guestMember.source, "board");
-
-  const hostWorkspaces = await app.inject({
-    method: "GET",
-    url: `/workspaces/${workspace.id}/members`,
-    headers: { authorization: `Bearer ${guestToken}` },
-  });
-  assert.equal(hostWorkspaces.statusCode, 403);
-
-  const targets = await app.inject({
-    method: "GET",
-    url: `/boards/${board.id}/transfer-targets`,
-    headers: { authorization: `Bearer ${guestToken}` },
-  });
-  assert.equal(targets.statusCode, 200);
-  assert.deepEqual(
-    targets.json<{ id: string }[]>().map((target) => target.id),
-    [editorTarget.id],
-  );
-
-});
-
-void test("cross-org board guests cannot invite other guests even with a board editor role", async () => {
-  const app = await buildIntegrationServer();
-
-  const { accessToken: ownerToken } = await signupOwner(app, { orgName: "Guest Invite Host", email: "guest-invite-host-owner@example.com", displayName: "Host Owner" });
-
-  const wsCreated = await app.inject({
-    method: "POST",
-    url: "/workspaces",
-    headers: { authorization: `Bearer ${ownerToken}` },
-    payload: { name: "Host Workspace" },
-  });
-  assert.equal(wsCreated.statusCode, 201);
-  const workspace = wsCreated.json<WorkspaceResponse>();
-
-  const [board] = await db
-    .insert(boards)
-    .values({ workspaceId: workspace.id, name: "Guest Managed Board", position: "1000.0000000000" })
-    .returning();
-  assert.ok(board);
-
-  const { accessToken: guestToken, user: guest } = await signupOwner(app, { orgName: "Guest Invite External", email: "guest-invite-stale-admin@external.test", displayName: "Stale Admin Guest" });
-
-  // Even the highest board role (editor) does not confer board-management authority: inviting is a
-  // workspace-admin action, and a cross-org guest is never a workspace admin, so the route must fail
-  // closed here.
-  await db.insert(boardMembers).values({ boardId: board.id, userId: guest.id, role: "editor" });
-
-  const invite = await app.inject({
-    method: "POST",
-    url: `/workspaces/${workspace.id}/guests/invitations`,
-    headers: { authorization: `Bearer ${guestToken}` },
-    payload: { boardId: board.id, email: "guest-invite-target@external.test", role: "editor" },
-  });
-  assert.equal(invite.statusCode, 403);
-
-  const invites = await db.select().from(boardInvitations).where(eq(boardInvitations.boardId, board.id));
-  assert.equal(invites.length, 0);
-});
-
-void test("a board invitation link is bound to the invited email address", async () => {
-  const app = await buildIntegrationServer();
-
-  const { accessToken: ownerToken } = await signupOwner(app, { orgName: "Reusable Board Invite Host", email: "reusable-board-invite-owner@example.com", displayName: "Host Owner" });
-
-  const wsCreated = await app.inject({
-    method: "POST",
-    url: "/workspaces",
-    headers: { authorization: `Bearer ${ownerToken}` },
-    payload: { name: "Host Workspace" },
-  });
-  assert.equal(wsCreated.statusCode, 201);
-  const workspace = wsCreated.json<WorkspaceResponse>();
-
-  const [board] = await db
-    .insert(boards)
-    .values({ workspaceId: workspace.id, name: "Shared Board", position: "1000.0000000000" })
-    .returning();
-  assert.ok(board);
-
-  const invite = await app.inject({
-    method: "POST",
-    url: `/workspaces/${workspace.id}/guests/invitations`,
-    headers: { authorization: `Bearer ${ownerToken}` },
-    payload: { boardId: board.id, email: "shared-link-placeholder@external.test", role: "editor" },
-  });
-  assert.equal(invite.statusCode, 201);
-  const { invite: createdInvite } = invite.json<{ invite: { id: string } }>();
-  const invitationId = createdInvite.id;
-
-  const { accessToken } = await signupOwner(app, { orgName: "Wrong Guest Org", email: "wrong-guest@external.test", displayName: "Wrong Guest" });
-
-  const accept = await app.inject({
-    method: "POST",
-    url: `/board-invitations/${invitationId}/accept`,
-    headers: { authorization: `Bearer ${accessToken}` },
-  });
-  assert.equal(accept.statusCode, 403);
-
-  const members = await db.select().from(boardMembers).where(eq(boardMembers.boardId, board.id));
-  assert.equal(members.length, 0);
-});
-
-void test("same-org users cannot accept board guest invitation links", async () => {
-  const app = await buildIntegrationServer();
-
-  const { accessToken: ownerToken, user: owner } = await signupOwner(app, { orgName: "Same Org Board Invite Host", email: "same-org-board-invite-owner@example.com", displayName: "Host Owner" });
-
-  const wsCreated = await app.inject({
-    method: "POST",
-    url: "/workspaces",
-    headers: { authorization: `Bearer ${ownerToken}` },
-    payload: { name: "Host Workspace" },
-  });
-  assert.equal(wsCreated.statusCode, 201);
-  const workspace = wsCreated.json<WorkspaceResponse>();
-
-  const [board] = await db
-    .insert(boards)
-    .values({ workspaceId: workspace.id, name: "Shared Board", position: "1000.0000000000" })
-    .returning();
-  assert.ok(board);
-
-  const invite = await app.inject({
-    method: "POST",
-    url: `/workspaces/${workspace.id}/guests/invitations`,
-    headers: { authorization: `Bearer ${ownerToken}` },
-    payload: { boardId: board.id, email: "same-org-placeholder@external.test", role: "editor" },
-  });
-  assert.equal(invite.statusCode, 201);
-  const { invite: createdInvite } = invite.json<{ invite: { id: string } }>();
-  const invitationId = createdInvite.id;
-
-  const [sameOrgUser] = await insertTestUsers(db, {
-      clientId: owner.clientId,
-      email: "same-org-placeholder@external.test",
-      passwordHash: "hash",
-      displayName: "Same Org Member",
-      clientRole: "member",
-    })
-    .returning();
-  assert.ok(sameOrgUser);
-  const sameOrgToken = app.jwt.sign({ sub: sameOrgUser.id, cid: owner.clientId, role: "member" });
-
-  const accept = await app.inject({
-    method: "POST",
-    url: `/board-invitations/${invitationId}/accept`,
-    headers: { authorization: `Bearer ${sameOrgToken}` },
-  });
-  assert.equal(accept.statusCode, 400);
-
-  const memberships = await db.select().from(boardMembers).where(eq(boardMembers.userId, sameOrgUser.id));
-  assert.equal(memberships.length, 0);
-});
-
-void test("accepted board guest invitation notifies host organisation owners and marks invite accepted", async () => {
-  const app = await buildIntegrationServer();
-
-  const { accessToken: ownerToken } = await signupOwner(app, { orgName: "Board Notify Host", email: "board-notify-owner@gmail.com", displayName: "Host Owner" });
-
-  const wsCreated = await app.inject({
-    method: "POST",
-    url: "/workspaces",
-    headers: { authorization: `Bearer ${ownerToken}` },
-    payload: { name: "Host Workspace" },
-  });
-  assert.equal(wsCreated.statusCode, 201);
-  const workspace = wsCreated.json<WorkspaceResponse>();
-
-  const [board] = await db
-    .insert(boards)
-    .values({ workspaceId: workspace.id, name: "Client Launch", position: "1000.0000000000" })
-    .returning();
-  assert.ok(board);
-
-  const invite = await app.inject({
-    method: "POST",
-    url: `/workspaces/${workspace.id}/guests/invitations`,
-    headers: { authorization: `Bearer ${ownerToken}` },
-    payload: { boardId: board.id, email: "board-notify-guest@gmail.com", role: "observer" },
-  });
-  assert.equal(invite.statusCode, 201);
-  const { invite: createdInvite } = invite.json<{ invite: { id: string } }>();
-  const invitationId = createdInvite.id;
-
-  const { accessToken: guestToken } = await signupOwner(app, { orgName: "Board Notify Guest Org", email: "board-notify-guest@gmail.com", displayName: "Guest User" });
-
-  const accept = await app.inject({
-    method: "POST",
-    url: `/board-invitations/${invitationId}/accept`,
-    headers: { authorization: `Bearer ${guestToken}` },
-  });
-  assert.equal(accept.statusCode, 200);
-
-  const rows = await db.select().from(emailQueue).where(eq(emailQueue.type, "invite_accepted"));
-  assert.equal(rows.length, 1);
-  assert.equal(rows[0]!.toEmail, "board-notify-owner@gmail.com");
-  assert.deepEqual(rows[0]!.data, {
-    context: "board",
-    locale: "en-GB",
-    displayName: "Host Owner",
-    acceptedByName: "Guest User",
-    acceptedByEmail: "board-notify-guest@gmail.com",
-    orgName: "Board Notify Host",
-    boardName: "Client Launch",
-    boardRole: "observer",
-    boardUrl: `http://web.test/b/${board.id}`,
-  });
-
-  const [acceptedInvite] = await db
-    .select({ acceptedAt: boardInvitations.acceptedAt })
-    .from(boardInvitations)
-    .where(eq(boardInvitations.id, invitationId));
-  assert.ok(acceptedInvite?.acceptedAt);
-
-  const pending = await app.inject({
-    method: "GET",
-    url: `/workspaces/${workspace.id}/guests`,
-    headers: { authorization: `Bearer ${ownerToken}` },
-  });
-  assert.equal(pending.statusCode, 200);
-  assert.deepEqual(pending.json<{ pendingInvites: unknown[] }>().pendingInvites, []);
-});
-
-void test("signup through board invite token notifies host organisation owners", async () => {
-  const app = await buildIntegrationServer();
-
-  const { accessToken: ownerToken } = await signupOwner(app, { orgName: "Board Signup Notify Host", email: "board-signup-notify-owner@shared-company.test", displayName: "Host Owner" });
-
-  const wsCreated = await app.inject({
-    method: "POST",
-    url: "/workspaces",
-    headers: { authorization: `Bearer ${ownerToken}` },
-    payload: { name: "Host Workspace" },
-  });
-  assert.equal(wsCreated.statusCode, 201);
-  const workspace = wsCreated.json<WorkspaceResponse>();
-
-  const [board] = await db
-    .insert(boards)
-    .values({ workspaceId: workspace.id, name: "Launch Room", position: "1000.0000000000" })
-    .returning();
-  assert.ok(board);
-  const [secondBoard] = await db
-    .insert(boards)
-    .values({ workspaceId: workspace.id, name: "Partner Room", position: "2000.0000000000" })
-    .returning();
-  assert.ok(secondBoard);
-
-  const invite = await app.inject({
-    method: "POST",
-    url: `/workspaces/${workspace.id}/guests/invitations`,
-    headers: { authorization: `Bearer ${ownerToken}` },
-    payload: { boardId: board.id, email: "board-signup-notify-guest@shared-company.test", role: "editor" },
-  });
-  assert.equal(invite.statusCode, 201);
-  const firstInviteBody = invite.json<{ token: string; invite: { id: string } }>();
-  const invitationId = firstInviteBody.invite.id;
-
-  const secondInvite = await app.inject({
-    method: "POST",
-    url: `/workspaces/${workspace.id}/guests/invitations`,
-    headers: { authorization: `Bearer ${ownerToken}` },
-    payload: { boardId: secondBoard.id, email: "board-signup-notify-guest@shared-company.test", role: "observer" },
-  });
-  assert.equal(secondInvite.statusCode, 201, secondInvite.body);
-  const secondInviteBody = secondInvite.json<{ token: string; invite: { id: string } }>();
-  assert.equal(typeof secondInviteBody.token, "string");
-  assert.equal(secondInviteBody.invite.id, invitationId);
-
-  const { user: guest } = await signupOwner(app, { orgName: "Board Signup Notify Guest Org", email: "board-signup-notify-guest@shared-company.test", displayName: "New Guest", boardInviteToken: secondInviteBody.token });
-
-  const rows = await db.select().from(emailQueue).where(eq(emailQueue.type, "invite_accepted"));
-  assert.equal(rows.length, 1);
-  assert.deepEqual(rows[0]!.data, {
-    context: "board",
-    locale: "en-GB",
-    displayName: "Host Owner",
-    acceptedByName: "New Guest",
-    acceptedByEmail: "board-signup-notify-guest@shared-company.test",
-    orgName: "Board Signup Notify Host",
-    boardName: "Launch Room",
-    boardRole: "editor",
-    boardUrl: `http://web.test/b/${board.id}`,
-  });
-
-  const [acceptedInvite] = await db
-    .select({ acceptedAt: boardInvitations.acceptedAt })
-    .from(boardInvitations)
-    .where(eq(boardInvitations.id, invitationId));
-  assert.ok(acceptedInvite?.acceptedAt);
-
-  const memberships = await db.select().from(boardMembers).where(eq(boardMembers.userId, guest.id));
-  assert.deepEqual(memberships.map((member) => [member.boardId, member.role]).sort(), [
-    [board.id, "editor"],
-    [secondBoard.id, "observer"],
-  ].sort());
-});
-
-void test("directly adding an existing external user to a board does not send invite accepted email", async () => {
-  const app = await buildIntegrationServer();
-
-  const { accessToken: ownerToken } = await signupOwner(app, { orgName: "Direct Add Host", email: "a@a.com", displayName: "Host Owner" });
-
-  const { user: guest } = await signupOwner(app, { orgName: "Direct Add Guest Org", email: "b@b.com", displayName: "Guest User" });
-
-  const wsCreated = await app.inject({
-    method: "POST",
-    url: "/workspaces",
-    headers: { authorization: `Bearer ${ownerToken}` },
-    payload: { name: "Host Workspace" },
-  });
-  assert.equal(wsCreated.statusCode, 201);
-  const workspace = wsCreated.json<WorkspaceResponse>();
-
-  const [board] = await db
-    .insert(boards)
-    .values({ workspaceId: workspace.id, name: "Direct Board", position: "1000.0000000000" })
-    .returning();
-  assert.ok(board);
-
-  const add = await app.inject({
-    method: "POST",
-    url: `/workspaces/${workspace.id}/guests/invitations`,
-    headers: { authorization: `Bearer ${ownerToken}` },
-    payload: { boardId: board.id, email: "b@b.com", role: "editor" },
-  });
-  assert.equal(add.statusCode, 201);
-  assert.equal(add.json<{ status: string }>().status, "added");
-
-  const acceptedRows = await db.select().from(emailQueue).where(eq(emailQueue.type, "invite_accepted"));
-  assert.equal(acceptedRows.length, 0);
-  const accessRows = await db.select().from(emailQueue).where(eq(emailQueue.type, "board_access_granted"));
-  assert.equal(accessRows.length, 1);
-  assert.equal(accessRows[0]?.toEmail, "b@b.com");
-  assert.deepEqual(accessRows[0]?.data, {
-    locale: "en-GB",
-    displayName: "Guest User",
-    boardName: "Direct Board",
-    orgName: "Direct Add Host",
-    invitedByName: "Host Owner",
-    role: "editor",
-    boardUrl: `${env.WEB_ORIGIN}/b/${board.id}`,
-  });
-
-  const [directMemberBoard] = await db
-    .insert(boards)
-    .values({ workspaceId: workspace.id, name: "Direct Member Board", position: "2000.0000000000" })
-    .returning();
-  assert.ok(directMemberBoard);
-  const directMemberAdd = await app.inject({
-    method: "POST",
-    url: `/boards/${directMemberBoard.id}/members`,
-    headers: { authorization: `Bearer ${ownerToken}` },
-    payload: { userId: guest.id, role: "observer" },
-  });
-  assert.equal(directMemberAdd.statusCode, 201, directMemberAdd.body);
-
-  const roleUpdate = await app.inject({
-    method: "POST",
-    url: `/workspaces/${workspace.id}/guests/invitations`,
-    headers: { authorization: `Bearer ${ownerToken}` },
-    payload: { boardId: board.id, email: "b@b.com", role: "observer" },
-  });
-  assert.equal(roleUpdate.statusCode, 409);
-  assert.equal(await db.$count(emailQueue, eq(emailQueue.type, "board_access_granted")), 1);
-});
-
-void test("cross-org board guest needs a paid guest seat for a second board in the same host org", async () => {
-  const previousMode = env.KANERA_DEPLOYMENT_MODE;
-  env.KANERA_DEPLOYMENT_MODE = "hosted";
-  const app = await buildIntegrationServer();
-  try {
-
-  const { accessToken: ownerToken, user: owner } = await signupOwner(app, { orgName: "Guest Accept Limit Host", email: "guest-accept-limit-owner@example.com", displayName: "Host Owner" });
-
-  const wsCreated = await app.inject({
-    method: "POST",
-    url: "/workspaces",
-    headers: { authorization: `Bearer ${ownerToken}` },
-    payload: { name: "Host Workspace" },
-  });
-  assert.equal(wsCreated.statusCode, 201);
-  const workspace = wsCreated.json<WorkspaceResponse>();
-
-  const workspaceBoards = await db
-    .insert(boards)
-    .values([
-      { workspaceId: workspace.id, name: "Shared One", position: "1000.0000000000" },
-      { workspaceId: workspace.id, name: "Shared Two", position: "2000.0000000000" },
-      { workspaceId: workspace.id, name: "Shared Three", position: "3000.0000000000" },
-    ])
-    .returning();
-  assert.equal(workspaceBoards.length, 3);
-
-  const { accessToken: guestToken, user: guest } = await signupOwner(app, { orgName: "Guest Accept Limit External", email: "guest-accept-limit-external@external.test", displayName: "External Guest" });
-
-  await db.insert(boardMembers).values({ boardId: workspaceBoards[0]!.id, userId: guest.id, role: "editor" });
-
-  // Fill the host org's purchased seat pool (just the owner) so crossing the free guest-board cap has
-  // no seat to consume — block-until-buy.
-  await db.update(clients).set({ billingStatus: "active", seatLimit: 1 }).where(eq(clients.id, owner.clientId));
-
-  const invite = await app.inject({
-    method: "POST",
-    url: `/workspaces/${workspace.id}/guests/invitations`,
-    headers: { authorization: `Bearer ${ownerToken}` },
-    payload: { boardId: workspaceBoards[1]!.id, email: "guest-accept-limit-external@external.test", role: "editor" },
-  });
-  assert.equal(invite.statusCode, 402);
-  assert.equal(invite.json<{ code: string }>().code, "SEAT_LIMIT_REACHED");
-
-  const [secondBoardInvitation] = await db
-    .insert(boardInvitations)
-    .values({
-      clientId: owner.clientId,
-      boardId: workspaceBoards[1]!.id,
-      email: "guest-accept-limit-external@external.test",
-      role: "editor",
-      tokenHash: "accept-limit-seeded-token",
-      invitedById: guest.id,
-    })
-    .returning();
-  assert.ok(secondBoardInvitation);
-  await db.insert(boardInvitationGrants).values({
-    invitationId: secondBoardInvitation.id,
-    boardId: workspaceBoards[1]!.id,
-    role: "editor",
-  });
-
-  // Acceptance past the free cap needs a pooled seat, but the pool is full (1/1) → block-until-buy 402,
-  // with no membership and no seat created (the guest is not silently added to a board the host has not
-  // bought capacity for).
-  const accept = await app.inject({
-    method: "POST",
-    url: `/board-invitations/${secondBoardInvitation.id}/accept`,
-    headers: { authorization: `Bearer ${guestToken}` },
-  });
-  assert.equal(accept.statusCode, 402);
-  assert.equal(accept.json<{ code: string }>().code, "SEAT_LIMIT_REACHED");
-
-  const secondBoardMembership = await db
-    .select({ userId: boardMembers.userId })
-    .from(boardMembers)
-    .where(and(eq(boardMembers.boardId, workspaceBoards[1]!.id), eq(boardMembers.userId, guest.id)));
-  assert.equal(secondBoardMembership.length, 0);
-
-  const seatRows = await db
-    .select({ userId: clientGuestSeats.userId })
-    .from(clientGuestSeats)
-    .where(eq(clientGuestSeats.userId, guest.id));
-  assert.equal(seatRows.length, 0);
-
-  // Buy another seat (1 → 2): now acceptance succeeds and consumes the pooled seat.
-  await db.update(clients).set({ seatLimit: 2 }).where(eq(clients.id, owner.clientId));
-  const acceptAfterBuy = await app.inject({
-    method: "POST",
-    url: `/board-invitations/${secondBoardInvitation.id}/accept`,
-    headers: { authorization: `Bearer ${guestToken}` },
-  });
-  assert.equal(acceptAfterBuy.statusCode, 200);
-  assert.equal(
-    await db.$count(boardMembers, and(eq(boardMembers.boardId, workspaceBoards[1]!.id), eq(boardMembers.userId, guest.id))),
-    1,
-  );
-  assert.equal(await db.$count(clientGuestSeats, eq(clientGuestSeats.userId, guest.id)), 1);
-  } finally {
-    env.KANERA_DEPLOYMENT_MODE = previousMode;
-  }
-});
-
-void test("bundled board invite acceptance crossing the free guest board cap consumes one pooled seat (block-until-buy when full)", async () => {
-  const previousMode = env.KANERA_DEPLOYMENT_MODE;
-  env.KANERA_DEPLOYMENT_MODE = "hosted";
-  const app = await buildIntegrationServer();
-  try {
-    const { accessToken: ownerToken, user: owner } = await signupOwner(app, { orgName: "Bundled Paid Guest Host", email: "bundled-paid-guest-owner@example.com", displayName: "Host Owner" });
-
-    const wsCreated = await app.inject({
-      method: "POST",
-      url: "/workspaces",
-      headers: { authorization: `Bearer ${ownerToken}` },
-      payload: { name: "Host Workspace" },
-    });
-    assert.equal(wsCreated.statusCode, 201);
-    const workspace = wsCreated.json<WorkspaceResponse>();
-
-    const workspaceBoards = await db
-      .insert(boards)
-      .values([
-        { workspaceId: workspace.id, name: "Shared One", position: "1000.0000000000" },
-        { workspaceId: workspace.id, name: "Shared Two", position: "2000.0000000000" },
-        { workspaceId: workspace.id, name: "Shared Three", position: "3000.0000000000" },
-      ])
-      .returning();
-    assert.equal(workspaceBoards.length, 3);
-
-    const invite = await app.inject({
-      method: "POST",
-      url: `/workspaces/${workspace.id}/guests/invitations`,
-      headers: { authorization: `Bearer ${ownerToken}` },
-      payload: { boardId: workspaceBoards[0]!.id, email: "bundled-paid-guest@external.test", role: "editor" },
-    });
-    assert.equal(invite.statusCode, 201, invite.body);
-    const invitationId = invite.json<{ invite: { id: string } }>().invite.id;
-
-    for (const board of workspaceBoards.slice(1)) {
-      const addBoard = await app.inject({
-        method: "POST",
-        url: `/workspaces/${workspace.id}/guests/invitations`,
-        headers: { authorization: `Bearer ${ownerToken}` },
-        payload: { boardId: board.id, email: "bundled-paid-guest@external.test", role: "observer" },
-      });
-      assert.equal(addBoard.statusCode, 201, addBoard.body);
-      assert.equal(addBoard.json<{ invite: { id: string } }>().invite.id, invitationId);
-      assert.equal(typeof addBoard.json<{ token?: string }>().token, "string");
-    }
-
-    const { accessToken: guestToken, user: guest } = await signupOwner(app, { orgName: "Bundled Paid Guest External", email: "bundled-paid-guest@external.test", displayName: "External Guest" });
-
-    // Pool full (seat_limit 1, just the owner): accepting a bundle that crosses the free cap is blocked
-    // entirely — no board lands and no seat is created.
-    await db.update(clients).set({ billingStatus: "active", seatLimit: 1 }).where(eq(clients.id, owner.clientId));
-    const blocked = await app.inject({
-      method: "POST",
-      url: `/board-invitations/${invitationId}/accept`,
-      headers: { authorization: `Bearer ${guestToken}` },
-    });
-    assert.equal(blocked.statusCode, 402);
-    assert.equal(blocked.json<{ code: string }>().code, "SEAT_LIMIT_REACHED");
-    assert.equal(await db.$count(boardMembers, eq(boardMembers.userId, guest.id)), 0);
-    assert.equal(await db.$count(clientGuestSeats, eq(clientGuestSeats.userId, guest.id)), 0);
-
-    // Buy a seat (1 → 2): the whole 3-board bundle now lands on a single pooled guest seat.
-    await db.update(clients).set({ seatLimit: 2 }).where(eq(clients.id, owner.clientId));
-    const accept = await app.inject({
-      method: "POST",
-      url: `/board-invitations/${invitationId}/accept`,
-      headers: { authorization: `Bearer ${guestToken}` },
-    });
-    assert.equal(accept.statusCode, 200, accept.body);
-    assert.equal(await db.$count(boardMembers, eq(boardMembers.userId, guest.id)), 3);
-    assert.equal(await db.$count(clientGuestSeats, eq(clientGuestSeats.userId, guest.id)), 1);
-  } finally {
-    env.KANERA_DEPLOYMENT_MODE = previousMode;
-  }
-});
-
-void test("trial host accepting a bundled guest invite beyond the free guest cap records a guest seat without pool blocking", async () => {
-  const previousMode = env.KANERA_DEPLOYMENT_MODE;
-  env.KANERA_DEPLOYMENT_MODE = "hosted";
-  const app = await buildIntegrationServer();
-  try {
-    const { accessToken: ownerToken, user: owner } = await signupOwner(app, { orgName: "Trial Paid Guest Host", email: "trial-paid-guest-owner@example.com", displayName: "Host Owner" });
-    await db.update(clients).set({ seatLimit: 1 }).where(eq(clients.id, owner.clientId));
-
-    const wsCreated = await app.inject({
-      method: "POST",
-      url: "/workspaces",
-      headers: { authorization: `Bearer ${ownerToken}` },
-      payload: { name: "Trial Host Workspace" },
-    });
-    assert.equal(wsCreated.statusCode, 201);
-    const workspace = wsCreated.json<WorkspaceResponse>();
-
-    const workspaceBoards = await db
-      .insert(boards)
-      .values([
-        { workspaceId: workspace.id, name: "Trial Shared One", position: "1000.0000000000" },
-        { workspaceId: workspace.id, name: "Trial Shared Two", position: "2000.0000000000" },
-        { workspaceId: workspace.id, name: "Trial Shared Three", position: "3000.0000000000" },
-      ])
-      .returning();
-    assert.equal(workspaceBoards.length, 3);
-
-    const invite = await app.inject({
-      method: "POST",
-      url: `/workspaces/${workspace.id}/guests/invitations`,
-      headers: { authorization: `Bearer ${ownerToken}` },
-      payload: { boardId: workspaceBoards[0]!.id, email: "trial-paid-guest@external.test", role: "editor" },
-    });
-    assert.equal(invite.statusCode, 201, invite.body);
-    const invitationId = invite.json<{ invite: { id: string } }>().invite.id;
-
-    for (const board of workspaceBoards.slice(1)) {
-      const addBoard = await app.inject({
-        method: "POST",
-        url: `/workspaces/${workspace.id}/guests/invitations`,
-        headers: { authorization: `Bearer ${ownerToken}` },
-        payload: { boardId: board.id, email: "trial-paid-guest@external.test", role: "observer" },
-      });
-      assert.equal(addBoard.statusCode, 201, addBoard.body);
-      assert.equal(addBoard.json<{ invite: { id: string } }>().invite.id, invitationId);
-    }
-
-    const { accessToken: guestToken, user: guest } = await signupOwner(app, { orgName: "Trial Paid Guest External", email: "trial-paid-guest@external.test", displayName: "External Guest" });
-
-    const accept = await app.inject({
-      method: "POST",
-      url: `/board-invitations/${invitationId}/accept`,
-      headers: { authorization: `Bearer ${guestToken}` },
-    });
-    assert.equal(accept.statusCode, 200, accept.body);
-    assert.equal(await db.$count(boardMembers, eq(boardMembers.userId, guest.id)), 3);
-    assert.equal(await db.$count(clientGuestSeats, eq(clientGuestSeats.userId, guest.id)), 1);
-  } finally {
-    env.KANERA_DEPLOYMENT_MODE = previousMode;
-  }
-});
-
-void test("crossing the free guest cap consumes a pooled seat without charging Stripe", async () => {
-  const previous = {
-    mode: env.KANERA_DEPLOYMENT_MODE,
-    secret: env.STRIPE_SECRET_KEY,
-  };
-  env.KANERA_DEPLOYMENT_MODE = "hosted";
-  env.STRIPE_SECRET_KEY = "sk_test_fake";
-  let updateCount = 0;
-  setStripeClientForTests({
-    subscriptionItems: {
-      retrieve: async () => ({ id: "si_guest_seat", quantity: 1 }),
-      update: async () => {
-        updateCount += 1;
-        return { id: "si_guest_seat" };
-      },
-    },
-  } as never);
-  const app = await buildIntegrationServer();
-  try {
-    const { accessToken: ownerToken, user: owner } = await signupOwner(app, { orgName: "Paid Guest Seat Host", email: "paid-guest-seat-owner@example.com", displayName: "Host Owner" });
-    // Active org with room in its purchased pool (5 seats; only the owner is assigned).
-    await db
-      .update(clients)
-      .set({ billingStatus: "active", stripeSubscriptionItemId: "si_guest_seat", seatLimit: 5 })
-      .where(eq(clients.id, owner.clientId));
-
-    const wsCreated = await app.inject({
-      method: "POST",
-      url: "/workspaces",
-      headers: { authorization: `Bearer ${ownerToken}` },
-      payload: { name: "Host Workspace" },
-    });
-    assert.equal(wsCreated.statusCode, 201);
-    const workspace = wsCreated.json<WorkspaceResponse>();
-
-    const workspaceBoards = await db
-      .insert(boards)
-      .values([
-        { workspaceId: workspace.id, name: "Shared One", position: "1000.0000000000" },
-        { workspaceId: workspace.id, name: "Shared Two", position: "2000.0000000000" },
-        { workspaceId: workspace.id, name: "Shared Three", position: "3000.0000000000" },
-      ])
-      .returning();
-
-    const { accessToken: guestToken, user: guest } = await signupOwner(app, { orgName: "Paid Guest Seat External", email: "paid-guest-seat-external@external.test", displayName: "External Guest" });
-
-    await db.insert(boardMembers).values({ boardId: workspaceBoards[0]!.id, userId: guest.id, role: "editor" });
-    const [secondBoardInvitation] = await db
-      .insert(boardInvitations)
-      .values({
-        clientId: owner.clientId,
-        boardId: workspaceBoards[1]!.id,
-        email: "paid-guest-seat-external@external.test",
-        role: "editor",
-        tokenHash: "paid-guest-seat-token",
-        invitedById: owner.id,
-      })
-      .returning();
-    assert.ok(secondBoardInvitation);
-    await db.insert(boardInvitationGrants).values({
-      invitationId: secondBoardInvitation.id,
-      boardId: workspaceBoards[1]!.id,
-      role: "editor",
-    });
-
-    const accept = await app.inject({
-      method: "POST",
-      url: `/board-invitations/${secondBoardInvitation.id}/accept`,
-      headers: { authorization: `Bearer ${guestToken}` },
-    });
-    assert.equal(accept.statusCode, 200, accept.body);
-    // The pooled seat is consumed from pre-purchased capacity: no Stripe quantity change and no
-    // per-guest billing email (capacity is charged separately via the buy-seats flow).
-    assert.equal(updateCount, 0);
-    assert.equal(await db.$count(clientGuestSeats, eq(clientGuestSeats.userId, guest.id)), 1);
-    const rows = await db.select().from(emailQueue).where(eq(emailQueue.type, "seat_billed"));
-    assert.equal(rows.length, 0);
-  } finally {
-    setStripeClientForTests(null);
-    env.KANERA_DEPLOYMENT_MODE = previous.mode;
-    env.STRIPE_SECRET_KEY = previous.secret;
-  }
-});
-
-void test("self-hosted mode allows a cross-org guest to join more than two boards", async () => {
-  const previousMode = env.KANERA_DEPLOYMENT_MODE;
-  env.KANERA_DEPLOYMENT_MODE = "self_hosted";
-  const app = await buildIntegrationServer();
-  try {
-    const { accessToken: ownerToken } = await signupOwner(app, { orgName: "Self Hosted Guest Limit Host", email: "self-hosted-guest-limit-owner@example.com", displayName: "Host Owner" });
-
-    const wsCreated = await app.inject({
-      method: "POST",
-      url: "/workspaces",
-      headers: { authorization: `Bearer ${ownerToken}` },
-      payload: { name: "Host Workspace" },
-    });
-    assert.equal(wsCreated.statusCode, 201);
-    const workspace = wsCreated.json<WorkspaceResponse>();
-
-    const workspaceBoards = await db
-      .insert(boards)
-      .values([
-        { workspaceId: workspace.id, name: "Shared One", position: "1000.0000000000" },
-        { workspaceId: workspace.id, name: "Shared Two", position: "2000.0000000000" },
-        { workspaceId: workspace.id, name: "Shared Three", position: "3000.0000000000" },
-      ])
-      .returning();
-    assert.equal(workspaceBoards.length, 3);
-
-    const { user: guest } = await signupOwner(app, { orgName: "Self Hosted Guest Limit External", email: "self-hosted-guest-limit-external@external.test", displayName: "External Guest" });
-
-    await db.insert(boardMembers).values([
-      { boardId: workspaceBoards[0]!.id, userId: guest.id, role: "editor" },
-      { boardId: workspaceBoards[1]!.id, userId: guest.id, role: "observer" },
-    ]);
-
-    const invite = await app.inject({
-      method: "POST",
-      url: `/workspaces/${workspace.id}/guests/invitations`,
-      headers: { authorization: `Bearer ${ownerToken}` },
-      payload: { boardId: workspaceBoards[2]!.id, email: "self-hosted-guest-limit-external@external.test", role: "editor" },
-    });
-    assert.equal(invite.statusCode, 201);
-
-    const memberships = await db.select().from(boardMembers).where(eq(boardMembers.userId, guest.id));
-    assert.equal(memberships.length, 3);
-  } finally {
-    env.KANERA_DEPLOYMENT_MODE = previousMode;
-  }
-});
-
-void test("cards cannot be assigned to observers", async () => {
-  const app = await buildIntegrationServer();
-
-  const { accessToken, user: owner } = await signupOwner(app, { orgName: "Acme Assignable", email: "assignable-owner@example.com", displayName: "Owner" });
-
-  const wsCreated = await app.inject({
-    method: "POST",
-    url: "/workspaces",
-    headers: { authorization: `Bearer ${accessToken}` },
-    payload: { name: "Delivery" },
-  });
-  assert.equal(wsCreated.statusCode, 201);
-  const workspace = wsCreated.json<WorkspaceResponse>();
-
-  const [ownerRow] = await db.select({ clientId: users.clientId }).from(users).where(eq(users.id, owner.id)).limit(1);
-  assert.ok(ownerRow);
-  const [observer] = await insertTestUsers(db, {
-      clientId: ownerRow.clientId,
-      email: "assignee-observer@example.com",
-      passwordHash: "hash",
-      displayName: "Assignee Observer",
-      clientRole: "member",
-    })
-    .returning();
-  assert.ok(observer);
-
-  const [list] = await db.select().from(lists).where(eq(lists.workspaceId, workspace.id)).limit(1);
-  assert.ok(list);
-  const [board] = await db
-    .insert(boards)
-    .values({ workspaceId: workspace.id, name: "Roadmap", position: "1000.0000000000" })
-    .returning();
-  assert.ok(board);
-  const [card] = await db
-    .insert(cards)
-    .values({
-      listId: list.id,
-      boardId: board.id,
-      title: "Guard assignment",
-      position: "1000.0000000000",
-      createdById: owner.id,
-    })
-    .returning();
-  assert.ok(card);
-  const [checklist] = await db.insert(cardChecklists).values({ cardId: card.id, title: "Steps", position: "1000.0000000000" }).returning();
-  assert.ok(checklist);
-  const [item] = await db.insert(cardChecklistItems).values({ checklistId: checklist.id, text: "Review", position: "1000.0000000000" }).returning();
-  assert.ok(item);
-  await db.insert(workspaceMembers).values({ workspaceId: workspace.id, userId: observer.id, role: "member" });
-
-  const headers = { authorization: `Bearer ${accessToken}` };
-  const assignCard = await app.inject({
-    method: "PUT",
-    url: `/cards/${card.id}/assignees`,
-    headers,
-    payload: { userIds: [observer.id] },
-  });
-  assert.equal(assignCard.statusCode, 400);
-
-  const assignChecklistItem = await app.inject({
-    method: "PATCH",
-    url: `/cards/${card.id}/checklists/${checklist.id}/items/${item.id}`,
-    headers,
-    payload: { assigneeId: observer.id },
-  });
-  assert.equal(assignChecklistItem.statusCode, 400);
-
-  const assignments = await db.select().from(cardAssignees).where(eq(cardAssignees.cardId, card.id));
-  assert.equal(assignments.length, 0);
-  const [unchangedItem] = await db.select().from(cardChecklistItems).where(eq(cardChecklistItems.id, item.id)).limit(1);
-  assert.equal(unchangedItem?.assigneeId, null);
-});
-
 void test("recent completed cards stay in board payloads while older completed cards require explicit include", async () => {
   const app = await buildIntegrationServer();
 
@@ -2139,17 +911,7 @@ void test("bulk moving cards places the batch at the top of the target list", as
 
 void test("board deletion impact counts active, completed, and archived cards", async () => {
   const app = await buildIntegrationServer();
-  const signup = await app.inject({
-    method: "POST",
-    url: "/auth/signup",
-    payload: {
-      orgName: "Acme Board Impact",
-      email: "owner-board-impact@example.com",
-      password: "Abc12345",
-      displayName: "Owner",
-    },
-  });
-  const { accessToken, user } = signup.json<SignupResponse>();
+  const { accessToken, user } = await signupOwner(app, { orgName: "Acme Board Impact", email: "owner-board-impact@example.com" });
   const auth = { authorization: `Bearer ${accessToken}` };
   const workspaceResponse = await app.inject({
     method: "POST", url: "/workspaces", headers: auth, payload: { name: "Delivery" },
@@ -2170,4 +932,164 @@ void test("board deletion impact counts active, completed, and archived cards", 
 
   assert.equal(impact.statusCode, 200);
   assert.deepEqual(impact.json(), { cardCount: 3 });
+});
+
+void test("standalone ordering persists across hidden workspaces and rejects foreign anchors", async () => {
+  const app = await buildIntegrationServer();
+  const owner = await signupOwner(app, { seed: "nav-order" });
+  const ids: string[] = [];
+  for (const name of ["Alpha", "Beta", "Gamma"]) {
+    const response = await app.inject({ method: "POST", url: "/workspaces", headers: owner.auth,
+      payload: { kind: "board", name, initialBoard: { name }, lists: [{ name: "Todo" }, { name: "Done" }] } });
+    assert.equal(response.statusCode, 201, response.body);
+    ids.push(response.json<{ initialBoard: { id: string } }>().initialBoard.id);
+  }
+  const [alpha, beta, gamma] = ids;
+  assert.ok(alpha && beta && gamma);
+  // Older boards share an identical initial position, which must not make anchor moves ambiguous.
+  await db.update(boards).set({ position: "1000" }).where(inArray(boards.id, ids));
+  const move = async (id: string, body: object) => app.inject({ method: "POST", url: `/boards/${id}/move`, headers: owner.auth, payload: body });
+  const order = async () => (await db.select({ id: boards.id }).from(boards).where(inArray(boards.id, ids)).orderBy(asc(boards.position))).map((row) => row.id);
+  const moved = await move(gamma, { beforeBoardId: beta });
+  assert.equal(moved.statusCode, 200, moved.body);
+  assert.deepEqual(await order(), [alpha, gamma, beta]);
+  assert.equal((await move(alpha, { afterBoardId: beta })).statusCode, 200);
+  assert.deepEqual(await order(), [gamma, beta, alpha]);
+  const createStandard = async (auth: typeof owner.auth) => {
+    const response = await app.inject({ method: "POST", url: "/workspaces", headers: auth,
+      payload: { name: "Standard", initialBoard: { name: "Standard board" } } });
+    assert.equal(response.statusCode, 201, response.body);
+    return { boardId: response.json<{ initialBoard: { id: string } }>().initialBoard.id };
+  };
+  const standard = await createStandard(owner.auth);
+  assert.equal((await move(alpha, { afterBoardId: standard.boardId })).statusCode, 400);
+  const foreign = await signupOwner(app, { seed: "nav-order-foreign" });
+  const other = await createStandard(foreign.auth);
+  assert.equal((await move(alpha, { beforeBoardId: other.boardId })).statusCode, 400);
+  const forbidden = await app.inject({ method: "POST", url: `/boards/${alpha}/move`, headers: foreign.auth, payload: { beforeBoardId: beta } });
+  assert.ok([403, 404].includes(forbidden.statusCode));
+  const [member] = await insertTestUsers(db, { clientId: owner.user.clientId, email: "nav-member@example.com",
+    passwordHash: "hash", displayName: "Member", clientRole: "member" }).returning();
+  assert.ok(member);
+  const memberAuth = { authorization: `Bearer ${app.jwt.sign({ sub: member.id, cid: owner.user.clientId, role: "member" })}` };
+  const denied = await app.inject({ method: "POST", url: `/boards/${alpha}/move`, headers: memberAuth, payload: { beforeBoardId: beta } });
+  assert.equal(denied.statusCode, 403);
+  const activity = await db.select().from(activityEvents).where(and(eq(activityEvents.entityId, gamma), eq(activityEvents.action, "moved")));
+  assert.equal(activity.length, 1);
+  const outbox = await db.select().from(eventOutbox);
+  assert.ok(outbox.some((row) => JSON.stringify(row).includes('board:moved') && JSON.stringify(row).includes(gamma)));
+  await app.close();
+});
+
+let position = 0;
+async function addCard(fields: { boardId: string; listId: string; title: string; createdById: string; dueDateLocalDate?: string; completedAt?: Date; archivedAt?: Date; assigneeId?: string }) {
+  position += 1;
+  const [card] = await db.insert(cards).values({
+    boardId: fields.boardId,
+    listId: fields.listId,
+    title: fields.title,
+    position: `${position * 1000}.0000000000`,
+    createdById: fields.createdById,
+    dueDateLocalDate: fields.dueDateLocalDate,
+    dueDateSlot: fields.dueDateLocalDate ? "anyTime" : undefined,
+    dueDateTimezone: fields.dueDateLocalDate ? "UTC" : undefined,
+    completedAt: fields.completedAt,
+    archivedAt: fields.archivedAt,
+  }).returning();
+  if (fields.assigneeId) await db.insert(cardAssignees).values({ cardId: card!.id, userId: fields.assigneeId });
+  return card!;
+}
+
+async function addChecklist(cardId: string, items: Array<{ text: string; done?: boolean }>) {
+  const [checklist] = await db.insert(cardChecklists).values({ cardId, title: "Steps", position: "1000.0000000000" }).returning();
+  await db.insert(cardChecklistItems).values(items.map((item, index) => ({
+    checklistId: checklist!.id,
+    text: item.text,
+    position: `${(index + 1) * 1000}.0000000000`,
+    completedAt: item.done ? new Date() : undefined,
+  })));
+}
+
+void test("tile summaries count the Portfolio's cards per board and honour the assigned-items restriction", async () => {
+  const app = await buildIntegrationServer();
+  const owner = await signupOwner(app, { seed: "tile-summaries" });
+  const created = await app.inject({ method: "POST", url: "/workspaces", headers: owner.auth, payload: { name: "Tiles" } });
+  assert.equal(created.statusCode, 201);
+  const workspaceId = created.json<{ id: string }>().id;
+  const [list] = await db.select().from(lists).where(eq(lists.workspaceId, workspaceId)).orderBy(asc(lists.position)).limit(1);
+  assert.ok(list);
+  const [mainBoard, emptyBoard] = await db.insert(boards).values([
+    { workspaceId, name: "Main", position: "1000.0000000000" },
+    { workspaceId, name: "Empty", position: "2000.0000000000" },
+  ]).returning();
+  const workspace = { boardId: mainBoard!.id, listId: list.id };
+  const [teammate, restricted] = await insertTestUsers(db, [
+    { clientId: owner.user.clientId, email: "teammate-tile-summaries@example.com", passwordHash: "x", displayName: "Teammate", clientRole: "member" },
+    { clientId: owner.user.clientId, email: "restricted-tile-summaries@example.com", passwordHash: "x", displayName: "Restricted", clientRole: "member" },
+  ]).returning();
+  await db.insert(boardMembers).values([
+    { boardId: workspace.boardId, userId: teammate!.id, role: "editor" },
+    { boardId: workspace.boardId, userId: restricted!.id, role: "observer", assignedItemsOnly: true },
+  ]);
+
+  const today = localDateInTimezone(new Date(), "UTC");
+  const base = { boardId: workspace.boardId, listId: workspace.listId, createdById: owner.user.id };
+  await addCard({ ...base, title: "Late", dueDateLocalDate: addDays(today, -1), assigneeId: restricted!.id });
+  await addCard({ ...base, title: "Soon", dueDateLocalDate: addDays(today, 3) });
+  const later = await addCard({ ...base, title: "Later", dueDateLocalDate: addDays(today, 10) });
+  await addChecklist(later.id, [{ text: "Draft", done: true }, { text: "Review" }]);
+  await addCard({ ...base, title: "No due date" });
+  const done = await addCard({ ...base, title: "Done", completedAt: new Date() });
+  await addChecklist(done.id, [{ text: "Finished work stays out of the checklist count" }]);
+  await addCard({ ...base, title: "Archived", archivedAt: new Date() });
+
+  const query = async (auth: { authorization: string }, boardIds: string[]) => {
+    const response = await app.inject({ method: "POST", url: "/boards/tile-summaries/query", headers: auth, payload: { boardIds } });
+    assert.equal(response.statusCode, 200, response.body);
+    return response.json<BoardTileSummary[]>();
+  };
+
+  // The owner sees every unarchived card; an unknown id is dropped rather than rejected, so a stale
+  // recents entry on the client cannot break the whole strip.
+  const ownerRows = await query(owner.auth, [workspace.boardId, emptyBoard!.id, randomUUID()]);
+  assert.deepEqual(ownerRows.map((row) => row.boardId).sort(), [workspace.boardId, emptyBoard!.id].sort());
+  const main = ownerRows.find((row) => row.boardId === workspace.boardId)!;
+  assert.equal(main.open, 4);
+  assert.equal(main.completed, 1);
+  assert.equal(main.overdue, 1);
+  assert.equal(main.checklistDone, 1);
+  assert.equal(main.checklistTotal, 2);
+  assert.equal(main.nextDueDate, addDays(today, 3));
+  assert.ok(main.lastActivityAt && !Number.isNaN(Date.parse(main.lastActivityAt)));
+  assert.equal(main.memberCount, main.members.length);
+  assert.ok(main.members.length <= 4);
+  assert.deepEqual(
+    main.members.filter((member) => member.userId !== owner.user.id).map((member) => member.displayName),
+    ["Teammate", "Restricted"],
+  );
+
+  const empty = ownerRows.find((row) => row.boardId === emptyBoard!.id)!;
+  assert.deepEqual(
+    { open: empty.open, completed: empty.completed, overdue: empty.overdue, checklistTotal: empty.checklistTotal, nextDueDate: empty.nextDueDate, lastActivityAt: empty.lastActivityAt },
+    { open: 0, completed: 0, overdue: 0, checklistTotal: 0, nextDueDate: null, lastActivityAt: null },
+  );
+
+  // A restricted member counts only the cards they are assigned to, exactly as the Portfolio does.
+  const restrictedAuth = { authorization: `Bearer ${app.jwt.sign({ sub: restricted!.id, cid: owner.user.clientId, role: "member" })}` };
+  const restrictedRows = await query(restrictedAuth, [workspace.boardId, emptyBoard!.id]);
+  assert.deepEqual(restrictedRows.map((row) => row.boardId), [workspace.boardId]);
+  const restrictedMain = restrictedRows[0]!;
+  assert.equal(restrictedMain.open, 1);
+  assert.equal(restrictedMain.overdue, 1);
+  assert.equal(restrictedMain.completed, 0);
+  assert.equal(restrictedMain.checklistTotal, 0);
+  assert.equal(restrictedMain.nextDueDate, null);
+  assert.equal(restrictedMain.memberCount, main.memberCount);
+
+  // Another organisation's owner gets nothing back for a board they cannot open.
+  const outsider = await signupOwner(app, { seed: "tile-summaries-outsider" });
+  assert.deepEqual(await query(outsider.auth, [workspace.boardId]), []);
+
+  const invalid = await app.inject({ method: "POST", url: "/boards/tile-summaries/query", headers: owner.auth, payload: { boardIds: [] } });
+  assert.equal(invalid.statusCode, 400);
 });

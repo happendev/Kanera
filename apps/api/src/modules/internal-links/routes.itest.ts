@@ -9,15 +9,12 @@ import { db } from "../../db.js";
 import { env } from "../../env.js";
 import { resetInternalLinkRepairCoalescing } from "../../lib/internal-links.js";
 import { buildIntegrationServer } from "../../test/integration.js";
+import { signupOwner } from "../../test/api-fixtures.js";
 
 void test("source card links resolve through an accessible mirrored destination", async () => {
   const app = await buildIntegrationServer();
-  const sourceSignup = await app.inject({ method: "POST", url: "/auth/signup", payload: { orgName: "Source Links", email: "source-mirror-links@example.com", password: "Abc12345", displayName: "Source owner" } });
-  const targetSignup = await app.inject({ method: "POST", url: "/auth/signup", payload: { orgName: "Target Links", email: "target-mirror-links@example.com", password: "Abc12345", displayName: "Target owner" } });
-  assert.equal(sourceSignup.statusCode, 200);
-  assert.equal(targetSignup.statusCode, 200);
-  const sourceAccount = sourceSignup.json<{ accessToken: string; user: { id: string } }>();
-  const targetAccount = targetSignup.json<{ accessToken: string; user: { id: string } }>();
+  const sourceAccount = await signupOwner(app, { orgName: "Source Links", email: "source-mirror-links@example.com", displayName: "Source owner" });
+  const targetAccount = await signupOwner(app, { orgName: "Target Links", email: "target-mirror-links@example.com", displayName: "Target owner" });
   const sourceAuth = { authorization: `Bearer ${sourceAccount.accessToken}` };
   const targetAuth = { authorization: `Bearer ${targetAccount.accessToken}` };
   const sourceWorkspaceResponse = await app.inject({ method: "POST", url: "/workspaces", headers: sourceAuth, payload: { name: "Source workspace" } });
@@ -45,18 +42,7 @@ void test("source card links resolve through an accessible mirrored destination"
 void test("note URLs resolve and saved markdown maintains card-note backlinks", async () => {
   const app = await buildIntegrationServer();
 
-  const signup = await app.inject({
-    method: "POST",
-    url: "/auth/signup",
-    payload: {
-      orgName: "Acme Note Links",
-      email: "owner-note-links@example.com",
-      password: "Abc12345",
-      displayName: "Owner",
-    },
-  });
-  assert.equal(signup.statusCode, 200);
-  const { accessToken, user } = signup.json();
+  const { accessToken, user } = await signupOwner(app, { orgName: "Acme Note Links", email: "owner-note-links@example.com" });
 
   const workspaceCreated = await app.inject({
     method: "POST",
@@ -265,18 +251,7 @@ void test("note URLs resolve and saved markdown maintains card-note backlinks", 
 void test("POST /internal-links/resolve includes links from boards the user belongs to", async () => {
   const app = await buildIntegrationServer();
 
-  const signup = await app.inject({
-    method: "POST",
-    url: "/auth/signup",
-    payload: {
-      orgName: "Acme Private Links",
-      email: "owner-private-links@example.com",
-      password: "Abc12345",
-      displayName: "Owner",
-    },
-  });
-  assert.equal(signup.statusCode, 200);
-  const { accessToken, user: owner } = signup.json();
+  const { accessToken, user: owner } = await signupOwner(app, { orgName: "Acme Private Links", email: "owner-private-links@example.com" });
 
   const workspaceCreated = await app.inject({
     method: "POST",
@@ -337,18 +312,7 @@ void test("POST /internal-links/resolve includes links from boards the user belo
 void test("POST /internal-links/resolve hides unassigned cards from assigned-items-only members", async () => {
   const app = await buildIntegrationServer();
 
-  const signup = await app.inject({
-    method: "POST",
-    url: "/auth/signup",
-    payload: {
-      orgName: "Acme Restricted Links",
-      email: "owner-restricted-links@example.com",
-      password: "Abc12345",
-      displayName: "Owner",
-    },
-  });
-  assert.equal(signup.statusCode, 200);
-  const { accessToken, user: owner } = signup.json();
+  const { accessToken, user: owner } = await signupOwner(app, { orgName: "Acme Restricted Links", email: "owner-restricted-links@example.com" });
 
   const workspaceCreated = await app.inject({
     method: "POST",

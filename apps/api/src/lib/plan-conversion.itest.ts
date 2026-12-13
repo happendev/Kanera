@@ -30,6 +30,7 @@ import { db } from "../db.js";
 import { env } from "../env.js";
 import { buildIntegrationServer } from "../test/integration.js";
 import { convertClientPlan } from "./plan-conversion.js";
+import { signupOwner } from "../test/api-fixtures.js";
 
 // Deterministic, increasing createdAt timestamps so "keep the oldest" selection is unambiguous.
 const BASE = Date.UTC(2024, 0, 1, 0, 0, 0);
@@ -306,13 +307,7 @@ void test("suspended members cannot log in or refresh", async () => {
   try {
     const app = await buildIntegrationServer();
     const email = `owner-${randomUUID()}@example.com`;
-    const signup = await app.inject({
-      method: "POST",
-      url: "/auth/signup",
-      payload: { orgName: "Auth Org", email, password: "Abc12345", displayName: "Owner" },
-    });
-    assert.equal(signup.statusCode, 200);
-    const signedUpUserId = signup.json<{ user: { id: string } }>().user.id;
+    const { user: { id: signedUpUserId } } = await signupOwner(app, { orgName: "Auth Org", email });
 
     // Establish a refresh cookie while still active.
     const login = await app.inject({ method: "POST", url: "/auth/login", payload: { email, password: "Abc12345" } });

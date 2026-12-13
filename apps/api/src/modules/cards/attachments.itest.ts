@@ -10,7 +10,7 @@ import { env } from "../../env.js";
 import { getOrgStorageUsage } from "../../lib/entitlements.js";
 import { buildPublicApiServer } from "../../public-api-server.js";
 import { buildIntegrationServer, testUploadsDir } from "../../test/integration.js";
-import { signupOwner } from "../../test/api-fixtures.js";
+import { signupOwner, textForm, svgForm } from "../../test/api-fixtures.js";
 
 async function setupCard() {
   const app = await buildIntegrationServer();
@@ -44,24 +44,6 @@ async function setupCard() {
     .returning();
 
   return { app, accessToken, user, workspace, list: list!, board: board!, card: card! };
-}
-
-function svgForm(fileName: string) {
-  const form = new FormData();
-  form.append(
-    "file",
-    new Blob([
-      '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"><rect width="16" height="16" fill="red"/></svg>',
-    ], { type: "image/svg+xml" }),
-    fileName,
-  );
-  return form;
-}
-
-function textForm(fileName: string, body: string) {
-  const form = new FormData();
-  form.append("file", new Blob([body], { type: "text/plain" }), fileName);
-  return form;
 }
 
 function markdownForm(fileName: string, body: string) {
@@ -323,13 +305,7 @@ void test("comment images can be uploaded as card attachments and embedded inlin
 void test("cross-org board guests receive host-owned attachment and cover media URLs", async () => {
   const { app, accessToken, user, board, card } = await setupCard();
 
-  const guestSignup = await app.inject({
-    method: "POST",
-    url: "/auth/signup",
-    payload: { orgName: "Guest Org", email: "attachment-reader-guest@example.com", password: "Abc12345", displayName: "Guest" },
-  });
-  assert.equal(guestSignup.statusCode, 200);
-  const guest = guestSignup.json<{ accessToken: string; user: { id: string; clientId: string } }>();
+  const guest = await signupOwner(app, { orgName: "Guest Org", email: "attachment-reader-guest@example.com", displayName: "Guest" });
   assert.notEqual(guest.user.clientId, user.clientId);
   await db.insert(boardMembers).values({ boardId: board.id, userId: guest.user.id, role: "observer" });
 
@@ -382,13 +358,7 @@ void test("cross-org board guests receive host-owned attachment and cover media 
 
 void test("deleting a guest-uploaded attachment removes the blob and inline references from the guest's tenant", async () => {
   const { app, accessToken, board, card } = await setupCard();
-  const guestSignup = await app.inject({
-    method: "POST",
-    url: "/auth/signup",
-    payload: { orgName: "Guest Org", email: "attachment-uploader-guest@example.com", password: "Abc12345", displayName: "Guest" },
-  });
-  assert.equal(guestSignup.statusCode, 200);
-  const guest = guestSignup.json<{ accessToken: string; user: { id: string; clientId: string } }>();
+  const guest = await signupOwner(app, { orgName: "Guest Org", email: "attachment-uploader-guest@example.com", displayName: "Guest" });
   await db.insert(boardMembers).values({ boardId: board.id, userId: guest.user.id, role: "editor" });
   const guestAuth = { authorization: `Bearer ${guest.accessToken}` };
 
@@ -412,13 +382,7 @@ void test("deleting a guest-uploaded attachment removes the blob and inline refe
 void test("a cross-org guest sees the host's inline images and their own, and nothing from other tenants", async () => {
   const { app, accessToken, board, card } = await setupCard();
   const hostAuth = { authorization: `Bearer ${accessToken}` };
-  const guestSignup = await app.inject({
-    method: "POST",
-    url: "/auth/signup",
-    payload: { orgName: "Guest Org", email: "inline-media-guest@example.com", password: "Abc12345", displayName: "Guest" },
-  });
-  assert.equal(guestSignup.statusCode, 200);
-  const guest = guestSignup.json<{ accessToken: string; user: { id: string; clientId: string } }>();
+  const guest = await signupOwner(app, { orgName: "Guest Org", email: "inline-media-guest@example.com", displayName: "Guest" });
   await db.insert(boardMembers).values({ boardId: board.id, userId: guest.user.id, role: "editor" });
   const guestAuth = { authorization: `Bearer ${guest.accessToken}` };
 
@@ -778,13 +742,7 @@ void test("cross-org guest uploads count against the host board owner's org, not
     await db.update(clients).set({ plan: "paid", billingStatus: "active" }).where(eq(clients.id, user.clientId));
 
     // Guest user B lives in their own brand-new free org.
-    const guestSignup = await app.inject({
-      method: "POST",
-      url: "/auth/signup",
-      payload: { orgName: "Guestable", email: "guest@example.com", password: "Abc12345", displayName: "Guest" },
-    });
-    assert.equal(guestSignup.statusCode, 200);
-    const guest = guestSignup.json<{ accessToken: string; user: { id: string; clientId: string } }>();
+    const guest = await signupOwner(app, { orgName: "Guestable", email: "guest@example.com", displayName: "Guest" });
     assert.notEqual(guest.user.clientId, user.clientId);
 
     // Make B a cross-org guest member on host org A's board (direct insert bypasses invite-time gating).

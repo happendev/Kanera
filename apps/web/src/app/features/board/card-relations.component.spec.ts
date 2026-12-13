@@ -11,6 +11,7 @@ describe("CardRelationsComponent", () => {
   it("does not send a debounced search after the panel closes", async () => {
     vi.useFakeTimers();
     const get = vi.fn(() => Promise.resolve({ cards: [] }));
+    TestBed.overrideComponent(CardRelationsComponent, { set: { template: "", imports: [] } });
     TestBed.configureTestingModule({
       imports: [CardRelationsComponent],
       providers: [provideZonelessChangeDetection(), { provide: ApiClient, useValue: { get } }],
