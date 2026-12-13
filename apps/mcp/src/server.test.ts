@@ -580,3 +580,196 @@ void test("cards.set_relations is an error when every attempted removal is refus
   assert.equal(result.isError, true);
   assert.equal((parseToolText(result) as { error: { code: string } }).error.code, "FORBIDDEN");
 });
+
+// Result shaping, bounded reads, upload decoding, key-cache expiry and replay keys below were
+// unpinned by any test (mutation testing let their boundaries flip unnoticed) and are MCP-local
+// rules that E2E reaches only on their happy paths.
+
+void test("tool results are wrapped as objects whatever JSON shape the public API returns", async () => {
+  const structured = async (body: string) => (await withFetchStub(
+    async () => new Response(body, { status: 200 }),
+    () => toolHandler("session.get")({}),
+  )).structuredContent;
+  assert.deepEqual(await structured("[1,2]"), { items: [1, 2] });
+  assert.deepEqual(await structured("{\"userId\":\"u\"}"), { userId: "u" });
+  assert.deepEqual(await structured("\"text\""), { value: "text" });
+  assert.deepEqual(await structured("7"), { value: 7 });
+  assert.deepEqual(await structured(""), { ok: true });
+});
+
+void test("a tool result exactly at the output limit is returned, one byte over is refused", async () => {
+  const body = { value: "x".repeat(100) };
+  const previousLimit = env.MCP_TOOL_OUTPUT_MAX_BYTES;
+  const call = (limit: number) => {
+    env.MCP_TOOL_OUTPUT_MAX_BYTES = limit;
+    return withFetchStub(async () => new Response(JSON.stringify(body), { status: 200 }), () => toolHandler("session.get")({}));
+  };
+  try {
+    const size = Buffer.byteLength(JSON.stringify(body), "utf8");
+    assert.notEqual((await call(size)).isError, true);
+    assert.equal((await call(size - 1)).isError, true);
+  } finally {
+    env.MCP_TOOL_OUTPUT_MAX_BYTES = previousLimit;
+  }
+});
+
+void test("public API validation issues reach the model with readable paths, bounded and sanitised", async () => {
+  const issues = [
+    { path: ["cards", 2, "title"], message: "Too long" },
+    "not an issue",
+    { path: "not-an-array", message: 42 },
+    ...Array.from({ length: 30 }, (_, index) => ({ path: ["items", index], message: "bad" })),
+  ];
+  const result = await withFetchStub(
+    async () => new Response(JSON.stringify({ code: "VALIDATION_ERROR", message: "invalid body", issues }), { status: 400 }),
+    () => toolHandler("session.get")({}),
+  );
+  assert.equal(result.isError, true);
+  const error = (parseToolText(result) as { error: { issues: Array<{ path: string; message: string }> } }).error;
+  // The first 20 entries are read; the non-object one is skipped, so 19 remain.
+  assert.equal(error.issues.length, 19);
+  assert.deepEqual(error.issues.slice(0, 3), [
+    { path: "cards[2].title", message: "Too long" },
+    { path: "", message: "invalid value" },
+    { path: "items[0]", message: "bad" },
+  ]);
+});
+
+void test("an empty validation issue list is left out of the error", async () => {
+  const result = await withFetchStub(
+    async () => new Response(JSON.stringify({ code: "VALIDATION_ERROR", message: "invalid body", issues: [] }), { status: 400 }),
+    () => toolHandler("session.get")({}),
+  );
+  assert.deepEqual(parseToolText(result), { error: { status: 400, code: "VALIDATION_ERROR", message: "invalid body" } });
+});
+
+void test("board configuration reads cap each collection at 100 and report what was cut", async () => {
+  const rows = (count: number) => Array.from({ length: count }, (_, index) => ({ id: `row-${index}` }));
+  const result = await withFetchStub(async () => new Response(JSON.stringify({
+    id: BOARD_ID,
+    name: "Board",
+    lists: rows(101),
+    cardLabels: rows(100),
+    customFields: [
+      { id: "field-with-options", options: rows(101) },
+      { id: "field-without-options" },
+      { id: "field-at-limit", options: rows(100) },
+      ...rows(98),
+    ],
+    extras: rows(150),
+  }), { status: 200 }), () => toolHandler("boards.get")({ boardId: BOARD_ID }));
+  const board = parseToolText(result) as {
+    name: string;
+    lists: unknown[];
+    cardLabels: unknown[];
+    customFields: Array<{ id: string; options?: unknown[]; optionsTruncated?: boolean; optionCount?: number }>;
+    extras: unknown[];
+    truncatedCollections: unknown;
+  };
+  assert.equal(board.name, "Board");
+  assert.equal(board.lists.length, 100);
+  assert.equal(board.cardLabels.length, 100);
+  assert.equal(board.customFields[0]!.options!.length, 100);
+  assert.equal(board.customFields[0]!.optionsTruncated, true);
+  assert.equal(board.customFields[0]!.optionCount, 101);
+  assert.deepEqual(board.customFields[1], { id: "field-without-options" });
+  assert.equal(board.customFields[2]!.options!.length, 100);
+  assert.equal(board.customFields[2]!.optionsTruncated, undefined, "exactly 100 options is not truncated");
+  assert.equal(board.customFields.length, 100);
+  assert.equal(board.extras.length, 150, "only known configuration collections are bounded");
+  assert.deepEqual(board.truncatedCollections, [{ field: "lists", total: 101, returned: 100 }, { field: "customFields", total: 101, returned: 100 }]);
+});
+
+void test("file uploads refuse non-canonical base64 before any upload request", async () => {
+  const requests: string[] = [];
+  const upload = (fileBase64: string) => withFetchStub(async (input, init) => {
+    requests.push(`${init?.method ?? "GET"} ${new URL(fetchInputUrl(input)).pathname}`);
+    return new Response(JSON.stringify({ id: "attachment" }), { status: 201 });
+  }, () => toolHandler("cards.add_attachment")({ cardId: CARD_ID, fileName: "a.txt", mimeType: "text/plain", fileBase64, source: "attachment" }));
+
+  // "QR==" decodes to "A" too, but only "QQ==" is its canonical form; accepting both would let
+  // two different payloads store the same file and hide truncated input.
+  const refused = await upload("QR==");
+  assert.equal(refused.isError, true);
+  assert.equal((parseToolText(refused) as { error: { message: string } }).error.message, "fileBase64 must be canonical base64");
+  assert.deepEqual(requests, []);
+  assert.notEqual((await upload("QQ==")).isError, true);
+  assert.deepEqual(requests, [`POST /api/v1/cards/${CARD_ID}/attachments`]);
+});
+
+void test("a cached card key expires after ten minutes and is resolved again", async (t) => {
+  let now = Date.parse("2026-01-01T00:00:00.000Z");
+  t.mock.method(Date, "now", () => now);
+  const requests: string[] = [];
+  await withFetchStub(async (input) => {
+    const url = new URL(fetchInputUrl(input));
+    requests.push(url.pathname);
+    if (url.pathname === "/api/v1/search") {
+      return new Response(JSON.stringify({ cards: [{ cardId: CARD_ID, cardKey: "DEV-9", organisationKey: ORGANISATION_KEY }] }), { status: 200 });
+    }
+    return new Response(JSON.stringify({ id: CARD_ID }), { status: 200 });
+  }, async () => {
+    await toolHandler("cards.get")({ cardId: "DEV-9" });
+    now += 10 * 60_000 - 1;
+    await toolHandler("cards.get")({ cardId: "DEV-9" });
+    now += 1;
+    await toolHandler("cards.get")({ cardId: "DEV-9" });
+  });
+  const detail = `/api/v1/cards/${CARD_ID}/detail`;
+  assert.deepEqual(requests, ["/api/v1/search", detail, detail, "/api/v1/search", detail]);
+});
+
+void test("an unknown card key is not found, even when search returns near matches elsewhere", async () => {
+  const requests: string[] = [];
+  const result = await withFetchStub(async (input) => {
+    const url = new URL(fetchInputUrl(input));
+    requests.push(url.pathname);
+    if (url.pathname === "/api/v1/search") {
+      return new Response(JSON.stringify({ cards: [{ cardId: CARD_ID, cardKey: "DEV-90", organisationKey: ORGANISATION_KEY }] }), { status: 200 });
+    }
+    return new Response(JSON.stringify({ code: "NOT_FOUND", message: "card not found" }), { status: 404 });
+  }, () => toolHandler("cards.get")({ cardId: "DEV-9" }));
+
+  assert.equal(result.isError, true);
+  assert.deepEqual(parseToolText(result), {
+    error: { status: 404, code: "NOT_FOUND", message: "card reference was not found or is not accessible" },
+  });
+  // The near match's organisation is asked for the key as a historical one; nothing else runs.
+  assert.deepEqual(requests, ["/api/v1/search", `/api/v1/organisations/${ORGANISATION_KEY}/cards/by-key/DEV-9`]);
+});
+
+void test("a replay key travels as a header and never reaches the request body", async () => {
+  const idempotencyKey = "99999999-9999-4999-8999-999999999999";
+  let headers: Headers | undefined;
+  let body: unknown;
+  const result = await withFetchStub(async (_input, init) => {
+    headers = new Headers(init?.headers);
+    body = JSON.parse(init?.body as string);
+    return new Response(JSON.stringify({ id: "automation" }), { status: 201 });
+  }, () => toolHandler("automations.create")({ workspaceId: WORKSPACE_ID, enabled: false, triggerType: "card_enters_list", actions: [], idempotencyKey }));
+
+  assert.notEqual(result.isError, true);
+  assert.equal(headers?.get("idempotency-key"), idempotencyKey);
+  assert.deepEqual(body, { enabled: false, triggerType: "card_enters_list", actions: [] });
+});
+
+void test("a canonical card URL that no longer resolves is not found rather than a missing id", async () => {
+  const result = await withFetchStub(
+    async () => new Response(JSON.stringify({ code: "NOT_FOUND", message: "card not found" }), { status: 404 }),
+    () => toolHandler("cards.get")({ cardId: `https://app.kanera.test/o/${ORGANISATION_KEY.toLowerCase()}/c/dev-9` }),
+  );
+  assert.deepEqual(parseToolText(result), {
+    error: { status: 404, code: "NOT_FOUND", message: "card reference was not found or is not accessible" },
+  });
+});
+
+void test("a failing historical key lookup surfaces its error instead of reading as not found", async () => {
+  const result = await withFetchStub(async (input) => {
+    const url = new URL(fetchInputUrl(input));
+    if (url.pathname === "/api/v1/search") {
+      return new Response(JSON.stringify({ cards: [{ cardId: CARD_ID, cardKey: "DEV-90", organisationKey: ORGANISATION_KEY }] }), { status: 200 });
+    }
+    return new Response(JSON.stringify({ code: "INTERNAL", message: "lookup failed" }), { status: 500 });
+  }, () => toolHandler("cards.get")({ cardId: "DEV-9" }));
+  assert.deepEqual(parseToolText(result), { error: { status: 500, code: "INTERNAL", message: "lookup failed" } });
+});

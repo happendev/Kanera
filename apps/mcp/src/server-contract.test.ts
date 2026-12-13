@@ -748,6 +748,7 @@ void test("tools/list exposes bounded batch content, constrained work mutations,
     assert.equal(byName.get("cards.get")?.inputSchema.properties?.idempotencyKey, undefined, "reads do not advertise replay keys");
     assert.ok(byName.get("comments.add")?.inputSchema.properties?.idempotencyKey, "JSON mutations advertise replay keys");
     assert.equal(byName.get("cards.add_attachment")?.inputSchema.properties?.idempotencyKey, undefined, "multipart uploads do not claim replay protection");
+    assert.equal(byName.get("notes.add_attachment")?.inputSchema.properties?.idempotencyKey, undefined, "multipart uploads do not claim replay protection");
     // V2.1 adds the complete automation-management surface while retaining typed search and work
     // reporting. Keep the measured catalog under a deliberate ceiling so later tools cannot quietly
     // consume more host context.
