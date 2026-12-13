@@ -571,7 +571,7 @@ export async function authRoutes(app: FastifyInstance) {
   // Organisation-enforced enrollment runs after password verification but before any access or refresh
   // token exists. The purpose-bound challenge is the only authority these three endpoints accept.
   app.post("/auth/mfa/required/enroll", { preHandler: authRateLimit("mfa-enroll") }, async (req) => {
-    const body = dto.adminMfaEnrollmentStartBody.parse(req.body);
+    const body = dto.mfaChallengeTokenBody.parse(req.body);
     const challenge = await userMfaChallenge(body.challengeToken, "enroll");
     const [user] = await db.select({ email: users.email }).from(users).where(eq(users.id, challenge.id)).limit(1);
     const active = await resolveActiveOrganisation(challenge.id, challenge.clientId);
@@ -581,7 +581,7 @@ export async function authRoutes(app: FastifyInstance) {
   });
 
   app.post("/auth/mfa/required/enroll/confirm", { preHandler: authRateLimit("mfa-enroll") }, async (req) => {
-    const body = dto.adminMfaEnrollmentConfirmBody.parse(req.body);
+    const body = dto.mfaChallengeBody.parse(req.body);
     const challenge = await userMfaChallenge(body.challengeToken, "enroll");
     const credential = await getMfaCredential(challenge);
     if (!credential || credential.enabledAt || !(await verifyMfaCode(credential, body.code, false))) throw unauthorized("invalid verification code");
@@ -591,7 +591,7 @@ export async function authRoutes(app: FastifyInstance) {
   });
 
   app.post("/auth/mfa/required/enroll/acknowledge", { preHandler: authRateLimit("mfa-enroll") }, async (req, reply) => {
-    const body = dto.adminMfaEnrollmentStartBody.parse(req.body);
+    const body = dto.mfaChallengeTokenBody.parse(req.body);
     const challenge = await userMfaChallenge(body.challengeToken, "enroll");
     const credential = await getMfaCredential(challenge);
     if (!credential?.enabledAt) throw unauthorized("enrollment incomplete");

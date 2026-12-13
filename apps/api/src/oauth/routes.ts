@@ -12,7 +12,8 @@ import {
 } from "@kanera/shared/schema";
 import { and, eq, gt, isNull, lt, or } from "drizzle-orm";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
-import { createHash, createHmac, randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
+import { createHash, createHmac, randomBytes, randomUUID } from "node:crypto";
+import { constantTimeEqual } from "../lib/constant-time.js";
 import { z } from "zod";
 import type { AuthClaims } from "../auth/plugin.js";
 import { resolvePersonalCredentialOrganisation } from "../auth/personal-credential-context.js";
@@ -136,13 +137,7 @@ function redirectDetails(value: string) {
 
 /** Whether a request carries the shared secret only the Kanera MCP service holds. */
 export function isMcpServiceRequest(suppliedSecret: unknown): boolean {
-  return typeof suppliedSecret === "string" && safeEqual(suppliedSecret, env.MCP_INTERNAL_SECRET);
-}
-
-function safeEqual(left: string, right: string) {
-  const a = Buffer.from(left);
-  const b = Buffer.from(right);
-  return a.length === b.length && timingSafeEqual(a, b);
+  return typeof suppliedSecret === "string" && constantTimeEqual(suppliedSecret, env.MCP_INTERNAL_SECRET);
 }
 
 function pkceChallenge(verifier: string) {
@@ -192,7 +187,7 @@ async function authenticateConfidentialClient(req: FastifyRequest, body: Record<
   const secret = basic?.clientSecret ?? body.client_secret;
   if (!clientId || !secret) throw unauthorized("client authentication required");
   const client = await activeClient(clientId);
-  if (!client.clientSecretHash || !safeEqual(client.clientSecretHash, hashOpaqueToken(secret))) throw unauthorized("invalid client credentials");
+  if (!client.clientSecretHash || !constantTimeEqual(client.clientSecretHash, hashOpaqueToken(secret))) throw unauthorized("invalid client credentials");
   return client;
 }
 
@@ -381,7 +376,7 @@ function issueMcpDelegationToken(claims: AuthClaims, resource: string) {
 
 export function authenticateMcpDelegationToken(raw: string): AuthClaims | null {
   const match = /^kanera_delegate_([A-Za-z0-9_-]+)\.([A-Za-z0-9_-]+)$/u.exec(raw);
-  if (!match || !safeEqual(match[2]!, delegationSignature(match[1]!))) return null;
+  if (!match || !constantTimeEqual(match[2]!, delegationSignature(match[1]!))) return null;
   try {
     const payload = JSON.parse(Buffer.from(match[1]!, "base64url").toString("utf8")) as McpDelegationPayload;
     if (payload.audience !== "kanera-public-api" || payload.resource !== mcpResource() || payload.expiresAt <= Date.now()) return null;
@@ -611,7 +606,7 @@ export async function oauthPublicRoutes(app: FastifyInstance) {
           gt(oauthAuthorizationCodes.expiresAt, new Date()),
           isNull(oauthAuthorizationCodes.consumedAt),
         )).for("update").limit(1);
-        if (!code || code.redirectUri !== body.redirect_uri || !safeEqual(code.codeChallenge, pkceChallenge(body.code_verifier!))) {
+        if (!code || code.redirectUri !== body.redirect_uri || !constantTimeEqual(code.codeChallenge, pkceChallenge(body.code_verifier!))) {
           return { ok: false, error: "invalid authorization code" } as const;
         }
         if (code.resource !== resource) return { ok: false, error: "invalid_target" } as const;

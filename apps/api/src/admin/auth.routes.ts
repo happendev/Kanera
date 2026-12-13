@@ -119,7 +119,7 @@ export async function adminAuthRoutes(app: FastifyInstance, deps: AdminAuthRoute
   });
 
   app.post("/auth/mfa/verify", { preHandler: deps.mfaLimit }, async (req, reply) => {
-    const body = dto.adminMfaChallengeBody.parse(req.body);
+    const body = dto.mfaChallengeBody.parse(req.body);
     let challenge;
     try { challenge = readMfaChallenge(body.challengeToken, "admin", "verify"); } catch { throw unauthorized("invalid or expired challenge"); }
     const credential = await getMfaCredential(challenge);
@@ -128,7 +128,7 @@ export async function adminAuthRoutes(app: FastifyInstance, deps: AdminAuthRoute
   });
 
   app.post("/auth/mfa/enroll", { preHandler: deps.mfaEnrollmentLimit }, async (req) => {
-    const body = dto.adminMfaEnrollmentStartBody.parse(req.body);
+    const body = dto.mfaChallengeTokenBody.parse(req.body);
     let challenge;
     try { challenge = readMfaChallenge(body.challengeToken, "admin", "enroll"); } catch { throw unauthorized("invalid or expired challenge"); }
     const [admin] = await db.select({ email: adminUsers.email, disabledAt: adminUsers.disabledAt }).from(adminUsers).where(eq(adminUsers.id, challenge.id)).limit(1);
@@ -138,7 +138,7 @@ export async function adminAuthRoutes(app: FastifyInstance, deps: AdminAuthRoute
   });
 
   app.post("/auth/mfa/enroll/confirm", { preHandler: deps.mfaEnrollmentLimit }, async (req) => {
-    const body = dto.adminMfaEnrollmentConfirmBody.parse(req.body);
+    const body = dto.mfaChallengeBody.parse(req.body);
     let challenge;
     try { challenge = readMfaChallenge(body.challengeToken, "admin", "enroll"); } catch { throw unauthorized("invalid or expired challenge"); }
     const credential = await getMfaCredential(challenge);
@@ -147,7 +147,7 @@ export async function adminAuthRoutes(app: FastifyInstance, deps: AdminAuthRoute
   });
 
   app.post("/auth/mfa/enroll/acknowledge", { preHandler: deps.mfaEnrollmentLimit }, async (req, reply) => {
-    const body = dto.adminMfaEnrollmentStartBody.parse(req.body);
+    const body = dto.mfaChallengeTokenBody.parse(req.body);
     let challenge;
     try { challenge = readMfaChallenge(body.challengeToken, "admin", "enroll"); } catch { throw unauthorized("invalid or expired challenge"); }
     const credential = await getMfaCredential(challenge);

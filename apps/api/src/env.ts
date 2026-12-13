@@ -1,4 +1,5 @@
-import { createHash, timingSafeEqual } from "node:crypto";
+import { createHash } from "node:crypto";
+import { constantTimeEqual } from "./lib/constant-time.js";
 import { z } from "zod";
 import "./load-env.js";
 
@@ -35,7 +36,7 @@ function sha256Hex(value: string) {
 function matchesSha256(value: string, expectedSha256: string) {
   const actual = Buffer.from(sha256Hex(value), "hex");
   const expected = Buffer.from(expectedSha256, "hex");
-  return actual.length === expected.length && timingSafeEqual(actual, expected);
+  return constantTimeEqual(actual, expected);
 }
 
 export function isLocalUrl(value: string) {

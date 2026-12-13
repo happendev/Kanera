@@ -12,7 +12,8 @@ import {
   type GitHubInstalledRepository,
 } from "@kanera/shared/schema";
 import { and, eq, inArray, sql } from "drizzle-orm";
-import { createHmac, timingSafeEqual } from "node:crypto";
+import { createHmac } from "node:crypto";
+import { constantTimeEqual } from "./constant-time.js";
 import { db } from "../db.js";
 import { env } from "../env.js";
 import { emitActivityFeedItem, recordActivity } from "./activity.js";
@@ -34,9 +35,7 @@ export async function githubWebhookSecret(): Promise<string | null> {
 /** Checks GitHub's `X-Hub-Signature-256` header against the raw request body. */
 export function verifyGitHubSignature(secret: string, rawBody: string, header: string | undefined): boolean {
   if (!header?.startsWith("sha256=")) return false;
-  const expected = Buffer.from(`sha256=${createHmac("sha256", secret).update(rawBody).digest("hex")}`);
-  const actual = Buffer.from(header);
-  return actual.length === expected.length && timingSafeEqual(actual, expected);
+  return constantTimeEqual(header, `sha256=${createHmac("sha256", secret).update(rawBody).digest("hex")}`);
 }
 
 function pullState(pull: dto.GitHubPullRequestWebhook["pull_request"]): CardGitHubPullState {

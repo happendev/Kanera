@@ -7,6 +7,7 @@ import { boardSyncEligibleWorkspaceIds } from "../tier-limits.js";
 import { applyDirtyCards } from "./apply.js";
 import { reconcileMirror } from "./converge.js";
 import { dispatchMirrorEvent } from "./dispatch.js";
+import { errorMessage } from "../error-message.js";
 
 const TAIL_BATCH_SIZE = 100;
 const GAP_SAFETY_MARGIN_MS = 60 * 60 * 1000;
@@ -14,10 +15,6 @@ const GAP_SAFETY_MARGIN_MS = 60 * 60 * 1000;
 // check must distinguish silence from missed/purged events. Batch that checkpoint once a minute,
 // comfortably inside the one-hour gap margin, instead of writing every mirror on every poll.
 const IDLE_CHECKPOINT_INTERVAL_MS = 60_000;
-
-function errorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : typeof error === "string" ? error : "board mirror drain failed";
-}
 
 function mirrorRetryAt(failures: number): Date {
   return new Date(Date.now() + Math.min(60 * 60 * 1000, 30_000 * (2 ** Math.max(0, failures - 1))));
@@ -146,7 +143,7 @@ export async function processBoardMirrors(options: { log?: FastifyBaseLogger } =
     } catch (error) {
       const failures = mirror.consecutiveFailures + 1;
       options.log?.error({ err: error, mirrorId: mirror.id }, "board mirror drain failed");
-      await db.update(boardMirrors).set({ consecutiveFailures: failures, nextRetryAt: mirrorRetryAt(failures), lastError: errorMessage(error), updatedAt: new Date() }).where(eq(boardMirrors.id, mirror.id));
+      await db.update(boardMirrors).set({ consecutiveFailures: failures, nextRetryAt: mirrorRetryAt(failures), lastError: errorMessage(error, "board mirror drain failed"), updatedAt: new Date() }).where(eq(boardMirrors.id, mirror.id));
     }
   }
   if (idleCheckpointIds.length > 0) {

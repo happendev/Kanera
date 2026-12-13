@@ -2,7 +2,8 @@ import { EMAIL_QUEUE_STATUS, emailQueue, type EmailQueue, type SmtpConfig } from
 import { and, eq, inArray, isNull, lt, lte, or } from "drizzle-orm";
 import type { FastifyBaseLogger } from "fastify";
 import type { Db } from "../db.js";
-import { assertDeliverableRecipient, emailHeaders, errorMessage, permanentEmailFailure, renderEmail } from "./mailer.js";
+import { errorMessage } from "./error-message.js";
+import { assertDeliverableRecipient, emailHeaders, permanentEmailFailure, renderEmail } from "./mailer.js";
 import { notificationDeliveryDuration, notificationDeliveryTotal, notificationQueueWaitDuration } from "./metrics.js";
 import { sendEmail, type SendEmailOptions } from "./smtp.js";
 import { forEachConcurrent } from "./concurrent-delivery.js";

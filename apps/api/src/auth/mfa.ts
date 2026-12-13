@@ -1,4 +1,5 @@
-import { createCipheriv, createDecipheriv, createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
+import { createCipheriv, createDecipheriv, createHash, createHmac, randomBytes } from "node:crypto";
+import { constantTimeEqual } from "../lib/constant-time.js";
 import { mfaCredentials, mfaRecoveryCodes, type AuthMethod } from "@kanera/shared/schema";
 import { and, eq, isNull, lt, or, sql } from "drizzle-orm";
 import * as OTPAuth from "otpauth";
@@ -51,7 +52,7 @@ export function readMfaChallenge(token: string, kind: Identity["kind"], purpose?
   if (!payload || !signature) throw new Error("invalid challenge");
   const expected = createHmac("sha256", KEY).update(payload).digest();
   const actual = Buffer.from(signature, "base64url");
-  if (actual.length !== expected.length || !timingSafeEqual(actual, expected)) throw new Error("invalid challenge");
+  if (!constantTimeEqual(actual, expected)) throw new Error("invalid challenge");
   const parsed = JSON.parse(Buffer.from(payload, "base64url").toString("utf8")) as Identity & { purpose: ChallengePurpose; amr?: AuthMethod; ssoc?: string; clientId?: string; exp: number };
   if (parsed.kind !== kind || parsed.exp < Date.now() || (purpose && parsed.purpose !== purpose)) throw new Error("invalid challenge");
   return parsed;

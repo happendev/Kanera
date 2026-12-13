@@ -22,6 +22,7 @@ import { startSweepScheduler } from "../lib/sweep-scheduler.js";
 import { enqueueWebhookDeliveriesForOutboxEvent, loadEnabledEndpointsByWorkspace } from "../lib/webhooks.js";
 import { broadcastToBoard, broadcastToClient, broadcastToUser, broadcastToWorkspace } from "./broadcast.js";
 import { startNotifyListener } from "./notify-listener.js";
+import { errorMessage } from "../lib/error-message.js";
 
 /** Postgres NOTIFY channel pinged for every board/workspace outbox row; the board-mirror scheduler listens too. */
 export const OUTBOX_NOTIFY_CHANNEL = "kanera_event_outbox";
@@ -49,11 +50,7 @@ const defaultDependencies: RealtimeOutboxDependencies = {
 };
 let dependencies = defaultDependencies;
 
-function errorMessage(error: unknown): string {
-  if (error instanceof Error) return error.message;
-  if (typeof error === "string") return error;
-  return "event outbox processing failed";
-}
+const OUTBOX_FAILURE_MESSAGE = "event outbox processing failed";
 
 async function notifyOutbox(eventId: string): Promise<void> {
   await pool.query("select pg_notify($1, $2)", [OUTBOX_NOTIFY_CHANNEL, eventId]);
@@ -293,7 +290,7 @@ export async function processRealtimeOutbox(options: { log?: FastifyBaseLogger; 
       await db
         .update(eventOutbox)
         .set({
-          lastError: errorMessage(err),
+          lastError: errorMessage(err, OUTBOX_FAILURE_MESSAGE),
           processingLeaseExpiresAt: null,
           updatedAt: new Date(),
         })
@@ -357,7 +354,7 @@ export async function processDirectRealtimeOutbox(options: { log?: FastifyBaseLo
       await db
         .update(directRealtimeOutbox)
         .set({
-          lastError: errorMessage(err),
+          lastError: errorMessage(err, OUTBOX_FAILURE_MESSAGE),
           processingLeaseExpiresAt: null,
           updatedAt: new Date(),
         })
