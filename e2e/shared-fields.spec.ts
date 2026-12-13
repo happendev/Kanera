@@ -1,4 +1,4 @@
-import { expect, test } from "./support/scenario";
+import { expect, test } from "./support/fixtures";
 import { boardHref, createCard, expectBoardLoaded, moveCardToBoard, openCard, workspaceSettingsHref } from "./support/ui";
 
 test("card composer accepts fractional number fields", async ({ page, signIn, apiAs, testWorkspace, uniqueName }, testInfo) => {
@@ -27,15 +27,16 @@ test("card composer accepts fractional number fields", async ({ page, signIn, ap
   await page.screenshot({ path: testInfo.outputPath("fractional-number-persisted.png") });
 });
 
-test("workspace field edits and card values survive a board transfer and work in the target filter", async ({ page, signIn, uniqueName }) => {
+test("workspace field edits and card values survive a board transfer and work in the target filter", async ({ testWorkspace, page, signIn, uniqueName }) => {
+  await testWorkspace.addBoard("E2E secondary board");
   const initialField = uniqueName("E2E source field");
   const field = `${initialField} renamed`;
   const value = uniqueName("E2E shared value");
   const title = uniqueName("E2E field card");
   await signIn(page, "amelia");
-  const sourceHref = await boardHref(page, "E2E primary board");
+  const sourceHref = await boardHref(page, testWorkspace.boardName);
   const targetHref = await boardHref(page, "E2E secondary board");
-  const settingsHref = await workspaceSettingsHref(page, "E2E primary board");
+  const settingsHref = await workspaceSettingsHref(page, testWorkspace.boardName);
 
   await page.goto(`${settingsHref}/fields`);
   await page.getByPlaceholder("Field name").fill(initialField);
@@ -48,7 +49,7 @@ test("workspace field edits and card values survive a board transfer and work in
   await expect(page.locator(".cf-field-tile").filter({ hasText: field })).toBeVisible();
 
   await page.goto(sourceHref);
-  await expectBoardLoaded(page, "E2E primary board");
+  await expectBoardLoaded(page, testWorkspace.boardName);
   await createCard(page, title);
   const detail = await openCard(page, title);
   const fieldRow = detail.locator(".cf-row").filter({ hasText: field });

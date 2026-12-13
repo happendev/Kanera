@@ -360,6 +360,7 @@ pnpm test:api             # Run API unit and route tests
 pnpm test:cli             # Run CLI tests
 pnpm test:sdk             # Run SDK tests
 pnpm test:api:integration # Run API integration tests with isolated PostgreSQL
+pnpm test:replica-alert   # Check the Prometheus replica alert in Docker
 ```
 
 ### Architecture at a glance

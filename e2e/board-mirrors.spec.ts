@@ -1,11 +1,6 @@
-import type { APIResponse } from "@playwright/test";
+import { json } from "./support/helpers";
 import { expect, test } from "./support/fixtures";
 import { openCard, cardTile, expectBoardLoaded } from "./support/ui";
-
-async function json<T>(response: APIResponse): Promise<T> {
-  expect(response.ok(), await response.text()).toBe(true);
-  return await response.json() as T;
-}
 
 // Use owned fixtures for live writes: a broken copy loop, stale source edits or a lost internal
 // note must be caught using this test's own boards and workspace.

@@ -1,12 +1,8 @@
-import type { APIResponse, Locator, Page } from "@playwright/test";
+import { json } from "./support/helpers";
+import type { Locator, Page } from "@playwright/test";
 import { expect, test } from "./support/fixtures";
 import { openCard } from "./support/ui";
 import ports from "./ports.json";
-
-async function json<T>(response: APIResponse): Promise<T> {
-  expect(response.ok(), await response.text()).toBe(true);
-  return response.json() as Promise<T>;
-}
 
 async function dragItem(page: Page, source: Locator, target: Locator) {
   await source.scrollIntoViewIfNeeded();

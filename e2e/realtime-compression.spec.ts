@@ -1,14 +1,9 @@
-import type { APIResponse } from "@playwright/test";
-import { expect, test } from "./support/scenario";
+import { createCardApi, json as result } from "./support/helpers";
+import { expect, test } from "./support/fixtures";
 import { webOrigin } from "./support/env";
-import { boardIdOf, expectBoardLoaded, openCard } from "./support/ui";
+import { expectBoardLoaded, openCard } from "./support/ui";
 
-async function result<T>(response: APIResponse): Promise<T> {
-  expect(response.ok(), await response.text()).toBe(true);
-  return response.json() as Promise<T>;
-}
-
-test("websocket compression follows configuration and delivers small and large public API updates", async ({ page, signIn, apiAs, playwright, uniqueName }, testInfo) => {
+test("websocket compression follows configuration and delivers small and large public API updates", async ({ testWorkspace, page, signIn, apiAs, playwright, uniqueName }, testInfo) => {
   const compressionEnabled = process.env.REALTIME_WEBSOCKET_COMPRESSION_ENABLED === "true";
   const extensions: string[] = [];
   const socketIds = new Set<string>();
@@ -43,10 +38,7 @@ test("websocket compression follows configuration and delivers small and large p
     if (compressionEnabled) expect(value).toContain("server_no_context_takeover");
   }
   const api = await apiAs("amelia");
-  const scenarioBoard = await boardIdOf(page, "E2E primary board");
-  const context = await result<{ board: { workspaceId: string }; lists: { id: string }[] }>(await api.get(`/api/boards/${scenarioBoard}?includeCards=false`));
-  const boardName = uniqueName("Compression delivery");
-  const board = await result<{ id: string }>(await api.post(`/api/workspaces/${context.board.workspaceId}/boards`, { data: { name: boardName } }));
+  const { boardId, boardName } = testWorkspace;
   let keyId: string | undefined;
   let publicApi: Awaited<ReturnType<typeof playwright.request.newContext>> | undefined;
   try {
@@ -54,8 +46,8 @@ test("websocket compression follows configuration and delivers small and large p
     keyId = key.id;
     publicApi = await playwright.request.newContext({ baseURL: webOrigin, extraHTTPHeaders: { authorization: `Bearer ${key.secret}` } });
     const title = uniqueName("Compression card");
-    const card = await result<{ id: string }>(await api.post(`/api/boards/${board.id}/lists/${context.lists[0]!.id}/cards`, { data: { title } }));
-    await page.goto(`/b/${board.id}`);
+    const card = await createCardApi(api, boardId, testWorkspace.lists.get("Backlog")!, title);
+    await page.goto(`/b/${boardId}`);
     await expectBoardLoaded(page, boardName);
     const detail = await openCard(page, title);
 
@@ -81,8 +73,6 @@ test("websocket compression follows configuration and delivers small and large p
       const revoked = await api.delete(`/api/me/api-keys/${keyId}`);
       expect(revoked.ok(), await revoked.text()).toBe(true);
     }
-    const deleted = await api.delete(`/api/boards/${board.id}`);
-    expect(deleted.ok(), await deleted.text()).toBe(true);
     await cdp.detach();
   }
 });

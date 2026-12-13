@@ -1,13 +1,18 @@
-import { expect, test } from "./support/scenario";
+import { expect, test } from "./support/fixtures";
 import { boardHref, cardTile, createCard, expectBoardLoaded, moveCardToBoard, moveCardToList, openCard } from "./support/ui";
 
-test("a card moved across lists and boards converges in Kanban and table", async ({ page, signIn, uniqueName }) => {
+test.use({ workspaceOptions: {
+  lists: [{ name: "Backlog" }, { name: "Wishlist" }, { name: "In Progress", inProgress: true }, { name: "Ready for QA" }, { name: "Done" }],
+} });
+
+test("a card moved across lists and boards converges in Kanban and table", async ({ testWorkspace, page, signIn, uniqueName }) => {
+  await testWorkspace.addBoard("E2E secondary board");
   const title = uniqueName("E2E moving card");
   await signIn(page, "amelia");
-  const sourceHref = await boardHref(page, "E2E primary board");
+  const sourceHref = await boardHref(page, testWorkspace.boardName);
   const targetHref = await boardHref(page, "E2E secondary board");
   await page.goto(sourceHref);
-  await expectBoardLoaded(page, "E2E primary board");
+  await expectBoardLoaded(page, testWorkspace.boardName);
   await createCard(page, title);
 
   const detail = await openCard(page, title);

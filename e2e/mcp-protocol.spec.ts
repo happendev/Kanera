@@ -6,8 +6,8 @@ import { Client, ProtocolError, StreamableHTTPClientTransport, type JsonSchemaTy
 import { StdioClientTransport } from "@modelcontextprotocol/client/stdio";
 import { AjvJsonSchemaValidator } from "@modelcontextprotocol/client/validators/ajv";
 import ports from "./ports.json";
-import { expect, test } from "./support/scenario";
-import { boardIdOf, cardTile, createWorkspaceApiKey, expectCardTileMounted, openBoard, workspaceSettingsHref, openCard } from "./support/ui";
+import { expect, test } from "./support/fixtures";
+import { cardTile, createWorkspaceApiKey, expectCardTileMounted, openBoard, workspaceSettingsHref, openCard } from "./support/ui";
 import { execFileSync } from "node:child_process";
 
 const mcpUrl = `http://localhost:${ports.mcp}/mcp`;
@@ -181,14 +181,14 @@ test("OAuth discovery is public and malformed setup requests are client errors",
   expect(await registration.json()).toMatchObject({ code: "VALIDATION" });
 });
 
-test("both protocol eras work over HTTP and stdio: discovery, reads, writes, resources, prompts, cancellation and errors", async ({ page, signIn, uniqueName }, testInfo) => {
+test("both protocol eras work over HTTP and stdio: discovery, reads, writes, resources, prompts, cancellation and errors", async ({ testWorkspace, page, signIn, uniqueName }, testInfo) => {
   await signIn(page, "amelia");
-  const boardId = await boardIdOf(page, "E2E primary board");
-  const settings = await workspaceSettingsHref(page, "E2E primary board");
+  const boardId = testWorkspace.boardId;
+  const settings = await workspaceSettingsHref(page, testWorkspace.boardName);
   const apiKey = await createWorkspaceApiKey(page, settings, uniqueName("MCP protocol key"));
 
   // The board stays open for the whole matrix, so each cell's write must arrive live.
-  await openBoard(page, "E2E primary board");
+  await openBoard(page, testWorkspace.boardName);
   const probe = new Client({ name: "kanera-e2e-probe", version: "1" }, { versionNegotiation: negotiation.legacy });
   await probe.connect(httpTransport(apiKey));
   const opened = await probe.callTool({ name: "boards.get", arguments: { boardId } });
@@ -256,14 +256,14 @@ type ToolError = { error: { status: number; code: string; message: string; issue
  * updates, ordering anchors, ambiguity rejection, and audit activity all hold across processes
  * (MCP -> public API -> outbox -> worker -> app Socket.IO -> browser).
  */
-test("an agent builds and edits a nested checklist plan through MCP while the card is open", async ({ page, signIn, uniqueName }, testInfo) => {
+test("an agent builds and edits a nested checklist plan through MCP while the card is open", async ({ testWorkspace, page, signIn, uniqueName }, testInfo) => {
   test.setTimeout(120_000);
   const evidence: Array<{ step: string; detail: unknown }> = [];
   const record = (step: string, detail: unknown) => evidence.push({ step, detail });
 
   await signIn(page, "amelia");
-  const boardId = await boardIdOf(page, "E2E primary board");
-  await page.goto(`${await workspaceSettingsHref(page, "E2E primary board")}/api`);
+  const boardId = testWorkspace.boardId;
+  await page.goto(`${await workspaceSettingsHref(page, testWorkspace.boardName)}/api`);
   await page.locator('input[name="apiKeyName"]').fill(uniqueName("MCP checklist key"));
   await page.locator('select[name="apiKeyScope"]').selectOption("write");
   await page.getByRole("button", { name: "Create API key" }).click();
@@ -304,7 +304,7 @@ test("an agent builds and edits a nested checklist plan through MCP while the ca
     const title = uniqueName("Nested plan card");
     const card = await call<{ id: string }>("cards.create", { boardId, listId, title });
 
-    await openBoard(page, "E2E primary board");
+    await openBoard(page, testWorkspace.boardName);
     // Wait for the integration-created tile before opening its detail.
     await expectCardTileMounted(page, title, listId);
     const detail = await openCard(page, title);

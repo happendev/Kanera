@@ -1,21 +1,21 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import { expect, test } from "./support/scenario";
+import { expect, test } from "./support/fixtures";
 import { createCard, openBoard, openCard } from "./support/ui";
 
 const screenshot = readFileSync(path.join(__dirname, "fixtures/sample.png"));
 
-test("a teammate can thumbs-up and comment on an uploaded screenshot, and the uploader is told live", async ({ page, signIn, pageAs, uniqueName }) => {
+test("a teammate can thumbs-up and comment on an uploaded screenshot, and the uploader is told live", async ({ testWorkspace, page, signIn, pageAs, uniqueName }) => {
   const title = uniqueName("E2E screenshot feedback card");
   const fileName = "e2e-built-it.png";
   await signIn(page, "amelia");
-  await openBoard(page, "E2E primary board");
+  await openBoard(page, testWorkspace.boardName);
   await createCard(page, title);
   const uploaderDetail = await openCard(page, title);
 
   // The reviewer has the card open before the upload, so the row and its actions must arrive live.
   const reviewer = await pageAs("marcus");
-  await openBoard(reviewer, "E2E primary board");
+  await openBoard(reviewer, testWorkspace.boardName);
   const reviewerDetail = await openCard(reviewer, title);
 
   await uploaderDetail.locator(".attach-upload input[type=file]").setInputFiles({ name: fileName, mimeType: "image/png", buffer: screenshot });

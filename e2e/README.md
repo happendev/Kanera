@@ -68,12 +68,16 @@ for a shorter wait; it does not skip tests or retry failures.
 
 ## Writing tests
 
-Import `test` and `expect` from `./support/fixtures`, not from `@playwright/test`. For scenarios
-requiring two boards in a shared workspace, import from `./support/scenario` instead: it opts into
-an empty `E2E primary board` and `E2E secondary board` before the test, using `testWorkspace`.
-Neither fixture creates cards, labels, custom fields, automations or guest grants. Create those
-explicitly through the API in the scenario that needs them; exercise the behaviour under test
-through the browser or integration transport.
+Import `test` and `expect` from `./support/fixtures`, not from `@playwright/test`.
+Request `testWorkspace` for one empty board. Call `await testWorkspace.addBoard(name)` before
+sign-in when a second board needs to appear in navigation. Both boards share the same lists.
+Use `workspaceOptions` to configure custom lists. The fixture creates no cards, labels, custom
+fields, automations or guest grants. Create those explicitly through the API and exercise the
+behaviour through the browser or integration transport.
+
+Import `createCardApi`, `json`, `gate` and `execE2eSql` from `./support/helpers`. Use `gate()`
+to pause a request until the test calls `release()`. Reserve SQL for test-owned state that
+the API cannot create or expose.
 
 | Fixture | Use it for |
 |---|---|

@@ -1,9 +1,9 @@
-import type { Locator, APIResponse } from "@playwright/test";
+import { json, execE2eSql } from "./support/helpers";
+import type { Locator } from "@playwright/test";
 import { expect, test } from "./support/fixtures";
 import { expectBoardLoaded, openCard, openBoard } from "./support/ui";
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import { execFileSync } from "node:child_process";
 
 async function selectWord(editor: Locator, word: string) {
   await editor.focus();
@@ -212,11 +212,6 @@ for (const surface of ["description", "scratchpad"] as const) {
   });
 }
 
-async function json<T>(response: APIResponse): Promise<T> {
-  expect(response.ok(), await response.text()).toBe(true);
-  return response.json() as Promise<T>;
-}
-
 const flowchart = [
   "```mermaid",
   "flowchart TD",
@@ -289,7 +284,7 @@ test("content submitted directly through the API cannot inject app chrome, activ
   expect(note.id).toMatch(/^[0-9a-f-]{36}$/);
   // Older importers could persist arbitrary icon text. Reproduce that historical
   // state only in this test-owned note, since today's HTTP boundary rejects it.
-  execFileSync("docker", ["compose", "-p", "kanera-e2e", "-f", path.join(__dirname, "../docker-compose.e2e.yml"), "exec", "-T", "postgres", "psql", "-U", "kanera_test", "-d", "kanera_test_e2e", "-v", "ON_ERROR_STOP=1", "-c", `update note set icon='file-text cdk-overlay-container' where id='${note.id}'`], { encoding: "utf8", timeout: 10_000 });
+  execE2eSql(`update note set icon='file-text cdk-overlay-container' where id='${note.id}'`);
   const title = uniqueName("Content boundary");
   const description = [
     '<span class="cdk-overlay-container" style="position:fixed;inset:0;z-index:2147483647;--accent:red">Overlay marker</span>',

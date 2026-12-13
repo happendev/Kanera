@@ -1,6 +1,6 @@
 import type { Locator, Page } from "@playwright/test";
-import { expect, test } from "./support/scenario";
-import { boardIdOf, openBoard, openCard } from "./support/ui";
+import { expect, test } from "./support/fixtures";
+import { openBoard, openCard } from "./support/ui";
 
 // Items added one Enter at a time fold into a single "added N checklist items" activity row per
 // checklist. The viewer's card was open before any add, so every assertion on it is realtime: the
@@ -10,13 +10,13 @@ function activityRows(detail: Locator, text: string | RegExp): Locator {
   return detail.locator(".activity-item").filter({ hasText: text });
 }
 
-test("checklist items added from card detail collapse into one live activity row per checklist", async ({ page, signIn, pageAs, apiAs, uniqueName }) => {
+test("checklist items added from card detail collapse into one live activity row per checklist", async ({ testWorkspace, page, signIn, pageAs, apiAs, uniqueName }) => {
   const title = uniqueName("E2E checklist activity");
   const launch = uniqueName("Launch");
   const followUp = uniqueName("Follow-up");
   await signIn(page, "amelia");
   const api = await apiAs("amelia");
-  const boardId = await boardIdOf(page, "E2E primary board");
+  const boardId = testWorkspace.boardId;
   const board = (await (await api.get(`/api/boards/${boardId}?includeCards=false`)).json()) as { lists: { id: string; name: string }[] };
   const backlog = board.lists.find((list) => list.name === "Backlog")!;
   const created = await api.post(`/api/boards/${boardId}/lists/${backlog.id}/cards`, { data: { title } });
@@ -30,10 +30,10 @@ test("checklist items added from card detail collapse into one live activity row
   }
 
   const viewer = await pageAs("marcus");
-  await openBoard(viewer, "E2E primary board");
+  await openBoard(viewer, testWorkspace.boardName);
   const viewerDetail = await openCard(viewer, title);
 
-  await openBoard(page, "E2E primary board");
+  await openBoard(page, testWorkspace.boardName);
   const detail = await openCard(page, title);
   const addItems = async (checklistTitle: string, texts: string[]) => {
     const checklist = detail.locator(`.checklist-block[data-checklist-id="${checklistIds.get(checklistTitle)}"]`);
@@ -100,14 +100,14 @@ function itemLabels(block: Locator): Locator {
   return block.locator(".checklist-items > .checklist-item .checklist-item-label");
 }
 
-test("a checklist item converts to a card below its card, taking its notes and sub-checklists", async ({ page, signIn, pageAs, apiAs, uniqueName }) => {
+test("a checklist item converts to a card below its card, taking its notes and sub-checklists", async ({ testWorkspace, page, signIn, pageAs, apiAs, uniqueName }) => {
   const sourceTitle = uniqueName("E2E convert source");
   const nextTitle = uniqueName("E2E convert next");
   const itemText = uniqueName("E2E converted item");
   const notes = "Cover both lossy and lossless output.";
   await signIn(page, "amelia");
   const api = await apiAs("amelia");
-  const boardId = await boardIdOf(page, "E2E primary board");
+  const boardId = testWorkspace.boardId;
   const board = (await (await api.get(`/api/boards/${boardId}?includeCards=false`)).json()) as { lists: { id: string; name: string }[] };
   const backlog = board.lists.find((list) => list.name === "Backlog")!;
   // The neighbour below proves the new card is inserted under its source, not appended to the list.
@@ -129,12 +129,12 @@ test("a checklist item converts to a card below its card, taking its notes and s
   const checklistId = ((await checklist.json()) as { id: string }).id;
 
   const viewer = await pageAs("marcus");
-  await openBoard(viewer, "E2E primary board");
+  await openBoard(viewer, testWorkspace.boardName);
   const viewerLane = viewer.locator("k-list").filter({ hasText: "Backlog" });
   const viewerTitles = viewerLane.locator("k-card .card-title-text");
   await expect(viewerTitles).toHaveText([sourceTitle, nextTitle]);
 
-  await openBoard(page, "E2E primary board");
+  await openBoard(page, testWorkspace.boardName);
   const block = (await openCard(page, sourceTitle)).locator(`.checklist-block[data-checklist-id="${checklistId}"]`);
   await block.locator(".checklist-items > .checklist-item")
     .filter({ has: page.locator(".checklist-item-label", { hasText: itemText }) })
@@ -192,11 +192,11 @@ async function dragItem(page: Page, item: Locator, target: Locator, side: "above
   expect(response.ok(), await response.text()).toBe(true);
 }
 
-test("checklist items drag between checklists and between an item's sub-checklists, live for other viewers", async ({ page, signIn, pageAs, apiAs, uniqueName }) => {
+test("checklist items drag between checklists and between an item's sub-checklists, live for other viewers", async ({ testWorkspace, page, signIn, pageAs, apiAs, uniqueName }) => {
   const title = uniqueName("E2E checklist drag");
   await signIn(page, "amelia");
   const api = await apiAs("amelia");
-  const boardId = await boardIdOf(page, "E2E primary board");
+  const boardId = testWorkspace.boardId;
   const board = (await (await api.get(`/api/boards/${boardId}?includeCards=false`)).json()) as { lists: { id: string; name: string }[] };
   const backlog = board.lists.find((list) => list.name === "Backlog")!;
   const created = await api.post(`/api/boards/${boardId}/lists/${backlog.id}/cards`, { data: { title } });
@@ -220,9 +220,9 @@ test("checklist items drag between checklists and between an item's sub-checklis
   const gamma = await createChecklist({ title: "Gamma" });
 
   const viewer = await pageAs("marcus");
-  await openBoard(viewer, "E2E primary board");
+  await openBoard(viewer, testWorkspace.boardName);
   const viewerDetail = await openCard(viewer, title);
-  await openBoard(page, "E2E primary board");
+  await openBoard(page, testWorkspace.boardName);
   const detail = await openCard(page, title);
 
   // Top level: an item leaves one checklist for a sibling.
@@ -272,11 +272,11 @@ function itemRow(block: Locator, text: string): Locator {
   return block.locator(".checklist-items > .checklist-item").filter({ has: block.page().locator(".checklist-item-label", { hasText: text }) });
 }
 
-test("sub-items tick inline and items reorder from the keyboard, live for other viewers", async ({ page, signIn, pageAs, apiAs, uniqueName }) => {
+test("sub-items tick inline and items reorder from the keyboard, live for other viewers", async ({ testWorkspace, page, signIn, pageAs, apiAs, uniqueName }) => {
   const title = uniqueName("E2E checklist sub-items");
   await signIn(page, "amelia");
   const api = await apiAs("amelia");
-  const boardId = await boardIdOf(page, "E2E primary board");
+  const boardId = testWorkspace.boardId;
   const board = (await (await api.get(`/api/boards/${boardId}?includeCards=false`)).json()) as { lists: { id: string; name: string }[] };
   const backlog = board.lists.find((list) => list.name === "Backlog")!;
   const created = await api.post(`/api/boards/${boardId}/lists/${backlog.id}/cards`, { data: { title } });
@@ -296,9 +296,9 @@ test("sub-items tick inline and items reorder from the keyboard, live for other 
   const checklistId = ((await checklist.json()) as { id: string }).id;
 
   const viewer = await pageAs("marcus");
-  await openBoard(viewer, "E2E primary board");
+  await openBoard(viewer, testWorkspace.boardName);
   const viewerBlock = (await openCard(viewer, title)).locator(`.checklist-block[data-checklist-id="${checklistId}"]`);
-  await openBoard(page, "E2E primary board");
+  await openBoard(page, testWorkspace.boardName);
   const block = (await openCard(page, title)).locator(`.checklist-block[data-checklist-id="${checklistId}"]`);
 
   const notes = itemRow(block, "Write notes");

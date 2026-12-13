@@ -1,3 +1,4 @@
+import { createCardApi } from "./support/helpers";
 import type { APIRequestContext, Locator, Page } from "@playwright/test";
 import { expect, test } from "./support/fixtures";
 import { expectBoardLoaded } from "./support/ui";
@@ -257,9 +258,7 @@ async function importAgedBoard(api: APIRequestContext, ws: Workspace, boardName:
 }
 
 async function createCard(api: APIRequestContext, boardId: string, listId: string, title: string): Promise<string> {
-  const created = await api.post(`/api/boards/${boardId}/lists/${listId}/cards`, { data: { title } });
-  expect(created.ok(), await created.text()).toBe(true);
-  return ((await created.json()) as { id: string }).id;
+  return (await createCardApi(api, boardId, listId, title)).id;
 }
 
 test("a board flags work in progress too long and filters to work in progress", async ({ page, signIn, pageAs, apiAs, uniqueName }) => {

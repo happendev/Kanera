@@ -1,4 +1,5 @@
-import type { APIResponse, Locator, Page } from "@playwright/test";
+import { gate, json } from "./support/helpers";
+import type { Locator, Page } from "@playwright/test";
 import { webOrigin } from "./support/env";
 import { expect, test } from "./support/fixtures";
 import { SocketLink } from "./support/socket";
@@ -7,17 +8,6 @@ import { cardTile, expectBoardLoaded, openBoard, openCard } from "./support/ui";
 // Optimistic writes and their settlement must never undo state the viewer has since received. Each
 // test holds the viewer's own request at the browser boundary while a teammate's newer write lands
 // over realtime, then releases it and checks the view against the durable API.
-
-function gate() {
-  let release!: () => void;
-  const promise = new Promise<void>((resolve) => { release = resolve; });
-  return { promise, release };
-}
-
-async function json<T>(response: APIResponse): Promise<T> {
-  expect(response.ok(), await response.text()).toBe(true);
-  return response.json() as Promise<T>;
-}
 
 function tableRow(page: Page, cardId: string): Locator {
   return page.locator(`k-board-table-view .tv-row[data-card-id="${cardId}"]`);

@@ -1,6 +1,7 @@
+import { gate, json as result } from "./support/helpers";
 import { expect, test } from "./support/fixtures";
 import { cardTile, expectBoardLoaded, openBoard, openCard } from "./support/ui";
-import type { APIRequestContext, APIResponse, Page } from "@playwright/test";
+import type { APIRequestContext, Page } from "@playwright/test";
 
 // The whole-list archive and its Undo run the same archive transition as one card's archive: each
 // card's own history records both, and another member's open board follows both live.
@@ -43,21 +44,10 @@ test("archiving a whole list records each card's history, and Undo restores the 
   await expect(detail.locator(".activity-item").filter({ hasText: /\bunarchived this card/ })).toHaveCount(1);
 });
 
-async function result<T>(response: APIResponse): Promise<T> {
-  expect(response.ok(), await response.text()).toBe(true);
-  return response.json() as Promise<T>;
-}
-
 async function createWorkspace(api: APIRequestContext, name: string) {
   return result<{ id: string; name: string }>(await api.post("/api/workspaces", {
     data: { name, lists: [{ name: "Todo" }, { name: "Doing" }] },
   }));
-}
-
-function gate() {
-  let release!: () => void;
-  const pending = new Promise<void>((resolve) => { release = resolve; });
-  return { pending, release };
 }
 
 async function selectCards(page: Page, titles: string[]) {
@@ -81,7 +71,7 @@ test("bulk moves and archive settle in place, preserve Undo, and report failure"
     const move = gate();
     await page.route(`**/boards/${board.id}/cards/bulk/move`, async (route) => {
       const response = await route.fetch();
-      await move.pending;
+      await move.promise;
       await route.fulfill({ response });
     });
     await selectCards(page, titles);
@@ -96,7 +86,7 @@ test("bulk moves and archive settle in place, preserve Undo, and report failure"
     const archive = gate();
     await page.route(`**/boards/${board.id}/cards/bulk/archive`, async (route) => {
       const response = await route.fetch();
-      await archive.pending;
+      await archive.promise;
       await route.fulfill({ response });
     });
     await page.getByRole("button", { name: "Archive cards" }).click();

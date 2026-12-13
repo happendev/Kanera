@@ -1,6 +1,7 @@
-import { expect, test } from "./support/scenario";
+import { createCardApi } from "./support/helpers";
+import { expect, test } from "./support/fixtures";
 import type { APIRequestContext, Page } from "@playwright/test";
-import { boardHref, openBoard, expectBoardLoaded } from "./support/ui";
+import { openBoard, expectBoardLoaded } from "./support/ui";
 
 test("overview filters retain overdue, unassigned and inactive drill-downs", async ({ page, signIn, apiAs, uniqueName }, testInfo) => {
   const api = await apiAs("amelia");
@@ -73,16 +74,9 @@ test("overview filters retain overdue, unassigned and inactive drill-downs", asy
   await page.screenshot({ path: testInfo.outputPath("overview-card-filters.png") });
 });
 
-async function cardForKeyboardReview(page: Page, api: APIRequestContext, title: string) {
-  const href = await boardHref(page, "E2E primary board");
-  const board = await api.get(`/api/boards/${href.split("/")[2]}?includeCards=false`);
-  expect(board.ok()).toBe(true);
-  const { lists } = await board.json() as { lists: { id: string }[] };
-  const response = await api.post(`/api/boards/${href.split("/")[2]}/lists/${lists[0]!.id}/cards`, {
-    data: { title, atTop: true },
-  });
-  expect(response.ok(), await response.text()).toBe(true);
-  const card = await response.json() as { id: string };
+async function cardForKeyboardReview(page: Page, api: APIRequestContext, boardId: string, listId: string, title: string) {
+  const href = `/b/${boardId}`;
+  const card = await createCardApi(api, boardId, listId, title, { atTop: true });
   await page.goto(`${href}/c/${card.id}`);
   const detail = page.getByRole("dialog", { name: `Card detail: ${title}`, exact: true });
   await expect(detail.getByRole("button", { name: "Mark complete", exact: true })).toBeEnabled();
@@ -90,9 +84,9 @@ async function cardForKeyboardReview(page: Page, api: APIRequestContext, title: 
   return { ...card, detail };
 }
 
-test("shortcut help suspends background board and card actions", async ({ page, signIn, apiAs, uniqueName }) => {
+test("shortcut help suspends background board and card actions", async ({ testWorkspace, page, signIn, apiAs, uniqueName }) => {
   await signIn(page, "priya");
-  await openBoard(page, "E2E primary board");
+  await openBoard(page, testWorkspace.boardName);
   await page.keyboard.press("?");
   const help = page.getByRole("dialog", { name: "Keyboard shortcuts", exact: true });
   await expect(help.getByRole("searchbox")).toBeFocused();
@@ -105,7 +99,7 @@ test("shortcut help suspends background board and card actions", async ({ page, 
   await close.click();
 
   const api = await apiAs("priya");
-  const card = await cardForKeyboardReview(page, api, uniqueName("Keyboard scope"));
+  const card = await cardForKeyboardReview(page, api, testWorkspace.boardId, testWorkspace.lists.get("Backlog")!, uniqueName("Keyboard scope"));
   try {
     // Help remains deliberately available from a card; card mutations do not remain available
     // from help's search input, even though modifier chords normally work inside text fields.

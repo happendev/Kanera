@@ -1,3 +1,4 @@
+import { gate } from "./support/helpers";
 import type { APIRequestContext, Locator, Page, TestInfo } from "@playwright/test";
 import { expect, test } from "./support/fixtures";
 import { openCard } from "./support/ui";
@@ -201,12 +202,6 @@ async function createNote(api: APIRequestContext, boardId: string, title: string
   const saved = await api.patch(`/api/notes/${note.id}`, { data: { content: "Original body" } });
   expect(saved.ok(), await saved.text()).toBe(true);
   return saved.json() as Promise<Note>;
-}
-
-function gate() {
-  let release!: () => void;
-  const promise = new Promise<void>((resolve) => { release = resolve; });
-  return { promise, release };
 }
 
 async function screenshots(page: Page, info: TestInfo, name: string) {

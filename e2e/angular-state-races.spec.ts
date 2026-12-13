@@ -1,20 +1,10 @@
-import type { APIRequestContext, APIResponse, Page } from "@playwright/test";
+import { gate, json } from "./support/helpers";
+import type { APIRequestContext, Page } from "@playwright/test";
 import { expect, test } from "./support/fixtures";
 import { expectBoardLoaded, expectTableRowMounted, openBoard } from "./support/ui";
 
 // Every race holds a real response or mutation at the browser boundary. Tests deliberately let the
 // realtime debounce elapse before releasing it; assertions then check the user's view and durable API.
-function gate() {
-  let release!: () => void;
-  const promise = new Promise<void>((resolve) => { release = resolve; });
-  return { promise, release };
-}
-
-async function json<T>(response: APIResponse): Promise<T> {
-  expect(response.ok(), await response.text()).toBe(true);
-  return response.json() as Promise<T>;
-}
-
 async function ownBoard(api: APIRequestContext, name: string) {
   const workspace = await json<{ id: string; initialBoard: { id: string } }>(await api.post("/api/workspaces", {
     data: { name, initialBoard: { name }, listNames: ["To do", "Done"], customFields: [] },

@@ -1,11 +1,6 @@
-import type { APIResponse } from "@playwright/test";
+import { json as result } from "./support/helpers";
 import { test, expect } from "./support/fixtures";
 import { openBoard } from "./support/ui";
-
-async function result<T>(response: APIResponse): Promise<T> {
-  expect(response.ok(), await response.text()).toBe(true);
-  return response.json() as Promise<T>;
-}
 
 test("Up next flags a queue someone else changed until its owner opens it", async ({ page, signIn, apiAs, testWorkspace, uniqueName }, testInfo) => {
   const manager = await apiAs("amelia");

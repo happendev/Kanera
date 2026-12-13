@@ -1,8 +1,7 @@
+import { execE2eSql } from "./support/helpers";
 import type { Locator, Page } from "@playwright/test";
 import { expect, test } from "./support/fixtures";
 import { boardIdOf, expectBoardLoaded, openBoard, cardTile, createCard, expectCardTileMounted } from "./support/ui";
-import { execFileSync } from "node:child_process";
-import path from "node:path";
 
 /** A list's card drop container; `dl-<listId>` is the CDK drop-list id the board renders. */
 function listCards(page: Page, listId: string): Locator {
@@ -293,11 +292,9 @@ test("a card inserted between two tied cross-board cards in My Cards lands there
     cardIds.push((await created.json() as { id: string }).id);
   }
   for (const id of cardIds) expect(id).toMatch(/^[0-9a-f-]{36}$/);
-  const output = execFileSync("docker", [
-    "compose", "-p", "kanera-e2e", "-f", path.join(__dirname, "../docker-compose.e2e.yml"),
-    "exec", "-T", "postgres", "psql", "-U", "kanera_test", "-d", "kanera_test_e2e", "-v", "ON_ERROR_STOP=1", "-At", "-c",
+  const output = execE2eSql(
     `UPDATE card SET position = 1000 WHERE id IN (${cardIds.map((id) => `'${id}'`).join(",")}) RETURNING id`,
-  ], { encoding: "utf8", timeout: 10_000 });
+  );
   expect(output).toContain("UPDATE 3");
   const title = uniqueName("E2E My Cards insert");
   await signIn(page, "amelia", "/my-cards");

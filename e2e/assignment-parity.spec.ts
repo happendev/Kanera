@@ -1,12 +1,8 @@
-import type { APIRequestContext, APIResponse } from "@playwright/test";
+import { json as result } from "./support/helpers";
+import type { APIRequestContext } from "@playwright/test";
 import { webOrigin } from "./support/env";
 import { expect, test } from "./support/fixtures";
 import { cardTile, expectBoardLoaded } from "./support/ui";
-
-async function result<T>(response: APIResponse): Promise<T> {
-  expect(response.ok(), await response.text()).toBe(true);
-  return response.json() as Promise<T>;
-}
 
 type AssignmentEvent = { cardId: string; labelIds?: string[]; assigneeIds?: string[] };
 

@@ -1,14 +1,9 @@
+import { gate } from "./support/helpers";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import type { APIRequestContext, Page } from "@playwright/test";
 import { expect, test } from "./support/fixtures";
 import { expectBoardLoaded, openCard } from "./support/ui";
-
-function gate() {
-  let release!: () => void;
-  const promise = new Promise<void>((resolve) => { release = resolve; });
-  return { promise, release };
-}
 
 async function setup(api: APIRequestContext, name: string) {
   const response = await api.post("/api/workspaces", {
