@@ -169,9 +169,11 @@ export function createEnvironmentSchema(options: EnvironmentSchemaOptions = {}) 
     .union([z.string(), z.boolean()])
     .transform((v) => v === true || v === "true")
     .default(false),
-  // Worker startup removes two retired LISTEN slots from this budget; API processes use it as-is.
+  // Per-process pool for the app, public API and admin processes.
   PG_POOL_MAX: z.coerce.number().int().positive().default(10),
-  WORKER_PG_POOL_MAX: z.coerce.number().int().positive().default(5),
+  // The worker's whole pool, including its one shared LISTEN session; two is the minimum that leaves
+  // room for a query beside the listener.
+  WORKER_PG_POOL_MAX: z.coerce.number().int().min(2).default(5),
   PG_IDLE_TIMEOUT_MS: z.coerce.number().int().nonnegative().default(30_000),
   PG_CONNECTION_TIMEOUT_MS: z.coerce.number().int().nonnegative().default(5_000),
   PG_STATEMENT_TIMEOUT_MS: z.coerce.number().int().nonnegative().default(30_000),

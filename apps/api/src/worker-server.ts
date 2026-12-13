@@ -39,10 +39,10 @@ export interface BuildWorkerServerOptions {
 }
 
 export async function buildWorkerServer(options: BuildWorkerServerOptions = {}) {
-  // Three permanent LISTEN clients previously occupied this pool; the shared listener needs one.
-  // Keep the old ordinary-query budget instead of turning the two saved sessions into parallel work.
-  // Two total slots are the minimum for one listener plus a query on unusually small custom pools.
-  pool.options.max = Math.max(2, env.PG_POOL_MAX - 2);
+  // The worker has its own connection budget: WORKER_PG_POOL_MAX caps everything this process holds,
+  // including the one shared LISTEN session, so it is the exact worker term in DEPLOY.md's capacity
+  // formula. PG_POOL_MAX sizes the request-serving processes and does not apply here.
+  pool.options.max = env.WORKER_PG_POOL_MAX;
   await initRedis();
   const app = Fastify({
     logger: options.logger ?? defaultLoggerOptions(),

@@ -302,9 +302,8 @@ compilation cost more than the queries it compiled. Like `work_mem`, it applies 
 recreates **postgres**; check with `SHOW jit;`. On managed Postgres, run
 `ALTER DATABASE <name> SET jit = off;` or use the provider's parameter settings.
 
-The worker shares one PostgreSQL LISTEN session. Its effective pool ceiling is
-`max(2, WORKER_PG_POOL_MAX - 2)`: the default `5` uses three connections while keeping
-the previous two ordinary-query slots. See [connection-pool tuning](DEPLOY.md#performance-tuning).
+The worker's pool is exactly `WORKER_PG_POOL_MAX` (default `5`, minimum `2`), including the one
+PostgreSQL LISTEN session it shares. See [connection-pool tuning](DEPLOY.md#performance-tuning).
 
 The bundled Postgres service only publishes to host loopback. For temporary remote access, tunnel
 the loopback port over SSH (including over WireGuard) instead of exposing Postgres on an interface:

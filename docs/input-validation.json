@@ -3453,7 +3453,7 @@
     "packages/shared/src/schema/note.ts": "5797b18441e9ed8bcc431eec6c56ea3ec545ec137f107b4803cb793c3329195c",
     "packages/shared/src/schema/workspace.ts": "7a2bbeebcf08a57af48a2a264947edb618b53938f29bcb3c93b1144f3c5a46df",
     "apps/api/src/modules/imports/colors.ts": "3f1e32150dadf198c69328b1ad048821a97706f0913d2042eb93e77536d1ab75",
-    "apps/api/src/env.ts": "3c0aa4f0c82f5865f2d2d2a4cdbefa359ec83233e5aef2c685624be751784045",
+    "apps/api/src/env.ts": "a568f30b2428456179d0546676a6d769667e5e04d1cdc09df28c6c2d56018b9b",
     "apps/api/src/modules/media/authorise-media.ts": "eaa61def92d95aca4e899ce12bc688e36eb355e158f995caa7947b4582684e59",
     "apps/api/src/lib/mcp-event-webhooks.ts": "3aacb6541946ba3d16e11b9d37a372fb14fada9b485694ad6c0539902a2c4493",
     "apps/api/src/auth/providers/routes.ts": "a222be47da73b2cfcfaabc95fbd6f08fb2065e702980bff42d6f321a83143c04",
