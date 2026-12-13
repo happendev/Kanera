@@ -1,7 +1,7 @@
 import "../../test/setup.integration.js";
 import { insertTestNotifications } from "../../test/notification-fixtures.js";
 import { ACTIVITY_ACTION, NOTIFICATION_REASON, activityEvents, boardMembers, boardSeparators, boards, cardAssignees, cardAttachments, cards, eventOutbox, lists, notifications } from "@kanera/shared/schema";
-import { and, asc, eq, inArray, isNull } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull } from "drizzle-orm";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { db } from "../../db.js";
@@ -559,4 +559,105 @@ void test("deleting a list removes attachment bytes after commit, each from its 
   assert.equal(await exists(hostStorage, hostKey), false, "host upload deleted");
   assert.equal(await exists(hostStorage, hostThumbKey), false, "host thumbnail deleted");
   assert.equal(await exists(guestStorage, guestKey), false, "guest upload deleted from the guest's own storage");
+});
+
+// A list move writes its position, any rebalance and the coalesced activity row in one transaction,
+// then emits the rebalance before the move it made room for, which clients apply in that order.
+void test("moving a list into an exhausted gap rebalances first and coalesces a drag into one activity row", async () => {
+  const app = await buildIntegrationServer();
+  const { auth } = await signupOwner(app, { orgName: "Acme Move Lists", email: "owner-move-lists@example.com", displayName: "Owner" });
+  const workspaceCreated = await app.inject({ method: "POST", url: "/workspaces", headers: auth, payload: { name: "Ordering" } });
+  assert.equal(workspaceCreated.statusCode, 201);
+  const workspace = workspaceCreated.json<{ id: string }>();
+  const [first, second, moving] = await db
+    .insert(lists)
+    .values([
+      { workspaceId: workspace.id, name: "First", position: "1000.0000000000" },
+      // Below the rebalance threshold yet with a representable midpoint, so the moved row never ties a neighbour.
+      { workspaceId: workspace.id, name: "Second", position: "1000.0000005000" },
+      { workspaceId: workspace.id, name: "Moving", position: "3000.0000000000" },
+    ])
+    .returning();
+  assert.ok(first && second && moving);
+
+  // A new list appends one step after the workspace's highest position (seeded defaults included).
+  const [highest] = await db.select({ position: lists.position }).from(lists).where(eq(lists.workspaceId, workspace.id)).orderBy(desc(lists.position)).limit(1);
+  const appended = await app.inject({ method: "POST", url: `/workspaces/${workspace.id}/lists`, headers: auth, payload: { name: "Appended" } });
+  assert.equal(appended.statusCode, 201);
+  assert.equal(appended.json<{ position: string }>().position, (Number(highest!.position) + 1000).toFixed(10));
+
+  const squeezed = await app.inject({ method: "POST", url: `/lists/${moving.id}/move`, headers: auth, payload: { afterListId: first.id, beforeListId: second.id } });
+  assert.equal(squeezed.statusCode, 200);
+  // Workspace creation seeds default lists; only the relative order of these three matters.
+  const order = await db.select({ id: lists.id, position: lists.position }).from(lists).where(inArray(lists.id, [first.id, second.id, moving.id])).orderBy(asc(lists.position));
+  assert.deepEqual(order.map((list) => list.id), [first.id, moving.id, second.id]);
+  // The response reports the post-rebalance position, not the one written before renumbering.
+  assert.equal(squeezed.json<{ position: string }>().position, order[1]!.position);
+
+  let events: { eventType: string; payload: unknown }[] = [];
+  for (let attempt = 0; attempt < 40 && events.filter((row) => row.eventType === "list:moved").length < 1; attempt += 1) {
+    events = await db.select({ eventType: eventOutbox.eventType, payload: eventOutbox.payload }).from(eventOutbox).where(eq(eventOutbox.workspaceId, workspace.id)).orderBy(asc(eventOutbox.id));
+    await new Promise((resolve) => setTimeout(resolve, 25));
+  }
+  const listEvents = events.filter((row) => row.eventType.startsWith("list:"));
+  assert.deepEqual(listEvents.slice(-2).map((row) => row.eventType), ["list:rebalanced", "list:moved"]);
+  // The renumbering lists the moved row at its final position, so replaying it alone is already right.
+  const rebalanced = listEvents.at(-2)!.payload as { positions: { id: string; position: string }[] };
+  assert.equal(rebalanced.positions.find((row) => row.id === moving.id)?.position, order[1]!.position);
+  const committed = await db.select({ id: lists.id, position: lists.position }).from(lists).where(eq(lists.workspaceId, workspace.id));
+  assert.deepEqual(
+    rebalanced.positions.map((row) => [row.id, row.position]).sort(),
+    committed.filter((row) => rebalanced.positions.some((entry) => entry.id === row.id)).map((row) => [row.id, row.position]).sort(),
+  );
+  assert.ok(rebalanced.positions.length > 1);
+
+  // A second hop within the coalescing window extends the same row and keeps the original origin.
+  const back = await app.inject({ method: "POST", url: `/lists/${moving.id}/move`, headers: auth, payload: { afterListId: second.id, beforeListId: appended.json<{ id: string }>().id } });
+  assert.equal(back.statusCode, 200);
+  // That gap was a full step wide, so nothing was renumbered.
+  const rebalanceCount = (await db.select({ eventType: eventOutbox.eventType }).from(eventOutbox).where(and(eq(eventOutbox.workspaceId, workspace.id), eq(eventOutbox.eventType, "list:rebalanced")))).length;
+  assert.equal(rebalanceCount, 1);
+  const moves = await db
+    .select({ payload: activityEvents.payload })
+    .from(activityEvents)
+    .where(and(eq(activityEvents.entityId, moving.id), eq(activityEvents.action, ACTIVITY_ACTION.MOVED), eq(activityEvents.feedVisible, true)));
+  assert.equal(moves.length, 1);
+  const payload = moves[0]!.payload as { prevPosition?: string; position?: string };
+  assert.equal(payload.prevPosition, "3000.0000000000");
+  assert.equal(payload.position, back.json<{ position: string }>().position);
+});
+
+// When neighbours are one storage unit apart, the midpoint rounds onto one of them. Renumbering
+// must still put the moved row between the two anchors, not wherever the tie happens to sort.
+void test("a move into a gap too small to split still lands between its anchors", async () => {
+  const app = await buildIntegrationServer();
+  const { auth } = await signupOwner(app, { orgName: "Acme Tight Lists", email: "owner-tight-lists@example.com", displayName: "Owner" });
+  const workspaceCreated = await app.inject({ method: "POST", url: "/workspaces", headers: auth, payload: { name: "Tight" } });
+  assert.equal(workspaceCreated.statusCode, 201);
+  const workspace = workspaceCreated.json<{ id: string }>();
+  // Inserted last, the moving row has the highest uuidv7, so an id tiebreak would sort it after "Second".
+  const [first, second, moving] = await db
+    .insert(lists)
+    .values([
+      { workspaceId: workspace.id, name: "First", position: "1000.0000000000" },
+      { workspaceId: workspace.id, name: "Second", position: "1000.0000000001" },
+      { workspaceId: workspace.id, name: "Moving", position: "3000.0000000000" },
+    ])
+    .returning();
+  assert.ok(first && second && moving);
+
+  const ids = { first: first.id, second: second.id, moving: moving.id };
+  const moveAndCheck = async (payload: Record<string, string>): Promise<void> => {
+    await db.update(lists).set({ position: "3000.0000000000" }).where(eq(lists.id, ids.moving));
+    await db.update(lists).set({ position: "1000.0000000000" }).where(eq(lists.id, ids.first));
+    await db.update(lists).set({ position: "1000.0000000001" }).where(eq(lists.id, ids.second));
+    const moved = await app.inject({ method: "POST", url: `/lists/${ids.moving}/move`, headers: auth, payload });
+    assert.equal(moved.statusCode, 200);
+    const order = await db.select({ id: lists.id, position: lists.position }).from(lists).where(inArray(lists.id, Object.values(ids))).orderBy(asc(lists.position));
+    assert.deepEqual(order.map((list) => list.id), [ids.first, ids.moving, ids.second], JSON.stringify(payload));
+    assert.equal(new Set(order.map((list) => list.position)).size, 3, "positions must stay distinct");
+    assert.equal(moved.json<{ position: string }>().position, order[1]!.position);
+  };
+  await moveAndCheck({ afterListId: ids.first });
+  await moveAndCheck({ beforeListId: ids.second });
 });

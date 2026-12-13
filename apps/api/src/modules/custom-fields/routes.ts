@@ -12,6 +12,7 @@ import { moveOrderedEntity } from "../../lib/move-ordered-entity.js";
 import { between, neighbourPositions as resolveNeighbourPositions, workspaceNeighbourPositions } from "../../lib/position.js";
 import { rebalanceCustomFieldOptions, rebalanceCustomFields } from "../../lib/rebalance.js";
 import { emitToWorkspace, emitToWorkspaceAdmins } from "../../realtime/emit.js";
+import { nextWorkspacePosition } from "../../lib/workspace-position.js";
 
 // Reorder requests only need the anchor and its immediate neighbor. Keep this
 // as targeted indexed probes so fields with many select options stay cheap to reorder.
@@ -53,13 +54,7 @@ export async function customFieldRoutes(app: FastifyInstance) {
     await assertWorkspaceAccess(req.auth, workspaceId, "admin");
     const body = dto.createCustomFieldBody.parse(req.body);
     await assertUniqueCustomFieldName(workspaceId, body.name);
-    const [last] = await db
-      .select({ position: customFields.position })
-      .from(customFields)
-      .where(eq(customFields.workspaceId, workspaceId))
-      .orderBy(desc(customFields.position))
-      .limit(1);
-    const { position } = between(last?.position ?? null, null);
+    const position = await nextWorkspacePosition(db, customFields, workspaceId);
     const { options: optionSeeds, ...fieldValues } = body;
     // One transaction for the field, its seeded options and the activity row: if an option insert
     // fails, a committed field without them would be left behind, and the client's retry would then

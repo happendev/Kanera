@@ -36,6 +36,17 @@ export function positionAtIndex(index: number): string {
 }
 
 /**
+ * The positions a moved row goes between, plus the rows holding them. The ids let a mover find
+ * those rows again after a rebalance has renumbered them.
+ */
+export interface Neighbours {
+  prev: string | null;
+  next: string | null;
+  prevId: string | null;
+  nextId: string | null;
+}
+
+/**
  * Resolve an `{ afterId, beforeId }` anchor to the pair of positions a new position sits between.
  *
  * Every reorderable workspace entity — lists, labels, custom fields and their options, checklist
@@ -58,33 +69,31 @@ export async function neighbourPositions(options: {
   /** DTO field names, so the 400 still names the field the client actually sent. */
   afterLabel: string;
   beforeLabel: string;
-}): Promise<{ prev: string | null; next: string | null }> {
+}): Promise<Neighbours> {
   const { table, id, position, scope, afterId, beforeId, afterLabel, beforeLabel } = options;
-  const positionOf = async (where: SQL | undefined, order: SQL) => {
-    const [row] = await db.select({ position }).from(table).where(where).orderBy(order).limit(1);
-    return (row?.position as string | undefined) ?? null;
+  const rowOf = async (where: SQL | undefined, order: SQL) => {
+    const [row] = await db.select({ id, position }).from(table).where(where).orderBy(order).limit(1);
+    return row ? { id: row.id as string, position: row.position as string } : null;
   };
 
-  let prev: string | null = null;
-  let next: string | null = null;
+  let prev: { id: string; position: string } | null = null;
+  let next: { id: string; position: string } | null = null;
 
   if (afterId === null && beforeId === undefined) {
-    next = await positionOf(scope, asc(position));
+    next = await rowOf(scope, asc(position));
   } else if (beforeId === null && afterId === undefined) {
-    prev = await positionOf(scope, desc(position));
+    prev = await rowOf(scope, desc(position));
   } else if (afterId) {
-    const after = await positionOf(and(eq(id, afterId), scope), asc(position));
-    if (after === null) throw badRequest(`${afterLabel} not found`);
-    prev = after;
-    next = await positionOf(and(scope, gt(position, after)), asc(position));
+    prev = await rowOf(and(eq(id, afterId), scope), asc(position));
+    if (prev === null) throw badRequest(`${afterLabel} not found`);
+    next = await rowOf(and(scope, gt(position, prev.position)), asc(position));
   } else if (beforeId) {
-    const before = await positionOf(and(eq(id, beforeId), scope), asc(position));
-    if (before === null) throw badRequest(`${beforeLabel} not found`);
-    next = before;
-    prev = await positionOf(and(scope, lt(position, before)), desc(position));
+    next = await rowOf(and(eq(id, beforeId), scope), asc(position));
+    if (next === null) throw badRequest(`${beforeLabel} not found`);
+    prev = await rowOf(and(scope, lt(position, next.position)), desc(position));
   }
 
-  return { prev, next };
+  return { prev: prev?.position ?? null, next: next?.position ?? null, prevId: prev?.id ?? null, nextId: next?.id ?? null };
 }
 
 /**

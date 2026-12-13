@@ -2,30 +2,24 @@ import { SOURCE_LOCALE, type Locale } from "@kanera/shared/locales";
 import { importText } from "../../lib/i18n/messages/imports.js";
 import { getAllowedAttachmentExtension } from "@kanera/shared/attachments";
 import type { BoardExportArchive, CardAttachmentRow, CardFeedItem, CommentRow, CommitImportBody, ImportResultSummary, ReactionUserSummary } from "@kanera/shared/dto";
-import type { WireCard, WireCardChecklist, WireCardChecklistItem, WireCustomField, WireCustomFieldOption } from "@kanera/shared/events";
+import type { WireCard, WireCardChecklist, WireCardChecklistItem, WireCustomField } from "@kanera/shared/events";
 import {
   activityEvents,
-  boards,
   cardAssignees,
   cardAttachments,
   cardChecklistItems,
   cardChecklists,
   cardCustomFieldValues,
   cardLabelAssignments,
-  cardLabels,
   cardWatchers,
   cards,
   commentReactions,
   comments,
-  customFieldOptions,
-  customFields,
-  lists,
   users,
-  workspaces,
 } from "@kanera/shared/schema";
 import type { ActivityEvent, Board, Card, CardLabel, CustomField, ImportSourceName, List } from "@kanera/shared/schema";
 import { randomUUID } from "node:crypto";
-import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
+import { eq, inArray, sql } from "drizzle-orm";
 import { db, type TxOnly as Tx } from "../../db.js";
 import type { AuthClaims } from "../../auth/plugin.js";
 import { authoriseMedia } from "../media/authorise-media.js";
@@ -38,11 +32,11 @@ import { badRequest } from "../../lib/errors.js";
 import { parseMediaReference, unsignedMediaUrl, withSignedMedia } from "../../lib/media-keys.js";
 import { outboundHttpClient } from "../../lib/outbound-http.js";
 import { between, positionAtIndex } from "../../lib/position.js";
-import { seedBoardMembersFromWorkspace } from "../../lib/board-membership.js";
 import type { StorageProvider } from "../../lib/storage/index.js";
 import { cardAttachmentStorageKey } from "../../lib/storage/keys.js";
-import { assertBoardLimit } from "../../lib/tier-limits.js";
-import { importMemberTargets, insertMany, mapWithConcurrency, toWireImportedCard } from "./shared.js";
+import { rewriteCopiedMediaUrls } from "../../lib/copied-media-urls.js";
+import { importMemberTargets, insertMany, mapWithConcurrency, ownMapping, toWireImportedCard } from "./shared.js";
+import { createImportBoard, mapImportCustomFields, mapImportLabels, mapImportLists } from "./workspace-mapping.js";
 import { requestScheduleRecheckForBoards } from "../../lib/schedule-events.js";
 
 
@@ -50,6 +44,7 @@ import { requestScheduleRecheckForBoards } from "../../lib/schedule-events.js";
 // I/O is parallel. The import's DB writes stay serial: a Drizzle transaction is a single
 // connection and cannot run concurrent queries safely.
 const ATTACHMENT_COPY_CONCURRENCY = 8;
+const NO_URLS: ReadonlyMap<string, string> = new Map();
 
 export interface KaneraBoardImportEvents {
   cardsCreated: WireCard[];
@@ -158,177 +153,11 @@ function toDate(value: unknown): Date | null {
   return Number.isNaN(date.getTime()) ? null : date;
 }
 
-function normalize(value: string): string {
-  return value.trim().toLocaleLowerCase();
-}
-
 function importedCommentBody(body: string, authorName: string | null, mappedAuthor: boolean, sourceLabel: ArchiveImportSource): string {
   const trimmed = body.trim();
   if (mappedAuthor || !authorName) return trimmed.slice(0, 20_000);
   const sourceName = SOURCE_DISPLAY_NAMES[sourceLabel];
   return `[Imported from ${sourceName} - ${authorName}]\n\n${trimmed}`.slice(0, 20_000);
-}
-
-async function createBoard(ctx: ImportContext): Promise<Board> {
-  if (ctx.targetBoardId) {
-    const [target] = await ctx.tx
-      .select()
-      .from(boards)
-      .where(and(eq(boards.id, ctx.targetBoardId), eq(boards.workspaceId, ctx.workspaceId)))
-      .limit(1);
-    if (!target) throw badRequest("standalone board import target not found");
-    // A standalone import is additive: keep the destination board's identity and permissions while
-    // importing mapped configuration and cards into its sole board row.
-    return target;
-  }
-  const [workspace] = await ctx.tx
-    .select({ kind: workspaces.kind })
-    .from(workspaces)
-    .where(eq(workspaces.id, ctx.workspaceId))
-    .limit(1);
-  // Commit-time defense in depth protects imports analyzed before a workspace kind change.
-  if (workspace?.kind === "board") throw badRequest("imports cannot create a second board in a standalone board");
-  await assertBoardLimit(ctx.clientId, ctx.tx);
-  const [last] = await ctx.tx.select({ position: boards.position }).from(boards).where(eq(boards.workspaceId, ctx.workspaceId)).orderBy(desc(boards.position)).limit(1);
-  const [board] = await ctx.tx.insert(boards).values({
-    workspaceId: ctx.workspaceId,
-    name: ctx.body.board.name,
-    description: ctx.source.board.description,
-    icon: ctx.body.board.icon ?? ctx.source.board.icon ?? "layout-kanban",
-    iconColor: ctx.body.board.iconColor ?? ctx.source.board.iconColor ?? null,
-    backgroundGradient: ctx.source.board.backgroundGradient,
-    position: between(last?.position ?? null, null).position,
-  }).returning();
-  if (!board) throw badRequest("could not create board");
-  // Seed explicit board membership from the workspace roster (importer = owner) so the imported
-  // board is accessible to the team; board membership is the sole access model.
-  await seedBoardMembersFromWorkspace(ctx.tx, board.id, ctx.workspaceId, ctx.actorId);
-  return board;
-}
-
-async function mapLists(ctx: ImportContext): Promise<{ map: Map<string, string>; created: List[] }> {
-  const existing = await ctx.tx.select({ id: lists.id }).from(lists).where(eq(lists.workspaceId, ctx.workspaceId));
-  const existingIds = new Set(existing.map((list) => list.id));
-  const [last] = await ctx.tx.select({ position: lists.position }).from(lists).where(eq(lists.workspaceId, ctx.workspaceId)).orderBy(desc(lists.position)).limit(1);
-  let prev = last?.position ?? null;
-  const map = new Map<string, string>();
-  const sourceIds: string[] = [];
-  const rows = [];
-  for (const sourceList of ctx.source.lists) {
-    const mapping = ctx.body.lists[sourceList.id] ?? { action: "skip" as const };
-    if (mapping.action === "skip") continue;
-    if (mapping.action === "map") {
-      if (!existingIds.has(mapping.targetListId!)) throw badRequest("list mapping target not found in workspace");
-      map.set(sourceList.id, mapping.targetListId!);
-      continue;
-    }
-    const position = between(prev, null).position;
-    prev = position;
-    sourceIds.push(sourceList.id);
-    rows.push({ workspaceId: ctx.workspaceId, name: mapping.name ?? sourceList.name, icon: mapping.icon ?? sourceList.icon, color: mapping.color ?? sourceList.color, inProgress: sourceList.inProgress === true, position });
-  }
-  const created = await insertMany<typeof rows[number], List>(ctx.tx, lists, rows);
-  created.forEach((list, index) => map.set(sourceIds[index]!, list.id));
-  return { map, created };
-}
-
-async function mapLabels(ctx: ImportContext): Promise<{ map: Map<string, string>; created: CardLabel[] }> {
-  const existing = await ctx.tx.select({ id: cardLabels.id }).from(cardLabels).where(eq(cardLabels.workspaceId, ctx.workspaceId));
-  const existingIds = new Set(existing.map((label) => label.id));
-  const [last] = await ctx.tx.select({ position: cardLabels.position }).from(cardLabels).where(eq(cardLabels.workspaceId, ctx.workspaceId)).orderBy(desc(cardLabels.position)).limit(1);
-  let prev = last?.position ?? null;
-  const map = new Map<string, string>();
-  const sourceIds: string[] = [];
-  const rows = [];
-  for (const sourceLabel of ctx.source.labels) {
-    const mapping = ctx.body.labels[sourceLabel.id] ?? { action: "skip" as const };
-    if (mapping.action === "skip") continue;
-    if (mapping.action === "map") {
-      if (!existingIds.has(mapping.targetLabelId!)) throw badRequest("label mapping target not found in workspace");
-      map.set(sourceLabel.id, mapping.targetLabelId!);
-      continue;
-    }
-    const position = between(prev, null).position;
-    prev = position;
-    sourceIds.push(sourceLabel.id);
-    rows.push({ workspaceId: ctx.workspaceId, name: mapping.name ?? sourceLabel.name, color: mapping.color ?? sourceLabel.color, position });
-  }
-  const created = await insertMany<typeof rows[number], CardLabel>(ctx.tx, cardLabels, rows);
-  created.forEach((label, index) => map.set(sourceIds[index]!, label.id));
-  return { map, created };
-}
-
-async function mapCustomFields(ctx: ImportContext): Promise<{ map: Map<string, CustomField>; optionMap: Map<string, string>; created: WireCustomField[] }> {
-  if (!ctx.body.options.importCustomFields) return { map: new Map(), optionMap: new Map(), created: [] };
-  const existing = await ctx.tx.select().from(customFields).where(eq(customFields.workspaceId, ctx.workspaceId));
-  const existingById = new Map(existing.map((field) => [field.id, field]));
-  const [last] = await ctx.tx.select({ position: customFields.position }).from(customFields).where(eq(customFields.workspaceId, ctx.workspaceId)).orderBy(desc(customFields.position)).limit(1);
-  let prev = last?.position ?? null;
-  const map = new Map<string, CustomField>();
-  const sourceIds: string[] = [];
-  const rows = [];
-  for (const sourceField of ctx.source.customFields) {
-    const mapping = ctx.body.customFields[sourceField.id] ?? { action: "skip" as const };
-    if (mapping.action === "skip") continue;
-    if (mapping.action === "map") {
-      const field = existingById.get(mapping.targetFieldId!);
-      if (!field) throw badRequest("custom field mapping target not found");
-      if (field.type !== sourceField.type) ctx.warnings.push(importText(ctx.locale, "fieldType", { name: sourceField.name, type: field.type }));
-      map.set(sourceField.id, field);
-      continue;
-    }
-    const position = between(prev, null).position;
-    prev = position;
-    sourceIds.push(sourceField.id);
-    rows.push({
-      workspaceId: ctx.workspaceId,
-      name: mapping.name ?? sourceField.name,
-      icon: mapping.icon ?? sourceField.icon,
-      type: mapping.type ?? sourceField.type,
-      allowMultiple: sourceField.allowMultiple,
-      position,
-      showOnCard: sourceField.showOnCard,
-    });
-  }
-  const createdRows = await insertMany<typeof rows[number], CustomField>(ctx.tx, customFields, rows);
-  const createdSourceIds = new Set(sourceIds);
-  createdRows.forEach((field, index) => map.set(sourceIds[index]!, field));
-
-  const optionMap = new Map<string, string>();
-  const mappedSelectFields = ctx.source.customFields
-    .map((sourceField) => ({ sourceField, field: map.get(sourceField.id) }))
-    .filter((entry): entry is { sourceField: BoardExportArchive["customFields"][number]; field: CustomField } => !!entry.field && entry.field.type === "select" && !createdSourceIds.has(entry.sourceField.id));
-  if (mappedSelectFields.length > 0) {
-    const existingOptions = await ctx.tx.select().from(customFieldOptions).where(and(inArray(customFieldOptions.fieldId, mappedSelectFields.map((entry) => entry.field.id)), isNull(customFieldOptions.archivedAt)));
-    for (const { sourceField, field } of mappedSelectFields) {
-      const optionsForField = existingOptions.filter((option) => option.fieldId === field.id);
-      for (const sourceOption of sourceField.options) {
-        const target = optionsForField.find((option) => normalize(option.label) === normalize(sourceOption.label));
-        if (target) optionMap.set(sourceOption.id, target.id);
-      }
-    }
-  }
-
-  const optionRows = [];
-  const optionSourceIds: string[] = [];
-  for (const sourceField of ctx.source.customFields) {
-    const field = map.get(sourceField.id);
-    if (!field || field.type !== "select") continue;
-    for (const [index, option] of sourceField.options.entries()) {
-      if (!createdSourceIds.has(sourceField.id) && optionMap.has(option.id)) continue;
-      optionSourceIds.push(option.id);
-      optionRows.push({ fieldId: field.id, label: option.label, color: option.color, position: option.position ?? positionAtIndex(index) });
-    }
-  }
-  const createdOptions = await insertMany<typeof optionRows[number], WireCustomFieldOption>(ctx.tx, customFieldOptions, optionRows);
-  createdOptions.forEach((option, index) => optionMap.set(optionSourceIds[index]!, option.id));
-  const optionsByField = new Map<string, WireCustomFieldOption[]>();
-  for (const option of createdOptions) {
-    const options = optionsByField.get(option.fieldId);
-    if (options) options.push(option);
-    else optionsByField.set(option.fieldId, [option]);
-  }
-  return { map, optionMap, created: createdRows.map((field) => ({ ...field, options: optionsByField.get(field.id) ?? [] })) };
 }
 
 function mappedFieldValue(value: BoardExportArchive["cardCustomFieldValues"][number], field: CustomField, optionMap: Map<string, string>, memberMap: Map<string, string>): KaneraBoardImportEvents["customFieldValuesSet"][number] | null {
@@ -535,18 +364,6 @@ function attachmentUrlForms(rawUrl: string): string[] {
   return Array.from(forms).filter((form) => form.length > 1).sort((a, b) => b.length - a.length);
 }
 
-/**
- * Descriptions and comments embed their images and files by URL. Copied attachments get new storage
- * keys, so without this rewrite an imported board keeps pointing at the source's files, which break
- * once the source board, organisation or service account is gone.
- */
-export function rewriteAttachmentUrls(text: string, urlMap: Map<string, string> | undefined): string {
-  if (!urlMap?.size || !text) return text;
-  const keys = Array.from(urlMap.keys()).sort((a, b) => b.length - a.length);
-  const pattern = new RegExp(keys.map((key) => key.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|"), "g");
-  return text.replace(pattern, (match) => urlMap.get(match) ?? match);
-}
-
 export async function runKaneraBoardImport(tx: Tx, args: { auth: AuthClaims; locale?: Locale; source: BoardExportArchive; body: CommitImportBody; workspaceId: string; targetBoardId?: string | null; storage: StorageProvider; sourceLabel?: ArchiveImportSource; fetchAttachment?: ServiceAttachmentFetcher }): Promise<KaneraBoardImportResult> {
   const ctx: ImportContext = { tx, locale: SOURCE_LOCALE, warnings: [], actorName: "Importer", actorAvatarUrl: null, targetBoardId: null, sourceLabel: "kanera", ...args, clientId: args.auth.cid, actorId: args.auth.sub };
   const [workspaceUserIds, actorRow] = await Promise.all([
@@ -566,7 +383,7 @@ export async function runKaneraBoardImport(tx: Tx, args: { auth: AuthClaims; loc
   // and their ids are chosen here, so every file can be stored before the first write. Allocating
   // card keys below locks the workspace's card counter until commit; downloading under that lock
   // made every other card creation in the workspace wait, and time out, for the whole copy.
-  const importedListIds = new Set(ctx.source.lists.filter((list) => (ctx.body.lists[list.id]?.action ?? "skip") !== "skip").map((list) => list.id));
+  const importedListIds = new Set(ctx.source.lists.filter((list) => (ownMapping(ctx.body.lists, list.id)?.action ?? "skip") !== "skip").map((list) => list.id));
   const importCards = ctx.source.cards.filter((card) => importedListIds.has(card.listId) && (ctx.body.options.includeArchived || !card.archivedAt));
   const cardIdBySourceId = new Map(importCards.map((card) => [card.id, randomUUID()]));
   const storedAttachments = await storeAttachments(ctx, cardIdBySourceId);
@@ -588,10 +405,33 @@ async function writeImport(ctx: ImportContext, prepared: {
 }): Promise<KaneraBoardImportResult> {
   const { tx } = ctx;
   const { memberMap, importCards, cardIdBySourceId } = prepared;
-  const board = await createBoard(ctx);
-  const listMapping = await mapLists(ctx);
-  const labelMapping = await mapLabels(ctx);
-  const fieldMapping = await mapCustomFields(ctx);
+  const board = await createImportBoard(ctx, {
+    description: ctx.source.board.description,
+    icon: ctx.body.board.icon ?? ctx.source.board.icon ?? "layout-kanban",
+    iconColor: ctx.body.board.iconColor ?? ctx.source.board.iconColor ?? null,
+    backgroundGradient: ctx.source.board.backgroundGradient,
+  });
+  const listMapping = await mapImportLists(ctx, ctx.source.lists, (sourceList, mapping) => ({
+    name: mapping.name ?? sourceList.name,
+    icon: mapping.icon ?? sourceList.icon,
+    color: mapping.color ?? sourceList.color,
+    inProgress: sourceList.inProgress === true,
+  }));
+  const labelMapping = await mapImportLabels(ctx, ctx.source.labels, (sourceLabel, mapping) => ({
+    name: mapping.name ?? sourceLabel.name,
+    color: mapping.color ?? sourceLabel.color,
+  }));
+  const fieldMapping = await mapImportCustomFields(ctx, ctx.source.customFields, {
+    typeOf: (sourceField) => sourceField.type,
+    createRow: (sourceField, mapping) => ({
+      name: mapping.name ?? sourceField.name,
+      icon: mapping.icon ?? sourceField.icon,
+      type: mapping.type ?? sourceField.type,
+      allowMultiple: sourceField.allowMultiple,
+      showOnCard: sourceField.showOnCard,
+    }),
+    optionRow: (option, index) => ({ color: option.color, position: option.position ?? positionAtIndex(index) }),
+  });
   const skippedListIds = new Set(ctx.source.lists.filter((list) => !listMapping.map.has(list.id)).map((list) => list.id));
   const targetListIds = Array.from(new Set(importCards.map((card) => listMapping.map.get(card.listId)!)));
   const tailRows = targetListIds.length === 0
@@ -750,7 +590,9 @@ async function writeImport(ctx: ImportContext, prepared: {
 
   const attachments = await insertAttachments(ctx, prepared.storedAttachments, commentIdBySourceId);
   for (const card of insertedCards) {
-    const description = card.description ? rewriteAttachmentUrls(card.description, attachments.urlsByOwner.get(card.id)) : card.description;
+    // Copied attachments get new storage keys; without this rewrite an imported board keeps pointing
+    // at the source's files, which break once the source board, organisation or service account is gone.
+    const description = rewriteCopiedMediaUrls(card.description, attachments.urlsByOwner.get(card.id) ?? NO_URLS);
     if (description === card.description) continue;
     card.description = description;
     await tx.update(cards).set({ description }).where(eq(cards.id, card.id));
@@ -760,7 +602,7 @@ async function writeImport(ctx: ImportContext, prepared: {
     const cardUrls = attachments.urlsByOwner.get(comment.cardId);
     const commentUrls = attachments.urlsByOwner.get(comment.id);
     const urls = cardUrls && commentUrls ? new Map([...cardUrls, ...commentUrls]) : commentUrls ?? cardUrls;
-    const body = rewriteAttachmentUrls(comment.body, urls);
+    const body = rewriteCopiedMediaUrls(comment.body, urls ?? NO_URLS);
     if (body === comment.body) continue;
     comment.body = body;
     await tx.update(comments).set({ body }).where(eq(comments.id, comment.id));

@@ -33,6 +33,7 @@ import { notFound } from "../../lib/errors.js";
 import { escapedSearchPattern } from "../../lib/search-pattern.js";
 import { eqAnyUuid } from "../../lib/sql-arrays.js";
 import { absoluteCardUrl } from "../../lib/wire-card.js";
+import { historicalCardKeyMatch } from "../../lib/card-keys.js";
 
 const DEFAULT_LIMIT = 8;
 
@@ -179,16 +180,7 @@ async function searchData(
   }
 
   const tsq = sql`websearch_to_tsquery('english', ${q})`;
-  const keyMatch = /^([A-Za-z][A-Za-z0-9]{1,9})-([1-9][0-9]*)$/.exec(q.trim());
-  const keyNumber = keyMatch ? Number(keyMatch[2]) : 0;
-  // Card numbers are Postgres int4; oversized key-looking text remains an ordinary text search.
-  const exactCardKeyMatch = keyMatch && Number.isInteger(keyNumber) && keyNumber <= 2147483647
-    ? sql`(${cards.number} = ${keyNumber} and exists (
-        select 1 from card_key_prefix_reservation key_alias
-        where key_alias.workspace_id = ${cards.workspaceId}
-          and key_alias.prefix = ${keyMatch[1]!.toUpperCase()}
-      ))`
-    : sql`false`;
+  const exactCardKeyMatch = historicalCardKeyMatch(q, cards);
   const cardTitleMatch = sql`lower(${cards.title}) like ${escapedSearchPattern(q)} escape '\\'`;
   const attachmentFileNameMatch = sql`lower(${cardAttachments.fileName}) like ${escapedSearchPattern(q)} escape '\\'`;
   const boardPredicate = boardVisiblePredicate(scope);

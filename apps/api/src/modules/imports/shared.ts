@@ -7,6 +7,12 @@ import type { TxOnly as Tx } from "../../db.js";
 
 const CHUNK_SIZE = 500;
 
+// External IDs are arbitrary strings. An absent "constructor"/"toString" mapping must not
+// inherit Object.prototype and become an implicit create action or a bogus assignee UUID.
+export function ownMapping<T>(mappings: Record<string, T>, id: string): T | undefined {
+  return Object.hasOwn(mappings, id) ? mappings[id] : undefined;
+}
+
 /** Runs `fn` over `items` with at most `limit` in flight, preserving result order. */
 export async function mapWithConcurrency<T, R>(items: T[], limit: number, fn: (item: T, index: number) => Promise<R>): Promise<R[]> {
   const results = new Array<R>(items.length);

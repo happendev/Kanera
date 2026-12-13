@@ -28,6 +28,7 @@ All notable changes to Kanera are documented here.
 - MCP hosts that leave out the `resource` parameter when refreshing an OAuth token, such as Google Antigravity, no longer disconnect when the access token expires.
 - PDF attachments now open in the preview where the browser has no built-in PDF viewer and showed a broken-file icon.
 - Leaving a board no longer stops live updates in My priorities or the sidebar for that board until the page is reloaded.
+- Dragging a list, board, board group, label, custom field, select option, checklist template or automation between two neighbours that had been reordered many times no longer sometimes drops it one place too far. Moving a list also now saves its new position, any renumbering and its activity entry together.
 - Removing someone from an organisation, suspending an organisation or ending a support session now also takes effect for workspace notes in search, the board-sync source picker, and connections the person already had open.
 - Removing an AI agent connection now stops it at once, even if it was refreshing its sign-in at the same moment.
 - Deleting an attachment a board guest uploaded now removes the file and its inline images, instead of leaving them behind.

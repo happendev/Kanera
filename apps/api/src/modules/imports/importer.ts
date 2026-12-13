@@ -6,27 +6,21 @@ import { formatBytes } from "../../lib/i18n/format.js";
 import { getAllowedAttachmentExtension } from "@kanera/shared/attachments";
 import type { CardAttachmentRow, CardFeedItem, CommentRow } from "@kanera/shared/dto";
 import type { CommitImportBody, ImportResultSummary } from "@kanera/shared/dto";
-import type { WireCard, WireCardChecklist, WireCardChecklistItem, WireCustomField, WireCustomFieldOption } from "@kanera/shared/events";
+import type { WireCard, WireCardChecklist, WireCardChecklistItem, WireCustomField } from "@kanera/shared/events";
 import {
   activityEvents,
-  boards,
   cardAssignees,
   cardAttachments,
   cardChecklistItems,
   cardChecklists,
   cardCustomFieldValues,
   cardLabelAssignments,
-  cardLabels,
   cards,
   comments,
-  customFieldOptions,
-  customFields,
-  lists,
   users,
-  workspaces,
 } from "@kanera/shared/schema";
 import type { ActivityEvent, Board, Card, CardLabel, CustomField, List } from "@kanera/shared/schema";
-import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
+import { eq, inArray, sql } from "drizzle-orm";
 import type { TxOnly as Tx } from "../../db.js";
 import { recordActivity } from "../../lib/activity.js";
 import { allocateCardKeys } from "../../lib/card-keys.js";
@@ -39,12 +33,11 @@ import type { UploadEntitlements } from "../../lib/entitlements.js";
 import { generateCoverImage, generateThumbnail, isProcessableImage } from "../../lib/image.js";
 import { unsignedMediaUrl, withSignedMedia } from "../../lib/media-keys.js";
 import { between, positionAtIndex } from "../../lib/position.js";
-import { seedBoardMembersFromWorkspace } from "../../lib/board-membership.js";
 import type { StorageProvider } from "../../lib/storage/index.js";
 import { attachmentCoverStorageKey, attachmentThumbnailStorageKey, cardAttachmentStorageKey } from "../../lib/storage/keys.js";
-import { assertBoardLimit } from "../../lib/tier-limits.js";
 import type { NormalizedTrelloBoard, TrelloAttachmentSource, TrelloCardSource, TrelloChecklistSource, TrelloCustomFieldSource } from "./types.js";
-import { importMemberTargets, insertMany, mapWithConcurrency, toWireImportedCard } from "./shared.js";
+import { importMemberTargets, insertMany, mapWithConcurrency, ownMapping, toWireImportedCard } from "./shared.js";
+import { createImportBoard, mapImportCustomFields, mapImportLabels, mapImportLists } from "./workspace-mapping.js";
 import { trelloCustomFieldTypeToKanera } from "./colors.js";
 import { requestScheduleRecheckForBoards } from "../../lib/schedule-events.js";
 
@@ -109,12 +102,6 @@ interface ImportContext {
 }
 
 const ATTACHMENT_COPY_CONCURRENCY = 5;
-
-// External IDs are arbitrary strings. An absent "constructor"/"toString" mapping must not
-// inherit Object.prototype and become an implicit create action or a bogus assignee UUID.
-function ownMapping<T>(mappings: Record<string, T>, id: string): T | undefined {
-  return Object.hasOwn(mappings, id) ? mappings[id] : undefined;
-}
 
 function usableInstant(iso: string | null): Date | null {
   if (!iso) return null;
@@ -482,221 +469,6 @@ function customFieldValueFor(
   return sourceField ? null : null;
 }
 
-async function createBoard(ctx: ImportContext): Promise<Board> {
-  if (ctx.targetBoardId) {
-    const [target] = await ctx.tx
-      .select()
-      .from(boards)
-      .where(and(eq(boards.id, ctx.targetBoardId), eq(boards.workspaceId, ctx.workspaceId)))
-      .limit(1);
-    if (!target) throw badRequest("standalone board import target not found");
-    // Existing identity and membership belong to the standalone board; an import only appends
-    // mapped workspace resources and cards, rather than replacing the destination board shell.
-    return target;
-  }
-  const [workspace] = await ctx.tx
-    .select({ kind: workspaces.kind })
-    .from(workspaces)
-    .where(eq(workspaces.id, ctx.workspaceId))
-    .limit(1);
-  // Commit-time defense in depth protects imports analyzed before a workspace kind change.
-  if (workspace?.kind === "board") throw badRequest("imports cannot create a second board in a standalone board");
-  await assertBoardLimit(ctx.clientId, ctx.tx);
-  const [last] = await ctx.tx
-    .select({ position: boards.position })
-    .from(boards)
-    .where(eq(boards.workspaceId, ctx.workspaceId))
-    .orderBy(desc(boards.position))
-    .limit(1);
-  const [board] = await ctx.tx.insert(boards).values({
-    workspaceId: ctx.workspaceId,
-    name: ctx.body.board.name,
-    description: ctx.source.board.desc,
-    icon: ctx.body.board.icon ?? "layout-kanban",
-    iconColor: ctx.body.board.iconColor ?? null,
-    position: between(last?.position ?? null, null).position,
-  }).returning();
-  if (!board) throw badRequest("could not create board");
-  // Seed explicit board membership from the workspace roster (importer = owner) so the imported
-  // board is accessible to the team; board membership is the sole access model.
-  await seedBoardMembersFromWorkspace(ctx.tx, board.id, ctx.workspaceId, ctx.actorId);
-  return board;
-}
-
-async function mapLists(ctx: ImportContext): Promise<{ map: Map<string, string>; created: List[] }> {
-  const existing = await ctx.tx.select({ id: lists.id }).from(lists).where(eq(lists.workspaceId, ctx.workspaceId));
-  const existingIds = new Set(existing.map((list) => list.id));
-  const [last] = await ctx.tx
-    .select({ position: lists.position })
-    .from(lists)
-    .where(eq(lists.workspaceId, ctx.workspaceId))
-    .orderBy(desc(lists.position))
-    .limit(1);
-  let prev = last?.position ?? null;
-  const rows = [];
-  const sourceIds: string[] = [];
-  const map = new Map<string, string>();
-
-  for (const sourceList of ctx.source.lists) {
-    const mapping = ownMapping(ctx.body.lists, sourceList.id) ?? { action: "skip" as const };
-    if (mapping.action === "skip") continue;
-    if (mapping.action === "map") {
-      if (!existingIds.has(mapping.targetListId!)) throw badRequest("list mapping target not found in workspace");
-      map.set(sourceList.id, mapping.targetListId!);
-      continue;
-    }
-    const position = between(prev, null).position;
-    prev = position;
-    sourceIds.push(sourceList.id);
-    rows.push({
-      workspaceId: ctx.workspaceId,
-      name: mapping.name ?? sourceList.name,
-      icon: mapping.icon ?? null,
-      color: mapping.color ?? null,
-      position,
-    });
-  }
-  const created = await insertMany<typeof rows[number], List>(ctx.tx, lists, rows);
-  created.forEach((list, index) => map.set(sourceIds[index]!, list.id));
-  return { map, created };
-}
-
-async function mapLabels(ctx: ImportContext): Promise<{ map: Map<string, string>; created: CardLabel[] }> {
-  const existing = await ctx.tx.select({ id: cardLabels.id }).from(cardLabels).where(eq(cardLabels.workspaceId, ctx.workspaceId));
-  const existingIds = new Set(existing.map((label) => label.id));
-  const [last] = await ctx.tx
-    .select({ position: cardLabels.position })
-    .from(cardLabels)
-    .where(eq(cardLabels.workspaceId, ctx.workspaceId))
-    .orderBy(desc(cardLabels.position))
-    .limit(1);
-  let prev = last?.position ?? null;
-  const rows = [];
-  const sourceIds: string[] = [];
-  const map = new Map<string, string>();
-  for (const sourceLabel of ctx.source.labels) {
-    const mapping = ownMapping(ctx.body.labels, sourceLabel.id) ?? { action: "skip" as const };
-    if (mapping.action === "skip") continue;
-    if (mapping.action === "map") {
-      if (!existingIds.has(mapping.targetLabelId!)) throw badRequest("label mapping target not found in workspace");
-      map.set(sourceLabel.id, mapping.targetLabelId!);
-      continue;
-    }
-    const position = between(prev, null).position;
-    prev = position;
-    sourceIds.push(sourceLabel.id);
-    rows.push({
-      workspaceId: ctx.workspaceId,
-      name: mapping.name ?? (sourceLabel.name || "Imported label"),
-      color: mapping.color ?? null,
-      position,
-    });
-  }
-  const created = await insertMany<typeof rows[number], CardLabel>(ctx.tx, cardLabels, rows);
-  created.forEach((label, index) => map.set(sourceIds[index]!, label.id));
-  return { map, created };
-}
-
-async function mapCustomFields(ctx: ImportContext): Promise<{ map: Map<string, CustomField>; optionMap: Map<string, string>; created: WireCustomField[] }> {
-  if (!ctx.body.options.importCustomFields) return { map: new Map(), optionMap: new Map(), created: [] };
-  const existing = await ctx.tx.select().from(customFields).where(eq(customFields.workspaceId, ctx.workspaceId));
-  const existingById = new Map(existing.map((field) => [field.id, field]));
-  const [last] = await ctx.tx
-    .select({ position: customFields.position })
-    .from(customFields)
-    .where(eq(customFields.workspaceId, ctx.workspaceId))
-    .orderBy(desc(customFields.position))
-    .limit(1);
-  let prev = last?.position ?? null;
-  const rows = [];
-  const sourceIds: string[] = [];
-  const map = new Map<string, CustomField>();
-  for (const sourceField of ctx.source.customFields) {
-    const mapping = ownMapping(ctx.body.customFields, sourceField.id) ?? { action: "skip" as const };
-    if (mapping.action === "skip") continue;
-    if (mapping.action === "map") {
-      const field = existingById.get(mapping.targetFieldId!);
-      if (!field) throw badRequest("custom field mapping target not found");
-      if (field.type !== trelloCustomFieldTypeToKanera(sourceField.type)) {
-        ctx.warnings.push(importText(ctx.locale, "fieldType", { name: sourceField.name, type: field.type }));
-      }
-      map.set(sourceField.id, field);
-      continue;
-    }
-    // Older plans may contain a missing/object suggestion from prototype-key lookup; derive
-    // the supported type again from the external token before writing native columns.
-    const type = mapping.type ?? trelloCustomFieldTypeToKanera(sourceField.type);
-    const position = between(prev, null).position;
-    prev = position;
-    sourceIds.push(sourceField.id);
-    rows.push({
-      workspaceId: ctx.workspaceId,
-      name: mapping.name ?? sourceField.name,
-      icon: mapping.icon ?? "forms",
-      type,
-      allowMultiple: false,
-      position,
-      showOnCard: true,
-    });
-  }
-  const createdRows = await insertMany<typeof rows[number], CustomField>(ctx.tx, customFields, rows);
-  const createdSourceIds = new Set(sourceIds);
-  createdRows.forEach((field, index) => map.set(sourceIds[index]!, field));
-
-  const optionMap = new Map<string, string>();
-  const mappedSelectFields = ctx.source.customFields
-    .map((sourceField) => ({ sourceField, field: map.get(sourceField.id) }))
-    .filter((entry): entry is { sourceField: TrelloCustomFieldSource; field: CustomField } =>
-      !!entry.field && entry.field.type === "select" && !createdSourceIds.has(entry.sourceField.id)
-    );
-  if (mappedSelectFields.length > 0) {
-    const existingOptions = await ctx.tx
-      .select()
-      .from(customFieldOptions)
-      .where(and(
-        inArray(customFieldOptions.fieldId, mappedSelectFields.map((entry) => entry.field.id)),
-        isNull(customFieldOptions.archivedAt),
-      ));
-    for (const { sourceField, field } of mappedSelectFields) {
-      const optionsForField = existingOptions.filter((option) => option.fieldId === field.id);
-      for (const sourceOption of sourceField.options) {
-        const target = optionsForField.find((option) => option.label.trim().toLowerCase() === sourceOption.label.trim().toLowerCase());
-        if (target) optionMap.set(sourceOption.id, target.id);
-      }
-    }
-  }
-
-  const optionRows = [];
-  const optionSourceIds: string[] = [];
-  for (const sourceField of ctx.source.customFields) {
-    const field = map.get(sourceField.id);
-    if (!field || field.type !== "select") continue;
-    for (const [index, option] of sourceField.options.entries()) {
-      if (!createdSourceIds.has(sourceField.id) && optionMap.has(option.id)) continue;
-      optionSourceIds.push(option.id);
-      optionRows.push({
-        fieldId: field.id,
-        label: option.label,
-        color: colorTokenSchema.safeParse(option.color).data ?? null,
-        position: positionAtIndex(index),
-      });
-    }
-  }
-  const createdOptions = await insertMany<typeof optionRows[number], WireCustomFieldOption>(ctx.tx, customFieldOptions, optionRows);
-  createdOptions.forEach((option, index) => optionMap.set(optionSourceIds[index]!, option.id));
-  const optionsByField = new Map<string, WireCustomFieldOption[]>();
-  for (const option of createdOptions) {
-    const options = optionsByField.get(option.fieldId);
-    if (options) options.push(option);
-    else optionsByField.set(option.fieldId, [option]);
-  }
-  return {
-    map,
-    optionMap,
-    created: createdRows.map((field) => ({ ...field, options: optionsByField.get(field.id) ?? [] })),
-  };
-}
-
 export async function runTrelloImport(
   tx: Tx,
   args: {
@@ -782,10 +554,33 @@ async function writeTrelloImport(ctx: ImportContext, prepared: {
 }): Promise<TrelloImportResult> {
   const { tx } = ctx;
   const { closedListIds, importCards, cardIdByTrelloId, stored } = prepared;
-  const board = await createBoard(ctx);
-  const listMapping = await mapLists(ctx);
-  const labelMapping = await mapLabels(ctx);
-  const fieldMapping = await mapCustomFields(ctx);
+  const board = await createImportBoard(ctx, {
+    description: ctx.source.board.desc,
+    icon: ctx.body.board.icon ?? "layout-kanban",
+    iconColor: ctx.body.board.iconColor ?? null,
+  });
+  const listMapping = await mapImportLists(ctx, ctx.source.lists, (sourceList, mapping) => ({
+    name: mapping.name ?? sourceList.name,
+    icon: mapping.icon ?? null,
+    color: mapping.color ?? null,
+  }));
+  const labelMapping = await mapImportLabels(ctx, ctx.source.labels, (sourceLabel, mapping) => ({
+    name: mapping.name ?? (sourceLabel.name || "Imported label"),
+    color: mapping.color ?? null,
+  }));
+  const fieldMapping = await mapImportCustomFields(ctx, ctx.source.customFields, {
+    typeOf: (sourceField) => trelloCustomFieldTypeToKanera(sourceField.type),
+    // Older plans may contain a missing/object suggestion from prototype-key lookup; derive
+    // the supported type again from the external token before writing native columns.
+    createRow: (sourceField, mapping) => ({
+      name: mapping.name ?? sourceField.name,
+      icon: mapping.icon ?? "forms",
+      type: mapping.type ?? trelloCustomFieldTypeToKanera(sourceField.type),
+      allowMultiple: false,
+      showOnCard: true,
+    }),
+    optionRow: (option, index) => ({ color: colorTokenSchema.safeParse(option.color).data ?? null, position: positionAtIndex(index) }),
+  });
   const skippedListIds = new Set(ctx.source.lists.filter((list) => !listMapping.map.has(list.id)).map((list) => list.id));
   const targetListIds = Array.from(new Set(importCards.map((card) => listMapping.map.get(card.listId)!)));
   const tailRows = targetListIds.length === 0

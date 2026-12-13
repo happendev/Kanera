@@ -7,7 +7,7 @@ import {
   checklistTemplateItems,
   checklistTemplates,
 } from "@kanera/shared/schema";
-import { and, desc, eq, inArray, isNull } from "drizzle-orm";
+import { and, eq, inArray, isNull } from "drizzle-orm";
 import type { FastifyInstance } from "fastify";
 import { db, type Tx } from "../../db.js";
 import { assertWorkspaceAccess } from "../../lib/access.js";
@@ -16,9 +16,10 @@ import { loadAutomation } from "../../lib/automations.js";
 import { loadChecklistTemplate } from "../../lib/checklist-templates.js";
 import { notFound } from "../../lib/errors.js";
 import { moveOrderedEntity } from "../../lib/move-ordered-entity.js";
-import { between, positionAtIndex, workspaceNeighbourPositions } from "../../lib/position.js";
+import { positionAtIndex, workspaceNeighbourPositions } from "../../lib/position.js";
 import { rebalanceChecklistTemplates } from "../../lib/rebalance.js";
 import { emitToWorkspace, emitToWorkspaceAdmins } from "../../realtime/emit.js";
+import { nextWorkspacePosition } from "../../lib/workspace-position.js";
 
 // Reorder requests only need the anchor and its immediate neighbor. Keep this
 // as targeted indexed probes so large workspaces do not pay for a full template scan.
@@ -81,13 +82,7 @@ export async function checklistTemplateRoutes(app: FastifyInstance) {
     await assertWorkspaceAccess(req.auth, workspaceId, "admin");
     const body = dto.createChecklistTemplateBody.parse(req.body);
 
-    const [last] = await db
-      .select({ position: checklistTemplates.position })
-      .from(checklistTemplates)
-      .where(eq(checklistTemplates.workspaceId, workspaceId))
-      .orderBy(desc(checklistTemplates.position))
-      .limit(1);
-    const { position } = between(last?.position ?? null, null);
+    const position = await nextWorkspacePosition(db, checklistTemplates, workspaceId);
 
     const templateId = await db.transaction(async (tx) => {
       const [template] = await tx

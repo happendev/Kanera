@@ -6,7 +6,7 @@ import { inProgressClockOf, type InProgressClock } from "@kanera/shared/events";
 import { IN_PROGRESS_CLOCK_COLUMNS } from "../../lib/in-progress-clock.js";
 import type { DeletionImpactResponse } from "@kanera/shared/dto";
 import { cards, lists } from "@kanera/shared/schema";
-import { and, asc, desc, eq, isNull, sql } from "drizzle-orm";
+import { and, asc, eq, isNull, sql } from "drizzle-orm";
 import type { FastifyInstance } from "fastify";
 import { db } from "../../db.js";
 import { assertBoardAccess, assertWorkspaceAccess, assignedCardVisibility } from "../../lib/access.js";
@@ -23,6 +23,8 @@ import { captureBlockedDependents, emitBlockedByCountChanged, emitRelationNeighb
 import { requestScheduleRecheckForCards } from "../../lib/schedule-events.js";
 import { emitLaneReordered, reorderLane } from "./reorder-lane.js";
 import { boardMediaTenants } from "../../lib/media-keys.js";
+import { nextWorkspacePosition } from "../../lib/workspace-position.js";
+import { moveOrderedEntity } from "../../lib/move-ordered-entity.js";
 
 // Reorder requests only need the anchor and its immediate neighbor. Keep this
 // as targeted indexed probes so large workspaces do not pay for a full list scan.
@@ -40,13 +42,7 @@ export async function listRoutes(app: FastifyInstance) {
     const body = dto.createListBody.parse(req.body);
     await assertWorkspaceAccess(req.auth, workspaceId, "admin");
 
-    const [last] = await db
-      .select({ position: lists.position })
-      .from(lists)
-      .where(eq(lists.workspaceId, workspaceId))
-      .orderBy(desc(lists.position))
-      .limit(1);
-    const { position } = between(last?.position ?? null, null);
+    const position = await nextWorkspacePosition(db, lists, workspaceId);
 
     const [list] = await db.insert(lists).values({
       workspaceId,
@@ -389,34 +385,34 @@ export async function listRoutes(app: FastifyInstance) {
     if (!current) throw notFound();
     await assertWorkspaceAccess(req.auth, current.workspaceId, "admin");
 
-    const { prev, next } = await neighbourPositions(current.workspaceId, body.afterListId, body.beforeListId);
-    const result = between(prev, next);
-    let position = result.position;
     const prevPosition = current.position;
-    await db.update(lists).set({ position, updatedAt: new Date() }).where(eq(lists.id, id));
-
-    if (result.needsRebalance) {
-      const positions = await rebalanceLists(current.workspaceId);
-      position = positions.find((p) => p.id === id)?.position ?? position;
-      await emitToWorkspace(current.workspaceId, "list:rebalanced", { workspaceId: current.workspaceId, positions });
-    }
-
-    // Dragging a list can generate several positions before the user settles on
-    // the final order; the activity feed should show the final move, not every hop.
-    await recordCoalescedActivity(db, {
-      boardId: null,
-      workspaceId: current.workspaceId,
-      actorId: req.auth.sub,
-      entityType: "list",
-      entityId: id,
-      action: "moved",
-      coalesceKey: "list:position",
-      preservePayloadKeys: ["prevPosition"],
-      windowMs: 60_000,
-      fromValue: prevPosition,
-      toValue: position,
-      payload: { prevPosition, position },
+    const { position, rebalancedPositions } = await moveOrderedEntity({
+      table: lists,
+      idColumn: lists.id,
+      id,
+      neighbours: await neighbourPositions(current.workspaceId, body.afterListId, body.beforeListId),
+      rebalance: (tx) => rebalanceLists(current.workspaceId, tx),
+      // Dragging a list can generate several positions before the user settles on
+      // the final order; the activity feed should show the final move, not every hop.
+      activity: (position) => ({
+        boardId: null,
+        workspaceId: current.workspaceId,
+        actorId: req.auth.sub,
+        entityType: "list",
+        entityId: id,
+        action: "moved",
+        coalesceKey: "list:position",
+        preservePayloadKeys: ["prevPosition"],
+        windowMs: 60_000,
+        fromValue: prevPosition,
+        toValue: position,
+        payload: { prevPosition, position },
+      }),
     });
+    // Clients must replay the renumbering before applying the move it made room for.
+    if (rebalancedPositions) {
+      await emitToWorkspace(current.workspaceId, "list:rebalanced", { workspaceId: current.workspaceId, positions: rebalancedPositions });
+    }
     await emitToWorkspace(current.workspaceId, "list:moved", {
       workspaceId: current.workspaceId,
       listId: id,

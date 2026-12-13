@@ -676,10 +676,10 @@ async function loadVisibleGlobalWorkSeparators(
   return { separators, workspaceIds: visibleWorkspaceIds };
 }
 
-export async function workCards(auth: AuthClaims, allBoards: AccessibleBoard[], input: unknown): Promise<WorkQueryResponse> {
+/** `query` is the parsed `workCardsQueryBody`; callers parse once because they also read its scope. */
+export async function workCards(auth: AuthClaims, allBoards: AccessibleBoard[], query: dto.WorkCardsQuery): Promise<WorkQueryResponse> {
   const authUserId = auth.sub;
   const viewerClientId = auth.cid;
-  const query = dto.workCardsQueryBody.parse(input);
   const scopeBoards = applyWorkScope(allBoards, query.scope);
   const boardIds = scopeBoards.map((board) => board.id);
   const filters = dto.workFiltersSchema.parse(query.filters ?? {});
@@ -869,8 +869,8 @@ export async function queryWorkCardsForApp({
   accessibleBoards: AccessibleBoard[];
   body: unknown;
 }): Promise<{ result: WorkQueryResponse; lens: dto.WorkCardsQuery["lens"]; scopedCount: number }> {
-  const result = await workCards(auth, accessibleBoards, body);
-  const parsed = dto.workCardsQueryBody.parse(body);
-  const scopedCount = applyWorkScope(accessibleBoards, parsed.scope).length;
-  return { result, lens: parsed.lens, scopedCount };
+  const query = dto.workCardsQueryBody.parse(body);
+  const result = await workCards(auth, accessibleBoards, query);
+  const scopedCount = applyWorkScope(accessibleBoards, query.scope).length;
+  return { result, lens: query.lens, scopedCount };
 }

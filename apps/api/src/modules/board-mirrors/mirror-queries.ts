@@ -164,23 +164,15 @@ export async function loadWorkspaceMirrorStatus(workspaceId: string): Promise<{ 
 export async function loadBoardMirrorStatus(auth: AuthClaims, boardId: string): Promise<dto.BoardMirrorStatus> {
   const visibleIds = await visibleBoardMirrorIds(boardId, auth.cid);
   if (visibleIds.length === 0) return { count: 0, inboundCount: 0, outboundCount: 0, canManage: false };
-  const [result] = await db
-    .select({
-      count: sql<number>`count(*)::int`,
-      inboundCount: sql<number>`count(*) filter (where ${boardMirrors.targetBoardId} = ${boardId})::int`,
-      outboundCount: sql<number>`count(*) filter (where ${boardMirrors.sourceBoardId} = ${boardId})::int`,
-    })
-    .from(boardMirrors)
-    .where(inArray(boardMirrors.id, visibleIds));
   const visibleMirrors = await db.select().from(boardMirrors).where(inArray(boardMirrors.id, visibleIds));
   const capabilities = await Promise.all(visibleMirrors.map((mirror) => resolveBoardMirrorAccess(auth, mirror)));
   // Both incoming and outgoing relationships make this board part of a mirror and belong in
   // the single management count shown in its header menu. Direction counts let that menu prevent
   // a mirror target from opening a source creation flow before the heavier dialog is requested.
   return {
-    count: result?.count ?? 0,
-    inboundCount: result?.inboundCount ?? 0,
-    outboundCount: result?.outboundCount ?? 0,
+    count: visibleMirrors.length,
+    inboundCount: visibleMirrors.filter((mirror) => mirror.targetBoardId === boardId).length,
+    outboundCount: visibleMirrors.filter((mirror) => mirror.sourceBoardId === boardId).length,
     canManage: capabilities.some((access) => access.manageSource || access.manageTarget),
   };
 }
