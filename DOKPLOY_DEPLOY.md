@@ -41,8 +41,8 @@ WEB_ORIGIN=https://kanera.example.com
 COOKIE_DOMAIN=kanera.example.com
 COOKIE_SECURE=true
 KANERA_ENVIRONMENT=production
-API_TRUST_PROXY=true
-PUBLIC_API_TRUST_PROXY=true
+API_TRUST_PROXY=2
+PUBLIC_API_TRUST_PROXY=1
 API_REPLICAS=2
 PUBLIC_API_REPLICAS=1
 MCP_REPLICAS=1
@@ -83,16 +83,20 @@ server-side capture use the same public project token and ingestion host within 
 
 Keep `POSTGRES_PASSWORD` URL-safe: Compose also inserts it into each service's internal database URL.
 
-`API_TRUST_PROXY=true` is required for the app API when browser traffic reaches
-Node through Dokploy/Traefik or another trusted non-Cloudflare proxy. It lets
-auth rate limits use the real client IP instead of treating every user as the
-proxy. Traefik replaces `X-Forwarded-For` by default, which is what makes `true`
-safe here; if you have configured Traefik to trust forwarded headers from
-arbitrary sources, set the number of proxies instead (see `DEPLOY.md`).
+Set the trusted-proxy variables to the number of proxies Kanera runs behind, so rate limits see
+the real client IP instead of treating every user as the proxy:
 
-`PUBLIC_API_TRUST_PROXY=true` does the same for the public integration API when
-you expose it through a Dokploy domain, so public API rate limits use the real
-client IP.
+- `API_TRUST_PROXY=2`: the app API sits behind Dokploy's Traefik and the bundled `web` nginx.
+- `PUBLIC_API_TRUST_PROXY=1` and `MCP_TRUST_PROXY=1`: Traefik routes their domains to them directly.
+
+A hop count stays correct however Traefik treats incoming `X-Forwarded-For`, while `true` takes
+the leftmost entry, which a client can write when any proxy in the chain appends to the header.
+
+**Behind Cloudflare** (proxied DNS records in front of Dokploy), keep the same counts. The address
+they resolve is then a Cloudflare edge, and Kanera recognises it and takes the visitor's address
+from `CF-Connecting-IP` instead. Requests that reach the server without going through Cloudflare
+resolve to their own address, so a forged `CF-Connecting-IP` is ignored. Cloudflare's address
+ranges are built into Kanera; update them when Cloudflare publishes new ones.
 
 For GitHub private repository link previews, register a GitHub App for this
 deployment (see the GitHub App section below) and add the `GITHUB_APP_*`
@@ -121,7 +125,7 @@ If you expose MCP publicly, set its browser/client-visible endpoint:
 MCP_SERVER_PUBLIC_URL=https://mcp.kanera.example.com/mcp
 PUBLIC_API_OAUTH_ISSUER=https://api.kanera.example.com
 MCP_PUBLIC_URL=https://mcp.kanera.example.com/mcp
-MCP_TRUST_PROXY=true
+MCP_TRUST_PROXY=1
 MCP_UPSTREAM_TIMEOUT_MS=15000
 MCP_TOOL_OUTPUT_MAX_BYTES=1048576
 ```

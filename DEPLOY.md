@@ -407,8 +407,10 @@ accept the same values.
 The public API has Valkey-backed rate limits for helper routes, API-key requests,
 and attachment uploads. Set `PUBLIC_API_TRUST_PROXY=true` only when the service
 is behind a trusted reverse proxy that sends the real client IP. When Cloudflare
-is the direct peer, Kanera uses `CF-Connecting-IP` for IP rate-limit buckets
-after verifying the peer is in Cloudflare's published IP ranges.
+is the direct peer, or the address your trusted proxies resolve is a Cloudflare
+edge (Cloudflare in front of Traefik or nginx), Kanera uses `CF-Connecting-IP`
+for IP rate-limit buckets after verifying that address is in Cloudflare's
+published IP ranges. This applies to every Kanera service, including MCP.
 
 Do not expose the `api` service directly. The `web` nginx container already
 forwards app API and Socket.IO traffic.
