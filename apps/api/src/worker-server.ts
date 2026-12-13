@@ -3,6 +3,7 @@ import { EMAIL_QUEUE_STATUS, emailQueue, PUSH_QUEUE_STATUS, pushQueue } from "@k
 import { sql } from "drizzle-orm";
 import { db, pool } from "./db.js";
 import { env } from "./env.js";
+import { defaultLoggerOptions } from "./lib/base-server.js";
 import { productAnalytics } from "./lib/product-analytics.js";
 import { startAgentRunStallScheduler } from "./lib/agent-runs.js";
 import { startArchivedCardCleanupScheduler } from "./lib/archived-card-cleanup.js";
@@ -33,8 +34,6 @@ import { startDirectRealtimeOutboxDispatcher, startRealtimeOutboxDispatcher } fr
 import { startPresenceReaper } from "./realtime/presence.js";
 import { broadcastPresenceToWorkspace } from "./realtime/broadcast.js";
 
-const DEFAULT_LOG_LEVEL = env.NODE_ENV === "development" ? "debug" : "info";
-
 export interface BuildWorkerServerOptions {
   logger?: FastifyServerOptions["logger"];
 }
@@ -46,11 +45,7 @@ export async function buildWorkerServer(options: BuildWorkerServerOptions = {}) 
   pool.options.max = Math.max(2, env.PG_POOL_MAX - 2);
   await initRedis();
   const app = Fastify({
-    logger: options.logger ?? {
-      level: DEFAULT_LOG_LEVEL,
-      ...(env.NODE_ENV === "development" ? { transport: { target: "pino-pretty" } } : {}),
-      redact: { paths: ["*.password", "*.secret", "*.token", "*.generatedWebhookSecret", "*.authorization"], censor: "[REDACTED]" },
-    },
+    logger: options.logger ?? defaultLoggerOptions(),
   });
   setRealtimeLogger(app.log);
 

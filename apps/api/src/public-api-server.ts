@@ -1,16 +1,10 @@
 import { registerInputTextValidation } from "./lib/input-text.js";
-import cookie from "@fastify/cookie";
-import cors from "@fastify/cors";
-import helmet from "@fastify/helmet";
 import multipart from "@fastify/multipart";
-import { fastifyRequestContext, requestContext } from "@fastify/request-context";
-import sensible from "@fastify/sensible";
+import { requestContext } from "@fastify/request-context";
 import swagger from "@fastify/swagger";
 import swaggerUi from "@fastify/swagger-ui";
 import scalarApiReference from "@scalar/fastify-api-reference";
 import type { FastifyReply, FastifyRequest, FastifyServerOptions } from "fastify";
-import Fastify from "fastify";
-import { randomUUID } from "node:crypto";
 import { mkdir } from "node:fs/promises";
 import type { OpenAPIV3 } from "openapi-types";
 import { clients, users } from "@kanera/shared/schema";
@@ -21,6 +15,7 @@ import { getPublicOpenApiDocument, publicWebhookEventTypes } from "./docs/public
 import { env } from "./env.js";
 import { productAnalytics } from "./lib/product-analytics.js";
 import { clientIpForRequest } from "./lib/client-ip.js";
+import { createBaseApiServer } from "./lib/base-server.js";
 import { registerErrorHandler } from "./lib/errors.js";
 import mailerPlugin from "./lib/mailer-plugin.js";
 import { publicApiRateLimitWaitDuration, registerMetrics } from "./lib/metrics.js";
@@ -30,7 +25,7 @@ import { localParts } from "./lib/due-date.js";
 import type { ApiRateTier } from "./lib/api-rate-limit.js";
 import { AppError } from "./lib/errors.js";
 import { applyRateLimitHeaders, FixedWindowRateLimiter, tightestRateLimit, type RateLimitPolicy, type RateLimitResult } from "./lib/rate-limit.js";
-import { helmetSecurityOptionsWithoutCsp, registerApiContentSecurityPolicy, registerSecurityHeaderFallbacks } from "./lib/security-headers.js";
+import { helmetSecurityOptionsWithoutCsp, registerApiContentSecurityPolicy } from "./lib/security-headers.js";
 import { resolveLocalUploadsRoot } from "./lib/storage/local.js";
 import type { SweepScheduler } from "./lib/sweep-scheduler.js";
 import { startWebhookDeliveryScheduler } from "./lib/webhooks.js";
@@ -69,37 +64,10 @@ import { closeEvictionIo, setupEvictionIo } from "./realtime/io.js";
 
 declare module "@fastify/request-context" {
   interface RequestContextData {
-    requestId: string;
-    requestStartedAt?: number;
-    clientId?: string;
-    userId?: string;
     workspaceId?: string;
     realtimeOutboxOnly?: boolean;
   }
 }
-
-const REQUEST_ID_HEADER = "x-request-id";
-const DEFAULT_BODY_LIMIT_BYTES = 1024 * 1024;
-const DEFAULT_LOG_LEVEL = env.NODE_ENV === "development" ? "debug" : "info";
-// This process hosts the OAuth token endpoint and the MCP delegation exchange as well as the reused
-// app routes, so it sees refresh tokens, authorization/device codes, client secrets and generated
-// webhook secrets in both camelCase (app DTOs) and snake_case (OAuth form bodies).
-const LOGGER_REDACT_PATHS = [
-  "req.headers.authorization",
-  "req.headers.cookie",
-  "req.headers[\"x-kanera-mcp-secret\"]",
-  "*.secret",
-  "*.token",
-  "*.accessToken",
-  "*.refreshToken",
-  "*.code",
-  "*.generatedWebhookSecret",
-  "*.access_token",
-  "*.refresh_token",
-  "*.device_code",
-  "*.client_secret",
-  "*.code_verifier",
-];
 
 export interface PublicApiRateLimitOptions {
   enabled?: boolean;
@@ -187,91 +155,49 @@ export async function buildPublicApiServer(options: BuildPublicApiServerOptions 
     queueSize: options.rateLimit?.queueSize ?? env.PUBLIC_API_RATE_LIMIT_QUEUE_SIZE,
     queueMaxWaitMs: options.rateLimit?.queueMaxWaitMs ?? env.PUBLIC_API_RATE_LIMIT_QUEUE_MAX_WAIT_MS,
   };
-  const requestStartedAt = new WeakMap<object, number>();
   // Time a request spent in the per-second rate-limit queue: one Valkey round trip normally, up to the
   // rest of the second once the bucket is spent. It is part of the request's latency but not its work,
   // so it is reported beside handler time rather than hidden inside it: a burst on a Free
   // organisation otherwise reads as a slow route.
   const rateLimitWaitMs = new WeakMap<object, number>();
-  const app = Fastify({
-    bodyLimit: DEFAULT_BODY_LIMIT_BYTES,
+  // This process hosts the OAuth token endpoint and the MCP delegation exchange; the shared
+  // redaction list in base-server.ts covers their snake_case secrets and the MCP secret header.
+  const { app, requestStartedAt } = await createBaseApiServer({
+    logger: options.logger,
     trustProxy: env.PUBLIC_API_TRUST_PROXY,
-    logger: options.logger ?? {
-      level: DEFAULT_LOG_LEVEL,
-      ...(env.NODE_ENV === "development" ? { transport: { target: "pino-pretty" } } : {}),
-      redact: { paths: LOGGER_REDACT_PATHS, censor: "[REDACTED]" },
-      mixin() {
-        const requestId = requestContext.get("requestId");
-        const clientId = requestContext.get("clientId");
-        const userId = requestContext.get("userId");
-        return {
-          ...(requestId ? { requestId } : {}),
-          ...(clientId ? { clientId } : {}),
-          ...(userId ? { userId } : {}),
-        };
-      },
+    slowRequestLogMs,
+    logContextKeys: ["requestId", "clientId", "userId"],
+    // The public API does not host Socket.IO. Reused app routes should persist realtime rows for
+    // the app/worker dispatcher instead of treating another in-process test server's io as inline delivery.
+    requestContextDefaults: () => ({ realtimeOutboxOnly: true }),
+    slowRequestFields: (req) => {
+      const waitedMs = rateLimitWaitMs.get(req);
+      return waitedMs ? { rateLimitWaitMs: Math.round(waitedMs) } : {};
     },
-    genReqId: () => randomUUID(),
-    requestIdHeader: REQUEST_ID_HEADER,
+    helmet: helmetSecurityOptionsWithoutCsp,
+    cors: {
+      origin: true,
+      credentials: false,
+      methods: ["GET", "HEAD", "PUT", "PATCH", "POST", "DELETE", "OPTIONS"],
+      exposedHeaders: ["ETag", "X-Card-Revision"],
+      maxAge: 600,
+    },
   });
   setRealtimeLogger(app.log);
 
   const rateLimiter = rateLimitOptions.enabled ? new FixedWindowRateLimiter() : null;
 
-  await app.register(fastifyRequestContext, {
-    defaultStoreValues: (req) => ({
-      requestId: req.id,
-      requestStartedAt: performance.now(),
-      // The public API does not host Socket.IO. Reused app routes should persist realtime rows for
-      // the app/worker dispatcher instead of treating another in-process test server's io as inline delivery.
-      realtimeOutboxOnly: true,
-    }),
-  });
   app.addHook("onSend", async (req, reply, payload) => {
-    reply.header(REQUEST_ID_HEADER, req.id);
     // Handler time as seen by this process. The MCP layer subtracts it from its own round-trip
     // measurement to separate API execution from network/proxy time when diagnosing agent latency.
-    const startedAt = requestStartedAt.get(req) ?? requestContext.get("requestStartedAt");
+    const startedAt = requestStartedAt();
     if (startedAt !== undefined) {
       const waited = rateLimitWaitMs.get(req);
       reply.header("Server-Timing", `app;dur=${(performance.now() - startedAt).toFixed(1)}${waited ? `, ratelimit;dur=${waited.toFixed(1)}` : ""}`);
     }
     return payload;
   });
-  app.addHook("onRequest", async (req) => {
-    requestStartedAt.set(req, performance.now());
-  });
-  app.addHook("onResponse", async (req, reply) => {
-    if (slowRequestLogMs === 0) return;
-    const startedAt = requestStartedAt.get(req) ?? requestContext.get("requestStartedAt");
-    requestStartedAt.delete(req);
-    if (startedAt === undefined) return;
-    const durationMs = performance.now() - startedAt;
-    if (durationMs < slowRequestLogMs) return;
-    const waitedMs = rateLimitWaitMs.get(req);
-    // Per-request forensic record (exact url + requestId), shipped to Loki by Alloy. Aggregate latency
-    // alerting lives in Grafana (p95 rule) — we deliberately do NOT also fire a per-request ops webhook.
-    req.log.warn({
-      durationMs: Math.round(durationMs),
-      method: req.method,
-      url: req.url,
-      statusCode: reply.statusCode,
-      ...(waitedMs ? { rateLimitWaitMs: Math.round(waitedMs) } : {}),
-    }, "slow request");
-  });
-
-  await app.register(helmet, helmetSecurityOptionsWithoutCsp);
-  registerSecurityHeaderFallbacks(app);
   registerApiContentSecurityPolicy(app);
-  await app.register(cors, {
-    origin: true,
-    credentials: false,
-    methods: ["GET", "HEAD", "PUT", "PATCH", "POST", "DELETE", "OPTIONS"],
-    exposedHeaders: ["ETag", "X-Card-Revision"],
-    maxAge: 600,
-  });
-  await app.register(cookie);
-  await app.register(sensible);
   await app.register(multipart, { limits: { fileSize: env.ATTACHMENT_MAX_BYTES, files: 1 } });
   await app.register(authPlugin);
   await app.register(mailerPlugin);

@@ -38,6 +38,7 @@ All notable changes to Kanera are documented here.
 - Deleting a list now also removes files that board guests attached to its cards.
 - Self-hosted: an organisation admin can no longer replace or remove a GitHub App that other organisations are already using.
 - Public API: requests signed in with a session are no longer counted twice against the per-address limit, and OAuth clients can authenticate with HTTP Basic when refreshing tokens or polling a device code.
+- Server logs from the admin and public API processes now redact passwords, password-reset links, refresh tokens and two-factor setup secrets the same way the app API already did.
 - MCP: `MCP_TRUST_PROXY` accepts the number of proxies in front of the server, so the client address used for rate limiting can't be forged.
 - Self-hosted behind Cloudflare and another proxy (such as Dokploy's Traefik): rate limits now use each visitor's own address instead of putting everyone who reaches the same Cloudflare edge into one shared limit. The Dokploy guide now recommends proxy counts (`API_TRUST_PROXY=2`, `PUBLIC_API_TRUST_PROXY=1`, `MCP_TRUST_PROXY=1`) instead of `true`.
 - CLI: `kanera notes.add_link --url <link>` no longer treats the link as the API address (which sent your API key to that host); `kanera cards.get MKT-42`, flags such as `kanera --json whoami`, `null` to clear a field, filtered `kanera commands` and `kanera doctor --json` all work as documented.

@@ -13,6 +13,7 @@
       "reason": "Authentication, organisation selection, request locale, content type and rate limiting are handled by server/auth hooks. This operation does not consume further headers.",
       "references": [
         "apps/api/src/auth/plugin.ts",
+        "apps/api/src/lib/base-server.ts",
         "apps/api/src/public-api-server.ts",
         "apps/api/src/server.ts",
         "apps/api/src/admin/plugin.ts"
@@ -3280,8 +3281,8 @@
   },
   "evidenceFiles": {
     "apps/api/src/auth/plugin.ts": "8958d6c58734b5dfb5b390923254af383513b79b8e157aaeb57da1f16919701b",
-    "apps/api/src/public-api-server.ts": "a9d113ebaeaf7e6af6134c6bc37010719dfc41f2e1631dd0186ca77da83b651c",
-    "apps/api/src/server.ts": "5a32bb8dfdf87326a432da7faee66cf65132f728f31f561807f1eef2db8f33a8",
+    "apps/api/src/public-api-server.ts": "ebef805fd0fa7a5cdb11c21a8f27d5acb8fd4ede21a2fac86437eee18b744245",
+    "apps/api/src/server.ts": "c2728427dd09927f1db5abc9fcc2b0d9079a4e27e6c871798526bd4d09f53587",
     "apps/api/src/admin/plugin.ts": "15986bf3a9b6164c6ebe8c43025f7f32ee95bd55a83c7e9257a2433d7bbb0fcd",
     "apps/api/src/auth/routes.ts": "6384d0ab95f878587ccf61c1396bd82b911e1af5bc4fd21da621a92a0dd0ea33",
     "apps/api/src/admin/auth.routes.ts": "bd1cd002edb69a0108c153eb77b1d1a54651f84c6904c24e201a88c0604895b7",
@@ -3429,7 +3430,7 @@
     "apps/api/src/lib/media-signing.ts": "cdd38081c2fb17d6e0428a63d1f83b76abe49b6fe42d2af0e3df1cd78f74b876",
     "apps/api/src/lib/github-webhooks.ts": "8942f25b6d13732bb16e6ea6d6130a71f6662a2eb0c1182c4948029a4216826d",
     "packages/shared/src/dto/_dates.ts": "14b802f8b748ffc6a6cb128258ae63cf798a859b2eb6594ad1dc9dd674eaf79c",
-    "apps/api/src/admin-server.ts": "9a19762f2890aef37795db7e6ece2739128ef5526d5f8b4a9bcde161221a2438",
+    "apps/api/src/admin-server.ts": "61098ff864d6d20a0d19c20caa0fd4325026310b9889c9885d65e8258d831d31",
     "apps/api/src/lib/input-text.ts": "c6f2ea6a391462fb231b8a0591984c95e38a1fcebfa879f7d71c8f00eebab1c0",
     "apps/api/src/lib/internal-links.ts": "0aacee4439ce2bd6f8affaf29a03354b479f4bce05d4b09f33cc5b2dfda248d3",
     "apps/api/src/lib/outbound-http.ts": "7a387ce82572358de94fed484beb22a7fb6a27228f86a37a76cdb0944642c2b5",
@@ -3457,7 +3458,8 @@
     "apps/api/src/lib/mcp-event-webhooks.ts": "3aacb6541946ba3d16e11b9d37a372fb14fada9b485694ad6c0539902a2c4493",
     "apps/api/src/auth/providers/routes.ts": "a222be47da73b2cfcfaabc95fbd6f08fb2065e702980bff42d6f321a83143c04",
     "apps/api/src/modules/imports/csv/spreadsheet.ts": "f19dbe0059fd885dcd7e2cdbc7b11ac9496c2c11b44402cac8fdb15406555ff0",
-    "apps/api/src/modules/imports/csv/workbook-size.ts": "437ebcd8aa35bee0aaa545cec1e34f5f9efade23abc9b1d489cf5e758399c133"
+    "apps/api/src/modules/imports/csv/workbook-size.ts": "437ebcd8aa35bee0aaa545cec1e34f5f9efade23abc9b1d489cf5e758399c133",
+    "apps/api/src/lib/base-server.ts": "0cb1c09b891f97bc67ab8f971f9220d77a6c5f648ddb345b20461d34486e4bf8"
   },
   "operations": {
     "apps/api/src/admin-server.ts#http:GET /health": {
