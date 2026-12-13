@@ -457,6 +457,39 @@ void test("POST /auth/refresh treats old rotated token reuse outside the grace w
   assert.equal(stillActive.length, 0);
 });
 
+// A signed-out token was revoked without a successor. Presenting it again is a stale cookie, not
+// theft, so it must not take the theft path and sign the user out of their other sessions.
+void test("POST /auth/refresh rejects a signed-out token without revoking the user's other sessions", async () => {
+  const { app, refreshCookie, userId } = await signupAndCookie();
+  const login = await app.inject({ method: "POST", url: "/auth/login", payload: { email: "owner@example.com", password: "Abc12345" } });
+  const otherCookie = login.cookies.find((cookie) => cookie.name === "kanera_rt")?.value;
+  assert.ok(otherCookie, login.body);
+
+  const logout = await app.inject({ method: "POST", url: "/auth/logout", cookies: { kanera_rt: refreshCookie } });
+  assert.equal(logout.statusCode, 200);
+
+  const stale = await app.inject({ method: "POST", url: "/auth/refresh", cookies: { kanera_rt: refreshCookie } });
+  assert.equal(stale.statusCode, 401);
+  const live = await db.select().from(refreshTokens).where(and(eq(refreshTokens.userId, userId), isNull(refreshTokens.revokedAt)));
+  assert.equal(live.length, 1, "the other session is untouched");
+  const other = await app.inject({ method: "POST", url: "/auth/refresh", cookies: { kanera_rt: otherCookie } });
+  assert.equal(other.statusCode, 200, other.body);
+});
+
+// The grace window only covers a race with a rotation that is still live. Once its successor was
+// signed out, the old token has nothing to stand in for and is treated as reuse.
+void test("POST /auth/refresh gives no grace when the just-rotated token's successor was signed out", async () => {
+  const { app, refreshCookie } = await signupAndCookie();
+  const first = await app.inject({ method: "POST", url: "/auth/refresh", cookies: { kanera_rt: refreshCookie } });
+  const successor = first.cookies.find((cookie) => cookie.name === "kanera_rt")?.value;
+  assert.ok(successor, first.body);
+  const logout = await app.inject({ method: "POST", url: "/auth/logout", cookies: { kanera_rt: successor } });
+  assert.equal(logout.statusCode, 200);
+
+  const reused = await app.inject({ method: "POST", url: "/auth/refresh", cookies: { kanera_rt: refreshCookie } });
+  assert.equal(reused.statusCode, 401);
+});
+
 // Enrollment replaces the stored credential, so without this gate a stolen session plus password
 // could silently strip an enabled second factor by starting and abandoning a new enrollment.
 void test("POST /auth/mfa/enroll requires a valid code before replacing an enabled factor", async () => {
