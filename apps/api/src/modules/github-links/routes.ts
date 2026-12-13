@@ -1,6 +1,6 @@
 import { dto } from "@kanera/shared";
 import { cardGitHubPulls, githubApp, githubAppInstallations } from "@kanera/shared/schema";
-import { desc, eq } from "drizzle-orm";
+import { desc, eq, ne } from "drizzle-orm";
 import type { FastifyInstance } from "fastify";
 import { randomUUID } from "node:crypto";
 import { db } from "../../db.js";
@@ -279,6 +279,26 @@ function shapeInstallation(row: typeof githubAppInstallations.$inferSelect): dto
   };
 }
 
+/**
+ * The manifest app is one row for the whole self-hosted deployment, and every organisation's
+ * installation belongs to it, yet any organisation admin can reach these routes. Once another
+ * organisation has connected an installation, one tenant's admin replacing or forgetting the app
+ * would break every other tenant's GitHub integration, or swap in an app they own on GitHub (an
+ * App's owner can mint tokens for all of its installations). So an organisation admin may set up
+ * the first app, and replace or forget it only while no other organisation depends on it. There is
+ * no deployment-administrator role on this API; an operator changes a shared app with the
+ * GITHUB_APP_* env vars, which always take precedence over this row.
+ */
+async function assertDeploymentAppNotSharedWithOthers(clientId: string): Promise<void> {
+  if (!await deploymentApp()) return;
+  const [other] = await db
+    .select({ id: githubAppInstallations.id })
+    .from(githubAppInstallations)
+    .where(ne(githubAppInstallations.clientId, clientId))
+    .limit(1);
+  if (other) throw forbidden("GitHub App is shared with other organisations and can only be changed through the deployment environment");
+}
+
 async function installationForClient(clientId: string) {
   const [row] = await db
     .select()
@@ -313,6 +333,8 @@ export async function githubLinkRoutes(app: FastifyInstance) {
       throw badRequest("GitHub App setup is managed by the hosted deployment");
     }
     const body = dto.createGitHubManifestBody.parse(req.body);
+    // Refuse before the person creates an App on GitHub that the completion step would reject.
+    await assertDeploymentAppNotSharedWithOthers(req.auth.cid);
     const state = `${req.auth.cid}:${randomUUID()}`;
     const settingsUrl = `${env.WEB_ORIGIN}/settings/org`;
     // Pull request webhooks link pull requests to the cards their branch, title or body names.
@@ -357,6 +379,7 @@ export async function githubLinkRoutes(app: FastifyInstance) {
     if (githubAppConfigured()) throw badRequest("GitHub App is already configured through the deployment environment");
     const body = dto.completeGitHubManifestBody.parse(req.body);
     if (body.state && !body.state.startsWith(`${req.auth.cid}:`)) throw badRequest("GitHub manifest state did not match this organisation");
+    await assertDeploymentAppNotSharedWithOthers(req.auth.cid);
 
     const converted = await convertGitHubManifest(body.code);
     if (!converted?.id || !converted.slug || !converted.pem) throw badRequest("GitHub App manifest could not be completed");
@@ -464,6 +487,7 @@ export async function githubLinkRoutes(app: FastifyInstance) {
       throw badRequest("GitHub App setup is managed by the hosted deployment");
     }
     if (githubAppConfigured()) throw badRequest("GitHub App is configured through the deployment environment");
+    await assertDeploymentAppNotSharedWithOthers(req.auth.cid);
     const [row] = await db.delete(githubApp).returning({ id: githubApp.id });
     if (!row) throw notFound("GitHub App not found");
     return reply.status(204).send();

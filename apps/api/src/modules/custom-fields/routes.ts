@@ -61,31 +61,37 @@ export async function customFieldRoutes(app: FastifyInstance) {
       .limit(1);
     const { position } = between(last?.position ?? null, null);
     const { options: optionSeeds, ...fieldValues } = body;
-    const [customField] = await db
-      .insert(customFields)
-      .values({ workspaceId, ...fieldValues, position })
-      .returning();
-    // Seed select options if provided; ignored for non-select types.
-    if (customField!.type === "select" && optionSeeds?.length) {
-      let prev: string | null = null;
-      const rows = optionSeeds.map((seed) => {
-        const pos = between(prev, null).position;
-        prev = pos;
-        return { fieldId: customField!.id, label: seed.label, color: seed.color ?? null, position: pos };
+    // One transaction for the field, its seeded options and the activity row: if an option insert
+    // fails, a committed field without them would be left behind, and the client's retry would then
+    // be refused by the unique-name check above.
+    const customField = await db.transaction(async (tx) => {
+      const [inserted] = await tx
+        .insert(customFields)
+        .values({ workspaceId, ...fieldValues, position })
+        .returning();
+      // Seed select options if provided; ignored for non-select types.
+      if (inserted!.type === "select" && optionSeeds?.length) {
+        let prev: string | null = null;
+        const rows = optionSeeds.map((seed) => {
+          const pos = between(prev, null).position;
+          prev = pos;
+          return { fieldId: inserted!.id, label: seed.label, color: seed.color ?? null, position: pos };
+        });
+        await tx.insert(customFieldOptions).values(rows);
+      }
+      await recordActivity(tx, {
+        boardId: null,
+        workspaceId,
+        actorId: req.auth.sub,
+        entityType: "customField",
+        entityId: inserted!.id,
+        action: "created",
+        payload: { name: inserted!.name, icon: inserted!.icon, type: inserted!.type },
       });
-      await db.insert(customFieldOptions).values(rows);
-    }
-    const options = await loadFieldOptions(customField!.id);
-    const wireField = { ...customField!, options };
-    await recordActivity(db, {
-      boardId: null,
-      workspaceId,
-      actorId: req.auth.sub,
-      entityType: "customField",
-      entityId: customField!.id,
-      action: "created",
-      payload: { name: customField!.name, icon: customField!.icon, type: customField!.type },
+      return inserted!;
     });
+    const options = await loadFieldOptions(customField.id);
+    const wireField = { ...customField, options };
     await emitToWorkspace(workspaceId, "customField:created", { workspaceId, customField: wireField });
     return reply.status(201).send(wireField);
   });

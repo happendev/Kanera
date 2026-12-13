@@ -10,7 +10,7 @@ import { replaceCardMentions } from "../../lib/mentions.js";
 import { emitToBoard } from "../../realtime/emit.js";
 import { selectCommentRow } from "./comment-queries.js";
 import { linkAttachmentsToComment } from "./route-support.js";
-import { type MediaTenants } from "../../lib/media-keys.js";
+import type { MediaTenants } from "../../lib/media-keys.js";
 
 /**
  * `PATCH /comments/:id`: rewrites the body and mentions, links any attachments and returns the

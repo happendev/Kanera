@@ -10370,6 +10370,15 @@
       "src/app/features/completed-cards/completed-cards-panel.component.ts"
     ]
   },
+  "382903404265535081": "Couldn't move the card. Try again.",
+  "@382903404265535081": {
+    "description": "Toast when moving a card to another list fails",
+    "x-files": [
+      "src/app/features/board/board.page.ts",
+      "src/app/features/board/card-detail.component.ts",
+      "src/app/features/board/table-view/board-table-view.component.ts"
+    ]
+  },
   "1365372602653623849": "{count, plural, other {# cards moved.}}",
   "@1365372602653623849": {
     "description": "Toast after dragging several cards",
@@ -11064,8 +11073,48 @@
       "src/app/features/board/card-detail.component.ts"
     ]
   },
+  "5553260527269661506": "Couldn't duplicate the card. Try again.",
+  "@5553260527269661506": {
+    "description": "Toast when duplicating a card fails",
+    "x-files": [
+      "src/app/features/board/card-actions-menu.popover.ts",
+      "src/app/features/board/card-detail.component.ts"
+    ]
+  },
+  "670114278451317966": "Couldn't mark the card complete. Try again.",
+  "@670114278451317966": {
+    "description": "Toast when marking a card complete fails",
+    "x-files": [
+      "src/app/features/board/card-actions-menu.popover.ts",
+      "src/app/features/board/card-detail.component.ts"
+    ]
+  },
+  "7497541608170011241": "Couldn't mark the card incomplete. Try again.",
+  "@7497541608170011241": {
+    "description": "Toast when marking a card incomplete fails",
+    "x-files": [
+      "src/app/features/board/card-actions-menu.popover.ts",
+      "src/app/features/board/card-detail.component.ts"
+    ]
+  },
   "6599247589200111523": "Card copied to the selected board.",
   "@6599247589200111523": {
+    "x-files": [
+      "src/app/features/board/card-actions-menu.popover.ts",
+      "src/app/features/board/card-detail.component.ts"
+    ]
+  },
+  "515440086162709658": "Couldn't copy the card to that board. Try again.",
+  "@515440086162709658": {
+    "description": "Toast when copying a card to another board fails",
+    "x-files": [
+      "src/app/features/board/card-actions-menu.popover.ts",
+      "src/app/features/board/card-detail.component.ts"
+    ]
+  },
+  "508541256387050962": "Couldn't move the card to that board. Try again.",
+  "@508541256387050962": {
+    "description": "Toast when moving a card to another board fails",
     "x-files": [
       "src/app/features/board/card-actions-menu.popover.ts",
       "src/app/features/board/card-detail.component.ts"

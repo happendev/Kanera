@@ -1,5 +1,5 @@
 import type { OnInit } from "@angular/core";
-import { ChangeDetectionStrategy, Component, ElementRef, computed, inject, input, output, signal, viewChild } from "@angular/core";
+import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, computed, inject, input, output, signal, viewChild } from "@angular/core";
 import { cardPath } from "@kanera/shared/card-links";
 import type { CardRelationDirection } from "@kanera/shared/card-relations";
 import type { CardRelationCard, CardRelationSummary, CardSearchResult, WireSearchResults } from "@kanera/shared/dto";
@@ -447,6 +447,13 @@ export class CardRelationsComponent implements OnInit {
   private readonly addButton = viewChild<ElementRef<HTMLButtonElement>>("addButton");
   private searchTimer: ReturnType<typeof setTimeout> | null = null;
   private searchSeq = 0;
+
+  constructor() {
+    // Closing the relations panel mid-debounce must not still send the search.
+    inject(DestroyRef).onDestroy(() => {
+      if (this.searchTimer) clearTimeout(this.searchTimer);
+    });
+  }
 
   private readonly allDirectionOptions: readonly SegmentedOption<CardRelationDirection>[] = [
     { id: "blocked_by", label: $localize`:Relation type choice - the chosen card blocks this card:Blocked by` },

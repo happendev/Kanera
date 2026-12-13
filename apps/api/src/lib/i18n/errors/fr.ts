@@ -23,6 +23,8 @@ export const fr: ErrorCatalog = {
     "La GitHub App est déjà configurée par l'environnement de déploiement.",
   "GitHub App is configured through the deployment environment":
     "La GitHub App est configurée par l'environnement de déploiement.",
+  "GitHub App is shared with other organisations and can only be changed through the deployment environment":
+    "La GitHub App est partagée avec d'autres organisations et ne peut être modifiée que via l'environnement de déploiement.",
   "GitHub App is not configured":
     "La GitHub App n'est pas configurée.",
   "GitHub App manifest could not be completed":

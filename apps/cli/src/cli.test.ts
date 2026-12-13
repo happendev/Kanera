@@ -93,3 +93,47 @@ void test("failures are written to stderr so redirected stdout stays clean", asy
   assert.equal(out.join(""), "");
   assert.equal((JSON.parse(err.join("")) as { ok: boolean }).ok, false);
 });
+
+void test("a bare dotted tool name runs that tool, like kanera call", async () => {
+  // Missing-argument validation runs in process, so reaching it proves the tool was dispatched
+  // without any network call.
+  const { io, err } = capture();
+  assert.equal(await run(["cards.get", "--api-key", "kanera_u_offline_catalog_probe", "--json"], io), EXIT.usage);
+  const failure = JSON.parse(err.join("")) as { error: { message: string } };
+  assert.doesNotMatch(failure.error.message, /unknown command/u);
+  assert.match(failure.error.message, /missing required argument for cards\.get: --cardId/u);
+});
+
+void test("--url is a tool's own argument when the tool declares one, never the API origin", async () => {
+  // notes.add_link takes a link url. Read as the API origin, the credential would go to that host.
+  const link = capture();
+  assert.equal(await run([
+    "call", "notes.add_link", "--url", "http://link.example", "--api-key", "kanera_u_offline_catalog_probe", "--json",
+  ], link.io), EXIT.usage);
+  const failure = JSON.parse(link.err.join("")) as { error: { message: string } };
+  assert.doesNotMatch(failure.error.message, /Kanera API URL/u);
+  assert.match(failure.error.message, /missing required argument for notes\.add_link: --noteId$/u);
+
+  // Every other command still reads --url as the API origin (and refuses an insecure one).
+  const origin = capture();
+  assert.equal(await run(["whoami", "--url", "http://link.example", "--api-key", "kanera_u_offline_catalog_probe"], origin.io), EXIT.usage);
+  assert.match(origin.err.join(""), /insecure Kanera API URL/u);
+});
+
+void test("a filter narrows the human command listing, not just the tool count", async () => {
+  const { io, out } = capture();
+  assert.equal(await run(["commands", "reminder"], io), EXIT.ok);
+  const text = out.join("");
+  assert.match(text, /kanera remind clear/u);
+  assert.match(text, /kanera call cards\.set_reminder/u);
+  assert.doesNotMatch(text, /kanera workspaces/u);
+});
+
+void test("doctor --json reports failing checks as data", async () => {
+  const { io, err } = capture();
+  assert.equal(await withoutAmbientCredential(() => run(["doctor", "--profile", "kanera-cli-test-absent-profile", "--json"], io)), EXIT.failed);
+  const failure = JSON.parse(err.join("")) as { ok: boolean; error: { message: string; details?: { checks: { name: string; status: string }[] } } };
+  assert.equal(failure.ok, false);
+  assert.equal(failure.error.message, "1 doctor check failed: credential");
+  assert.deepEqual(failure.error.details?.checks.find((check) => check.name === "credential")?.status, "fail");
+});

@@ -15,5 +15,8 @@ RUN rm -f /usr/local/bin/gosu \
 COPY docker/db-backup/backup-postgres.sh /usr/local/bin/backup-postgres
 RUN chmod 0755 /usr/local/bin/backup-postgres
 
+# Backups need only network access to Postgres and S3 plus a writable temp dir and home (gpg keeps
+# its keyring there), so run as the image's unprivileged postgres account rather than root.
+USER postgres
 ENTRYPOINT []
 CMD ["backup-postgres"]

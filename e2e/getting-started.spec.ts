@@ -1,9 +1,9 @@
 import { TEST_PASSWORD } from "./support/env";
 import { expect, test } from "./support/fixtures";
-import { cardTile, createCard, expectBoardLoaded, signUp, skipOnboardingInvite } from "./support/ui";
+import { cardTile, createCard, expectBoardLoaded, skipOnboardingInvite } from "./support/ui";
 
 // Exercise the checklist from a real signup, including its initial onboarding state.
-test("the getting started checklist ticks steps from real work and keeps hide and remove on the account", async ({ page, uniqueName }) => {
+test("the getting started checklist ticks steps from real work and keeps hide and remove on the account", async ({ page, signUp, uniqueName }) => {
   const boardName = uniqueName("E2E Checklist board");
   const email = await signUp(page, uniqueName("E2E checklist signup"));
   await page.locator(".ob-kind-option").filter({ hasText: "Create a board" }).click();

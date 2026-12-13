@@ -750,6 +750,13 @@
       "when": 1796933910317,
       "tag": "0106_wealthy_bloodaxe",
       "breakpoints": true
+    },
+    {
+      "idx": 107,
+      "version": "7",
+      "when": 1797175967596,
+      "tag": "0107_silly_the_order",
+      "breakpoints": true
     }
   ]
 }

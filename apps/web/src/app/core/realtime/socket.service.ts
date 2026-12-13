@@ -42,20 +42,17 @@ export class SocketService {
   readonly displayedOnline = signal(true);
 
   constructor() {
+    // Root-scoped, but the injector can still be torn down (tests, a re-bootstrapped app); the
+    // listeners must not keep reconnecting a socket that belongs to a destroyed service.
+    const listeners = new AbortController();
+    this.destroyRef.onDestroy(() => listeners.abort());
     if (typeof window !== "undefined") {
       window.addEventListener("online", () => {
         this.browserOnline.set(true);
-        // A cold offline start has cached identity but no bearer token. Restore the cookie-backed
-        // session before reconnecting so cached views can leave their read-only state.
-        if (this.auth.offlineSession?.()) {
-          void this.auth.refresh().then((token) => {
-            if (token && this.socket && !this.socket.connected) this.forceReconnect(this.socket);
-          });
-          return;
-        }
+        if (this.restoreColdOfflineSession()) return;
         if (this.socket && !this.socket.connected && this.connectionProblem()) this.forceReconnect(this.socket);
-      });
-      window.addEventListener("offline", () => this.browserOnline.set(false));
+      }, { signal: listeners.signal });
+      window.addEventListener("offline", () => this.browserOnline.set(false), { signal: listeners.signal });
     }
 
     if (typeof document !== "undefined") {
@@ -65,10 +62,13 @@ export class SocketService {
         // Linux/Chromium): resync directly from the API and nudge a stalled reconnect attempt
         // instead of waiting on socket.io's own backoff timer, which may itself be stale.
         this.browserOnline.set(navigator.onLine);
-        if (navigator.onLine && this.socket && !this.socket.connected) {
+        if (!navigator.onLine) return;
+        // For the same reason a cold offline start may never see 'online'; restore it here too.
+        if (this.restoreColdOfflineSession()) return;
+        if (this.socket && !this.socket.connected) {
           this.forceReconnect(this.socket);
         }
-      });
+      }, { signal: listeners.signal });
     }
 
     this.destroyRef.onDestroy(() => this.clearReconnectWatchdog());
@@ -147,6 +147,18 @@ export class SocketService {
     });
     socket.io.on("reconnect_failed", () => this.reconnecting.set(false));
     return this.socket;
+  }
+
+  /**
+   * A cold offline start has cached identity but no bearer token. Restore the cookie-backed session
+   * before reconnecting so cached views can leave their read-only state. Returns whether it applied.
+   */
+  private restoreColdOfflineSession(): boolean {
+    if (!this.auth.offlineSession?.()) return false;
+    void this.auth.refresh().then((token) => {
+      if (token && this.socket && !this.socket.connected) this.forceReconnect(this.socket);
+    });
+    return true;
   }
 
   pauseForOrganisationSwitch(): void {

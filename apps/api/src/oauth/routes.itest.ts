@@ -548,6 +548,61 @@ void test("OAuth device authorization supports polling, approval, replay protect
   }
 });
 
+// RFC 6749 §2.3.1: a client_secret_basic client sends its id only in the Authorization header, on
+// every grant it uses. Requiring `client_id` in the body broke device polling and refresh for it.
+void test("client_secret_basic clients poll the device grant and refresh with HTTP Basic alone", async () => {
+  const fixture = await ownerFixture();
+  const publicApi = await buildPublicApiServer({ logger: false, rateLimit: { enabled: false } });
+  const deviceGrant = "urn:ietf:params:oauth:grant-type:device_code";
+  const register = async () => {
+    const registered = await publicApi.inject({
+      method: "POST", url: "/oauth/register",
+      payload: { client_name: "Basic auth agent", grant_types: [deviceGrant, "refresh_token"], token_endpoint_auth_method: "client_secret_basic" },
+    });
+    assert.equal(registered.statusCode, 201, registered.body);
+    const client = registered.json<{ client_id: string; client_secret: string }>();
+    return { ...client, basic: `Basic ${Buffer.from(`${encodeURIComponent(client.client_id)}:${encodeURIComponent(client.client_secret)}`).toString("base64")}` };
+  };
+  const token = (authorization: string, values: Record<string, string>) => publicApi.inject({
+    method: "POST", url: "/oauth/token",
+    headers: { "content-type": "application/x-www-form-urlencoded", authorization },
+    payload: new URLSearchParams({ resource: MCP_RESOURCE, ...values }).toString(),
+  });
+  try {
+    const client = await register();
+    const issued = await publicApi.inject({
+      method: "POST", url: "/oauth/device/code",
+      headers: { authorization: client.basic },
+      payload: { scope: "kanera:read kanera:write offline_access", resource: MCP_RESOURCE },
+    });
+    assert.equal(issued.statusCode, 200, issued.body);
+    const request = issued.json<{ device_code: string; user_code: string }>();
+
+    const pending = await token(client.basic, { grant_type: deviceGrant, device_code: request.device_code });
+    assert.equal(pending.json<{ error: string }>().error, "authorization_pending", pending.body);
+    const approved = await fixture.app.inject({
+      method: "POST", url: "/oauth/device/consent",
+      headers: { authorization: `Bearer ${fixture.accessToken}` },
+      payload: { user_code: request.user_code, decision: "approve" },
+    });
+    assert.equal(approved.statusCode, 200, approved.body);
+    const exchanged = await token(client.basic, { grant_type: deviceGrant, device_code: request.device_code });
+    assert.equal(exchanged.statusCode, 200, exchanged.body);
+    const refreshToken = exchanged.json<{ refresh_token: string }>().refresh_token;
+
+    // Another client's valid credentials must not stand in for the client named in the body.
+    const other = await register();
+    const crossClient = await token(other.basic, { grant_type: "refresh_token", client_id: client.client_id, refresh_token: refreshToken });
+    assert.equal(crossClient.statusCode, 401, crossClient.body);
+
+    const refreshed = await token(client.basic, { grant_type: "refresh_token", refresh_token: refreshToken });
+    assert.equal(refreshed.statusCode, 200, refreshed.body);
+    assert.match(refreshed.json<{ refresh_token: string }>().refresh_token, /^kanera_refresh_/);
+  } finally {
+    await Promise.all([publicApi.close(), fixture.app.close()]);
+  }
+});
+
 async function registerPublicClient(publicApi: Awaited<ReturnType<typeof buildPublicApiServer>>, redirectUris: string[]) {
   const registered = await publicApi.inject({
     method: "POST", url: "/oauth/register",

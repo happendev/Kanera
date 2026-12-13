@@ -117,11 +117,25 @@ async function exchangeMcpToken(token: string, resource: string): Promise<string
   return payload.accessToken;
 }
 
-export function mcpClientIp(req: IncomingMessage, trustProxy: boolean) {
+/**
+ * The client address under the API's trusted-proxy model (Fastify `trustProxy`): `true` takes the
+ * leftmost X-Forwarded-For entry, a hop count N walks N trusted proxies back from the socket peer.
+ * Proxies append to the header, so its leftmost entry is whatever the client sent; only a proxy
+ * that replaces the header makes `true` safe, and the hop count is the setting for the rest.
+ */
+function trustedProxyIp(req: IncomingMessage, trustProxy: boolean | number) {
+  const peer = req.socket.remoteAddress ?? "unknown";
   const forwardedFor = req.headers["x-forwarded-for"];
-  const proxyResolvedIp = trustProxy && typeof forwardedFor === "string"
-    ? forwardedFor.split(",", 1)[0]!.trim()
-    : req.socket.remoteAddress ?? "unknown";
+  if (!trustProxy || typeof forwardedFor !== "string") return peer;
+  const forwarded = forwardedFor.split(",").map((entry) => entry.trim()).filter(Boolean);
+  if (trustProxy === true) return forwarded[0] ?? peer;
+  // Hop 0 is the socket peer; each trusted hop vouches for the address appended just before it.
+  const chain = [peer, ...forwarded.reverse()];
+  return chain[Math.min(trustProxy, chain.length - 1)]!;
+}
+
+export function mcpClientIp(req: IncomingMessage, trustProxy: boolean | number) {
+  const proxyResolvedIp = trustedProxyIp(req, trustProxy);
   return resolveClientIp({
     headers: req.headers,
     remoteAddress: req.socket.remoteAddress,
@@ -170,7 +184,7 @@ export function createMcpHttpHandler(options: {
   ipRateLimitPerMinute?: number;
   keyRateLimitPerMinute?: number;
   rateLimitWindowMs?: number;
-  trustProxy?: boolean;
+  trustProxy?: boolean | number;
   tokenExchange?: McpTokenExchange;
   rateLimitCheck?: (key: string, limit: number, windowMs: number, now: number) => Promise<DistributedRateLimitResult | null>;
 } = {}) {

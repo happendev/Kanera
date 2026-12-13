@@ -251,3 +251,18 @@ void test("agent runs require editor access on the card's board", async () => {
 
 // This remains a concurrent-request smoke test, not proof of a forced database interleaving.
 // The ordered late heartbeat also checks the terminal-state guard deterministically.
+/** Failure mode: an agent started a run (and wrote its activity) on an archived, read-only card. */
+void test("agent runs cannot start on an archived card, but a live run can still end", async () => {
+  const { app, owner, card } = await setup();
+  const live = await app.inject({ method: "POST", url: `/cards/${card.id}/agent-runs`, headers: owner.auth, payload: { title: "Before archiving" } });
+  assert.equal(live.statusCode, 201, live.body);
+  await db.update(cards).set({ archivedAt: new Date() }).where(eq(cards.id, card.id));
+
+  const refused = await app.inject({ method: "POST", url: `/cards/${card.id}/agent-runs`, headers: owner.auth, payload: { title: "After archiving" } });
+  assert.equal(refused.statusCode, 400, refused.body);
+  const runs = await db.select({ title: agentRuns.title }).from(agentRuns).where(eq(agentRuns.cardId, card.id));
+  assert.deepEqual(runs.map((run) => run.title), ["Before archiving"]);
+
+  const ended = await app.inject({ method: "PATCH", url: `/agent-runs/${live.json<RunRow>().id}`, headers: owner.auth, payload: { status: "succeeded" } });
+  assert.equal(ended.statusCode, 200, ended.body);
+});

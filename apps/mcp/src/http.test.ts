@@ -23,6 +23,21 @@ void test("MCP trusts CF-Connecting-IP only from a Cloudflare peer", () => {
   assert.equal(mcpClientIp(request("192.0.2.20"), true), "198.51.100.30");
 });
 
+void test("MCP with a trusted hop count ignores X-Forwarded-For entries the client wrote itself", () => {
+  const request = (forwardedFor: string | undefined) => ({
+    headers: forwardedFor === undefined ? {} : { "x-forwarded-for": forwardedFor },
+    socket: { remoteAddress: "10.0.0.2" },
+  }) as unknown as IncomingMessage;
+
+  // An appending proxy keeps whatever the client sent on the left; only its own entry counts.
+  assert.equal(mcpClientIp(request("203.0.113.66, 198.51.100.30"), 1), "198.51.100.30");
+  assert.equal(mcpClientIp(request("203.0.113.66, 198.51.100.30, 10.0.0.9"), 2), "198.51.100.30");
+  // Fewer entries than trusted hops: the furthest address there is, as Fastify resolves it.
+  assert.equal(mcpClientIp(request("198.51.100.30"), 2), "198.51.100.30");
+  assert.equal(mcpClientIp(request(undefined), 1), "10.0.0.2");
+  assert.equal(mcpClientIp(request("203.0.113.66, 198.51.100.30"), false), "10.0.0.2");
+});
+
 async function withHttpServer(
   callback: (baseUrl: string) => Promise<void>,
   options: Parameters<typeof createMcpHttpHandler>[0] = {},

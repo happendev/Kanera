@@ -12,6 +12,7 @@ export const nb: ErrorCatalog = {
   "Device code is invalid or expired": "Enhetskoden er ugyldig eller utløpt",
   "GitHub App is already configured through the deployment environment": "GitHub App er allerede konfigurert gjennom driftsmiljøet",
   "GitHub App is configured through the deployment environment": "GitHub App er konfigurert gjennom driftsmiljøet",
+  "GitHub App is shared with other organisations and can only be changed through the deployment environment": "GitHub App deles med andre organisasjoner og kan bare endres gjennom driftsmiljøet",
   "GitHub App is not configured": "GitHub App er ikke konfigurert",
   "GitHub App manifest could not be completed": "GitHub App-manifestet kunne ikke fullføres",
   "GitHub App not found": "GitHub App ble ikke funnet",

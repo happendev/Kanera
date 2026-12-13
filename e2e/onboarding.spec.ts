@@ -1,7 +1,7 @@
 import type { Browser, BrowserContext, Page } from "@playwright/test";
 import { contextDefaults, TEST_PASSWORD, webOrigin } from "./support/env";
 import { expect, test } from "./support/fixtures";
-import { cardTile, expectBoardLoaded, openBoard, scrollBoardToEnd, signUp } from "./support/ui";
+import { cardTile, expectBoardLoaded, openBoard, scrollBoardToEnd } from "./support/ui";
 
 // The Development Team template's example cards, seeded onto every board created from it.
 const DEVELOPMENT_EXAMPLE_CARDS = [
@@ -36,7 +36,7 @@ async function openInviteAsNewcomer(
   return { context, newcomer };
 }
 
-test("signup creates a workspace whose lists and fields belong to a second board", async ({ page, browser, runtimeGuard, uniqueName }, testInfo) => {
+test("signup creates a workspace whose lists and fields belong to a second board", async ({ page, browser, runtimeGuard, signUp, uniqueName }, testInfo) => {
   const workspaceName = uniqueName("E2E Workspace");
   const listName = uniqueName("E2E List");
   const fieldName = uniqueName("E2E Field");
@@ -130,7 +130,7 @@ test("signup creates a workspace whose lists and fields belong to a second board
   }
 });
 
-test("signup can start with a standalone board without completing workspace onboarding", async ({ page, browser, runtimeGuard, uniqueName }, testInfo) => {
+test("signup can start with a standalone board without completing workspace onboarding", async ({ page, browser, runtimeGuard, signUp, uniqueName }, testInfo) => {
   const boardName = uniqueName("E2E Solo");
   const orgName = uniqueName("E2E Studio");
   await signUp(page, uniqueName("E2E standalone signup"));

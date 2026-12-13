@@ -7,6 +7,7 @@ import { CLIENT_BILLING_STATUSES, CLIENT_PLANS } from "../schema/client.js";
 import { SIGN_IN_PROVIDERS } from "../schema/user-identity.js";
 import { GENERAL_NAME_MAX_LENGTH } from "./name-limits.js";
 import { deploymentModeSchema, kaneraEnvironmentSchema } from "./deployment.js";
+import type { Entitlements } from "./clients.js";
 
 // Why the API answered 401 UNAUTHORIZED, sent as `reason` beside `code` on the error body. Expired
 // access tokens are the routine trigger for a client's refresh-and-retry; the other reasons are
@@ -176,6 +177,8 @@ export const authResponse = z.object({
     organisations: z.array(authOrganisation),
     canCreateOrganisation: z.boolean(),
     storageUsage: storageUsageResponse,
+    // Plan limits of the active organisation; the server sends them with every session payload.
+    entitlements: z.custom<Entitlements>((value) => typeof value === "object" && value !== null),
     analyticsExcluded: z.boolean(),
     boardInviteRedirect: z.string().nullable().optional(),
   }),

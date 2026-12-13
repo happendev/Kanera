@@ -169,8 +169,27 @@ function assertPositionals(ctx: CommandContext, maximum: number, expected: strin
   }
 }
 
+/**
+ * `--url` is the global API-origin flag, but a tool may take a `url` argument of its own
+ * (notes.add_link). Reading a link as the API origin would send the credential to the link's host,
+ * so for such a tool the flag is the tool's argument and the origin comes from the profile or
+ * KANERA_PUBLIC_API_URL. Decided from the credential-free catalog, before the session opens.
+ */
+async function claimSharedFlags(ctx: CommandContext, toolName: string): Promise<Record<string, unknown>> {
+  if (ctx.flags.url === undefined) return {};
+  const catalog = await ctx.catalogSession();
+  const properties = catalog.tools.find((tool) => tool.name === toolName)?.inputSchema.properties ?? {};
+  if (!("url" in properties)) return {};
+  ctx.urlFlag = undefined;
+  return { url: ctx.flags.url };
+}
+
 /** Build the tool arguments for a call: alias defaults and positionals, then explicit flags. */
-function toolArguments(ctx: CommandContext, assigned: Record<string, unknown>): Record<string, unknown> {
+function toolArguments(
+  ctx: CommandContext,
+  assigned: Record<string, unknown>,
+  claimed: Record<string, unknown> = {},
+): Record<string, unknown> {
   const fromJson = stringFlag(ctx.flags, "json-args");
   let parsed: Record<string, unknown> = {};
   if (fromJson !== undefined) {
@@ -184,41 +203,45 @@ function toolArguments(ctx: CommandContext, assigned: Record<string, unknown>): 
     }
   }
   const { "json-args": _ignored, ...rest } = ctx.flags;
-  return { ...assigned, ...parsed, ...expandFlagPaths(rest) };
+  return { ...assigned, ...parsed, ...claimed, ...expandFlagPaths(rest) };
 }
 
 async function callTool(ctx: CommandContext): Promise<CommandResult> {
   assertPositionals(ctx, 2, "kanera call <tool> [--arg value]");
   const name = ctx.positionals[1];
   if (!name) throw new CliError("call needs a tool name", EXIT.usage, "Run `kanera commands` to list them.");
+  const claimed = await claimSharedFlags(ctx, name);
   const session = await ctx.session();
   const tool = session.tool(name);
-  const args = coerceArguments(tool, toolArguments(ctx, {}));
+  const args = coerceArguments(tool, toolArguments(ctx, {}, claimed));
   return { tool: tool.name, data: await session.call(tool.name, args) };
 }
 
 async function callAlias(ctx: CommandContext): Promise<CommandResult> {
   const match = matchAlias(ctx.positionals);
   if (!match) {
-    // A bare tool name works too, so `kanera cards.get MKT-42` behaves like `kanera call`.
+    // A bare tool name works too, so `kanera cards.get MKT-42` behaves like `kanera call`. Tool
+    // names are dotted (`cards.get`) and no command word is, so the dot is what marks one.
     const direct = ctx.positionals[0];
-    if (direct?.startsWith("kanera_")) {
+    if (direct?.includes(".")) {
       const positional = ctx.positionals.slice(1);
       if (positional.length > 1) {
         throw new CliError(`too many positional arguments for ${direct}`, EXIT.usage, `Use flags or \`kanera help ${direct} --json\`.`);
       }
+      const claimed = await claimSharedFlags(ctx, direct);
       const session = await ctx.session();
       const tool = session.tool(direct);
       const first = Object.keys(tool.inputSchema.properties ?? {})[0];
       const assigned = positional.length > 0 && first ? { [first]: positional[0] } : {};
-      return { tool: tool.name, data: await session.call(tool.name, coerceArguments(tool, toolArguments(ctx, assigned))) };
+      return { tool: tool.name, data: await session.call(tool.name, coerceArguments(tool, toolArguments(ctx, assigned, claimed))) };
     }
     throw new CliError(`unknown command "${ctx.positionals.join(" ")}"`, EXIT.usage, "Run `kanera commands` to list them.");
   }
   const assigned = applyPositionals(match.alias, match.rest);
+  const claimed = await claimSharedFlags(ctx, match.alias.tool);
   const session = await ctx.session();
   const tool = session.tool(match.alias.tool);
-  const args = coerceArguments(tool, toolArguments(ctx, assigned));
+  const args = coerceArguments(tool, toolArguments(ctx, assigned, claimed));
   return { tool: tool.name, data: await session.call(tool.name, args) };
 }
 
@@ -272,7 +295,7 @@ function reportFailure(error: unknown, mode: ReturnType<typeof outputMode>, io: 
         retryAfter: error.retryAfter,
       }
     : error instanceof CliError
-      ? { message: error.message, hint: error.hint, exitCode: error.exitCode }
+      ? { message: error.message, hint: error.hint, exitCode: error.exitCode, details: error.details }
       : { message: error instanceof Error ? error.message : String(error), exitCode: EXIT.failed };
   const text = render(mode, { ok: false, error: failure });
   // Failures go to stderr even in --json mode so a caller redirecting stdout to a file never mixes

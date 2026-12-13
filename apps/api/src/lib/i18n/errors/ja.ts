@@ -23,6 +23,8 @@ export const ja: ErrorCatalog = {
     "GitHub Appはすでにデプロイ環境で設定されています。",
   "GitHub App is configured through the deployment environment":
     "GitHub Appはデプロイ環境で設定されます。",
+  "GitHub App is shared with other organisations and can only be changed through the deployment environment":
+    "GitHub Appは他の組織と共有されているため、デプロイ環境からのみ変更できます。",
   "GitHub App is not configured":
     "GitHub Appが設定されていません。",
   "GitHub App manifest could not be completed":

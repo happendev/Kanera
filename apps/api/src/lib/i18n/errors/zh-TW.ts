@@ -12,6 +12,7 @@ export const zhTW: ErrorCatalog = {
   "Device code is invalid or expired": "設備代碼無效或已過期",
   "GitHub App is already configured through the deployment environment": "GitHub App已經通過部署環境配置完畢",
   "GitHub App is configured through the deployment environment": "GitHub App通過部署環境進行配置",
+  "GitHub App is shared with other organisations and can only be changed through the deployment environment": "GitHub 應用程式與其他組織共用，只能透過部署環境變更",
   "GitHub App is not configured": "GitHub 應用程序未配置",
   "GitHub App manifest could not be completed": "GitHub 應用程序清單無法完成",
   "GitHub App not found": "未找到 GitHub 應用程序",

@@ -1,4 +1,4 @@
-import { COMMAND_ALIASES } from "../aliases.js";
+import { COMMAND_ALIASES, type CommandAlias } from "../aliases.js";
 import type { CommandContext, CommandResult } from "../context.js";
 import { usageError } from "../errors.js";
 import type { JsonSchema, ToolCatalogEntry } from "../tools.js";
@@ -50,13 +50,20 @@ export async function commandsCommand(ctx: CommandContext): Promise<CommandResul
   const tools = filter
     ? session.tools.filter((tool) => tool.name.includes(filter) || tool.description.toLowerCase().includes(filter))
     : session.tools;
+  // An alias belongs in a filtered listing when its own words match or it runs a matching tool.
+  const aliases = filter
+    ? COMMAND_ALIASES.filter((alias) => alias.path.join(" ").includes(filter)
+      || alias.summary.toLowerCase().includes(filter)
+      || tools.some((tool) => tool.name === alias.tool))
+    : COMMAND_ALIASES;
 
   if (ctx.mode === "human") {
-    return { summary: renderHumanCatalog(tools), data: { tools: tools.map((tool) => ({ name: tool.name })) }, raw: renderHumanCatalog(tools) };
+    const text = renderHumanCatalog(aliases, tools, filter);
+    return { summary: text, data: { tools: tools.map((tool) => ({ name: tool.name })) }, raw: text };
   }
   return {
     data: {
-      aliases: COMMAND_ALIASES.map((alias) => ({
+      aliases: aliases.map((alias) => ({
         command: `kanera ${alias.path.join(" ")}`,
         tool: alias.tool,
         summary: alias.summary,
@@ -77,14 +84,20 @@ export async function commandsCommand(ctx: CommandContext): Promise<CommandResul
   };
 }
 
-function renderHumanCatalog(tools: ToolCatalogEntry[]): string {
+function renderHumanCatalog(aliases: CommandAlias[], tools: ToolCatalogEntry[], filter?: string): string {
   const groups = new Map<string, string[]>();
-  for (const alias of COMMAND_ALIASES) {
+  for (const alias of aliases) {
     const lines = groups.get(alias.group) ?? [];
     lines.push(`  kanera ${[...alias.path, ...(alias.positionals ?? []).map((name) => `<${name}>`)].join(" ")}`.padEnd(52) + alias.summary);
     groups.set(alias.group, lines);
   }
   const sections = [...groups].map(([group, lines]) => `${group}\n${lines.join("\n")}`);
+  if (filter) {
+    // The unfiltered footer only counts tools; a filtered listing has to name the ones that matched.
+    if (tools.length === 0) return [...sections, `No tools match "${filter}". Run \`kanera commands\` to list them all.`].join("\n\n");
+    const toolLines = tools.map((tool) => `  kanera call ${tool.name}`.padEnd(52) + (tool.title ?? ""));
+    return [...sections, `Tools matching "${filter}"\n${toolLines.join("\n")}`, "Show one tool's arguments: kanera help <tool>"].join("\n\n");
+  }
   const footer = [
     `${tools.length} tools are callable directly, including every command above:`,
     "  kanera call <tool> [--arg value]",

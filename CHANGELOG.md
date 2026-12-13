@@ -31,6 +31,16 @@ All notable changes to Kanera are documented here.
 - Removing an AI agent connection now stops it at once, even if it was refreshing its sign-in at the same moment.
 - Deleting an attachment a board guest uploaded now removes the file and its inline images, instead of leaving them behind.
 - Board guests from another organisation now see the host's images inside card descriptions and comments, along with images they uploaded themselves.
+- Duplicating, completing, moving or copying a card now shows an error when it fails, instead of the card silently snapping back.
+- One mistyped two-factor code after a lockout has expired no longer locks the account again straight away.
+- Board guests are no longer asked to set up two-factor authentication because of an archived board or a suspended host organisation.
+- Failed push notifications now wait before retrying instead of using up every retry at once.
+- Deleting a list now also removes files that board guests attached to its cards.
+- Self-hosted: an organisation admin can no longer replace or remove a GitHub App that other organisations are already using.
+- Public API: requests signed in with a session are no longer counted twice against the per-address limit, and OAuth clients can authenticate with HTTP Basic when refreshing tokens or polling a device code.
+- MCP: `MCP_TRUST_PROXY` accepts the number of proxies in front of the server, so the client address used for rate limiting can't be forged.
+- CLI: `kanera notes.add_link --url <link>` no longer treats the link as the API address (which sent your API key to that host); `kanera cards.get MKT-42`, flags such as `kanera --json whoami`, `null` to clear a field, filtered `kanera commands` and `kanera doctor --json` all work as documented.
+- SDK: file uploads are never retried automatically (a retry could attach the file twice), `signal` and `timeoutMs` now also apply to card-key lookups, and error messages are no longer empty over HTTP/2.
 - AI agents creating a card with relations, or setting a card's relations, no longer fail with a conflict when they pass an `idempotencyKey`.
 - SDK: `automations.executions()` now pages with `limit`/`offset` and returns the runs as an array (plus a new `iterateExecutions()`); `workspaces.get()` returns labels as `cardLabels`; the `Automation` type describes the real trigger fields; `lists.moveCards()` and `lists.archiveCards()` accept `boardId`, and `moveCards` no longer offers `atTop`, which the API never honoured; `notes.deleteAttachment()`, which the public API never served, is removed. The OpenAPI document now names an attachment's size `byteSize`, as the API returns it.
 

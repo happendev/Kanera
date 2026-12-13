@@ -27,6 +27,9 @@ import { DEFAULT_PUSH_TTL, ensureWebPushReady, handleSubscriptionError, toPushSu
 import { signWebhookPayload } from "./webhook-signing.js";
 
 const MAX_RETRIES = 3;
+// Retries wait 1 then 2 minutes, so a provider or personal endpoint that is briefly down gets a real
+// chance to recover; the sweep would otherwise re-claim a failed row immediately.
+const RETRY_BACKOFF_BASE_MS = 60_000;
 const SWEEP_BATCH_SIZE = 50;
 const SWEEP_INTERVAL_MS = 30_000; // 30 seconds
 const PROCESSING_LEASE_MS = 15 * 60_000; // 15 minutes
@@ -51,6 +54,11 @@ const MAX_PUSH_BODY_LENGTH = 240;
 export function ntfyHeaderText(value: string): string {
   const text = value.replace(/[\r\n]+/g, " ");
   return /^[\x20-\x7e]*$/.test(text) ? text : `=?UTF-8?B?${Buffer.from(text, "utf8").toString("base64")}?=`;
+}
+
+// `retries` is the attempt count after the failure just recorded (1-based).
+function retryAt(now: Date, retries: number): Date {
+  return new Date(now.getTime() + 2 ** Math.max(0, retries - 1) * RETRY_BACKOFF_BASE_MS);
 }
 
 export interface PushQueueDeps {
@@ -454,6 +462,7 @@ async function processPushQueueRow({ db, log }: PushQueueDeps, row: PushQueue): 
         status: PUSH_QUEUE_STATUS.queued,
         payload: { ...(row.payload as PushQueuePayload), targetSubscriptionIds: result.failedSubscriptionIds },
         retries: row.retries + 1,
+        nextAttemptAt: retryAt(now, row.retries + 1),
         sentAt: result.delivered > 0 ? now : row.sentAt,
         lastError: deliveryError,
         processingLeaseExpiresAt: null,
@@ -485,12 +494,14 @@ async function processPushQueueRow({ db, log }: PushQueueDeps, row: PushQueue): 
     const lastError = row.channel === "webPush"
       ? Error.isError(err) ? err.message : String(err)
       : personalDeliveryError(err);
+    const failedAt = new Date();
     await db.update(pushQueue).set({
       status: retries >= MAX_RETRIES ? PUSH_QUEUE_STATUS.error : PUSH_QUEUE_STATUS.queued,
       retries,
+      nextAttemptAt: retryAt(failedAt, retries),
       lastError,
       processingLeaseExpiresAt: null,
-      updatedAt: new Date(),
+      updatedAt: failedAt,
     }).where(eq(pushQueue.id, row.id));
     outcome = retries >= MAX_RETRIES ? "error" : "retry";
     if (row.channel === "webPush") {
@@ -544,7 +555,7 @@ async function claimQueuedPushes(db: Db): Promise<PushQueue[]> {
       .where(and(
         lt(pushQueue.retries, MAX_RETRIES),
         or(
-          eq(pushQueue.status, PUSH_QUEUE_STATUS.queued),
+          and(eq(pushQueue.status, PUSH_QUEUE_STATUS.queued), lte(pushQueue.nextAttemptAt, now)),
           and(
             eq(pushQueue.status, PUSH_QUEUE_STATUS.immediate),
             or(isNull(pushQueue.processingLeaseExpiresAt), lte(pushQueue.processingLeaseExpiresAt, now)),

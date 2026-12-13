@@ -6,6 +6,7 @@ import { db } from "../../db.js";
 import { env } from "../../env.js";
 import { AppError, notFound, tooManyRequests } from "../../lib/errors.js";
 import { sendInternalAgentFeedbackNotification } from "../../lib/internal-notification-emails.js";
+import { assertAgentAccessAllowed } from "../../lib/mcp-policy.js";
 import { applyRateLimitHeaders, FixedWindowRateLimiter } from "../../lib/rate-limit.js";
 
 // Each report is an email to the team, so an agent stuck in a retry loop must not flood the inbox.
@@ -33,6 +34,9 @@ export async function agentFeedbackRoutes(app: FastifyInstance, options: { send?
   app.post("/feedback", async (req, reply) => {
     if (env.KANERA_DEPLOYMENT_MODE !== "hosted") throw notFound("feedback reporting is only available on Kanera Cloud");
     const body = dto.reportAgentFeedbackBody.parse(req.body);
+    // An organisation that turned AI agent access off refuses its members' agents on every route,
+    // this one included: the report names the organisation and is sent on the agent's say-so.
+    assertAgentAccessAllowed(req.auth);
 
     limiter ??= new FixedWindowRateLimiter();
     const limit = await limiter.check(`agent-feedback:${req.auth.sub}`, FEEDBACK_POLICY);

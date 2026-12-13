@@ -58,6 +58,21 @@ void test("shell strings are coerced by the schema, not by how they look", () =>
   assert.deepEqual(coerceToSchema({ limit: "5" }, { type: "object", properties: { limit: { type: "number" } } }), { limit: 5 });
 });
 
+void test("the text null clears a nullable field and stays text where null is not allowed", () => {
+  // `kanera remind MKT-42 null` and `--changes.dueDate null`: the shell can only send the word.
+  const nullableString = { anyOf: [{ type: "string" }, { type: "null" }] };
+  assert.equal(coerceToSchema("null", nullableString), null);
+  assert.equal(coerceToSchema("null", { type: ["integer", "null"] }), null);
+  // An array member must not wrap the word as a one-element list before null is considered.
+  assert.equal(coerceToSchema("null", { anyOf: [{ type: "array", items: { type: "string" } }, { type: "null" }] }), null);
+  assert.deepEqual(
+    coerceToSchema({ dueDate: "null" }, { type: "object", properties: { dueDate: { $ref: "#/$defs/date" } }, $defs: { date: nullableString } }),
+    { dueDate: null },
+  );
+  assert.equal(coerceToSchema("null", { type: "string" }), "null");
+  assert.equal(coerceToSchema("friday", nullableString), "friday");
+});
+
 void test("tool arguments reject unknown and missing top-level fields as usage errors", async () => {
   const session = await openToolSession({
     apiKey: "kanera_u_offline_catalog_probe",

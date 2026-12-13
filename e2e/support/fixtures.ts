@@ -1,6 +1,6 @@
 import { execFile } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { mkdir, writeFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { promisify } from "node:util";
 import { test as base, expect, type APIRequestContext, type BrowserContext, type Page } from "@playwright/test";
@@ -9,7 +9,10 @@ import { contextDefaults, TEST_PASSWORD, users, webOrigin, type TestUser } from 
 type LoginResult = { status: string; accessToken?: string };
 
 type Fixtures = {
-  accounts: void;
+  accounts: {
+    /** Removes an organisation the test created (with its own accounts and work) in teardown. */
+    removeWithTest: (clientId: string) => void;
+  };
   workspaceOptions: { boardName?: string; lists?: { name: string; inProgress?: boolean }[] };
   /** An empty workspace owned by this test, removed even when an assertion fails. */
   testWorkspace: {
@@ -28,6 +31,11 @@ type Fixtures = {
   apiAs: (user: TestUser) => Promise<APIRequestContext>;
   /** A name unique to this test and repeat, so `--repeat-each` and shared titles never collide. */
   uniqueName: (label: string) => string;
+  /**
+   * Creates a brand-new account and organisation through the signup form and stops at onboarding.
+   * Returns the email, for API calls made as that account. The organisation is removed in teardown.
+   */
+  signUp: (page: Page, name: string) => Promise<string>;
   runtimeGuard: RuntimeGuard;
 };
 
@@ -78,10 +86,17 @@ export const test = base.extend<Fixtures>({
     const run = (action: string) => promisify(execFile)("pnpm", ["--filter", "@kanera/api", "exec", "tsx", "src/scripts/e2e-accounts.ts", action, manifestPath], {
       cwd: path.resolve(__dirname, "../.."), timeout: 30_000,
     });
+    // Organisations created through signup during the test. Deleting them also removes accounts
+    // anchored there, which includes everyone who joined through one of their invites.
+    const created: string[] = [];
     try {
       await run("create");
-      await use();
+      await use({ removeWithTest: (clientId) => { created.push(clientId); } });
     } finally {
+      if (created.length > 0) {
+        const manifest = JSON.parse(await readFile(manifestPath, "utf8")) as { clientIds: string[] };
+        await writeFile(manifestPath, JSON.stringify({ ...manifest, clientIds: [...manifest.clientIds, ...created] }));
+      }
       await run("delete");
     }
   }, { auto: true }],
@@ -124,8 +139,9 @@ export const test = base.extend<Fixtures>({
         },
       });
     } finally {
+      // Soft, so a failed cleanup is reported alongside a setup failure above instead of replacing it.
       const removed = await api.delete(`/api/workspaces/${workspace.id}`, { data: { confirmationName: name } });
-      expect(removed.ok(), await removed.text()).toBe(true);
+      expect.soft(removed.ok(), await removed.text()).toBe(true);
     }
   },
   runtimeGuard: [
@@ -191,6 +207,23 @@ export const test = base.extend<Fixtures>({
       return session;
     });
     for (const client of clients) await client.dispose();
+  },
+
+  signUp: async ({ accounts }, use) => {
+    await use(async (page, name) => {
+      const email = `${name.toLowerCase().replace(/[^a-z0-9]+/g, "-")}@kanera.test`;
+      await page.goto("/signup");
+      await page.locator("#dn").fill(name);
+      await page.locator("#email").fill(email);
+      await page.locator("#password").fill(TEST_PASSWORD);
+      const signedUp = page.waitForResponse((response) => response.request().method() === "POST" && new URL(response.url()).pathname === "/api/auth/signup");
+      await page.locator("form").getByRole("button", { name: "Continue" }).click();
+      const response = await signedUp;
+      expect(response.ok(), await response.text()).toBe(true);
+      accounts.removeWithTest(((await response.json()) as { user: { clientId: string } }).user.clientId);
+      await expect(page).toHaveURL(/\/onboarding/);
+      return email;
+    });
   },
 
   uniqueName: async ({}, use, testInfo) => {

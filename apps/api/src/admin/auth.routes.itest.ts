@@ -80,6 +80,18 @@ void test("POST /admin/auth/login locks an admin for five minutes after five fai
   assert.equal(admin!.lockedUntil, null);
 });
 
+void test("POST /admin/auth/login starts a fresh failure window once a lock lapses", async () => {
+  const app = await buildAdminIntegrationServer();
+  await createAdmin("lapsed@test.local", "correct-password");
+  await db.update(adminUsers).set({ failedLoginAttempts: 5, lockedUntil: new Date(Date.now() - 1) }).where(eq(adminUsers.email, "lapsed@test.local"));
+
+  const typo = await app.inject({ method: "POST", url: "/admin/auth/login", remoteAddress: "198.51.100.13", payload: { email: "lapsed@test.local", password: "wrong-password" } });
+  assert.equal(typo.statusCode, 401);
+  const [admin] = await db.select({ failedLoginAttempts: adminUsers.failedLoginAttempts, lockedUntil: adminUsers.lockedUntil }).from(adminUsers).where(eq(adminUsers.email, "lapsed@test.local"));
+  assert.equal(admin!.failedLoginAttempts, 1);
+  assert.equal(admin!.lockedUntil, null);
+});
+
 void test("POST /admin/auth/login rate-limits one IP across different emails", async () => {
   const app = await buildAdminIntegrationServer();
   const remoteAddress = "198.51.100.20";

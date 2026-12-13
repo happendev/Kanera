@@ -80,7 +80,7 @@ export type { KaneraClientOptions, Query, QueryValue, RequestOptions } from "./c
 export { KaneraApiError, KaneraConnectionError, isKaneraApiError } from "./errors.js";
 export {
   createCardReferenceResolver, isCardReference, parseCardUrl, resolveCardReference,
-  type CanonicalCardReference,
+  type CanonicalCardReference, type ResolveCardOptions,
 } from "./card-reference.js";
 export { paginateCursor, paginateOffset, type PageIterator } from "./pagination.js";
 export type { CallOptions, ResourceContext } from "./resources/base.js";

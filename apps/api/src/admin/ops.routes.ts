@@ -15,7 +15,7 @@ import {
   type EmailQueueStatus,
   type PushQueueStatus,
 } from "@kanera/shared/schema";
-import { and, asc, desc, eq, ilike, isNull, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, ilike, inArray, isNull, or, sql } from "drizzle-orm";
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import { db } from "../db.js";
 import { badRequest, notFound } from "../lib/errors.js";
@@ -269,13 +269,17 @@ export async function adminOpsRoutes(app: FastifyInstance) {
     const [current] = await db.select({ status: pushQueue.status }).from(pushQueue).where(eq(pushQueue.id, id)).limit(1);
     if (!current) throw notFound("push notification not found");
     if (current.status !== PUSH_QUEUE_STATUS.error) throw badRequest("only failed push notifications can be retried");
-    await db.update(pushQueue).set({
+    // Every queue mutation repeats its status check in the UPDATE: a worker can move the row between
+    // the read above and this write, and an admin action must not overwrite that newer outcome.
+    const res = await db.update(pushQueue).set({
       status: PUSH_QUEUE_STATUS.queued,
       retries: 0,
+      nextAttemptAt: new Date(),
       lastError: null,
       processingLeaseExpiresAt: null,
       updatedAt: new Date(),
-    }).where(eq(pushQueue.id, id));
+    }).where(and(eq(pushQueue.id, id), eq(pushQueue.status, PUSH_QUEUE_STATUS.error))).returning({ id: pushQueue.id });
+    if (!res.length) throw badRequest("only failed push notifications can be retried");
     await auditQueue(req, "queue.push.retry", "push_queue", id);
     return { ok: true };
   });
@@ -287,12 +291,13 @@ export async function adminOpsRoutes(app: FastifyInstance) {
     if (current.status !== PUSH_QUEUE_STATUS.queued && current.status !== PUSH_QUEUE_STATUS.immediate) {
       throw badRequest("only pending push notifications can be cancelled");
     }
-    await db.update(pushQueue).set({
+    const res = await db.update(pushQueue).set({
       status: PUSH_QUEUE_STATUS.cancelled,
       lastError: "cancelled by admin",
       processingLeaseExpiresAt: null,
       updatedAt: new Date(),
-    }).where(eq(pushQueue.id, id));
+    }).where(and(eq(pushQueue.id, id), inArray(pushQueue.status, [PUSH_QUEUE_STATUS.queued, PUSH_QUEUE_STATUS.immediate]))).returning({ id: pushQueue.id });
+    if (!res.length) throw badRequest("only pending push notifications can be cancelled");
     await auditQueue(req, "queue.push.cancel", "push_queue", id);
     return { ok: true };
   });
@@ -339,9 +344,9 @@ export async function adminOpsRoutes(app: FastifyInstance) {
     const res = await db
       .update(emailQueue)
       .set({ status: EMAIL_QUEUE_STATUS.queued, retries: 0, nextAttemptAt: new Date(), processingLeaseExpiresAt: null, lastError: null, updatedAt: new Date() })
-      .where(eq(emailQueue.id, id))
+      .where(and(eq(emailQueue.id, id), eq(emailQueue.status, EMAIL_QUEUE_STATUS.error)))
       .returning({ id: emailQueue.id });
-    if (!res.length) throw notFound("email not found");
+    if (!res.length) throw badRequest("only failed emails can be retried");
     await auditQueue(req, "queue.email.retry", "email_queue", id);
     return { ok: true };
   });
@@ -355,9 +360,9 @@ export async function adminOpsRoutes(app: FastifyInstance) {
     const res = await db
       .update(emailQueue)
       .set({ status: EMAIL_QUEUE_STATUS.error, processingLeaseExpiresAt: null, lastError: "cancelled by admin", updatedAt: new Date() })
-      .where(eq(emailQueue.id, id))
+      .where(and(eq(emailQueue.id, id), inArray(emailQueue.status, [EMAIL_QUEUE_STATUS.queued, EMAIL_QUEUE_STATUS.immediate])))
       .returning({ id: emailQueue.id });
-    if (!res.length) throw notFound("email not found");
+    if (!res.length) throw badRequest("only pending emails can be cancelled");
     await auditQueue(req, "queue.email.cancel", "email_queue", id);
     return { ok: true };
   });
@@ -403,9 +408,9 @@ export async function adminOpsRoutes(app: FastifyInstance) {
     const res = await db
       .update(webhookDeliveries)
       .set({ status: "queued", attempts: 0, nextAttemptAt: new Date(), lastError: null, updatedAt: new Date() })
-      .where(eq(webhookDeliveries.id, id))
+      .where(and(eq(webhookDeliveries.id, id), eq(webhookDeliveries.status, "failed")))
       .returning({ id: webhookDeliveries.id });
-    if (!res.length) throw notFound("delivery not found");
+    if (!res.length) throw badRequest("only failed webhook deliveries can be retried");
     await auditQueue(req, "queue.webhook.retry", "webhook_deliveries", id);
     return { ok: true };
   });
@@ -418,9 +423,9 @@ export async function adminOpsRoutes(app: FastifyInstance) {
     const res = await db
       .update(webhookDeliveries)
       .set({ status: "failed", lastError: "cancelled by admin", updatedAt: new Date() })
-      .where(eq(webhookDeliveries.id, id))
+      .where(and(eq(webhookDeliveries.id, id), inArray(webhookDeliveries.status, ["queued", "delivering"])))
       .returning({ id: webhookDeliveries.id });
-    if (!res.length) throw notFound("delivery not found");
+    if (!res.length) throw badRequest("only pending webhook deliveries can be cancelled");
     await auditQueue(req, "queue.webhook.cancel", "webhook_deliveries", id);
     return { ok: true };
   });
@@ -471,9 +476,9 @@ export async function adminOpsRoutes(app: FastifyInstance) {
     const res = await db
       .update(eventOutbox)
       .set({ processingLeaseExpiresAt: null, lastError: null, updatedAt: new Date() })
-      .where(eq(eventOutbox.id, id))
+      .where(and(eq(eventOutbox.id, id), or(eq(eventOutbox.realtimeDispatched, false), eq(eventOutbox.webhooksEnqueued, false))))
       .returning({ id: eventOutbox.id });
-    if (!res.length) throw notFound("outbox event not found");
+    if (!res.length) throw badRequest("only pending outbox events can be retried");
     await auditQueue(req, "queue.outbox.retry", "event_outbox", id);
     return { ok: true };
   });
@@ -488,9 +493,9 @@ export async function adminOpsRoutes(app: FastifyInstance) {
     const res = await db
       .update(eventOutbox)
       .set({ realtimeDispatched: true, webhooksEnqueued: true, lastError: "cancelled by admin", processingLeaseExpiresAt: null, updatedAt: new Date() })
-      .where(eq(eventOutbox.id, id))
+      .where(and(eq(eventOutbox.id, id), or(eq(eventOutbox.realtimeDispatched, false), eq(eventOutbox.webhooksEnqueued, false))))
       .returning({ id: eventOutbox.id });
-    if (!res.length) throw notFound("outbox event not found");
+    if (!res.length) throw badRequest("only pending outbox events can be cancelled");
     await auditQueue(req, "queue.outbox.cancel", "event_outbox", id);
     return { ok: true };
   });

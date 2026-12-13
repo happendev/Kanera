@@ -81,7 +81,8 @@ through the browser or integration transport.
 | `pageAs("marcus", { beforeSignIn })` | A second signed-in user in their own context, closed automatically. `beforeSignIn` installs routes, such as `SocketLink`, before the app loads. |
 | `apiAs("amelia")` | Authenticated app-API client for setup that is not the subject of the test. Paths start with `/api/`. Reused per user within the test; disposed afterward. Browser sessions still authenticate independently. |
 | `uniqueName("E2E card")` | Names that are unique per test and per repeat, so `--repeat-each` and shared titles never collide. |
-| `accounts` (automatic) | Fresh Amelia (owner), Marcus (admin), Priya (member), and Maya (external owner), with two organisations and empty home workspaces. Teardown removes these organisations and their identities, including work created outside `testWorkspace`. |
+| `accounts` (automatic) | Fresh Amelia (owner), Marcus (admin), Priya (member), and Maya (external owner), with two organisations and empty home workspaces. Teardown removes these organisations and their identities, including work created outside `testWorkspace`, plus any organisation passed to `accounts.removeWithTest(clientId)`. |
+| `signUp(page, name)` | Creates an account and organisation through the signup form, stops at onboarding and returns the email. Teardown removes that organisation, with everyone who joined it through an invite. |
 | `testWorkspace` | An empty workspace/board with Backlog, Wishlist, In Progress and Done, accessible to Amelia, Marcus and Priya. Includes `addBoard(name)`; teardown deletes the workspace even after an assertion failure. |
 | `runtimeGuard` (automatic) | Fails the test on an uncaught page error, a `console.error`, or any HTTP 5xx seen by any tracked page. |
 
@@ -94,7 +95,8 @@ Test identities are defined in `support/env.ts`, independently of demo accounts.
 test-only password `Abc12345`. `apps/api/src/scripts/e2e-accounts.ts` provisions them directly in the
 fixed isolated database; it rejects other database destinations. Each test retains an `accounts.json`
 manifest for diagnosis. Empty home workspaces prevent ordinary logins from entering onboarding;
-signup tests still create their own accounts through the application.
+signup tests still create their own accounts through the application, using `signUp` (or
+`accounts.removeWithTest` for an API signup) so those organisations do not outlive the test.
 
 - `amelia`: owner.
 - `marcus`: admin.

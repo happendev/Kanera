@@ -629,6 +629,16 @@ describe("BoardState realtime regressions", () => {
     expect(state.assigneeIdsForCard("card-1")).toEqual(["board-user"]);
   });
 
+  it("drops a deleted workspace label from every card's assignments", () => {
+    const socket = new SocketStub();
+    state.setCardLabels("card-1", ["label-gone", "label-kept"]);
+    bridge.attach(socket.asSocket(), "board-1");
+
+    socket.trigger(SERVER_EVENTS.CARD_LABEL_DELETED, { workspaceId: "workspace-1", labelId: "label-gone" });
+
+    expect(state.labelIdsForCard("card-1")).toEqual(["label-kept"]);
+  });
+
   it("applies custom field value set and clear events to board and list card state", () => {
     const socket = new SocketStub();
     state.customFields.set([createCustomField()]);

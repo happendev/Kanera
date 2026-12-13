@@ -7,6 +7,7 @@ import {
   boards,
   cardAssignees,
   cards,
+  clients,
   lists,
   workspaceMembers,
   workspaces,
@@ -14,6 +15,7 @@ import {
 import type { WorkPrioritiesResponse } from "@kanera/shared/dto";
 import { eq } from "drizzle-orm";
 import { db } from "./db.js";
+import { env } from "./env.js";
 import { buildPublicApiServer } from "./public-api-server.js";
 import { buildIntegrationServer, testUploadsDir } from "./test/integration.js";
 import { insertTestUsers } from "./test/user-fixtures.js";
@@ -100,6 +102,62 @@ void test("the MCP delegation endpoint is IP-limited only for callers without th
     assert.equal((await delegate("wrong-secret")).statusCode, 429, "secret guessing stays IP-limited");
   } finally {
     await publicApi.close();
+  }
+});
+
+void test("session-JWT requests count once against the IP limit", async () => {
+  const app = await buildIntegrationServer();
+  const owner = await signupOwner(app, { orgName: "Session Limit Co", email: `session-limit-${randomUUID()}@example.com`, displayName: "Owner" });
+  const publicApi = await buildPublicApiServer({
+    enableWebhookDeliveryScheduler: false,
+    logger: false,
+    rateLimit: { apiKeyLimitPerMinute: 100, ipLimitPerMinute: 2, uploadLimitPerMinute: 100, windowMs: 60_000 },
+    uploadsDir: testUploadsDir("test-public-uploads"),
+  });
+  const list = () => publicApi.inject({ method: "GET", url: "/api/v1/workspaces", headers: owner.auth });
+  try {
+    // Charged before and again after authentication, the second request would already be the
+    // limit's third hit and the documented allowance would silently halve.
+    for (let i = 0; i < 2; i += 1) {
+      const allowed = await list();
+      assert.equal(allowed.statusCode, 200, `request ${i + 1}: ${allowed.body}`);
+      assert.equal(allowed.headers["ratelimit-limit"], "2");
+    }
+    assert.equal((await list()).statusCode, 429);
+  } finally {
+    await publicApi.close();
+  }
+});
+
+void test("a request the credential ceiling refuses is not also charged to its organisation", async () => {
+  const previousMode = env.KANERA_DEPLOYMENT_MODE;
+  env.KANERA_DEPLOYMENT_MODE = "hosted";
+  const app = await buildIntegrationServer();
+  const owner = await signupOwner(app, { orgName: "Ceiling Co", email: `ceiling-${randomUUID()}@example.com`, displayName: "Owner" });
+  await db.update(clients).set({ plan: "free", billingStatus: "none" }).where(eq(clients.id, owner.user.clientId));
+  const keyRes = await app.inject({ method: "POST", url: "/me/api-keys", headers: owner.auth, payload: { label: "Ceiling" } });
+  assert.equal(keyRes.statusCode, 201, keyRes.body);
+  const headers = { authorization: `Bearer ${keyRes.json<{ secret: string }>().secret}` };
+  const publicApi = await buildPublicApiServer({
+    enableWebhookDeliveryScheduler: false,
+    logger: false,
+    // The upload ceiling (1/min) refuses the second upload; the Free organisation allows 2/min.
+    rateLimit: { apiKeyLimitPerSecond: 100, apiKeyLimitPerMinute: 100, freeUserLimitPerSecond: 100, freeUserLimitPerMinute: 2, ipLimitPerMinute: 100, uploadLimitPerMinute: 1, queueSize: 0, windowMs: 60_000 },
+    uploadsDir: testUploadsDir("test-public-uploads"),
+  });
+  const upload = () => publicApi.inject({ method: "POST", url: `/api/v1/cards/${randomUUID()}/attachments`, headers });
+  try {
+    // Resolves no organisation, so the after-the-fact safety net charges the default one: 1 of 2.
+    assert.notEqual((await upload()).statusCode, 429);
+    const refused = await upload();
+    assert.equal(refused.statusCode, 429);
+    assert.doesNotMatch(refused.body, /Free plan/, "refused by the upload ceiling, not the organisation");
+    // Only the request that ran counts toward the organisation, so a listing still fits: 2 of 2.
+    const listing = await publicApi.inject({ method: "GET", url: "/api/v1/workspaces", headers });
+    assert.equal(listing.statusCode, 200, listing.body);
+  } finally {
+    await publicApi.close();
+    env.KANERA_DEPLOYMENT_MODE = previousMode;
   }
 });
 

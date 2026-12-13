@@ -103,16 +103,25 @@ async function pendingPurgeClientIds(): Promise<string[]> {
 
 async function withDemoResetLock<T>(run: () => Promise<T>): Promise<T> {
   const connection = await pool.connect();
+  let locked = false;
+  let unlockError: Error | undefined;
   try {
     const result = await connection.query<{ locked: boolean }>(
       "select pg_try_advisory_lock(hashtext($1)) as locked",
       [DEMO_RESET_LOCK_NAME],
     );
-    if (!result.rows[0]?.locked) throw conflict("a demo reset is already running");
+    locked = result.rows[0]?.locked === true;
+    if (!locked) throw conflict("a demo reset is already running");
     return await run();
   } finally {
-    await connection.query("select pg_advisory_unlock(hashtext($1))", [DEMO_RESET_LOCK_NAME]).catch(() => undefined);
-    connection.release();
+    if (locked) {
+      await connection.query("select pg_advisory_unlock(hashtext($1))", [DEMO_RESET_LOCK_NAME]).catch((err: unknown) => {
+        unlockError = err instanceof Error ? err : new Error("demo reset unlock failed");
+      });
+    }
+    // The advisory lock belongs to the session. A connection whose unlock failed may still hold it,
+    // so destroy it rather than return it to the pool, where it would block every later reset.
+    connection.release(unlockError);
   }
 }
 

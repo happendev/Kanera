@@ -38,12 +38,12 @@ export class Runs {
     options: { includeEnded?: boolean; limit?: number } & CallOptions = {},
   ): Promise<{ runs: AgentRun[] }> {
     const { includeEnded, limit, ...call } = options;
-    return this.ctx.http.get(`/api/v1/cards/${await this.ctx.resolveCard(card)}/agent-runs`, { ...call, query: { includeEnded, limit } });
+    return this.ctx.http.get(`/api/v1/cards/${await this.ctx.resolveCard(card, options)}/agent-runs`, { ...call, query: { includeEnded, limit } });
   }
 
   /** Not idempotent; pass `idempotencyKey` if you may retry after an ambiguous failure. */
   async start(card: string, input: StartRunInput, options: CallOptions = {}): Promise<AgentRun> {
-    return this.ctx.http.post<AgentRun>(`/api/v1/cards/${await this.ctx.resolveCard(card)}/agent-runs`, input, options);
+    return this.ctx.http.post<AgentRun>(`/api/v1/cards/${await this.ctx.resolveCard(card, options)}/agent-runs`, input, options);
   }
 
   get(runId: Uuid, options: CallOptions = {}): Promise<AgentRun> {

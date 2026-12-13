@@ -2,6 +2,7 @@ import { environment } from "../../../environments/environment";
 import {
   ChangeDetectionStrategy,
   Component,
+  DestroyRef,
   ViewEncapsulation,
   computed,
   effect,
@@ -938,6 +939,10 @@ export class DescriptionViewerComponent {
   }
 
   constructor() {
+    inject(DestroyRef).onDestroy(() => {
+      if (this.copyResetTimer !== null) window.clearTimeout(this.copyResetTimer);
+    });
+
     effect(() => {
       const theme = this.diagramTheme();
       const rendered = untracked(() => this.renderedDiagrams());

@@ -19,7 +19,7 @@ import type { OnInit } from "@angular/core";
       place-items: center;
       align-content: center;
       gap: 8px;
-      min-height: 100vh;
+      min-height: 100dvh;
       padding: 24px;
       color: var(--text);
       text-align: center;

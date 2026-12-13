@@ -94,17 +94,18 @@ export async function adminAuthRoutes(app: FastifyInstance, deps: AdminAuthRoute
     if (!row || !passwordOk) {
       if (row) {
         const now = new Date();
-        if (row.lockedUntil) {
-          await db.update(adminUsers).set({ failedLoginAttempts: 0, lockedUntil: null }).where(eq(adminUsers.id, row.id));
-        }
-        // Increment in SQL so concurrent failures cannot overwrite one another and bypass the threshold.
-        const [failed] = await db.update(adminUsers).set({
-          failedLoginAttempts: sql`${adminUsers.failedLoginAttempts} + 1`,
+        // One statement, so concurrent failures cannot interleave a reset with an increment and
+        // bypass the threshold. A lapsed lock starts a fresh window instead of re-locking at once.
+        const lockExpired = sql`(${adminUsers.lockedUntil} is not null and ${adminUsers.lockedUntil} <= ${now}::timestamptz)`;
+        const attempts = sql<number>`(case when ${lockExpired} then 1 else ${adminUsers.failedLoginAttempts} + 1 end)`;
+        await db.update(adminUsers).set({
+          failedLoginAttempts: attempts,
+          lockedUntil: sql`case
+            when ${attempts} >= ${MAX_FAILED_LOGIN_ATTEMPTS} then ${new Date(now.getTime() + ADMIN_LOGIN_LOCK_MS)}::timestamptz
+            when ${lockExpired} then null
+            else ${adminUsers.lockedUntil} end`,
           updatedAt: now,
-        }).where(eq(adminUsers.id, row.id)).returning({ attempts: adminUsers.failedLoginAttempts });
-        if (failed && failed.attempts >= MAX_FAILED_LOGIN_ATTEMPTS) {
-          await db.update(adminUsers).set({ lockedUntil: new Date(now.getTime() + ADMIN_LOGIN_LOCK_MS) }).where(eq(adminUsers.id, row.id));
-        }
+        }).where(eq(adminUsers.id, row.id));
       }
       throw unauthorized("invalid credentials");
     }

@@ -280,7 +280,7 @@ class PreviewTooLargeError extends Error {}
     :host {
       display: block;
       width: 100vw;
-      height: 100vh;
+      height: 100dvh;
       box-sizing: border-box;
     }
 
@@ -495,7 +495,7 @@ class PreviewTooLargeError extends Error {}
 
     .lb-pdf {
       width: min(1200px, calc(100vw - 48px));
-      height: calc(100vh - 150px);
+      height: calc(100dvh - 150px);
       border: 0;
       border-radius: var(--radius-sm);
       background: #fff;
@@ -510,7 +510,7 @@ class PreviewTooLargeError extends Error {}
 
     .lb-markdown {
       width: min(960px, calc(100vw - 48px));
-      height: calc(100vh - 150px);
+      height: calc(100dvh - 150px);
       padding: clamp(24px, 5vw, 64px);
       box-sizing: border-box;
       overflow: auto;

@@ -73,7 +73,7 @@ for (const surface of ["board", "global work"] as const) {
   // Global Work reaches the same optimistic move path as the board; its plain rollback case would
   // repeat the board's, so it keeps only the races against a teammate's newer move.
   for (const outcome of surface === "board" ? OUTCOMES : OUTCOMES.filter((candidate) => candidate.teammateMoves)) {
-    test(`on the ${surface}, ${outcome.name}`, async ({ page, testWorkspace, signIn, apiAs, runtimeGuard, uniqueName }, testInfo) => {
+    test(`on the ${surface}, ${outcome.name}`, async ({ page, testWorkspace, signIn, apiAs, uniqueName }, testInfo) => {
       const api = await apiAs("amelia");
       const teammate = await apiAs("marcus");
       const me = await json<{ id?: string; user?: { id: string } }>(await api.get("/api/me"));
@@ -116,11 +116,9 @@ for (const surface of ["board", "global work"] as const) {
       const server = await json<{ card: { listId: string } }>(await api.get(`/api/cards/${card.id}/detail`));
       expect(server.card.listId).toBe(testWorkspace.lists.get(outcome.settlesIn));
       if (outcome.request === "fails") {
-        // A rejected move reaches the page as an unhandled rejection; expect exactly that one here,
-        // so any other runtime problem still fails the test.
-        const rejected = runtimeGuard.problems.filter((problem) => problem.includes("ApiError: api 409"));
-        expect(rejected).toHaveLength(1);
-        runtimeGuard.problems.splice(runtimeGuard.problems.indexOf(rejected[0]!), 1);
+        // The rejected move is reported to the user with the server's reason; it must not escape as
+        // an unhandled rejection (runtimeGuard fails the test on any page error).
+        await expect(page.locator('.toast[data-variant="error"]').filter({ hasText: "Move rejected" })).toBeVisible();
       }
       await page.screenshot({ path: testInfo.outputPath(`${surface.replace(" ", "-")}-${outcome.request.replace(" ", "-")}${outcome.teammateMoves ? "" : "-alone"}.png`) });
     });
@@ -160,6 +158,6 @@ test("a disconnected board and Global Work converge on a public API edit after r
     await work.screenshot({ path: testInfo.outputPath("global-work-reconnected.png") });
   } finally {
     await publicApi.dispose();
-    expect((await api.delete(`/api/me/api-keys/${key.id}`)).ok()).toBe(true);
+    expect.soft((await api.delete(`/api/me/api-keys/${key.id}`)).ok()).toBe(true);
   }
 });

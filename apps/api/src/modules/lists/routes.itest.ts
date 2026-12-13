@@ -1,12 +1,15 @@
 import "../../test/setup.integration.js";
 import { insertTestNotifications } from "../../test/notification-fixtures.js";
-import { ACTIVITY_ACTION, NOTIFICATION_REASON, activityEvents, boardMembers, boardSeparators, boards, cardAssignees, cards, eventOutbox, lists, notifications } from "@kanera/shared/schema";
+import { ACTIVITY_ACTION, NOTIFICATION_REASON, activityEvents, boardMembers, boardSeparators, boards, cardAssignees, cardAttachments, cards, eventOutbox, lists, notifications } from "@kanera/shared/schema";
 import { and, asc, eq, inArray, isNull } from "drizzle-orm";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { db } from "../../db.js";
 import { buildIntegrationServer } from "../../test/integration.js";
 import { signupOwner } from "../../test/api-fixtures.js";
+import { holdWorkspaceGraphLock } from "../../test/graph-lock.js";
+import { unsignedMediaUrl } from "../../lib/media-keys.js";
+import { getStorageForClient } from "../../lib/storage/index.js";
 
 // Emits are fire-and-forget (emitToBoard -> void publishRealtimeEvent), so the
 // outbox rows land after the HTTP response. Poll until the expected count appears.
@@ -451,4 +454,109 @@ void test("reordering a list with tied positions still applies the requested ord
   assert.equal(new Set(rows.map((row) => row.position)).size, 3, "positions are distinct after the reorder");
 
   await app.close();
+});
+
+async function seedMergeWorkspace(seed: string) {
+  const app = await buildIntegrationServer();
+  const owner = await signupOwner(app, { seed });
+  const created = await app.inject({ method: "POST", url: "/workspaces", headers: owner.auth, payload: { name: "Delivery" } });
+  assert.equal(created.statusCode, 201, created.body);
+  const workspace = created.json<{ id: string }>();
+  const [board] = await db.insert(boards).values({ workspaceId: workspace.id, name: "Board", position: "1000.0000000000" }).returning();
+  assert.ok(board);
+  return { app, owner, workspace, board };
+}
+
+/**
+ * Failure mode: positions for a whole-list move were computed before the transaction took any lock,
+ * so two merges into the same list both read the same head and minted the same positions.
+ */
+void test("concurrent whole-list moves into one list never mint the same position", async () => {
+  const { app, owner, workspace, board } = await seedMergeWorkspace("concurrent-merge");
+  const [sourceA, sourceB, target] = await db.insert(lists).values([
+    { workspaceId: workspace.id, name: "Source A", position: "1000.0000000000" },
+    { workspaceId: workspace.id, name: "Source B", position: "2000.0000000000" },
+    { workspaceId: workspace.id, name: "Target", position: "3000.0000000000" },
+  ]).returning();
+  assert.ok(sourceA && sourceB && target);
+  await db.insert(cards).values([
+    { listId: sourceA.id, boardId: board.id, title: "A1", position: "1000.0000000000", createdById: owner.user.id },
+    { listId: sourceA.id, boardId: board.id, title: "A2", position: "2000.0000000000", createdById: owner.user.id },
+    { listId: sourceB.id, boardId: board.id, title: "B1", position: "1000.0000000000", createdById: owner.user.id },
+    { listId: sourceB.id, boardId: board.id, title: "B2", position: "2000.0000000000", createdById: owner.user.id },
+    { listId: target.id, boardId: board.id, title: "T1", position: "1000.0000000000", createdById: owner.user.id },
+  ]);
+
+  // Hold the graph lock so both requests have done everything they do before it when released.
+  const lock = await holdWorkspaceGraphLock(workspace.id);
+  let responses: Awaited<ReturnType<typeof app.inject>>[];
+  try {
+    const pending = Promise.all([sourceA, sourceB].map((source) => app.inject({
+      method: "POST",
+      url: `/lists/${source.id}/cards/move`,
+      headers: owner.auth,
+      payload: { targetListId: target.id },
+    })));
+    await lock.waitForWaiters(2);
+    await lock.release();
+    responses = await pending;
+  } catch (error) {
+    await lock.release().catch(() => undefined);
+    throw error;
+  }
+  for (const response of responses) assert.equal(response.statusCode, 200, response.body);
+
+  const merged = await db.select({ title: cards.title, position: cards.position }).from(cards)
+    .where(eq(cards.listId, target.id)).orderBy(asc(cards.position));
+  assert.equal(merged.length, 5);
+  assert.equal(new Set(merged.map((card) => card.position)).size, 5, `positions collide: ${JSON.stringify(merged)}`);
+  assert.equal(merged.at(-1)?.title, "T1", "both merges land above the existing head");
+});
+
+/**
+ * Failure modes: attachment bytes were deleted before the list delete's transaction (so a delete
+ * that waits, fails or rolls back has already destroyed files its surviving rows point at), and
+ * from the deleting user's storage rather than the uploader's, leaking a cross-org guest's bytes.
+ */
+void test("deleting a list removes attachment bytes after commit, each from its uploader's storage", async () => {
+  const { app, owner, workspace, board } = await seedMergeWorkspace("list-delete-files");
+  const guestOrg = await signupOwner(app, { seed: "list-delete-files-guest" });
+  const [list] = await db.insert(lists).values({ workspaceId: workspace.id, name: "Doomed", position: "1000.0000000000" }).returning();
+  assert.ok(list);
+  const [card] = await db.insert(cards).values({ listId: list.id, boardId: board.id, title: "Has files", position: "1000.0000000000", createdById: owner.user.id }).returning();
+  assert.ok(card);
+
+  const hostClientId = owner.user.clientId;
+  const guestClientId = guestOrg.user.clientId;
+  const hostStorage = await getStorageForClient(hostClientId);
+  const guestStorage = await getStorageForClient(guestClientId);
+  const hostKey = `attachments/${card.id}/host.txt`;
+  const hostThumbKey = `attachments/${card.id}/host-thumb.txt`;
+  const guestKey = `attachments/${card.id}/guest.txt`;
+  await hostStorage.put(hostKey, Buffer.from("host"), "text/plain");
+  await hostStorage.put(hostThumbKey, Buffer.from("thumb"), "text/plain");
+  await guestStorage.put(guestKey, Buffer.from("guest"), "text/plain");
+  // The row is charged to the host organisation either way; only the URL names where the bytes live.
+  await db.insert(cardAttachments).values([
+    { cardId: card.id, clientId: hostClientId, uploadedById: owner.user.id, fileName: "host.txt", mimeType: "text/plain", byteSize: 4, fileKey: hostKey, url: unsignedMediaUrl(hostClientId, hostKey)!, thumbnailFileKey: hostThumbKey },
+    { cardId: card.id, clientId: hostClientId, uploadedById: guestOrg.user.id, fileName: "guest.txt", mimeType: "text/plain", byteSize: 5, fileKey: guestKey, url: unsignedMediaUrl(guestClientId, guestKey)! },
+  ]);
+  const exists = async (storage: typeof hostStorage, key: string) => storage.get(key).then(() => true, () => false);
+
+  const lock = await holdWorkspaceGraphLock(workspace.id);
+  let deleted: Awaited<ReturnType<typeof app.inject>>;
+  try {
+    const pending = app.inject({ method: "DELETE", url: `/lists/${list.id}`, headers: owner.auth });
+    await lock.waitForWaiters(1);
+    assert.ok(await exists(hostStorage, hostKey), "bytes survive while the delete has not committed");
+    await lock.release();
+    deleted = await pending;
+  } catch (error) {
+    await lock.release().catch(() => undefined);
+    throw error;
+  }
+  assert.equal(deleted.statusCode, 204, deleted.body);
+  assert.equal(await exists(hostStorage, hostKey), false, "host upload deleted");
+  assert.equal(await exists(hostStorage, hostThumbKey), false, "host thumbnail deleted");
+  assert.equal(await exists(guestStorage, guestKey), false, "guest upload deleted from the guest's own storage");
 });

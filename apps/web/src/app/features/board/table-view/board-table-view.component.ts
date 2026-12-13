@@ -25,7 +25,7 @@ import type { WorkTablePresentation } from "@kanera/shared/dto";
 import { CARD_TITLE_MAX_LENGTH, CUSTOM_FIELD_TEXT_MAX_LENGTH, CUSTOM_FIELD_URL_MAX_LENGTH } from "@kanera/shared/card-value-limits";
 import type { WireCustomFieldOption } from "@kanera/shared/events";
 import type { CardCustomFieldValue } from "@kanera/shared/schema";
-import { ApiClient } from "../../../core/api/api.client";
+import { ApiClient, apiErrorMessage } from "../../../core/api/api.client";
 import { downloadTextFile } from "../../../core/browser/download";
 import { NotificationsService } from "../../../core/notifications/notifications.service";
 import { unreadMarkLabel } from "../../../core/notifications/unread-mark";
@@ -1707,7 +1707,12 @@ export class BoardTableViewComponent implements OnDestroy {
     // Ordering and grouping visibly jump on latency, so the store applies the move optimistically
     // and then sends it. Replacement-array custom fields also settle through the store so rapid
     // picker gestures build on the last acknowledged value while realtime delivery catches up.
-    await this.cardStore.moveCardToList(card.id, listId);
+    try {
+      await this.cardStore.moveCardToList(card.id, listId);
+    } catch (error) {
+      // The store has already restored the row; say why instead of leaving a silent snap-back.
+      this.toasts.error(apiErrorMessage(error, $localize`:Toast when moving a card to another list fails:Couldn't move the card. Try again.`));
+    }
   }
 
   async toggleAssignee(card: AnyCard, userId: string) {

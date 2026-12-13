@@ -1,5 +1,5 @@
 import "../../test/setup.integration.js";
-import { githubAppInstallations } from "@kanera/shared/schema";
+import { githubApp, githubAppInstallations } from "@kanera/shared/schema";
 import { eq } from "drizzle-orm";
 import assert from "node:assert/strict";
 import { generateKeyPairSync } from "node:crypto";
@@ -7,6 +7,7 @@ import { afterEach, test } from "node:test";
 import { db } from "../../db.js";
 import { env } from "../../env.js";
 import { buildIntegrationServer } from "../../test/integration.js";
+import { encryptSecret } from "../../lib/secrets.js";
 
 type GitHubInstallationResponse = {
   accountLogin: string;
@@ -354,4 +355,54 @@ void test("hosted mode still blocks GitHub App credential bootstrap routes", asy
     headers: { authorization: `Bearer ${owner.accessToken}` },
   });
   assert.equal(forgetApp.statusCode, 400);
+});
+
+/**
+ * Failure mode (self-hosted): the manifest app is one row for the whole deployment, yet any
+ * organisation's admin could overwrite or forget it, breaking every other organisation's installation
+ * or swapping in an App they own on GitHub.
+ */
+void test("self-hosted: an organisation admin cannot replace or forget an app other organisations use", async () => {
+  const app = await buildIntegrationServer();
+  const user = await signupOwner(app, "selfhost-github-user@example.com");
+  const other = await signupOwner(app, "selfhost-github-other@example.com");
+  env.KANERA_DEPLOYMENT_MODE = "self_hosted";
+  env.GITHUB_APP_ID = undefined;
+  env.GITHUB_APP_SLUG = undefined;
+  env.GITHUB_APP_PRIVATE_KEY = undefined;
+  env.GITHUB_APP_CLIENT_ID = undefined;
+  env.GITHUB_APP_CLIENT_SECRET = undefined;
+  globalThis.fetch = (async () => new Response(null, { status: 500 })) as typeof fetch;
+
+  await db.insert(githubApp).values({
+    encryptedAppId: encryptSecret("3906152"),
+    appSlug: "kanera-selfhost",
+    encryptedPrivateKey: encryptSecret("not-a-real-key"),
+  });
+  await db.insert(githubAppInstallations).values({
+    clientId: user.user.clientId,
+    installationId: "12345",
+    accountLogin: "acme",
+    accountType: "Organization",
+    repositorySelection: "all",
+  });
+
+  const asOther = { authorization: `Bearer ${other.accessToken}` };
+  const start = await app.inject({ method: "POST", url: "/clients/me/github-app/manifest", headers: asOther, payload: { accountLogin: "intruder" } });
+  assert.equal(start.statusCode, 403, start.body);
+  const complete = await app.inject({
+    method: "POST",
+    url: "/clients/me/github-app/manifest/complete",
+    headers: asOther,
+    payload: { code: "manifest-code", state: `${other.user.clientId}:state` },
+  });
+  assert.equal(complete.statusCode, 403, complete.body);
+  const forget = await app.inject({ method: "DELETE", url: "/clients/me/github-app", headers: asOther });
+  assert.equal(forget.statusCode, 403, forget.body);
+  const [kept] = await db.select({ appSlug: githubApp.appSlug }).from(githubApp);
+  assert.equal(kept?.appSlug, "kanera-selfhost", "the shared app is untouched");
+
+  // The only organisation using it may still forget it.
+  const ownForget = await app.inject({ method: "DELETE", url: "/clients/me/github-app", headers: { authorization: `Bearer ${user.accessToken}` } });
+  assert.equal(ownForget.statusCode, 204, ownForget.body);
 });

@@ -17,6 +17,7 @@ export const ERROR_MESSAGES = [
   "Device code is invalid or expired",
   "GitHub App is already configured through the deployment environment",
   "GitHub App is configured through the deployment environment",
+  "GitHub App is shared with other organisations and can only be changed through the deployment environment",
   "GitHub App is not configured",
   "GitHub App manifest could not be completed",
   "GitHub App not found",

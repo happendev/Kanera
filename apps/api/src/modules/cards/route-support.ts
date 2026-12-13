@@ -175,6 +175,7 @@ export async function emitCreatedItemTrees(
   }
 }
 
+// A head insert has no lower neighbour, so `between` always leaves a full step: no rebalance needed.
 export async function topPositionForList(boardId: string, listId: string, tx: Tx = db): Promise<string> {
   return (await positionForLaneInsert({ boardId, listId, afterItem: null, tx })).position;
 }

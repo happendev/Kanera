@@ -198,12 +198,13 @@ async function processEvent(event: EventOutbox, endpoints: WebhookEndpoint[] | u
     // Persist realtimeDispatched on its own, immediately after the broadcast, so that if the webhook
     // enqueue below throws, a later retry resumes at webhook enqueue and never rebroadcasts. The
     // final "both flags done" write is batched once per drain by the caller, not per event.
+    // The lease stays held: webhook enqueue below is still this drain's work, and clearing it here
+    // would let another dispatcher claim the half-processed row and enqueue the same webhooks.
     await db
       .update(eventOutbox)
       .set({
         realtimeDispatched: true,
         lastError: null,
-        processingLeaseExpiresAt: null,
         updatedAt: new Date(),
       })
       .where(eq(eventOutbox.id, event.id));

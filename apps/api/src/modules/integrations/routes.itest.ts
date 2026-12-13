@@ -1,6 +1,6 @@
 import { outboundHttpClient } from "../../lib/outbound-http.js";
 import "../../test/setup.integration.js";
-import { customFields, webhookEndpoints } from "@kanera/shared/schema";
+import { customFields, supportSessions, webhookEndpoints, workspaceApiKeys } from "@kanera/shared/schema";
 import { eq } from "drizzle-orm";
 import assert from "node:assert/strict";
 import { test } from "node:test";
@@ -8,6 +8,7 @@ import { db } from "../../db.js";
 import { buildIntegrationServer } from "../../test/integration.js";
 import { decryptSecret } from "../../lib/secrets.js";
 import { signupOwner } from "../../test/api-fixtures.js";
+import { createAdmin } from "../../test/admin-fixtures.js";
 
 type WorkspaceResponse = { id: string };
 
@@ -99,4 +100,49 @@ void test("workspace admins can configure chat destinations without exposing cre
     payload: { eventTypes: ["priority_changed"], priorityFieldId: null },
   });
   assert.equal(invalidPriority.statusCode, 400);
+});
+
+/**
+ * Failure mode: a support session minted a workspace API key or an agent connection, leaving a
+ * long-lived secret behind after the session ended.
+ */
+void test("only a person's own session can mint workspace keys and agent connections", async () => {
+  const app = await buildIntegrationServer();
+  const owner = await signupOwner(app, { seed: "credential-minting" });
+  const created = await app.inject({ method: "POST", url: "/workspaces", headers: owner.auth, payload: { name: "Ops" } });
+  assert.equal(created.statusCode, 201, created.body);
+  const workspaceId = created.json<{ id: string }>().id;
+
+  const adminKey = await app.inject({ method: "POST", url: `/workspaces/${workspaceId}/api-keys`, headers: owner.auth, payload: { name: "Admin key", scope: "admin" } });
+  assert.equal(adminKey.statusCode, 201, adminKey.body);
+
+  const adminId = await createAdmin("ops@example.test", "admin-password");
+  const [session] = await db.insert(supportSessions).values({
+    adminUserId: adminId,
+    adminEmail: "ops@example.test",
+    targetClientId: owner.user.clientId,
+    targetOrgName: owner.orgName,
+    targetUserId: owner.user.id,
+    targetUserEmail: owner.email,
+    reason: "help set up",
+    expiresAt: new Date(Date.now() + 60 * 60_000),
+  }).returning();
+  assert.ok(session);
+  const supportToken = app.jwt.sign({
+    sub: owner.user.id,
+    cid: owner.user.clientId,
+    role: "owner",
+    authKind: "support",
+    support: { sessionId: session.id, byAdminId: adminId, byEmail: "ops@example.test" },
+  });
+  const support = { authorization: `Bearer ${supportToken}` };
+  const sessionWorks = await app.inject({ method: "GET", url: `/workspaces/${workspaceId}/api-keys`, headers: support });
+  assert.equal(sessionWorks.statusCode, 200, sessionWorks.body);
+
+  for (const url of [`/workspaces/${workspaceId}/api-keys`, `/workspaces/${workspaceId}/agent-connections`]) {
+    const refused = await app.inject({ method: "POST", url, headers: support, payload: { name: "Outlives the session", scope: "write" } });
+    assert.equal(refused.statusCode, 403, `${url}: ${refused.body}`);
+  }
+  const keys = await db.select({ name: workspaceApiKeys.name }).from(workspaceApiKeys).where(eq(workspaceApiKeys.workspaceId, workspaceId));
+  assert.deepEqual(keys.map((key) => key.name), ["Admin key"]);
 });

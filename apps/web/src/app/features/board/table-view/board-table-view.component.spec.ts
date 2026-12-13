@@ -4,6 +4,7 @@ import type { CardCustomFieldValue, CustomField } from "@kanera/shared/schema";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiClient } from "../../../core/api/api.client";
 import { NotificationsService } from "../../../core/notifications/notifications.service";
+import { ToastService } from "../../../shared/toast.service";
 import { BoardMenuCoordinator } from "../board-menu-coordinator.service";
 import { BoardState } from "../board-state";
 import type { AnyCard, AnyList } from "./table-view.types";
@@ -515,8 +516,11 @@ describe("BoardTableViewComponent", () => {
   it("restores the original status and position when the optimistic status request fails", async () => {
     api.post.mockRejectedValueOnce(new Error("no access"));
     const component = fixture().componentInstance;
+    const toastError = vi.spyOn(TestBed.inject(ToastService), "error");
 
-    await expect(component.setListForCard(card("card-1"), "list-2")).rejects.toThrow("no access");
+    // The failure is reported, not left as an unhandled rejection from the status picker.
+    await component.setListForCard(card("card-1"), "list-2");
+    expect(toastError).toHaveBeenCalledWith("Couldn't move the card. Try again.");
     expect(state.moveCard).toHaveBeenNthCalledWith(1, "card-1", "list-2", "2000.0000000000");
     // The rollback restores the card's own clock rather than re-deriving one.
     expect(state.moveCard).toHaveBeenNthCalledWith(2, "card-1", "list-1", "1000.0000000000", expect.objectContaining({ inProgressSince: null }));

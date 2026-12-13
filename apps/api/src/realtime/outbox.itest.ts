@@ -242,6 +242,46 @@ void test("outbox retry does not rebroadcast after webhook enqueue fails", async
   }
 });
 
+void test("a second dispatcher cannot claim a row while its webhook enqueue is still running", async () => {
+  const app = await buildIntegrationServer();
+  const { accessToken } = await signupOwner(app, { orgName: "Acme", email: "owner@example.com", displayName: "Owner" });
+  const wsCreated = await app.inject({
+    method: "POST",
+    url: "/workspaces",
+    headers: { authorization: `Bearer ${accessToken}` },
+    payload: { name: "Lease" },
+  });
+  assert.equal(wsCreated.statusCode, 201);
+  const [board] = await db
+    .insert(boards)
+    .values({ workspaceId: wsCreated.json<{ id: string }>().id, name: "Roadmap", position: "1000.0000000000" })
+    .returning();
+  const event = await publishRealtimeEvent("board", board!.id, "card:deleted", { boardId: board!.id, cardId: crypto.randomUUID() });
+  assert.ok(event);
+
+  let enqueueCalls = 0;
+  let concurrentProcessed: number | null = null;
+  const restoreDependencies = setRealtimeOutboxDependenciesForTests({
+    broadcastToBoard: () => true,
+    enqueueWebhookDeliveriesForOutboxEvent: async () => {
+      enqueueCalls += 1;
+      // Another app process drains while this one is between broadcast and webhook enqueue.
+      if (concurrentProcessed === null) concurrentProcessed = (await processRealtimeOutbox({ limit: 10 })).processed;
+    },
+  });
+  try {
+    await processRealtimeOutbox({ limit: 10 });
+  } finally {
+    restoreDependencies();
+  }
+
+  assert.equal(concurrentProcessed, 0);
+  assert.equal(enqueueCalls, 1);
+  const [row] = await db.select().from(eventOutbox).where(eq(eventOutbox.id, event.id));
+  assert.equal(row?.webhooksEnqueued, true);
+  assert.equal(row?.processingLeaseExpiresAt, null);
+});
+
 void test("direct realtime outbox dispatches user and client events without webhooks", async () => {
   const app = await buildIntegrationServer();
 

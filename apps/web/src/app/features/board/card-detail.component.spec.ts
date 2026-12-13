@@ -1176,6 +1176,45 @@ describe("CardDetailComponent realtime regressions", () => {
     expect(api.put).toHaveBeenCalledWith("/cards/card-1/assignees", { userIds: ["user-1", "user-2"] });
   });
 
+  it("reports failed card actions instead of rejecting, and keeps the drawer on a card that did not move", async () => {
+    const fixture = createComponentFixture(CardDetailComponent);
+    fixture.componentRef.setInput("card", createCard());
+    fixture.componentRef.setInput("boardId", "board-1");
+    fixture.componentRef.setInput("customFields", []);
+    fixture.componentRef.setInput("customFieldValues", []);
+    fixture.componentRef.setInput("cardLabels", []);
+    fixture.componentRef.setInput("cardLabelIds", []);
+    fixture.componentRef.setInput("members", []);
+    fixture.componentRef.setInput("assigneeIds", []);
+    fixture.detectChanges();
+    const component = fixture.componentInstance;
+    const closed = vi.fn();
+    component.close.subscribe(closed);
+    const toasts = TestBed.inject(ToastService);
+    const errors = () => toasts.messages().filter((toast) => toast.variant === "error").map((toast) => toast.message);
+    api.patch.mockRejectedValue(new ApiError(500, null));
+    api.post.mockImplementation((path: string) => path === "/cards/completion-warning"
+      ? Promise.resolve({ blockedCardCount: 0 })
+      : Promise.reject(new ApiError(403, { message: "That board is read-only." })));
+
+    await expect(component.toggleCompletion()).resolves.toBeUndefined();
+    expect(component.completionTickedCardId()).toBeNull();
+    expect(component.savingCompletion()).toBe(false);
+
+    await expect(component.duplicateCard()).resolves.toBeUndefined();
+    expect(component.duplicating()).toBe(false);
+    await expect(component.copyToBoard({ boardId: "board-2", listId: "list-2" })).resolves.toBeUndefined();
+    await expect(component.moveToBoard({ boardId: "board-2", listId: "list-2" })).resolves.toBeUndefined();
+
+    expect(closed).not.toHaveBeenCalled();
+    expect(errors()).toEqual([
+      "Couldn't mark the card complete. Try again.",
+      "That board is read-only.",
+      "That board is read-only.",
+      "That board is read-only.",
+    ]);
+  });
+
   it("lets only workspace admins create a label from the picker, then applies it to the card", async () => {
     const created = { id: "label-new", workspaceId: "workspace-1", name: "Urgent", color: null, position: "9" } as WireCardLabel;
     api.post.mockResolvedValue(created);

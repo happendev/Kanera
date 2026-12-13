@@ -669,7 +669,7 @@ function isMarkdownTableWrapperFalsePositive(error: Error): boolean {
     .de-host {
       padding: 10px 12px;
       min-height: 160px;
-      max-height: 60vh;
+      max-height: 60dvh;
       overflow-y: auto;
     }
 

@@ -119,14 +119,22 @@ export async function verifyMfaLoginCode(credential: NonNullable<Awaited<ReturnT
     }
     return true;
   }
-  // Increment in SQL so concurrent failures cannot overwrite one another and slip past the cap.
-  const [row] = await db.update(mfaCredentials)
-    .set({ failedVerifyAttempts: sql`${mfaCredentials.failedVerifyAttempts} + 1`, updatedAt: new Date() })
-    .where(eq(mfaCredentials.id, credential.id))
-    .returning({ attempts: mfaCredentials.failedVerifyAttempts });
-  if (row && row.attempts >= MAX_MFA_ATTEMPTS) {
-    await db.update(mfaCredentials).set({ lockedUntil: new Date(Date.now() + MFA_LOCK_MS) }).where(eq(mfaCredentials.id, credential.id));
-  }
+  // One statement, so concurrent failures cannot overwrite one another and slip past the cap. A lock
+  // that has lapsed starts a fresh window: the counter would otherwise still sit at the cap and the
+  // first typo after the lock expires would lock the credential again.
+  const now = new Date();
+  const lockExpired = sql`(${mfaCredentials.lockedUntil} is not null and ${mfaCredentials.lockedUntil} <= ${now}::timestamptz)`;
+  const attempts = sql<number>`(case when ${lockExpired} then 1 else ${mfaCredentials.failedVerifyAttempts} + 1 end)`;
+  await db.update(mfaCredentials)
+    .set({
+      failedVerifyAttempts: attempts,
+      lockedUntil: sql`case
+        when ${attempts} >= ${MAX_MFA_ATTEMPTS} then ${new Date(now.getTime() + MFA_LOCK_MS)}::timestamptz
+        when ${lockExpired} then null
+        else ${mfaCredentials.lockedUntil} end`,
+      updatedAt: now,
+    })
+    .where(eq(mfaCredentials.id, credential.id));
   return false;
 }
 

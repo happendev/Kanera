@@ -81,6 +81,25 @@ declare module "@fastify/request-context" {
 const REQUEST_ID_HEADER = "x-request-id";
 const DEFAULT_BODY_LIMIT_BYTES = 1024 * 1024;
 const DEFAULT_LOG_LEVEL = env.NODE_ENV === "development" ? "debug" : "info";
+// This process hosts the OAuth token endpoint and the MCP delegation exchange as well as the reused
+// app routes, so it sees refresh tokens, authorization/device codes, client secrets and generated
+// webhook secrets in both camelCase (app DTOs) and snake_case (OAuth form bodies).
+const LOGGER_REDACT_PATHS = [
+  "req.headers.authorization",
+  "req.headers.cookie",
+  "req.headers[\"x-kanera-mcp-secret\"]",
+  "*.secret",
+  "*.token",
+  "*.accessToken",
+  "*.refreshToken",
+  "*.code",
+  "*.generatedWebhookSecret",
+  "*.access_token",
+  "*.refresh_token",
+  "*.device_code",
+  "*.client_secret",
+  "*.code_verifier",
+];
 
 export interface PublicApiRateLimitOptions {
   enabled?: boolean;
@@ -180,7 +199,7 @@ export async function buildPublicApiServer(options: BuildPublicApiServerOptions 
     logger: options.logger ?? {
       level: DEFAULT_LOG_LEVEL,
       ...(env.NODE_ENV === "development" ? { transport: { target: "pino-pretty" } } : {}),
-      redact: { paths: ["req.headers.authorization", "*.secret", "*.token"], censor: "[REDACTED]" },
+      redact: { paths: LOGGER_REDACT_PATHS, censor: "[REDACTED]" },
       mixin() {
         const requestId = requestContext.get("requestId");
         const clientId = requestContext.get("clientId");
@@ -393,10 +412,14 @@ export async function buildPublicApiServer(options: BuildPublicApiServerOptions 
       const apiKeyId = req.auth.apiKeyId;
       const isUpload = req.method === "POST"
         && /^\/api\/v1\/(?:cards|notes)\/[^/]+\/attachments(?:\?|$|\/)/.test(req.url);
-      // Session-JWT callers fall back to the IP bucket, which stays a plain fixed window.
+      // Session-JWT callers are metered by the IP bucket, a plain fixed window, which the pre-auth hook
+      // above has already charged for this request. Charging `ip:` again here would count every
+      // request twice and halve the IP limit. Uploads add their own lower per-IP budget on a
+      // separate key, so ordinary requests do not use it up.
       if (!apiKeyId) {
-        const policy = { limit: isUpload ? rateLimitOptions.uploadLimitPerMinute : rateLimitOptions.apiKeyLimitPerMinute, windowMs: rateLimitOptions.windowMs };
-        if (await checkRateLimit(`ip:${clientIpForRequest(req)}`, policy, reply)) return reply;
+        if (!isUpload) return;
+        const policy = { limit: rateLimitOptions.uploadLimitPerMinute, windowMs: rateLimitOptions.windowMs };
+        if (await checkRateLimit(`ipUpload:${clientIpForRequest(req)}`, policy, reply)) return reply;
         return;
       }
       if (!rateLimiter) return;
@@ -443,7 +466,6 @@ export async function buildPublicApiServer(options: BuildPublicApiServerOptions 
           await reserve(organisationBuckets(clientId, tier));
         },
       };
-      pendingMeters.set(req, meter);
       requestContext.set("apiOrganisationMeter", meter);
 
       const ceiling = meteredBuckets(`apiActor:${actor}`, paidLimits, { kind: "ceiling" }, rateLimitOptions.windowMs);
@@ -458,6 +480,9 @@ export async function buildPublicApiServer(options: BuildPublicApiServerOptions 
         meter.charged.add(meter.defaultClientId);
         await reserve([...ceiling, ...organisationBuckets(meter.defaultClientId, meter.defaultTier)]);
       }
+      // Registered only once the reservation succeeded: a request the ceiling refused never ran, so
+      // the onResponse safety net must not also charge it to the organisation's budget.
+      pendingMeters.set(req, meter);
     });
     api.addHook("onResponse", async (req) => {
       // Safety net for parameterised routes that never resolve an organisation (e.g. personal

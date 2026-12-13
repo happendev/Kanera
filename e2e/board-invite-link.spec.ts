@@ -1,7 +1,7 @@
 import type { BrowserContext } from "@playwright/test";
 import { contextDefaults, TEST_PASSWORD } from "./support/env";
 import { expect, test } from "./support/fixtures";
-import { expectBoardLoaded, openBoard, signUp, skipOnboardingInvite } from "./support/ui";
+import { expectBoardLoaded, openBoard, skipOnboardingInvite } from "./support/ui";
 
 // A brand-new owner opening their board's members menu has nobody in the organisation to add. The
 // menu must offer the next step instead of a dead end: an invite link that grants this board, which
@@ -11,7 +11,7 @@ function emailFor(name: string) {
   return `${name.toLowerCase().replace(/[^a-z0-9]+/g, "-")}@kanera.test`;
 }
 
-test("a board-only owner invites someone by link from the board members menu", async ({ page, browser, runtimeGuard, uniqueName }, testInfo) => {
+test("a board-only owner invites someone by link from the board members menu", async ({ page, browser, runtimeGuard, signUp, uniqueName }, testInfo) => {
   const boardName = uniqueName("E2E link board");
   await signUp(page, uniqueName("E2E link owner"));
   await page.locator(".ob-kind-option").filter({ hasText: "Create a board" }).click();

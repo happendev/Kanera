@@ -126,7 +126,7 @@ export class Work {
   ): Promise<PriorityQueue> {
     const anchor = body.anchor ?? { side: "before" as const, id: null };
     return this.ctx.http.post(`/api/v1/work/priorities/${userId}/cards`, {
-      cardId: await this.ctx.resolveCard(card),
+      cardId: await this.ctx.resolveCard(card, options),
       ...anchorBody(anchor),
     }, options);
   }

@@ -23,6 +23,8 @@ export const es: ErrorCatalog = {
     "La GitHub App ya está configurada en el entorno de despliegue.",
   "GitHub App is configured through the deployment environment":
     "La GitHub App se configura en el entorno de despliegue.",
+  "GitHub App is shared with other organisations and can only be changed through the deployment environment":
+    "La GitHub App la comparten otras organizaciones y solo se puede cambiar desde el entorno de despliegue.",
   "GitHub App is not configured":
     "La GitHub App no está configurada.",
   "GitHub App manifest could not be completed":

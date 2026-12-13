@@ -1,7 +1,7 @@
 import type { BrowserContext } from "@playwright/test";
 import { contextDefaults, TEST_PASSWORD } from "./support/env";
 import { expect, test } from "./support/fixtures";
-import { expectBoardLoaded, openBoard, signUp, skipOnboardingInvite } from "./support/ui";
+import { expectBoardLoaded, openBoard, skipOnboardingInvite } from "./support/ui";
 
 // An account that started with "Create a board" has a standalone board and no workspace. Its owner
 // must still be able to invite someone, and the invite must carry board access: workspace
@@ -11,7 +11,7 @@ function emailFor(name: string) {
   return `${name.toLowerCase().replace(/[^a-z0-9]+/g, "-")}@kanera.test`;
 }
 
-test("a standalone-board owner invites someone onto that board and the newcomer lands with it", async ({ page, browser, runtimeGuard, uniqueName }, testInfo) => {
+test("a standalone-board owner invites someone onto that board and the newcomer lands with it", async ({ page, browser, runtimeGuard, signUp, uniqueName }, testInfo) => {
   const boardName = uniqueName("E2E invited board");
   await signUp(page, uniqueName("E2E board owner"));
   await page.locator(".ob-kind-option").filter({ hasText: "Create a board" }).click();

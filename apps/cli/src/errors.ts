@@ -21,6 +21,8 @@ export class CliError extends Error {
     message: string,
     readonly exitCode: ExitCode = EXIT.failed,
     readonly hint?: string,
+    /** Structured detail for --json and --quiet callers, who should not have to parse the message. */
+    readonly details?: unknown,
   ) {
     super(message);
     this.name = "CliError";

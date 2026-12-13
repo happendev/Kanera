@@ -346,70 +346,81 @@ export async function setupIo(app: FastifyInstance): Promise<IoServer> {
         if (typeof ack === "function") ack(false);
         return;
       }
-      if (isOrgAdmin(claims)) {
-        const [ws] = await db
-          .select({ id: workspaces.id })
-          .from(workspaces)
-          .where(and(eq(workspaces.id, workspaceId), eq(workspaces.clientId, socket.data.clientId)))
+      // Socket.IO does not handle a rejected async listener: a database or presence failure would
+      // surface as an unhandled rejection and leave the client waiting on an ack that never comes.
+      try {
+        if (isOrgAdmin(claims)) {
+          const [ws] = await db
+            .select({ id: workspaces.id })
+            .from(workspaces)
+            .where(and(eq(workspaces.id, workspaceId), eq(workspaces.clientId, socket.data.clientId)))
+            .limit(1);
+          if (ws) {
+            await joinWorkspaceRoom(workspaceId);
+            socket.emit(SERVER_EVENTS.PRESENCE_SNAPSHOT, { workspaceId, onlineUserIds: await presence!.onlineUserIds(workspaceId) });
+            return ack(true);
+          }
+        }
+        const [member] = await db
+          .select({ userId: workspaceMembers.userId })
+          .from(workspaceMembers)
+          .innerJoin(workspaces, eq(workspaces.id, workspaceMembers.workspaceId))
+          .where(and(
+            eq(workspaceMembers.workspaceId, workspaceId),
+            eq(workspaceMembers.userId, socket.data.userId),
+            eq(workspaces.clientId, socket.data.clientId),
+          ))
           .limit(1);
-        if (ws) {
-          await joinWorkspaceRoom(workspaceId);
-          socket.emit(SERVER_EVENTS.PRESENCE_SNAPSHOT, { workspaceId, onlineUserIds: await presence!.onlineUserIds(workspaceId) });
+        if (!member) {
+          const guestBoards = await db
+            .select({ boardId: boards.id })
+            .from(boardMembers)
+            .innerJoin(boards, eq(boards.id, boardMembers.boardId))
+            .innerJoin(workspaces, eq(workspaces.id, boards.workspaceId))
+            .where(and(
+              eq(boards.workspaceId, workspaceId),
+              eq(boardMembers.userId, socket.data.userId),
+              // Memberships in a non-active organisation must switch rather than falling through to
+              // the looser true-guest presence path.
+              notExists(db.select({ id: clientMembers.userId }).from(clientMembers).where(and(
+                eq(clientMembers.clientId, workspaces.clientId),
+                eq(clientMembers.userId, socket.data.userId),
+              ))),
+            ))
+          if (guestBoards.length === 0) return ack(false);
+          // Board guests need workspace-scoped presence for avatars, but not the workspace
+          // event stream. Do not join a workspace-wide room; send a filtered snapshot and
+          // rely on board-room fanout for future visible presence changes.
+          await joinWorkspaceRoom(workspaceId, { includeWorkspaceEvents: false });
+          socket.emit(SERVER_EVENTS.PRESENCE_SNAPSHOT, {
+            workspaceId,
+            onlineUserIds: await visibleGuestOnlineUserIds(workspaceId, guestBoards),
+          });
           return ack(true);
         }
+        await joinWorkspaceRoom(workspaceId);
+        socket.emit(SERVER_EVENTS.PRESENCE_SNAPSHOT, { workspaceId, onlineUserIds: await presence!.onlineUserIds(workspaceId) });
+        ack(true);
+      } catch (err) {
+        app.log.warn({ err, socketId: socket.id, workspaceId }, "failed to join workspace room");
+        ack(false);
       }
-      const [member] = await db
-        .select({ userId: workspaceMembers.userId })
-        .from(workspaceMembers)
-        .innerJoin(workspaces, eq(workspaces.id, workspaceMembers.workspaceId))
-        .where(and(
-          eq(workspaceMembers.workspaceId, workspaceId),
-          eq(workspaceMembers.userId, socket.data.userId),
-          eq(workspaces.clientId, socket.data.clientId),
-        ))
-        .limit(1);
-      if (!member) {
-        const guestBoards = await db
-          .select({ boardId: boards.id })
-          .from(boardMembers)
-          .innerJoin(boards, eq(boards.id, boardMembers.boardId))
-          .innerJoin(workspaces, eq(workspaces.id, boards.workspaceId))
-          .where(and(
-            eq(boards.workspaceId, workspaceId),
-            eq(boardMembers.userId, socket.data.userId),
-            // Memberships in a non-active organisation must switch rather than falling through to
-            // the looser true-guest presence path.
-            notExists(db.select({ id: clientMembers.userId }).from(clientMembers).where(and(
-              eq(clientMembers.clientId, workspaces.clientId),
-              eq(clientMembers.userId, socket.data.userId),
-            ))),
-          ))
-        if (guestBoards.length === 0) return ack(false);
-        // Board guests need workspace-scoped presence for avatars, but not the workspace
-        // event stream. Do not join a workspace-wide room; send a filtered snapshot and
-        // rely on board-room fanout for future visible presence changes.
-        await joinWorkspaceRoom(workspaceId, { includeWorkspaceEvents: false });
-        socket.emit(SERVER_EVENTS.PRESENCE_SNAPSHOT, {
-          workspaceId,
-          onlineUserIds: await visibleGuestOnlineUserIds(workspaceId, guestBoards),
-        });
-        return ack(true);
-      }
-      await joinWorkspaceRoom(workspaceId);
-      socket.emit(SERVER_EVENTS.PRESENCE_SNAPSHOT, { workspaceId, onlineUserIds: await presence!.onlineUserIds(workspaceId) });
-      ack(true);
     });
 
     socket.on(CLIENT_EVENTS.WORKSPACE_LEAVE, async (workspaceId) => {
       if (!dto.uuidParams("workspaceId").safeParse({ workspaceId }).success) {
         return;
       }
-      await socket.leave(`workspace:${workspaceId}`);
-      await socket.leave(boardVisibleWorkspaceRoom(workspaceId));
-      const event = await presence?.markOffline(workspaceId, socket.data.userId, socket.id);
-      if (event) {
-        const payload = await recordPresenceOffline(event);
-        broadcastPresenceToWorkspace(workspaceId, payload);
+      try {
+        await socket.leave(`workspace:${workspaceId}`);
+        await socket.leave(boardVisibleWorkspaceRoom(workspaceId));
+        const event = await presence?.markOffline(workspaceId, socket.data.userId, socket.id);
+        if (event) {
+          const payload = await recordPresenceOffline(event);
+          broadcastPresenceToWorkspace(workspaceId, payload);
+        }
+      } catch (err) {
+        app.log.warn({ err, socketId: socket.id, workspaceId }, "failed to leave workspace room");
       }
     });
 

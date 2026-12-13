@@ -7,7 +7,7 @@
 
 .lb-cdk-panel {
   width: 100vw;
-  height: 100vh;
+  height: 100dvh;
   max-width: 100vw !important;
 }
 
@@ -50,7 +50,7 @@
   left: var(--ap-left, 0);
   z-index: var(--z-panel, 300);
   max-width: var(--ap-max-width, calc(100vw - 24px));
-  max-height: var(--ap-max-height, calc(100vh - 24px));
+  max-height: var(--ap-max-height, calc(100dvh - 24px));
   box-sizing: border-box;
   visibility: hidden;
   overflow: auto;

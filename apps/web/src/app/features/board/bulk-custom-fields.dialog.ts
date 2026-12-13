@@ -204,7 +204,7 @@ function formatFieldNumber(value: number | string): string {
       box-shadow: 0 8px 32px rgba(0, 0, 0, 0.4);
       width: 100%;
       max-width: 460px;
-      max-height: min(80vh, 720px);
+      max-height: min(80dvh, 720px);
       display: flex;
       flex-direction: column;
       animation: slide-in 120ms ease;

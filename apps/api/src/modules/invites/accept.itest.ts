@@ -35,6 +35,21 @@ async function createInvite(
   return response.json<{ token: string }>().token;
 }
 
+/** Failure mode: a suspended or deleted organisation's invite link still previewed its name and workspaces. */
+void test("an invite link of a suspended or deleted organisation no longer previews", async () => {
+  const app = await buildIntegrationServer();
+  const host = await signup(app, "lookup-host@example.com", "Lookup Host");
+  const token = await createInvite(app, host.accessToken, { orgRole: "member" });
+  const lookup = () => app.inject({ method: "GET", url: `/invites/lookup?token=${encodeURIComponent(token)}` });
+  assert.equal((await lookup()).statusCode, 200);
+
+  await db.update(clients).set({ suspendedAt: new Date() }).where(eq(clients.id, host.user.clientId));
+  assert.equal((await lookup()).statusCode, 404, "suspended");
+
+  await db.update(clients).set({ suspendedAt: null, deletedAt: new Date() }).where(eq(clients.id, host.user.clientId));
+  assert.equal((await lookup()).statusCode, 404, "deleted");
+});
+
 void test("an existing owner accepts an organisation invite and can create another independently owned organisation", async () => {
   const app = await buildIntegrationServer();
   const existing = await signup(app, "existing-owner@example.com", "Personal Org");

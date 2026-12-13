@@ -1,5 +1,6 @@
 import { provideZonelessChangeDetection, signal } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
+import { ToastService } from "../../shared/toast.service";
 import { Router } from "@angular/router";
 import type { WireBoardMemberUser, WireCardSummary } from "@kanera/shared/events";
 import type { Board, List } from "@kanera/shared/schema";
@@ -214,7 +215,7 @@ describe("BoardPage", () => {
         { provide: MyPrioritiesService, useValue: { ranksByCardId: priorityRanks.asReadonly() } },
         { provide: AuthService, useValue: { user: signal({ id: "user-1" }) } },
         { provide: Router, useValue: router },
-        { provide: SocketService, useValue: { connect: vi.fn(() => socket.asSocket()), joinWorkspace: vi.fn(() => vi.fn()), online: signal(true), displayedOnline: signal(true), reconnecting: signal(false), accessRefreshing: signal(false) } },
+        { provide: SocketService, useValue: { connect: vi.fn(() => socket.asSocket()), joinWorkspace: vi.fn(() => vi.fn()), joinBoard: vi.fn(() => vi.fn()), online: signal(true), displayedOnline: signal(true), reconnecting: signal(false), accessRefreshing: signal(false) } },
         { provide: OfflineCacheService, useValue: offlineCache },
         { provide: WorkspaceService, useValue: { registerBoards: vi.fn(), removeBoard: vi.fn(), cacheLists: vi.fn(), accentColorForBoard: vi.fn(() => null), setActiveAccentColor: vi.fn(), listsForBoard: vi.fn(() => [list()]) } },
         { provide: AppTitleService, useValue: { set: vi.fn() } },
@@ -380,8 +381,11 @@ describe("BoardPage", () => {
     // The remaining cards stay in their source lists until the preceding move settles.
     expect(state.cards().map((card) => card.listId)).toEqual(["list-3", "list-2", "list-4"]);
     expect(api.post).toHaveBeenCalledTimes(1);
+    const toastError = vi.spyOn(TestBed.inject(ToastService), "error");
     first.resolve({ id: "card-1", listId: "list-3", position: "2000" });
-    await expect(save).rejects.toThrow("offline");
+    // The drop reports the failure instead of leaving an unhandled rejection.
+    await save;
+    expect(toastError).toHaveBeenCalledWith("Couldn't move the card. Try again.");
     expect(api.post).toHaveBeenNthCalledWith(1, "/cards/card-1/move", { listId: "list-3", beforeItem: null });
     expect(api.post).toHaveBeenNthCalledWith(2, "/cards/card-2/move", {
       listId: "list-3", afterItem: { type: "card", id: "card-1" },

@@ -12,6 +12,7 @@ export const nl: ErrorCatalog = {
   "Device code is invalid or expired": "Apparaatcode is ongeldig of verlopen",
   "GitHub App is already configured through the deployment environment": "De GitHub-app is al geconfigureerd via de implementatieomgeving",
   "GitHub App is configured through the deployment environment": "De GitHub-app wordt geconfigureerd via de implementatieomgeving",
+  "GitHub App is shared with other organisations and can only be changed through the deployment environment": "De GitHub-app wordt gedeeld met andere organisaties en kan alleen via de implementatieomgeving worden gewijzigd",
   "GitHub App is not configured": "GitHub-app is niet geconfigureerd",
   "GitHub App manifest could not be completed": "GitHub App-manifest kan niet worden voltooid",
   "GitHub App not found": "GitHub-app niet gevonden",

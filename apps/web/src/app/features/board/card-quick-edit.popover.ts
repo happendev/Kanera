@@ -114,7 +114,7 @@ const SUPPORTS_FIELD_SIZING = typeof CSS !== "undefined" && CSS.supports("field-
     `
     .cqe-panel {
       width: 100%;
-      max-height: var(--ap-max-height, min(640px, calc(100vh - 16px)));
+      max-height: var(--ap-max-height, min(640px, calc(100dvh - 16px)));
       overflow-y: auto;
       padding: 10px;
       display: flex;

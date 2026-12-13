@@ -13,7 +13,7 @@ import type { ReportedInProgressClock } from "./time-in-progress.util";
 import type { BoardExportArchive, DependencyGraphCard, DependencyGraphEdge, DependencyGraphResponse, WorkDoneEventType } from "@kanera/shared/dto";
 import type { Board, BoardRole, BoardSeparator, Card, CardCustomFieldValue, CardLabel, CustomField, List } from "@kanera/shared/schema";
 import { AnalyticsService } from "../../core/analytics/analytics.service";
-import { ApiClient, ApiError } from "../../core/api/api.client";
+import { ApiClient, ApiError, apiErrorMessage } from "../../core/api/api.client";
 import { AuthService } from "../../core/auth/auth.service";
 import { icu } from "../../core/i18n/icu";
 import { appLocale } from "../../core/i18n/locale";
@@ -2452,17 +2452,22 @@ export class BoardPage implements OnDestroy {
     if (!this.state.canEdit()) return;
     const cards = this.bulkSelectedCardIds().has(p.cardId)
       ? this.bulkSelectedCards() : [this.state.cardById(p.cardId)].filter((card) => card !== undefined && card !== null);
-    await this.trackDropWrite(async () => {
-      // Place each card against the preceding card's confirmed position. Preparing
-      // the whole selection up front makes later server positions reshuffle the group.
-      // A failure stops the batch: earlier writes are durable, later cards have not moved, and
-      // sendCardMove restores only the failed card (unless a newer move of it has landed).
-      let next = p;
-      for (const card of cards) {
-        await this.sendDroppedCard({ ...next, cardId: card.id });
-        next = { cardId: card.id, toListId: p.toListId, afterItem: { type: "card", id: card.id } };
-      }
-    });
+    try {
+      await this.trackDropWrite(async () => {
+        // Place each card against the preceding card's confirmed position. Preparing
+        // the whole selection up front makes later server positions reshuffle the group.
+        // A failure stops the batch: earlier writes are durable, later cards have not moved, and
+        // sendCardMove restores only the failed card (unless a newer move of it has landed).
+        let next = p;
+        for (const card of cards) {
+          await this.sendDroppedCard({ ...next, cardId: card.id });
+          next = { cardId: card.id, toListId: p.toListId, afterItem: { type: "card", id: card.id } };
+        }
+      });
+    } catch (error) {
+      this.toasts.error(apiErrorMessage(error, $localize`:Toast when moving a card to another list fails:Couldn't move the card. Try again.`));
+      return;
+    }
     if (cards.length > 1) {
       this.toasts.success(icu($localize`:Toast after dragging several cards:{count, plural, other {# cards moved.}}`, { count: cards.length }), "arrows-transfer-down");
     }

@@ -14,7 +14,7 @@ import type { CardLinkedItemsResponse, CardMirrorStatus, CardRelationCard, CardR
 import { expandWireCard, SERVER_EVENTS, type CardAttachmentRow, type ServerToClientEvents, type WireAgentRun, type WireBoardMemberUser, type WireCard, type WireCardChecklist, type WireCardChecklistItem, type WireCardDetail, type WireCardLabel, type WireCardSummary, type WireChecklistTemplate, type WireCustomFieldOption } from "@kanera/shared/events";
 import { barDurationDays, plannedBar } from "@kanera/shared/schedule";
 import type { CardCustomFieldValue, CardLabel } from "@kanera/shared/schema";
-import { ApiClient, ApiError } from "../../core/api/api.client";
+import { ApiClient, ApiError, apiErrorMessage } from "../../core/api/api.client";
 import { AuthService } from "../../core/auth/auth.service";
 import { STORAGE_KEYS } from "../../core/browser/browser-contracts";
 import { EditorDrafts } from "../../core/browser/editor-drafts";
@@ -729,8 +729,13 @@ export class CardDetailComponent {
     this.moveToListOpen.set(false);
     const card = this.card();
     const position = this.state.positionForCardDrop(card.id, listId, null, undefined);
-    await this.state.sendCardMove(card.id, listId, position, () =>
-      this.api.post<{ id: string; listId: string; position: string } & ReportedInProgressClock>(`/cards/${card.id}/move`, { listId, beforeCardId: null }));
+    try {
+      await this.state.sendCardMove(card.id, listId, position, () =>
+        this.api.post<{ id: string; listId: string; position: string } & ReportedInProgressClock>(`/cards/${card.id}/move`, { listId, beforeCardId: null }));
+    } catch (error) {
+      // sendCardMove has already put the card back; say why instead of leaving a silent snap-back.
+      this.toasts.error(apiErrorMessage(error, $localize`:Toast when moving a card to another list fails:Couldn't move the card. Try again.`));
+    }
   }
 
   toggleActionsMenu() {
@@ -755,6 +760,8 @@ export class CardDetailComponent {
       await this.api.post(`/cards/${this.card().id}/duplicate`, {});
       this.toasts.success($localize`Card duplicated.`, "copy");
       this.actionsMenuOpen.set(false);
+    } catch (error) {
+      this.toasts.error(apiErrorMessage(error, $localize`:Toast when duplicating a card fails:Couldn't duplicate the card. Try again.`));
     } finally {
       this.duplicating.set(false);
     }
@@ -769,11 +776,19 @@ export class CardDetailComponent {
     this.savingCompletion.set(true);
     try {
       if (!await this.completionWarning.allow(!this.card().completedAt, { cardIds: [this.card().id] })) return;
-      if (!this.card().completedAt) this.completionTickedCardId.set(this.card().id);
-      const card = await this.api.patch<WireCard>(`/cards/${this.card().id}/completion`, {
-        completed: !this.card().completedAt,
-      });
-      this.state.updateCard(card);
+      const cardId = this.card().id;
+      const completed = !this.card().completedAt;
+      if (completed) this.completionTickedCardId.set(cardId);
+      try {
+        const card = await this.api.patch<WireCard>(`/cards/${cardId}/completion`, { completed });
+        this.state.updateCard(card);
+      } catch (error) {
+        // Drop the pending tick so a later completion (from anywhere) doesn't replay its draw-in.
+        if (this.completionTickedCardId() === cardId) this.completionTickedCardId.set(null);
+        this.toasts.error(apiErrorMessage(error, completed
+          ? $localize`:Toast when marking a card complete fails:Couldn't mark the card complete. Try again.`
+          : $localize`:Toast when marking a card incomplete fails:Couldn't mark the card incomplete. Try again.`));
+      }
     } finally {
       this.savingCompletion.set(false);
     }
@@ -783,15 +798,25 @@ export class CardDetailComponent {
     if (!this.canEdit()) return;
     this.copyToBoardOpen.set(false);
     this.actionsMenuOpen.set(false);
-    await this.api.post(`/cards/${this.card().id}/duplicate`, { boardId: target.boardId, listId: target.listId });
+    try {
+      await this.api.post(`/cards/${this.card().id}/duplicate`, { boardId: target.boardId, listId: target.listId });
       this.toasts.success($localize`Card copied to the selected board.`, "copy-plus");
+    } catch (error) {
+      this.toasts.error(apiErrorMessage(error, $localize`:Toast when copying a card to another board fails:Couldn't copy the card to that board. Try again.`));
+    }
   }
 
   async moveToBoard(target: BoardPickerPick) {
     if (!this.canEdit() || !this.canMoveToBoard()) return;
     this.moveToBoardOpen.set(false);
     this.actionsMenuOpen.set(false);
-    await this.api.post(`/cards/${this.card().id}/move-to-board`, { boardId: target.boardId });
+    try {
+      await this.api.post(`/cards/${this.card().id}/move-to-board`, { boardId: target.boardId });
+    } catch (error) {
+      // The card stays where it was, so keep the drawer open on it.
+      this.toasts.error(apiErrorMessage(error, $localize`:Toast when moving a card to another board fails:Couldn't move the card to that board. Try again.`));
+      return;
+    }
     this.toasts.success($localize`Card moved to the selected board.`, "arrow-right");
     this.close.emit();
   }

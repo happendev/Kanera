@@ -16,15 +16,6 @@ function emailFor(name: string) {
   return `${name.toLowerCase().replace(/[^a-z0-9]+/g, "-")}@kanera.test`;
 }
 
-async function signUpOwner(page: Page, name: string) {
-  await page.goto("/signup");
-  await page.locator("#dn").fill(name);
-  await page.locator("#email").fill(emailFor(name));
-  await page.locator("#password").fill(TEST_PASSWORD);
-  await page.locator("form").getByRole("button", { name: "Continue" }).click();
-  await expect(page).toHaveURL(/\/onboarding/);
-}
-
 async function createStandaloneBoard(page: Page, boardName: string): Promise<string> {
   await page.locator(".ob-kind-option").filter({ hasText: "Create a board" }).click();
   await page.getByPlaceholder("e.g. Product launch").fill(boardName);
@@ -67,12 +58,12 @@ async function completeEnrollment(page: Page) {
   await expect(page.locator("k-app-shell")).toBeVisible();
 }
 
-test("joining an organisation that requires MFA through an invite withholds the session until enrollment, for new and existing accounts", async ({ page, browser, runtimeGuard, uniqueName }, testInfo) => {
+test("joining an organisation that requires MFA through an invite withholds the session until enrollment, for new and existing accounts", async ({ page, browser, runtimeGuard, signUp, uniqueName }, testInfo) => {
   const ownerName = uniqueName("E2E MFA owner");
   const boardName = uniqueName("E2E MFA board");
-  await signUpOwner(page, ownerName);
+  const ownerEmail = await signUp(page, ownerName);
   const boardId = await createStandaloneBoard(page, boardName);
-  const inviteToken = await requireMfaAndInvite(page, emailFor(ownerName));
+  const inviteToken = await requireMfaAndInvite(page, ownerEmail);
 
   const contexts: BrowserContext[] = [];
   try {
@@ -106,7 +97,7 @@ test("joining an organisation that requires MFA through an invite withholds the 
     runtimeGuard.watchContext(existingContext, "existing");
     const existing = await existingContext.newPage();
     const existingName = uniqueName("E2E MFA existing");
-    await signUpOwner(existing, existingName);
+    await signUp(existing, existingName);
     // A cold load of the invite link must hydrate the session from the refresh cookie and offer
     // Join directly, not the signed-out "Create account / Sign in" actions.
     await existing.goto(`/invite?token=${encodeURIComponent(inviteToken)}`);

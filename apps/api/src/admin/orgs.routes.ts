@@ -1,4 +1,5 @@
 import { dto } from "@kanera/shared";
+import type { AdminOrgDetail } from "@kanera/shared/dto";
 import { boardMembers, boards, cards, clientGuestSeats, clientMembers, clients, users, workspaces } from "@kanera/shared/schema";
 import { and, asc, desc, eq, ilike, isNull, sql } from "drizzle-orm";
 import type { FastifyInstance } from "fastify";
@@ -8,6 +9,8 @@ import { badRequest, notFound } from "../lib/errors.js";
 import { getOrgStorageUsage, isPaidTier } from "../lib/entitlements.js";
 import { withSignedMedia } from "../lib/media-keys.js";
 import { convertClientPlan } from "../lib/plan-conversion.js";
+import { emitToClientDurable } from "../realtime/emit.js";
+import { SERVER_EVENTS } from "@kanera/shared/events";
 import { getEntitlements } from "../lib/tier-limits.js";
 import { writeAdminAudit } from "./audit.js";
 import { requireSuperadmin, iso } from "./helpers.js";
@@ -168,7 +171,7 @@ export async function adminOrgRoutes(app: FastifyInstance) {
     };
   });
 
-  app.get("/orgs/:clientId", async (req) => {
+  app.get("/orgs/:clientId", async (req): Promise<AdminOrgDetail> => {
     const { clientId } = dto.uuidParams("clientId").parse(req.params);
     const org = await loadOrgOr404(clientId);
 
@@ -221,6 +224,9 @@ export async function adminOrgRoutes(app: FastifyInstance) {
       deletedAt: iso(org.deletedAt),
       createdAt: iso(org.createdAt)!,
       memberCount,
+      paidGuestCount,
+      freeGuestCount,
+      usedSeatCount: memberCount + paidGuestCount,
       usage: {
         storageUsedBytes: usage.usedBytes,
         storageQuotaBytes: usage.quotaBytes,
@@ -300,11 +306,14 @@ export async function adminOrgRoutes(app: FastifyInstance) {
       updates.currentPeriodEnd = isPaidTier(target.billingStatus) ? body.currentPeriodEnd : null;
     }
 
+    // Realtime fanout reads committed state and writes outbox rows on its own connection, so it must
+    // wait until the conversion and audit row commit (or roll back) together.
+    const afterCommit: (() => Promise<void>)[] = [];
     await db.transaction(async (tx) => {
       if (body.plan !== undefined || body.billingStatus !== undefined) {
         // Admin overrides must use the same reversible conversion as Stripe. A direct clients-row
         // update can advertise paid access while leaving downgrade-archived resources disabled.
-        await convertClientPlan(clientId, target, tx);
+        await convertClientPlan(clientId, target, tx, env, (publish) => afterCommit.push(publish));
       }
       if (Object.keys(updates).length > 0) {
         await tx.update(clients).set({ ...updates, updatedAt: new Date() }).where(eq(clients.id, clientId));
@@ -317,6 +326,10 @@ export async function adminOrgRoutes(app: FastifyInstance) {
         details: body as Record<string, unknown>,
       });
     });
+    for (const publish of afterCommit) await publish();
+    // Plan, status and quota all feed the tenant's entitlements. Stripe-driven changes announce this
+    // after commit too; without it open sessions keep showing the old limits until they reload.
+    await emitToClientDurable(clientId, SERVER_EVENTS.CLIENT_ENTITLEMENTS_CHANGED, { clientId });
     return { ok: true };
   });
 

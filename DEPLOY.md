@@ -103,7 +103,9 @@ The browser should connect to the `web` service. The main `api` service should
 stay internal. Expose `public-api` only if you want the external integration API.
 Expose `mcp` only if you want remote MCP clients to connect to Kanera over HTTP.
 Its body-size, per-client rate, and HTTP timeout limits are configurable with the `MCP_*` settings
-in `.env.full.example`. Set `MCP_TRUST_PROXY=true` when it is routed through a trusted reverse proxy.
+in `.env.full.example`. Set `MCP_TRUST_PROXY` when it is routed through a trusted reverse proxy; it
+accepts the same values as `API_TRUST_PROXY` (below): prefer the number of proxies in front of it,
+since `true` is only safe when the outermost proxy replaces `X-Forwarded-For`.
 
 ## Replica count
 

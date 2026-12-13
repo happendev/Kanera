@@ -30,7 +30,7 @@ import {
   type CardCompletionWrite,
   type CardLabelsWrite,
 } from "./route-support.js";
-import { type MediaTenants } from "../../lib/media-keys.js";
+import type { MediaTenants } from "../../lib/media-keys.js";
 
 type BoardAccessContext = Awaited<ReturnType<typeof assertBoardAccess>>;
 type Card = typeof cards.$inferSelect;

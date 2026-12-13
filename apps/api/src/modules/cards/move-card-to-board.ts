@@ -76,7 +76,6 @@ export async function moveCardToBoard({
   body: dto.MoveCardToBoardBody;
 }) {
   const id = source.id;
-  const position = await topPositionForList(body.boardId, targetListId);
   const fromBoardId = source.boardId;
   const fromListId = source.listId;
   const prevPosition = source.position;
@@ -110,6 +109,11 @@ export async function moveCardToBoard({
     // Graph lock first: automations below may complete or reopen a blocker, and every write that
     // touches the dependency graph takes this lock before any row, so lock order never inverts.
     await lockWorkspaceRelations(tx, dstCtx.workspaceId);
+    // Then the target list row, like the single and bulk card moves, and only then read the lane
+    // head: read before the locks, a concurrent move to the top of the same list mints the same
+    // position and the two cards tie.
+    await tx.select({ id: lists.id }).from(lists).where(eq(lists.id, targetListId)).for("update").limit(1);
+    const position = await topPositionForList(body.boardId, targetListId, tx);
     const [updatedCard] = await tx
       .update(cards)
       .set({ boardId: body.boardId, listId: targetListId, position, updatedAt: new Date() })
@@ -210,7 +214,7 @@ type MoveCardToBoardResult = Awaited<ReturnType<typeof moveCardToBoard>>;
  * Post-commit fanout for `moveCardToBoard`: the source board sees a deletion, the destination
  * board an arrival followed by the card's checklist, label, assignee and attachment state.
  */
-export async function emitCardMovedToBoard({ auth, result }: { auth: AuthClaims; result: MoveCardToBoardResult }): Promise<void> {
+export async function emitCardMovedToBoard({ result }: { result: MoveCardToBoardResult }): Promise<void> {
   const {
     cardId: id,
     cardTitle,

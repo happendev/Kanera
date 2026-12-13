@@ -11,14 +11,14 @@ import type { FastifyInstance } from "fastify";
 import { db } from "../../db.js";
 import { assertBoardAccess, assertWorkspaceAccess, assignedCardVisibility } from "../../lib/access.js";
 import { recordActivity, recordCoalescedActivity } from "../../lib/activity.js";
-import { deleteAttachmentFiles } from "../../lib/attachment-cleanup.js";
+import { collectCardAttachmentFiles, deleteTenantStorageFiles } from "../../lib/attachment-cleanup.js";
 import { emitAutomationEffects, runCardMoveAutomations, type AutomationEffects } from "../../lib/automations.js";
 import { applyCardArchiveTransition, emitCardArchiveTransition } from "../../lib/card-archive.js";
 import { badRequest, notFound } from "../../lib/errors.js";
 import { between, workspaceNeighbourPositions } from "../../lib/position.js";
 import { rebalanceLists } from "../../lib/rebalance.js";
-import { getStorageForClient } from "../../lib/storage/index.js";
 import { emitToBoard, emitToWorkspace } from "../../realtime/emit.js";
+import { lockCardsForWrite } from "../../lib/card-write-lock.js";
 import { captureBlockedDependents, emitBlockedByCountChanged, emitRelationNeighboursChanged, lockWorkspaceRelations, relationNeighbourIds } from "../../lib/card-relations.js";
 import { requestScheduleRecheckForCards } from "../../lib/schedule-events.js";
 import { emitLaneReordered, reorderLane } from "./reorder-lane.js";
@@ -133,16 +133,16 @@ export async function listRoutes(app: FastifyInstance) {
     const [current] = await db.select().from(lists).where(eq(lists.id, id)).limit(1);
     if (!current) throw notFound();
     const { clientId: workspaceClientId } = await assertWorkspaceAccess(req.auth, current.workspaceId, "admin");
-    const listCards = await db.select({ id: cards.id }).from(cards).where(eq(cards.listId, id));
-    const storage = await getStorageForClient(req.auth.cid);
-    await deleteAttachmentFiles(storage, listCards.map((c) => c.id));
 
     // Cards outside this list blocked by its cards lose those blockers in the cascade. The card set
     // and the snapshot are both read under the graph lock inside the transaction, so a card moved
     // into the list, or a relation added, while this request waited for the lock is seen too.
-    const { handoffs, effects, survivingDependents, neighbours } = await db.transaction(async (tx) => {
+    const { handoffs, effects, survivingDependents, neighbours, attachmentFiles } = await db.transaction(async (tx) => {
       await lockWorkspaceRelations(tx, current.workspaceId);
       const listCardIds = new Set((await tx.select({ id: cards.id }).from(cards).where(eq(cards.listId, id))).map((c) => c.id));
+      // Attachment rows cascade with their cards, so capture the file keys now and delete the bytes
+      // only after commit: a failed or rolled-back delete must not leave rows pointing at nothing.
+      const attachmentFiles = await collectCardAttachmentFiles([...listCardIds], tx);
       const before = await captureBlockedDependents(tx, current.workspaceId, [...listCardIds]);
       const survivingDependents = [...new Set(before.map((row) => row.dependentId))].filter((cardId) => !listCardIds.has(cardId));
       // Every surviving related card loses a row from its Dependencies section.
@@ -152,8 +152,10 @@ export async function listRoutes(app: FastifyInstance) {
       await tx.delete(lists).where(eq(lists.id, id));
       const handoffs = await recordBlockersCleared(tx, { before, actorId: req.auth.sub });
       const effects = await runCardUnblockedAutomations(tx, { handoffs, workspaceId: current.workspaceId, clientId: workspaceClientId, triggerActorId: req.auth.sub });
-      return { handoffs, effects, survivingDependents, neighbours };
+      return { handoffs, effects, survivingDependents, neighbours, attachmentFiles };
     });
+    // Each blob from its own tenant's storage: a cross-org guest's uploads live in their home org.
+    await deleteTenantStorageFiles(attachmentFiles);
     await notifyDependencyHandoffs({ handoffs, mailer: app.mailer, webOrigin: env.WEB_ORIGIN })
       .catch((err: unknown) => req.log.warn({ err }, "failed to send blockers-cleared notifications"));
     await emitAutomationEffects(effects);
@@ -198,47 +200,54 @@ export async function listRoutes(app: FastifyInstance) {
     const [target] = await db.select().from(lists).where(eq(lists.id, body.targetListId)).limit(1);
     if (!target || target.workspaceId !== source.workspaceId) throw badRequest("target list not in same workspace");
 
-    const sourceCards = await db
-      .select({ id: cards.id, boardId: cards.boardId, position: cards.position, completedAt: cards.completedAt })
-      .from(cards)
-      // Board guests may bulk-move cards on their board, but must not mutate cards on other boards
-      // that happen to share this workspace-scoped list.
-      .where(and(
-        eq(cards.listId, id),
-        isNull(cards.archivedAt),
-        body.boardId ? eq(cards.boardId, body.boardId) : undefined,
-        assignedItemsOnly ? assignedCardVisibility(req.auth.sub) : undefined,
-      ))
-      .orderBy(asc(cards.position));
-
-    if (sourceCards.length === 0) return { moved: 0 };
-
-    const [firstInTarget] = await db
-      .select({ position: cards.position })
-      .from(cards)
-      .where(and(eq(cards.listId, body.targetListId), isNull(cards.archivedAt)))
-      .orderBy(asc(cards.position))
-      .limit(1);
-
-    const moves: { id: string; boardId: string; prevPosition: string; position: string; completedAt: Date | null; clock: InProgressClock | null }[] = [];
-    let nextPos: string | null = firstInTarget?.position ?? null;
-    // Card positions are shared by the whole workspace list. Thread a single
-    // insertion cursor so merging lists preserves cross-board priority instead
-    // of minting overlapping per-board positions.
-    for (const card of [...sourceCards].reverse()) {
-      const { position } = between(null, nextPos);
-      // The time-in-progress clock is filled from the trigger's result when the row is written below.
-      moves.push({ id: card.id, boardId: card.boardId, prevPosition: card.position, position, completedAt: card.completedAt, clock: null });
-      nextPos = position;
-    }
-
+    type ListCardMove = { id: string; boardId: string; prevPosition: string; position: string; completedAt: Date | null; clock: InProgressClock | null };
     // Automations run inside the write transaction and their effects are emitted after commit,
     // matching the single- and bulk-card move routes. A whole-list merge is still N list entries,
     // so a "when a card enters this list" rule must fire for each moved card or the same user
     // action behaves differently depending on which entry point performed it.
-    const automationEffects = await db.transaction(async (tx) => {
+    const { moves, automationEffects } = await db.transaction(async (tx) => {
       // Graph lock first, like the card routes: list-entry automations may complete a blocker.
       await lockWorkspaceRelations(tx, source.workspaceId);
+      // Every card mover takes the graph lock, so the source cards and the target's head are read
+      // under it. Read before it, a concurrent move into the same list mints the same head
+      // positions, and a card another request already moved away is dragged back.
+      const sourceCards = await tx
+        .select({ id: cards.id, boardId: cards.boardId, position: cards.position, completedAt: cards.completedAt })
+        .from(cards)
+        // Board guests may bulk-move cards on their board, but must not mutate cards on other boards
+        // that happen to share this workspace-scoped list.
+        .where(and(
+          eq(cards.listId, id),
+          isNull(cards.archivedAt),
+          body.boardId ? eq(cards.boardId, body.boardId) : undefined,
+          assignedItemsOnly ? assignedCardVisibility(req.auth.sub) : undefined,
+        ))
+        .orderBy(asc(cards.position));
+      if (sourceCards.length === 0) return { moves: [] as ListCardMove[], automationEffects: [] as AutomationEffects[] };
+      // Same lock order as the bulk card move: cards, then the target list row.
+      await lockCardsForWrite(tx, sourceCards.map((card) => card.id));
+      await tx.select({ id: lists.id }).from(lists).where(eq(lists.id, body.targetListId)).for("update").limit(1);
+
+      const [firstInTarget] = await tx
+        .select({ position: cards.position })
+        .from(cards)
+        .where(and(eq(cards.listId, body.targetListId), isNull(cards.archivedAt)))
+        .orderBy(asc(cards.position))
+        .limit(1);
+
+      const moves: ListCardMove[] = [];
+      let nextPos: string | null = firstInTarget?.position ?? null;
+      // Card positions are shared by the whole workspace list. Thread a single
+      // insertion cursor so merging lists preserves cross-board priority instead
+      // of minting overlapping per-board positions. Every slot is above the current head
+      // (no lower neighbour), so the gap is always a full step and never needs a rebalance.
+      for (const card of [...sourceCards].reverse()) {
+        const { position } = between(null, nextPos);
+        // The time-in-progress clock is filled from the trigger's result when the row is written below.
+        moves.push({ id: card.id, boardId: card.boardId, prevPosition: card.position, position, completedAt: card.completedAt, clock: null });
+        nextPos = position;
+      }
+
       const collected: AutomationEffects[] = [];
       for (const m of moves) {
         const [written] = await tx.update(cards)
@@ -263,8 +272,9 @@ export async function listRoutes(app: FastifyInstance) {
           triggerActorId: req.auth.sub,
         }));
       }
-      return collected;
+      return { moves, automationEffects: collected };
     });
+    if (moves.length === 0) return { moved: 0 };
 
     await recordActivity(db, {
       boardId: body.boardId ?? null,

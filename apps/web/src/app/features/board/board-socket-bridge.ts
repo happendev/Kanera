@@ -574,6 +574,9 @@ export class BoardSocketBridge {
       [SERVER_EVENTS.CARD_LABEL_DELETED]: ({ workspaceId, labelId }) => {
         if (!isCurrentWorkspace(workspaceId)) return;
         state.cardLabels.update((ls) => ls.filter((l) => l.id !== labelId));
+        // The server cascades the label's assignments without a per-card event. Left behind, they
+        // would ride along in the next label PUT for those cards and keep counting in label filters.
+        state.cardLabelAssignments.update((as) => as.some((a) => a.labelId === labelId) ? as.filter((a) => a.labelId !== labelId) : as);
       },
     };
 

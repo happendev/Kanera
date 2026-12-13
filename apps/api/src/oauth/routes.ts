@@ -174,8 +174,20 @@ function parseBasicAuth(req: FastifyRequest) {
   }
 }
 
+/**
+ * The client a token-endpoint request speaks for. RFC 6749 §2.3.1 lets a confidential client send
+ * its id only in the HTTP Basic header (`client_secret_basic`), so every grant reads it from either
+ * place rather than requiring `client_id` in the body.
+ */
+function requestClientId(req: FastifyRequest, body: Record<string, string>) {
+  return body.client_id ?? parseBasicAuth(req)?.clientId;
+}
+
 async function authenticateConfidentialClient(req: FastifyRequest, body: Record<string, string>) {
   const basic = parseBasicAuth(req);
+  // Grants resolve the client from the body id first (requestClientId). A Basic header naming a
+  // different client would otherwise authenticate one client's secret for another client's grant.
+  if (basic && body.client_id && basic.clientId !== body.client_id) throw unauthorized("invalid client credentials");
   const clientId = basic?.clientId ?? body.client_id;
   const secret = basic?.clientSecret ?? body.client_secret;
   if (!clientId || !secret) throw unauthorized("client authentication required");
@@ -457,7 +469,7 @@ export async function oauthPublicRoutes(app: FastifyInstance) {
 
   app.post("/oauth/device/code", async (req, reply) => {
     const body = z.record(z.string(), z.string()).parse(req.body ?? {});
-    const clientId = body.client_id ?? parseBasicAuth(req)?.clientId;
+    const clientId = requestClientId(req, body);
     if (!clientId) return oauthError(reply, "invalid_client", "client_id is required");
     const client = await findActiveClient(clientId);
     if (!client) return oauthError(reply, "invalid_client", "unknown or revoked OAuth client");
@@ -528,8 +540,9 @@ export async function oauthPublicRoutes(app: FastifyInstance) {
       return oauthError(reply, "invalid_target", body.resource ? "unsupported OAuth resource" : "resource is required");
     }
     if (body.grant_type === DEVICE_GRANT_TYPE) {
-      if (!body.device_code || !body.client_id) return oauthError(reply, "invalid_request", "device_code and client_id are required");
-      const client = await findActiveClient(body.client_id);
+      const clientId = requestClientId(req, body);
+      if (!body.device_code || !clientId) return oauthError(reply, "invalid_request", "device_code and client_id are required");
+      const client = await findActiveClient(clientId);
       if (!client) return oauthError(reply, "invalid_client", "unknown or revoked OAuth client");
       if (client.kind !== "public" || !client.grantTypes.includes(DEVICE_GRANT_TYPE)) {
         return oauthError(reply, "unauthorized_client", "device authorization is not allowed for this client");
@@ -584,7 +597,7 @@ export async function oauthPublicRoutes(app: FastifyInstance) {
       return reply.send(result.tokens);
     }
     if (body.grant_type === "authorization_code") {
-      const client = await activeClient(body.client_id ?? parseBasicAuth(req)?.clientId ?? "");
+      const client = await activeClient(requestClientId(req, body) ?? "");
       // Only interactive (public) clients issue authorization codes; service clients use client_credentials.
       if (client.kind !== "public" || !client.grantTypes.includes("authorization_code")) throw unauthorized("authorization_code is not allowed for this client");
       if (!body.code || !body.redirect_uri || !body.code_verifier) throw badRequest("code, redirect_uri, and code_verifier are required");
@@ -628,7 +641,8 @@ export async function oauthPublicRoutes(app: FastifyInstance) {
       const [old] = await db.select().from(oauthTokens).where(and(eq(oauthTokens.kind, "refresh"), eq(oauthTokens.tokenHash, hashOpaqueToken(body.refresh_token)))).limit(1);
       if (!old) throw unauthorized("invalid refresh token");
       if (old.resource !== resource) return oauthError(reply, "invalid_target", "resource does not match the refresh token");
-      if (!body.client_id || body.client_id !== old.clientId) throw unauthorized("refresh token client mismatch");
+      const clientId = requestClientId(req, body);
+      if (!clientId || clientId !== old.clientId) throw unauthorized("refresh token client mismatch");
       const client = await activeClient(old.clientId);
       if (client.kind !== "public" || !client.grantTypes.includes("refresh_token")) throw unauthorized("refresh_token is not allowed for this client");
       if (client.clientSecretHash) await authenticateConfidentialClient(req, body);

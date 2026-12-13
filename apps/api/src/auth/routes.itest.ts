@@ -5,8 +5,8 @@ import { createMfaChallenge, getMfaCredential, verifyMfaCode } from "./mfa.js";
 import sharp from "sharp";
 import { getStorageForClient } from "../lib/storage/index.js";
 import { storageKeyFromMediaUrl } from "../lib/media-keys.js";
-import { eq, isNull } from "drizzle-orm";
-import { boardMembers, boards, clients, mfaCredentials, passwordResetTokens, refreshTokens, userAcquisitions, users, workspaces } from "@kanera/shared/schema";
+import { and, eq, isNull } from "drizzle-orm";
+import { boardMembers, boards, clients, eventOutbox, mfaCredentials, passwordResetTokens, refreshTokens, userAcquisitions, users, workspaces } from "@kanera/shared/schema";
 import { db } from "../db.js";
 import { env } from "../env.js";
 import { buildIntegrationServer } from "../test/integration.js";
@@ -198,6 +198,27 @@ void test("a guest must enroll when a board's host organisation requires MFA", a
 
   const enrollment = await app.inject({ method: "POST", url: "/auth/mfa/required/enroll", payload: { challengeToken: body.challengeToken } });
   assert.equal(enrollment.statusCode, 200);
+});
+
+void test("a host organisation's MFA policy stops applying once the guest's board there is unreachable", async () => {
+  const { app, userId } = await signupAndCookie();
+  const [host] = await db.insert(clients).values({ name: "Secure Host", requireMfa: true }).returning({ id: clients.id });
+  const [workspace] = await db.insert(workspaces).values({ clientId: host!.id, name: "Secure Workspace" }).returning({ id: workspaces.id });
+  const [board] = await db.insert(boards).values({ workspaceId: workspace!.id, name: "Guest Board", position: "1000.0000000000" }).returning({ id: boards.id });
+  await db.insert(boardMembers).values({ boardId: board!.id, userId });
+  const loginStatus = async () => (await app.inject({ method: "POST", url: "/auth/login", payload: { email: "owner@example.com", password: "Abc12345" } })).json<{ status: string }>().status;
+
+  for (const [label, block, restore] of [
+    ["archived board", () => db.update(boards).set({ archivedAt: new Date() }).where(eq(boards.id, board!.id)), () => db.update(boards).set({ archivedAt: null }).where(eq(boards.id, board!.id))],
+    ["archived workspace", () => db.update(workspaces).set({ archivedAt: new Date() }).where(eq(workspaces.id, workspace!.id)), () => db.update(workspaces).set({ archivedAt: null }).where(eq(workspaces.id, workspace!.id))],
+    ["suspended host", () => db.update(clients).set({ suspendedAt: new Date() }).where(eq(clients.id, host!.id)), () => db.update(clients).set({ suspendedAt: null }).where(eq(clients.id, host!.id))],
+    ["deleted host", () => db.update(clients).set({ deletedAt: new Date() }).where(eq(clients.id, host!.id)), () => db.update(clients).set({ deletedAt: null }).where(eq(clients.id, host!.id))],
+  ] as const) {
+    await block();
+    assert.equal(await loginStatus(), "authenticated", label);
+    await restore();
+    assert.equal(await loginStatus(), "mfa_enrollment_required", `${label} restored`);
+  }
 });
 
 void test("an enrolled user completes login with a TOTP code", async () => {
@@ -560,6 +581,21 @@ void test("an expired MFA lock no longer blocks, and a correct code clears the f
   assert.equal(credential!.lockedUntil, null);
 });
 
+void test("a wrong code after an MFA lock lapses starts a fresh failure window instead of re-locking", async () => {
+  const { app, accessToken, userId, email, password } = await signupUser();
+  const { secret } = await enrollMfa(app, accessToken, email, password);
+  await db.update(mfaCredentials).set({ failedVerifyAttempts: 5, lockedUntil: new Date(Date.now() - 1000) }).where(eq(mfaCredentials.userId, userId));
+
+  const typo = await app.inject({ method: "POST", url: "/auth/mfa/verify", payload: { challengeToken: await startLoginChallenge(app, email, password), code: "000000" } });
+  assert.equal(typo.statusCode, 401);
+  const [credential] = await db.select().from(mfaCredentials).where(eq(mfaCredentials.userId, userId));
+  assert.equal(credential!.failedVerifyAttempts, 1);
+  assert.equal(credential!.lockedUntil, null);
+
+  const res = await app.inject({ method: "POST", url: "/auth/mfa/verify", payload: { challengeToken: await startLoginChallenge(app, email, password), code: nextTotp(secret, email) } });
+  assert.equal(res.statusCode, 200);
+});
+
 void test("an expired refresh token cannot start a session", async () => {
   const { app, refreshCookie } = await signupAndCookie();
   await db.update(refreshTokens).set({ expiresAt: new Date(Date.now() - 1000) }).where(eq(refreshTokens.tokenHash, hashOpaqueToken(refreshCookie)));
@@ -618,6 +654,30 @@ void test("changing a password needs the current one and signs out every session
   assert.equal((await login("Newpass123")).statusCode, 200);
   assert.equal((await login("Abc12345")).statusCode, 401);
   assert.equal((await app.inject({ method: "POST", url: "/auth/refresh", cookies: { kanera_rt: refreshCookie } })).statusCode, 401);
+});
+
+void test("changing a password is throttled per IP", async () => {
+  const { app } = await signupAndCookie();
+  const session = (await app.inject({ method: "POST", url: "/auth/login", payload: { email: "owner@example.com", password: "Abc12345" } })).json<AuthResponse>().accessToken;
+  const statuses: number[] = [];
+  for (let i = 0; i <= env.AUTH_RATE_LIMIT_MAX; i += 1) {
+    const res = await app.inject({ method: "POST", url: "/auth/change-password", remoteAddress: "198.51.100.40", headers: authHeader(session), payload: { currentPassword: "Wrong1234", newPassword: "Newpass123" } });
+    statuses.push(res.statusCode);
+  }
+  assert.deepEqual(statuses, [...Array<number>(env.AUTH_RATE_LIMIT_MAX).fill(401), 429]);
+});
+
+void test("renaming yourself tells collaborators through the workspace event stream", async () => {
+  const { app, accessToken, userId } = await signupUser();
+  const headers = authHeader(accessToken);
+  const created = await app.inject({ method: "POST", url: "/workspaces", headers, payload: { name: "Renames" } });
+  assert.equal(created.statusCode, 201, created.body);
+  const workspaceId = created.json<{ id: string }>().id;
+
+  assert.equal((await app.inject({ method: "PATCH", url: "/auth/me", headers, payload: { displayName: "Renamed" } })).statusCode, 200);
+  const events = await db.select().from(eventOutbox).where(and(eq(eventOutbox.workspaceId, workspaceId), eq(eventOutbox.eventType, "user:profile:updated")));
+  assert.equal(events.length, 1);
+  assert.deepEqual(events[0]!.payload, { userId, displayName: "Renamed", avatarUrl: null });
 });
 
 void test("profile edits and avatar upload and removal change only the signed-in account", async () => {
