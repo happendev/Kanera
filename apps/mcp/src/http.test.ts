@@ -11,6 +11,10 @@ void test("MCP OAuth challenge requests both read and write resource scopes", ()
     'Bearer resource_metadata="https://mcp.kanera.example/.well-known/oauth-protected-resource", scope="kanera:read kanera:write"',
   );
   assert.match(mcpAuthorizationChallenge("https://mcp.kanera.example/mcp", "invalid_token"), /error="invalid_token"/u);
+  assert.match(
+    mcpAuthorizationChallenge("https://mcp.kanera.example/mcp", undefined, "underscore"),
+    /resource_metadata="https:\/\/mcp\.kanera\.example\/\.well-known\/oauth-protected-resource\?tool_names=underscore"/u,
+  );
 });
 
 void test("MCP trusts CF-Connecting-IP only from a Cloudflare peer", () => {
@@ -77,7 +81,45 @@ void test("HTTP handler publishes OAuth protected-resource metadata", async () =
     assert.equal(metadata.scopes_supported.includes("offline_access"), false);
     const pathMetadata = await fetch(`${baseUrl}/.well-known/oauth-protected-resource/mcp`);
     assert.equal(pathMetadata.status, 200);
+    assert.equal((await pathMetadata.json() as { resource: string }).resource, `${baseUrl}/mcp`);
   });
+});
+
+void test("HTTP OAuth metadata names the underscore address it was requested for", async () => {
+  // Antigravity offers sign-in only when the metadata's resource equals its configured URL.
+  await withHttpServer(async (baseUrl) => {
+    for (const path of ["/.well-known/oauth-protected-resource/mcp", "/.well-known/oauth-protected-resource"]) {
+      const response = await fetch(`${baseUrl}${path}?tool_names=underscore`);
+      assert.equal(response.status, 200);
+      assert.equal((await response.json() as { resource: string }).resource, `${baseUrl}/mcp?tool_names=underscore`);
+    }
+  });
+});
+
+void test("HTTP 401 challenges on the underscore address point at metadata naming that address", async () => {
+  const originalResource = env.MCP_SERVER_PUBLIC_URL;
+  env.MCP_SERVER_PUBLIC_URL = "https://mcp.kanera.test/mcp";
+  const exchangedResources: string[] = [];
+  const metadata = 'resource_metadata="https://mcp.kanera.test/.well-known/oauth-protected-resource?tool_names=underscore"';
+  try {
+    await withHttpServer(async (baseUrl) => {
+      const missing = await fetch(`${baseUrl}/mcp?tool_names=underscore`, { method: "POST", body: "{}" });
+      assert.equal(missing.status, 401);
+      assert.ok(missing.headers.get("www-authenticate")?.includes(metadata));
+      const rejected = await fetch(`${baseUrl}/mcp?tool_names=underscore`, { method: "POST", headers: { authorization: `Bearer kanera_mcp_${"A".repeat(43)}` }, body: "{}" });
+      assert.equal(rejected.status, 401);
+      assert.ok(rejected.headers.get("www-authenticate")?.includes(metadata));
+      // The token itself stays bound to the plain resource, which the API issued it for.
+      assert.deepEqual(exchangedResources, ["https://mcp.kanera.test/mcp"]);
+    }, {
+      tokenExchange: async (_token, resource) => {
+        exchangedResources.push(resource);
+        throw new McpTokenExchangeError(false);
+      },
+    });
+  } finally {
+    env.MCP_SERVER_PUBLIC_URL = originalResource;
+  }
 });
 
 void test("HTTP MCP endpoint exchanges an audience-bound token before protocol handling", async () => {

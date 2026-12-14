@@ -10,7 +10,7 @@ import { McpDistributedRateLimiter, type DistributedRateLimitResult } from "./di
 import { initMcpMetrics, mcpAuthFailures, mcpMetricsResponse, observeMcpHttpRequest, trackActiveMcpRequest } from "./metrics.js";
 import { KaneraApiError, KaneraClient } from "./kanera-client.js";
 import { createKaneraMcpServer, credentialCatalog, sdkLogger } from "./server.js";
-import { MCP_RESOURCE_SCOPES, mcpAuthorizationChallenge } from "./oauth.js";
+import { MCP_RESOURCE_SCOPES, mcpAuthorizationChallenge, mcpResourceIdentifier, type McpToolNameStyle } from "./oauth.js";
 
 export { mcpAuthorizationChallenge } from "./oauth.js";
 
@@ -75,7 +75,7 @@ export function mcpRequestPathname(url: string | undefined) {
  * every host lets the user paste a URL, while custom headers are not universal. Anything else
  * keeps the canonical dotted names.
  */
-function mcpToolNameStyle(url: string | undefined): "underscore" | undefined {
+function mcpToolNameStyle(url: string | undefined): McpToolNameStyle | undefined {
   try {
     return new URL(url ?? "/", "http://localhost").searchParams.get("tool_names") === "underscore" ? "underscore" : undefined;
   } catch {
@@ -299,11 +299,12 @@ export function createMcpHttpHandler(options: {
       return;
     }
     const resource = env.MCP_SERVER_PUBLIC_URL ?? `http://${req.headers.host ?? `localhost:${env.MCP_PORT}`}/mcp`;
+    const toolNames = mcpToolNameStyle(req.url);
     const resourceMetadataPath = `/.well-known/oauth-protected-resource${new URL(resource).pathname === "/" ? "" : new URL(resource).pathname}`;
     if (pathname === "/.well-known/oauth-protected-resource" || pathname === resourceMetadataPath) {
       res.writeHead(200, { "content-type": "application/json" });
       res.end(JSON.stringify({
-        resource,
+        resource: mcpResourceIdentifier(resource, toolNames),
         authorization_servers: [env.OAUTH_ISSUER_URL],
         // offline_access belongs to the authorization server's refresh flow, not the protected
         // resource's own capability set.
@@ -346,7 +347,7 @@ export function createMcpHttpHandler(options: {
     if (!authorization || !bearerToken || !isBearerCredential) {
       mcpAuthFailures.inc({ reason: authorization ? "invalid_token_shape" : "missing_token" });
       if (env.MCP_SERVER_PUBLIC_URL) {
-        res.setHeader("www-authenticate", mcpAuthorizationChallenge(env.MCP_SERVER_PUBLIC_URL, authorization ? "invalid_token" : undefined));
+        res.setHeader("www-authenticate", mcpAuthorizationChallenge(env.MCP_SERVER_PUBLIC_URL, authorization ? "invalid_token" : undefined, toolNames));
       }
       res.writeHead(401, { "content-type": "application/json" });
       res.end(JSON.stringify({ error: "missing or invalid Kanera bearer token" }));
@@ -371,7 +372,7 @@ export function createMcpHttpHandler(options: {
             return;
           }
           if (env.MCP_SERVER_PUBLIC_URL) {
-            res.setHeader("www-authenticate", mcpAuthorizationChallenge(env.MCP_SERVER_PUBLIC_URL, "invalid_token"));
+            res.setHeader("www-authenticate", mcpAuthorizationChallenge(env.MCP_SERVER_PUBLIC_URL, "invalid_token", toolNames));
           }
           res.writeHead(401, { "content-type": "application/json" });
           res.end(JSON.stringify({ error: "invalid or expired MCP access token" }));
@@ -394,7 +395,7 @@ export function createMcpHttpHandler(options: {
         if (probe.revoked) {
           scopeCache.delete(createHash("sha256").update(bearerToken).digest("base64url"));
           mcpAuthFailures.inc({ reason: "revoked" });
-          if (env.MCP_SERVER_PUBLIC_URL) res.setHeader("www-authenticate", mcpAuthorizationChallenge(env.MCP_SERVER_PUBLIC_URL, "invalid_token"));
+          if (env.MCP_SERVER_PUBLIC_URL) res.setHeader("www-authenticate", mcpAuthorizationChallenge(env.MCP_SERVER_PUBLIC_URL, "invalid_token", toolNames));
           res.writeHead(401, { "content-type": "application/json" });
           res.end(JSON.stringify({ error: "invalid or revoked Kanera credential" }));
           return;
@@ -406,7 +407,6 @@ export function createMcpHttpHandler(options: {
       }
       const resolvedCatalog = catalog ?? await cachedCatalog(bearerToken, downstreamToken, options.publicApiUrl, now);
       const scopes = resolvedCatalog.readOnly ? [MCP_RESOURCE_SCOPES[0]] : [...MCP_RESOURCE_SCOPES];
-      const toolNames = mcpToolNameStyle(req.url);
       const extra = {
         ...(resolvedCatalog.hosted !== undefined && { hosted: resolvedCatalog.hosted }),
         ...(toolNames && { toolNames }),
