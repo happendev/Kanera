@@ -14,6 +14,8 @@ describe("CardActivityComponent realtime regressions", () => {
   it("does not merge a stale loadMore page into the feed after the card switches", async () => {
     const { api } = mocks();
     TestBed.overrideComponent(CardActivityComponent, { set: { template: "", imports: [] } });
+    // The real template defers its editors, which leaves async metadata to resolve.
+    await TestBed.compileComponents();
     const loadMore = deferred<{ items: CardFeedItem[]; nextCursor: string | null }>();
     api.get.mockImplementation((path: string) => {
       if (path.endsWith("/github-pulls")) return Promise.resolve({ pulls: [] });
@@ -52,6 +54,8 @@ describe("CardActivityComponent realtime regressions", () => {
   it("union-merges the feed page with a realtime item that arrives mid-request", async () => {
     const { api, socket, socketService } = mocks();
     TestBed.overrideComponent(CardActivityComponent, { set: { template: "", imports: [] } });
+    // The real template defers its editors, which leaves async metadata to resolve.
+    await TestBed.compileComponents();
     const feed = deferred<{ items: CardFeedItem[]; nextCursor: string | null }>();
     api.get.mockImplementation((path: string) => {
       if (path.endsWith("/github-pulls")) return Promise.resolve({ pulls: [] });
@@ -87,6 +91,8 @@ describe("CardActivityComponent realtime regressions", () => {
   it("applies a realtime reaction that arrives before its comment loads", async () => {
     const { api, socket, socketService } = mocks();
     TestBed.overrideComponent(CardActivityComponent, { set: { template: "", imports: [] } });
+    // The real template defers its editors, which leaves async metadata to resolve.
+    await TestBed.compileComponents();
     const feed = deferred<{ items: CardFeedItem[]; nextCursor: string | null }>();
     api.get.mockImplementation((path: string) => {
       if (path.endsWith("/github-pulls")) return Promise.resolve({ pulls: [] });
@@ -128,6 +134,8 @@ describe("CardActivityComponent realtime regressions", () => {
   it("does not let a stale feed page overwrite a realtime comment edit", async () => {
     const { api, socket, socketService } = mocks();
     TestBed.overrideComponent(CardActivityComponent, { set: { template: "", imports: [] } });
+    // The real template defers its editors, which leaves async metadata to resolve.
+    await TestBed.compileComponents();
     const feed = deferred<{ items: CardFeedItem[]; nextCursor: string | null }>();
     api.get.mockImplementation((path: string) => {
       if (path.endsWith("/github-pulls")) return Promise.resolve({ pulls: [] });
@@ -163,6 +171,8 @@ describe("CardActivityComponent realtime regressions", () => {
   it("does not let a stale feed page resurrect a realtime-deleted item", async () => {
     const { api, socket, socketService } = mocks();
     TestBed.overrideComponent(CardActivityComponent, { set: { template: "", imports: [] } });
+    // The real template defers its editors, which leaves async metadata to resolve.
+    await TestBed.compileComponents();
     const feed = deferred<{ items: CardFeedItem[]; nextCursor: string | null }>();
     api.get.mockImplementation((path: string) => {
       if (path.endsWith("/github-pulls")) return Promise.resolve({ pulls: [] });
@@ -201,6 +211,8 @@ describe("CardActivityComponent realtime regressions", () => {
   it("does not clear the new card's pagination loader when a stale page from the previous card resolves", async () => {
     const { api } = mocks();
     TestBed.overrideComponent(CardActivityComponent, { set: { template: "", imports: [] } });
+    // The real template defers its editors, which leaves async metadata to resolve.
+    await TestBed.compileComponents();
     const loadMoreA = deferred<{ items: CardFeedItem[]; nextCursor: string | null }>();
     const loadMoreB = deferred<{ items: CardFeedItem[]; nextCursor: string | null }>();
     api.get.mockImplementation((path: string) => {
@@ -241,6 +253,8 @@ describe("CardActivityComponent realtime regressions", () => {
   it("persists a newly submitted comment into the offline feed snapshot", async () => {
     const { api, offlineCache } = mocks();
     TestBed.overrideComponent(CardActivityComponent, { set: { template: "", imports: [] } });
+    // The real template defers its editors, which leaves async metadata to resolve.
+    await TestBed.compileComponents();
     const detail = createCardDetail();
     const state = TestBed.inject(BoardState) as unknown as { detailForCard: ReturnType<typeof vi.fn> };
     state.detailForCard.mockReturnValue(detail);
@@ -263,6 +277,27 @@ describe("CardActivityComponent realtime regressions", () => {
       detail,
       [{ type: "comment", data: expect.objectContaining({ id: "comment-created", body: "Saved before disconnect" }) as unknown }],
     ));
+  });
+
+  it("keeps a second quote added while the deferred comment editor is still loading", async () => {
+    mocks();
+    TestBed.overrideComponent(CardActivityComponent, { set: { template: "", imports: [] } });
+    await TestBed.compileComponents();
+    const fixture = createComponentFixture(CardActivityComponent);
+    fixture.componentRef.setInput("cardId", "card-1");
+    fixture.componentRef.setInput("canEdit", true);
+    fixture.componentRef.setInput("members", []);
+    fixture.detectChanges();
+    const attachment = (fileName: string) => ({
+      id: fileName, fileName, mimeType: "application/pdf", url: `/files/${fileName}`, uploadedById: "user-1", uploadedByName: "Me", reactions: [],
+    });
+
+    // No editor mounts under the empty template, matching the moment before its chunk resolves.
+    fixture.componentInstance.startAttachmentComment(attachment("first.pdf"));
+    fixture.componentInstance.startAttachmentComment(attachment("second.pdf"));
+
+    expect(fixture.componentInstance.addingComment()).toBe(true);
+    expect(fixture.componentInstance.newCommentInitialValue()).toBe("> [second.pdf](/files/second.pdf)\n\n> [first.pdf](/files/first.pdf)\n\n");
   });
 
   it("saves a new comment as a local draft when send is pressed offline", async () => {
@@ -562,6 +597,8 @@ describe("CardActivityComponent realtime regressions", () => {
   it("replaces and removes realtime activity feed items by id", async () => {
     const { socket, socketService } = mocks();
     TestBed.overrideComponent(CardActivityComponent, { set: { template: "", imports: [] } });
+    // The real template defers its editors, which leaves async metadata to resolve.
+    await TestBed.compileComponents();
     const fixture = createComponentFixture(CardActivityComponent);
 
     fixture.componentRef.setInput("cardId", "card-1");
@@ -601,6 +638,8 @@ describe("CardActivityComponent realtime regressions", () => {
   it("keeps card-created activity before same-timestamp automation activity", async () => {
     const { socket, socketService } = mocks();
     TestBed.overrideComponent(CardActivityComponent, { set: { template: "", imports: [] } });
+    // The real template defers its editors, which leaves async metadata to resolve.
+    await TestBed.compileComponents();
     const fixture = createComponentFixture(CardActivityComponent);
 
     fixture.componentRef.setInput("cardId", "card-1");

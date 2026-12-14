@@ -347,11 +347,23 @@ export class NotesState {
   private attachSocket() {
     const socket = this.sockets.connect();
     let leaveWorkspace: (() => void) | null = null;
+    let hiddenAt: number | null = null;
     const onConnect = () => {
       if (this.loading()) this.reconnectPending = true;
       else void this.reconcile();
     };
-    const onVisible = () => { if (document.visibilityState === "visible") onConnect(); };
+    const onVisible = () => {
+      if (document.visibilityState === "hidden") {
+        hiddenAt = Date.now();
+        return;
+      }
+      if (document.visibilityState !== "visible") return;
+      const shortHiddenSwitch = hiddenAt !== null && Date.now() - hiddenAt < 60_000;
+      hiddenAt = null;
+      // Skip redundant full note reloads on brief tab switches while the realtime socket stayed
+      // connected; still reconcile after long absences, disconnects, or direct foreground events.
+      if (!socket.connected || !shortHiddenSwitch) onConnect();
+    };
     socket.on("connect", onConnect);
     document.addEventListener("visibilitychange", onVisible);
     const leaveBoard = this.ctx?.boardId ? this.sockets.joinBoard(this.ctx.boardId) : null;

@@ -28,6 +28,7 @@ import { clientIpForRequest } from "../lib/client-ip.js";
 import { AppError, badRequest, conflict, forbidden, tooManyRequests, unauthorized } from "../lib/errors.js";
 import { assertOrgMemberLimit, assertSeatPoolAvailable } from "../lib/tier-limits.js";
 import { storageKeyFromMediaUrl, unsignedMediaUrl, withSignedMedia } from "../lib/media-keys.js";
+import { invalidateUserDisplayCache } from "../lib/user-display-cache.js";
 import { applyRateLimitHeaders, FixedWindowRateLimiter, type RateLimitPolicy } from "../lib/rate-limit.js";
 import { sendHostedBillingEmail } from "../lib/billing-emails.js";
 import { accountLocale, requestLocale } from "../lib/i18n/request-locale.js";
@@ -104,6 +105,7 @@ async function bootstrapOrganisationAfterFullDeletion(userId: string): Promise<{
 }
 
 async function emitProfileUpdated(userId: string, clientId: string, displayName: string, avatarUrl: string | null) {
+  invalidateUserDisplayCache(userId);
   const payload = { userId, displayName, avatarUrl };
   const memberWorkspaces = await db
     .select({ workspaceId: workspaceMembers.workspaceId, clientId: workspaces.clientId })

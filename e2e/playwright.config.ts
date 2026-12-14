@@ -55,10 +55,10 @@ export default defineConfig({
       ...(balancedShard ? { testMatch: balancedFiles(__dirname, balancedShard) } : {}),
     },
   ],
-  // CI parallelizes isolated stacks with KANERA_E2E_SHARD. Per-test accounts reuse stable login
-  // aliases inside one stack, so their setup/teardown must remain sequential.
+  // CI parallelizes isolated stacks with KANERA_E2E_SHARD. Per-worker user email aliases allow
+  // multiple workers to share a stack safely without colliding on unique account emails.
   fullyParallel: false,
-  workers: 1,
+  workers: Number(process.env.KANERA_E2E_WORKERS ?? 2),
   retries: 0,
   timeout: 90_000,
   expect: { timeout: 15_000 },
@@ -74,11 +74,10 @@ export default defineConfig({
     browserName: "chromium",
     headless: true,
     actionTimeout: 15_000,
-    // Aria snapshots record the accessibility tree at each action, which makes role-based locator
-    // failures quicker to read (about 7 MB per shard). Screen snapshots stay off: they added ~360 MB
-    // of per-action PNGs per shard, and the screencast filmstrip already shows the page at each step.
-    trace: { mode: "on", snapshots: { dom: true, aria: true } },
-    screenshot: "on",
+    // Retain traces and screenshots on failure by default (set KANERA_E2E_TRACE=on to record all).
+    // Aria snapshots record the accessibility tree at each action without storing per-action PNGs.
+    trace: { mode: process.env.KANERA_E2E_TRACE === "on" ? "on" : "retain-on-failure", snapshots: { dom: true, aria: true } },
+    screenshot: process.env.KANERA_E2E_TRACE === "on" ? "on" : "only-on-failure",
   },
   webServer: [
     apiProcess("start", "api", ports.api),

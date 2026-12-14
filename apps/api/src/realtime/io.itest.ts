@@ -4,9 +4,11 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { io as connect, type Socket } from "socket.io-client";
 import { boardMembers, boards, clientMembers, workspaceMembers } from "@kanera/shared/schema";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { db } from "../db.js";
+import { getRedis } from "../redis.js";
 import { buildIntegrationServer } from "../test/integration.js";
+import { broadcastToBoard } from "./broadcast.js";
 import { emitBoardRebalancedToVisibleUsers, emitToWorkspace, emitToWorkspaceAdmins } from "./emit.js";
 import { signupOwner } from "../test/api-fixtures.js";
 
@@ -577,5 +579,68 @@ void test("self-leave reaches board and non-board tabs before disconnecting ever
     boardTab.close();
     homeTab.close();
     adminTab.close();
+  }
+});
+
+// The assigned-items-only member list is cached per process for a few seconds. A change made by
+// another process (simulated here by writing the row directly) must not make this one tell a member
+// who now has full access that a card was hidden from them.
+void test("a member promoted to full access elsewhere is not sent a stale card visibility revoke", async () => {
+  const { app, url } = await listenWithRealtime();
+  const owner = await signupOwner(app, { orgName: "Realtime Test", email: "socket-promoted-owner@example.com" });
+  const workspace = await createWorkspace(app, owner.accessToken);
+  const [board] = await db.insert(boards).values({ workspaceId: workspace.id, name: "Promotion", position: "1000.0000000000" }).returning();
+  assert.ok(board);
+  const guest = await signupOwner(app, { orgName: "Realtime Test", email: "socket-promoted-guest@external.test" });
+  await db.insert(boardMembers).values({ boardId: board.id, userId: guest.user.id, role: "observer", assignedItemsOnly: true });
+  const socket = await connectSocket(url, guest.accessToken);
+  const unassignedCard = { boardId: board.id, cardId: "00000000-0000-4000-8000-0000000000c1", assigneeIds: [] };
+  try {
+    assert.equal(await emitBoardJoin(socket, board.id), true);
+    // While restricted, an assignment change on a card that is not theirs revokes it, and caches the list.
+    const revoked = nextEvent<{ cardId: string }>(socket, "card:visibility:revoked");
+    broadcastToBoard(board.id, "card:assignees:set", unassignedCard as never);
+    assert.equal((await revoked).cardId, unassignedCard.cardId);
+
+    await db.update(boardMembers).set({ assignedItemsOnly: false })
+      .where(and(eq(boardMembers.boardId, board.id), eq(boardMembers.userId, guest.user.id)));
+    const noRevoke = noEvent(socket, "card:visibility:revoked", 400);
+    broadcastToBoard(board.id, "card:assignees:set", unassignedCard as never);
+    await noRevoke;
+  } finally {
+    socket.close();
+  }
+});
+
+// Another process restricting a member publishes the board id on the invalidation channel. This
+// process must then drop its cached "no restricted members" answer, or the member's card events are
+// lost until the cache expires.
+void test("a member restricted by another process gets their card events once the invalidation arrives", async () => {
+  const { app, url } = await listenWithRealtime();
+  const owner = await signupOwner(app, { orgName: "Realtime Test", email: "socket-restricted-elsewhere-owner@example.com" });
+  const workspace = await createWorkspace(app, owner.accessToken);
+  const [board] = await db.insert(boards).values({ workspaceId: workspace.id, name: "Restriction", position: "1000.0000000000" }).returning();
+  assert.ok(board);
+  const guest = await signupOwner(app, { orgName: "Realtime Test", email: "socket-restricted-elsewhere-guest@external.test" });
+  await db.insert(boardMembers).values({ boardId: board.id, userId: guest.user.id, role: "observer" });
+  const socket = await connectSocket(url, guest.accessToken);
+  const unassignedCard = { boardId: board.id, cardId: "00000000-0000-4000-8000-0000000000c2", assigneeIds: [] };
+  try {
+    // A plain card event caches "no restricted members" for the board.
+    const cached = noEvent(socket, "card:visibility:revoked");
+    broadcastToBoard(board.id, "card:updated", { boardId: board.id, cardId: unassignedCard.cardId } as never);
+    await cached;
+
+    // The other process's write and its published invalidation; nothing here touches the cache directly.
+    await db.update(boardMembers).set({ assignedItemsOnly: true })
+      .where(and(eq(boardMembers.boardId, board.id), eq(boardMembers.userId, guest.user.id)));
+    await getRedis().publish("kanera:restricted-board-members:invalidate", board.id);
+    await new Promise((resolve) => setTimeout(resolve, 100));
+
+    const revoked = nextEvent<{ cardId: string }>(socket, "card:visibility:revoked");
+    broadcastToBoard(board.id, "card:assignees:set", unassignedCard as never);
+    assert.equal((await revoked).cardId, unassignedCard.cardId);
+  } finally {
+    socket.close();
   }
 });

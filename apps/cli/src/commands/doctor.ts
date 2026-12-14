@@ -1,9 +1,8 @@
 import { existsSync, statSync } from "node:fs";
 import { configPath, resolveCredential } from "../config.js";
 import type { CommandContext, CommandResult } from "../context.js";
-import { CliError, EXIT } from "../errors.js";
+import { ApiFailure, CliError, EXIT } from "../errors.js";
 import { sessionOptionsFor } from "../oauth.js";
-import { ApiFailure, openToolSession } from "../tools.js";
 
 interface Check {
   name: string;
@@ -55,6 +54,7 @@ export async function doctorCommand(ctx: CommandContext): Promise<CommandResult>
 
   const startedAt = performance.now();
   try {
+    const { openToolSession } = await import("../tools.js");
     const session = await openToolSession(sessionOptionsFor(credential));
     try {
       const result = await session.call("session.get", {}) as {

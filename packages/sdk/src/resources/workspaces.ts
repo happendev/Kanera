@@ -1,4 +1,4 @@
-import { paginateOffset, type PageIterator } from "../pagination.js";
+import { DIRECTORY_OFFSET_MAX_LIMIT, paginateOffset, type PageIterator } from "../pagination.js";
 import type { AccessibleBoard, CreatedWorkspace, CreateWorkspaceInput, CustomField, Label, List, Member, Uuid, Workspace } from "../types.js";
 import type { CallOptions, ResourceContext } from "./base.js";
 
@@ -61,7 +61,7 @@ export class Workspaces {
 
   iterate(options: { pageSize?: number } & CallOptions = {}): PageIterator<Workspace> {
     const { pageSize, ...call } = options;
-    return paginateOffset((limit, offset) => this.list({ limit, offset, ...call }), pageSize);
+    return paginateOffset((limit, offset) => this.list({ limit, offset, ...call }), pageSize, DIRECTORY_OFFSET_MAX_LIMIT);
   }
 
   /**
@@ -92,7 +92,7 @@ export class Workspaces {
 
   iterateMembers(workspaceId: Uuid, options: { pageSize?: number } & CallOptions = {}): PageIterator<Member> {
     const { pageSize, ...call } = options;
-    return paginateOffset((limit, offset) => this.members(workspaceId, { limit, offset, ...call }), pageSize);
+    return paginateOffset((limit, offset) => this.members(workspaceId, { limit, offset, ...call }), pageSize, DIRECTORY_OFFSET_MAX_LIMIT);
   }
 
   /** Requires workspace-admin authority. */
@@ -127,6 +127,6 @@ export class Automations {
 
   iterateExecutions(automationId: Uuid, options: { pageSize?: number } & CallOptions = {}): PageIterator<AutomationExecution> {
     const { pageSize, ...call } = options;
-    return paginateOffset((limit, offset) => this.executions(automationId, { limit, offset, ...call }), pageSize);
+    return paginateOffset((limit, offset) => this.executions(automationId, { limit, offset, ...call }), pageSize, DIRECTORY_OFFSET_MAX_LIMIT);
   }
 }

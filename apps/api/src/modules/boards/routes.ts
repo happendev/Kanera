@@ -13,7 +13,7 @@ import { loadBoardTileSummaries } from "../../lib/board-tile-summaries.js";
 import { buildBoardExportArchive } from "../../lib/board-export.js";
 import { parseCompletedDateParam } from "../../lib/completed-card-visibility.js";
 import { assertWorkDoneWindow, loadWorkDone, loadWorkDoneSummary, type LoadWorkDoneOptions } from "../../lib/work-done.js";
-import { badRequest, forbidden, notFound } from "../../lib/errors.js";
+import { AppError, badRequest, forbidden, notFound } from "../../lib/errors.js";
 import { moveStandaloneBoard } from "../../lib/move-standalone-board.js";
 import { deleteWorkspaceCascade } from "../../lib/workspace-delete.js";
 import { emitToBoardAudience, emitToWorkspace } from "../../realtime/emit.js";
@@ -41,7 +41,7 @@ export async function boardRoutes(app: FastifyInstance) {
     const [workspace] = await db.select({ kind: workspaces.kind }).from(workspaces).where(eq(workspaces.id, workspaceId)).limit(1);
     // A database constraint on boards cannot reference workspace.kind, so this route is the source
     // of truth for the hidden workspace's exactly-one-board invariant.
-    if (workspace?.kind === "board") throw badRequest("standalone boards cannot contain another board");
+    if (workspace?.kind === "board") throw new AppError(400, "BAD_REQUEST", "standalone boards cannot contain another board", { reason: "standalone_workspace" });
     const body = dto.createBoardBody.parse(req.body);
 
     const result = await createBoard({ auth: req.auth, workspaceId, clientId, body });

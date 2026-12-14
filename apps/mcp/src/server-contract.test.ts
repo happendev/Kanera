@@ -163,7 +163,7 @@ const toolCases: ToolCase[] = [
   },
   { name: "automations.set_enabled", args: { automationId: O, enabled: false }, method: "PATCH", path: `/api/v1/automations/${O}`, body: { enabled: false } },
   { name: "automations.delete", args: { automationId: O }, method: "DELETE", path: `/api/v1/automations/${O}` },
-  { name: "workspaces.list_boards", args: { workspaceId: W }, method: "GET", path: `/api/v1/workspaces/${W}/boards?limit=26&offset=0` },
+  { name: "workspaces.list_boards", args: { workspaceId: W }, method: "GET", path: `/api/v1/workspaces/${W}/boards?standardOnly=true&limit=26&offset=0` },
   // Bootstrap: no template and no explicit configuration leaves the seed keys absent so the API
   // applies its own defaults; a template expands to the exact web-onboarding payload.
   { name: "workspaces.create", args: { name: "Delivery" }, method: "POST", path: "/api/v1/workspaces", body: { kind: "standard", name: "Delivery" } },
@@ -220,10 +220,10 @@ const toolCases: ToolCase[] = [
   { name: "cards.create_upload_link", args: { cardId: C, fileName: "run.log" }, method: "POST", path: `/api/v1/cards/${C}/attachments/upload-links`, body: { fileName: "run.log" } },
   { name: "scratchpad.capture", args: { text: "Call the venue" }, method: "POST", path: "/api/v1/scratchpad/capture", body: { text: "Call the venue" } },
   { name: "scratchpad.list", args: {}, method: "GET", path: "/api/v1/scratchpad/notes" },
-  { name: "scratchpad.get", args: { noteId: N }, method: "GET", path: "/api/v1/scratchpad/notes" },
+  { name: "scratchpad.get", args: { noteId: N }, method: "GET", path: `/api/v1/scratchpad/notes/${N}` },
   { name: "scratchpad.update", args: { noteId: N, content: "- [x] One", baseUpdatedAt: "2026-06-30T00:00:00.000Z" }, method: "PATCH", path: `/api/v1/scratchpad/notes/${N}`, body: { content: "- [x] One", baseUpdatedAt: "2026-06-30T00:00:00.000Z" } },
   { name: "cards.set_completion", args: { cardId: C, completed: true }, method: "PATCH", path: `/api/v1/cards/${C}/completion`, body: { completed: true } },
-  { name: "workspaces.list_members", args: { workspaceId: W }, method: "GET", path: `/api/v1/workspaces/${W}/members?limit=26&offset=0` },
+  { name: "workspaces.list_members", args: { workspaceId: W }, method: "GET", path: `/api/v1/workspaces/${W}/members?standardOnly=true&limit=26&offset=0` },
   { name: "checklists.create", args: { cardId: C, title: "Sub-steps", parentItemId: IT }, method: "POST", path: `/api/v1/cards/${C}/checklists`, body: { title: "Sub-steps", parentItemId: IT } },
   { name: "checklists.update", args: { cardId: C, checklistId: CK, title: "Renamed" }, method: "PATCH", path: `/api/v1/cards/${C}/checklists/${CK}`, body: { title: "Renamed" } },
   { name: "checklists.delete", args: { cardId: C, checklistId: CK }, method: "DELETE", path: `/api/v1/cards/${C}/checklists/${CK}` },
@@ -342,11 +342,11 @@ function checklistStubResponse(pathname: string, method: string): Response | nul
 }
 const multiRequestToolCases: MultiRequestToolCase[] = [
   {
-    // Metadata comes from the card's attachment list; bytes from the authenticated content route.
+    // Metadata comes from the single-attachment endpoint; bytes from the authenticated content route.
     name: "cards.get_attachment",
     args: { cardId: C, attachmentId: O },
     requests: [
-      { method: "GET", path: `/api/v1/cards/${C}/attachments` },
+      { method: "GET", path: `/api/v1/cards/${C}/attachments/${O}` },
       { method: "GET", path: `/api/v1/cards/${C}/attachments/${O}/content` },
     ],
   },
@@ -398,12 +398,10 @@ const multiRequestToolCases: MultiRequestToolCase[] = [
   },
   { name: "boards.get_standalone_settings", args: { boardId: B }, requests: standaloneLookupRequests },
   {
-    // Board creation confirms the target is a standard workspace before writing; W2 is the standard
-    // workspace in this stub set (W plays the standalone backing workspace).
+    // Board creation posts directly to the workspace boards route; the API enforces standard-workspace kind.
     name: "boards.create",
     args: { workspaceId: W2, name: "Launch", description: "Launch plan" },
     requests: [
-      { method: "GET", path: `/api/v1/workspaces/${W2}` },
       { method: "POST", path: `/api/v1/workspaces/${W2}/boards`, body: { name: "Launch", description: "Launch plan" } },
     ],
   },
@@ -416,19 +414,11 @@ const multiRequestToolCases: MultiRequestToolCase[] = [
     ],
   },
   {
-    // my_day fans out four bounded work queries, the schedule engine's attention list (same limit)
-    // and the caller's own Up next queue.
+    // my_day executes in a single composite public API call.
     name: "work.my_day",
     args: { timeZone: "UTC", limit: 5, upNextLimit: 3 },
     requests: [
-      ...[{ overdueOnly: true }, { dueFrom: TODAY_UTC, dueTo: WEEK_END_UTC }, { overdueChecklistOnly: true }, { inactiveOnly: true }].map((filters) => ({
-        method: "POST",
-        path: "/api/v1/work/cards/query",
-        body: { lens: "my", filters: { completion: "active", ...filters }, sort: "dueAsc", limit: 5 },
-      })),
-      { method: "POST", path: "/api/v1/work/schedule-attention/query", body: { limit: 5, timeZone: "UTC" } },
-      { method: "GET", path: "/api/v1/session" },
-      { method: "GET", path: `/api/v1/work/priorities/${U}?limit=3` },
+      { method: "POST", path: "/api/v1/work/my-day", body: { timeZone: "UTC", limit: 5, upNextLimit: 3 } },
     ],
   },
   {
@@ -635,8 +625,21 @@ void test("every MCP tool maps to the expected public API request", async () => 
         if (url.pathname === "/api/v1/work/schedule-attention/query") {
           return new Response(JSON.stringify(EMPTY_SCHEDULE_ATTENTION), { status: 200 });
         }
-        if (url.pathname === `/api/v1/cards/${C}/attachments`) {
-          return new Response(JSON.stringify([{ id: O, cardId: C, fileName: "run.log", mimeType: "text/plain", byteSize: 11, thumbnailUrl: null, url: "https://kanera.test/api/media/x", createdAt: "2026-06-30T00:00:00.000Z" }]), { status: 200 });
+        if (url.pathname === `/api/v1/cards/${C}/attachments/${O}`) {
+          return new Response(JSON.stringify({ id: O, cardId: C, fileName: "run.log", mimeType: "text/plain", byteSize: 11, thumbnailUrl: null, url: "https://kanera.test/api/media/x", createdAt: "2026-06-30T00:00:00.000Z" }), { status: 200 });
+        }
+        if (url.pathname === "/api/v1/work/my-day") {
+          return new Response(JSON.stringify({
+            timeZone: "UTC",
+            today: TODAY_UTC,
+            dueThisWeekThrough: WEEK_END_UTC,
+            overdue: { cards: [], nextCursor: null },
+            dueThisWeek: { cards: [], nextCursor: null },
+            overdueChecklists: { cards: [], nextCursor: null },
+            stale: { cards: [], nextCursor: null },
+            upNext: { target: { userId: U, displayName: "User" }, items: [], truncated: false },
+            schedule: EMPTY_SCHEDULE_ATTENTION,
+          }), { status: 200 });
         }
         if (url.pathname === `/api/v1/cards/${C}/attachments/${O}/content`) {
           return new Response("hello world", { status: 206, headers: { "content-type": "text/plain", "content-range": "bytes 0-10/11" } });
@@ -1033,8 +1036,18 @@ void test("date phrases resolve in the user's zone before reaching the public AP
       // 2026-10-09 is a Friday in Auckland.
       return new Response(JSON.stringify({ userId: U, timeZone: "Pacific/Auckland", today: "2026-10-09" }), { status: 200 });
     }
-    if (url.pathname === "/api/v1/work/schedule-attention/query") {
-      return new Response(JSON.stringify({ ...EMPTY_SCHEDULE_ATTENTION, truncated: true }), { status: 200 });
+    if (url.pathname === "/api/v1/work/my-day") {
+      return new Response(JSON.stringify({
+        timeZone: "Pacific/Auckland",
+        today: "2026-10-09",
+        dueThisWeekThrough: "2026-10-15",
+        overdue: { cards: [], nextCursor: null },
+        dueThisWeek: { cards: [], nextCursor: null },
+        overdueChecklists: { cards: [], nextCursor: null },
+        stale: { cards: [], nextCursor: null },
+        upNext: null,
+        schedule: { ...EMPTY_SCHEDULE_ATTENTION, truncated: true },
+      }), { status: 200 });
     }
     return new Response(JSON.stringify({ id: C, cards: [], nextCursor: null }), { status: 200 });
   };
@@ -1166,7 +1179,13 @@ void test("cards.get_attachment returns images as image content and pages text o
   const downloads: string[] = [];
   globalThis.fetch = async (input, init) => {
     const url = new URL(input instanceof Request ? input.url : input.toString());
-    if (url.pathname === `/api/v1/cards/${C}/attachments`) return new Response(JSON.stringify(attachments), { status: 200 });
+    const attachmentMatch = new RegExp(`^/api/v1/cards/${C}/attachments/([^/]+)$`, "u").exec(url.pathname);
+    if (attachmentMatch) {
+      const found = attachments.find((item) => item.id === attachmentMatch[1]);
+      return found
+        ? new Response(JSON.stringify(found), { status: 200 })
+        : new Response(JSON.stringify({ code: "NOT_FOUND", message: "not found" }), { status: 404 });
+    }
     const headers = new Headers(init?.headers);
     downloads.push(`${url.pathname.split("/").at(-1)}${url.search} ${headers.get("range") ?? ""}`.trim());
     assert.equal(headers.get("authorization"), "Bearer kanera_live_test", "content reads are authenticated");

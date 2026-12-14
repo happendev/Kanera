@@ -6,18 +6,18 @@ import { inProgressClockOf, type InProgressClock } from "@kanera/shared/events";
 import { IN_PROGRESS_CLOCK_COLUMNS } from "../../lib/in-progress-clock.js";
 import type { DeletionImpactResponse } from "@kanera/shared/dto";
 import { cards, lists } from "@kanera/shared/schema";
-import { and, asc, eq, isNull, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
 import type { FastifyInstance } from "fastify";
 import { db } from "../../db.js";
 import { assertBoardAccess, assertWorkspaceAccess, assignedCardVisibility } from "../../lib/access.js";
 import { recordActivity, recordCoalescedActivity } from "../../lib/activity.js";
 import { collectCardAttachmentFiles, deleteTenantStorageFiles } from "../../lib/attachment-cleanup.js";
-import { emitAutomationEffects, runCardMoveAutomations, type AutomationEffects } from "../../lib/automations.js";
+import { emitAutomationEffects, hasCardMoveAutomations, runCardMoveAutomations, type AutomationEffects } from "../../lib/automations.js";
 import { applyCardArchiveTransition, emitCardArchiveTransition } from "../../lib/card-archive.js";
 import { badRequest, notFound } from "../../lib/errors.js";
 import { between, workspaceNeighbourPositions } from "../../lib/position.js";
 import { rebalanceLists } from "../../lib/rebalance.js";
-import { emitToBoard, emitToWorkspace } from "../../realtime/emit.js";
+import { emitManyToBoard, emitToWorkspace } from "../../realtime/emit.js";
 import { lockCardsForWrite } from "../../lib/card-write-lock.js";
 import { captureBlockedDependents, emitBlockedByCountChanged, emitRelationNeighboursChanged, lockWorkspaceRelations, relationNeighbourIds } from "../../lib/card-relations.js";
 import { requestScheduleRecheckForCards } from "../../lib/schedule-events.js";
@@ -29,6 +29,8 @@ import { moveOrderedEntity } from "../../lib/move-ordered-entity.js";
 // Reorder requests only need the anchor and its immediate neighbor. Keep this
 // as targeted indexed probes so large workspaces do not pay for a full list scan.
 const neighbourPositions = workspaceNeighbourPositions(lists, "List");
+// Cards per batched position UPDATE in a whole-list move (3 bind parameters each).
+const LIST_MOVE_CHUNK_SIZE = 1_000;
 
 function listUpdateActivityValue(name: string, icon: string | null, color: string | null, inProgress: boolean) {
   return { name, icon, color, inProgress };
@@ -245,28 +247,48 @@ export async function listRoutes(app: FastifyInstance) {
       }
 
       const collected: AutomationEffects[] = [];
-      for (const m of moves) {
-        const [written] = await tx.update(cards)
-          .set({
-            listId: body.targetListId,
-            position: m.position,
-            updatedAt: new Date(),
-          })
-          .where(eq(cards.id, m.id))
-          .returning(IN_PROGRESS_CLOCK_COLUMNS);
-        m.clock = written ? inProgressClockOf(written) : null;
-        collected.push(await runCardMoveAutomations(tx, {
-          cardId: m.id,
-          fromListId: id,
-          toListId: body.targetListId,
-          // Cards in a workspace-scoped list can span sibling boards, so the trigger context is
-          // per-card rather than the request's optional board filter.
-          boardId: m.boardId,
-          workspaceId: source.workspaceId,
-          // Cross-org guests must not have their home org charged for the host's automations.
-          clientId: owningClientId,
-          triggerActorId: req.auth.sub,
-        }));
+      const moveContext = (m: ListCardMove) => ({
+        cardId: m.id,
+        fromListId: id,
+        toListId: body.targetListId,
+        // Cards in a workspace-scoped list can span sibling boards, so the trigger context is
+        // per-card rather than the request's optional board filter.
+        boardId: m.boardId,
+        workspaceId: source.workspaceId,
+        // Cross-org guests must not have their home org charged for the host's automations.
+        clientId: owningClientId,
+        triggerActorId: req.auth.sub,
+      });
+      if (await hasCardMoveAutomations(tx, source.workspaceId, id, body.targetListId)) {
+        // A rule may read list state or touch other cards, so keep the one-card-at-a-time order: each
+        // card's automations run right after that card moves and before the next one does.
+        for (const m of moves) {
+          const [written] = await tx.update(cards)
+            .set({ listId: body.targetListId, position: m.position, updatedAt: new Date() })
+            .where(eq(cards.id, m.id))
+            .returning(IN_PROGRESS_CLOCK_COLUMNS);
+          m.clock = written ? inProgressClockOf(written) : null;
+          collected.push(await runCardMoveAutomations(tx, moveContext(m)));
+        }
+      } else {
+        // No rule can observe intermediate states, so write the cards in batched statements. Chunks
+        // keep each CASE well under Postgres's 65,535 bind-parameter limit (3 per card) and avoid
+        // the quadratic CASE scan on very large lists.
+        const updatedAt = new Date();
+        for (let start = 0; start < moves.length; start += LIST_MOVE_CHUNK_SIZE) {
+          const chunk = moves.slice(start, start + LIST_MOVE_CHUNK_SIZE);
+          const posCases = chunk.map((m) => sql`when ${m.id} then ${m.position}::numeric`);
+          const writtenRows = await tx.update(cards)
+            .set({
+              listId: body.targetListId,
+              position: sql`case ${cards.id} ${sql.join(posCases, sql` `)} end`,
+              updatedAt,
+            })
+            .where(inArray(cards.id, chunk.map((m) => m.id)))
+            .returning({ id: cards.id, ...IN_PROGRESS_CLOCK_COLUMNS });
+          const clockById = new Map(writtenRows.map((row) => [row.id, inProgressClockOf(row)]));
+          for (const m of chunk) m.clock = clockById.get(m.id) ?? null;
+        }
       }
       return { moves, automationEffects: collected };
     });
@@ -289,8 +311,9 @@ export async function listRoutes(app: FastifyInstance) {
       byBoard.set(m.boardId, arr);
     }
     for (const [boardId, boardMoves] of byBoard) {
-      for (const m of boardMoves) {
-        await emitToBoard(boardId, "card:moved", {
+      await emitManyToBoard(boardId, boardMoves.map((m) => ({
+        event: "card:moved",
+        payload: {
           boardId,
           cardId: m.id,
           fromListId: id,
@@ -298,8 +321,8 @@ export async function listRoutes(app: FastifyInstance) {
           position: m.position,
           prevPosition: m.prevPosition,
           ...(m.clock ?? { inProgressSince: null, inProgressSeconds: 0 }),
-        });
-      }
+        },
+      })));
     }
     // After the board rooms so clients apply the move before any automation-driven follow-up
     // (completion, label, assignee) lands on the same card.

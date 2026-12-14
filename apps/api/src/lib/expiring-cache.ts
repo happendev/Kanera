@@ -39,6 +39,11 @@ export class ExpiringCache<V> {
     }
   }
 
+  delete(key: string): void {
+    this.entries.delete(key);
+    this.stopIfEmpty();
+  }
+
   clear(): void {
     this.entries.clear();
     this.stopIfEmpty();

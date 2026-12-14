@@ -596,6 +596,15 @@ describe("BoardTableViewComponent", () => {
         .toEqual(["list-2"]);
     });
 
+    it("offers no statuses, rather than another workspace's, when the card's workspace has no loaded lists", () => {
+      const view = crossBoard();
+      view.componentRef.setInput("sourceBoards", [...boards, { id: "board-3", workspaceId: "workspace-3", name: "Ops", icon: null, iconColor: null }]);
+      view.detectChanges();
+
+      const groups = view.componentInstance.statusGroupsFor({ ...card("c"), boardId: "board-3" } as AnyCard);
+      expect(groups.flatMap((group) => group.options)).toEqual([]);
+    });
+
     it("withholds editing from rows the host did not mark editable", () => {
       const view = crossBoard();
       view.componentRef.setInput("editableCardIds", new Set(["a"]));

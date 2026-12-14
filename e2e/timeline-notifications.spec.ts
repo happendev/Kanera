@@ -40,8 +40,7 @@ test("the in-progress limit editor saves a number-field limit and shows it live 
   const stored = async () => (await json<Automation[]>(await api.get(`/api/workspaces/${workspace.id}/automations`))).find((item) => item.id === rule.id)!;
 
   // Marcus, an organisation admin, keeps the same settings page open and never reloads it.
-  const watcher = await pageAs("marcus");
-  await watcher.goto(settingsHref);
+  const watcher = await pageAs("marcus", { destination: settingsHref });
   await expect(ruleOf(watcher).locator(".ac-title")).toHaveText("Card in progress too long");
 
   await signIn(page, "amelia");

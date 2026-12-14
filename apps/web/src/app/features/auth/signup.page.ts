@@ -4,6 +4,7 @@ import { disabled, form, FormField, submit, validate } from "@angular/forms/sign
 import { Router, RouterLink } from "@angular/router";
 import type { BoardInvitationLookupResponse } from "@kanera/shared/dto";
 import { AuthService } from "../../core/auth/auth.service";
+import { AuthConfigService } from "../../core/auth/auth-config.service";
 import { PublicAuthClient } from "../../core/auth/public-auth.client";
 import { TurnstileChallenge } from "../../core/auth/turnstile-challenge";
 import { isMfaEnrollmentRequired, MFA_ENROLLMENT_HANDOFF_KEY, parseAuthResponse } from "../../core/auth/auth-response";
@@ -53,6 +54,7 @@ const ANALYTICS_EVENT_VERSION = 1;
 export class SignupPage implements AfterViewInit, OnDestroy, OnInit {
   private readonly auth = inject(AuthService);
   private readonly publicAuth = inject(PublicAuthClient);
+  private readonly authConfig = inject(AuthConfigService);
   private readonly router = inject(Router);
   private readonly analytics = inject(AnalyticsService);
   private readonly consent = inject(CookieConsentService);
@@ -161,8 +163,8 @@ export class SignupPage implements AfterViewInit, OnDestroy, OnInit {
     if (boardToken) {
       this.boardInviteToken.set(boardToken);
     }
-    void this.publicAuth.get("/auth/config")
-      .then(async (res) => (res.ok ? parseSignupAuthConfig(await res.json()) : { emailVerificationEnabled: false, signupsEnabled: true, turnstileSiteKey: null, kaneraEnvironment: "production" as const, deploymentMode: "self_hosted" as const }))
+    void this.authConfig.load()
+      .then((raw) => (raw ? parseSignupAuthConfig(raw) : { emailVerificationEnabled: false, signupsEnabled: true, turnstileSiteKey: null, kaneraEnvironment: "production" as const, deploymentMode: "self_hosted" as const }))
       .then((config) => {
         this.emailVerificationEnabled.set(config.emailVerificationEnabled);
         this.signupsEnabled.set(config.signupsEnabled);

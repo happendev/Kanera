@@ -260,6 +260,7 @@ async function authenticateMcpToken(raw: string, resource: string): Promise<Auth
     userId: users.id,
     activeClientId: users.activeClientId,
     grantOrgClientId: oauthGrants.orgClientId,
+    grantLastUsedAt: oauthGrants.lastUsedAt,
     apiKeyName: workspaceApiKeys.name,
     apiKeyWorkspaceId: workspaceApiKeys.workspaceId,
     apiKeyClientId: workspaceApiKeys.clientId,
@@ -294,11 +295,13 @@ async function authenticateMcpToken(raw: string, resource: string): Promise<Auth
     : { preferredClientIds: [row.grantOrgClientId, row.activeClientId] });
   if (!organisation) return null;
   const lastUsedCutoff = new Date(Date.now() - 5 * 60_000);
-  await db.update(oauthClients).set({ lastUsedAt: now, updatedAt: now }).where(and(
-    eq(oauthClients.clientId, row.client.clientId),
-    or(isNull(oauthClients.lastUsedAt), lt(oauthClients.lastUsedAt, lastUsedCutoff)),
-  ));
-  if (row.token.grantId) {
+  if (!row.client.lastUsedAt || row.client.lastUsedAt < lastUsedCutoff) {
+    await db.update(oauthClients).set({ lastUsedAt: now, updatedAt: now }).where(and(
+      eq(oauthClients.clientId, row.client.clientId),
+      or(isNull(oauthClients.lastUsedAt), lt(oauthClients.lastUsedAt, lastUsedCutoff)),
+    ));
+  }
+  if (row.token.grantId && (!row.grantLastUsedAt || row.grantLastUsedAt < lastUsedCutoff)) {
     await db.update(oauthGrants).set({ lastUsedAt: now, updatedAt: now }).where(and(
       eq(oauthGrants.id, row.token.grantId),
       or(isNull(oauthGrants.lastUsedAt), lt(oauthGrants.lastUsedAt, lastUsedCutoff)),

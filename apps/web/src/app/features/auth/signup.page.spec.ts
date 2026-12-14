@@ -3,6 +3,7 @@ import type { ComponentFixture } from "@angular/core/testing";
 import { TestBed } from "@angular/core/testing";
 import { ActivatedRoute, Router } from "@angular/router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { AuthConfigService } from "../../core/auth/auth-config.service";
 import { AuthService } from "../../core/auth/auth.service";
 import { ThemeService } from "../../core/theme/theme.service";
 import { SignupPage } from "./signup.page";
@@ -155,6 +156,7 @@ describe("SignupPage", () => {
     expect(element.querySelector('.legal-consent a[href="https://www.kanera.app/privacy"]')).not.toBeNull();
 
     fixture.destroy();
+    TestBed.inject(AuthConfigService).reset();
     deploymentMode = "self_hosted";
     await createPage();
     await vi.waitFor(() => expect(fixture.componentInstance.deploymentMode()).toBe("self_hosted"));

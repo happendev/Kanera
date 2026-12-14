@@ -275,3 +275,37 @@ void test("the storage warning emails owners once per approach and re-arms after
   assert.equal(await runStorageWarningSweep(app.mailer, undefined, { ...config, KANERA_DEPLOYMENT_MODE: "self_hosted" as const }), 0);
   await app.close();
 });
+
+void test("storage cleanup removing several files from one card keeps every earlier description edit", async () => {
+  const { app, owner, card } = await setupOrg("storage-cleanup-same-card");
+  const clientId = owner.user.clientId;
+
+  const uploaded: Array<{ id: string; fileKey: string }> = [];
+  for (const name of ["one.txt", "two.txt"]) {
+    const upload = await app.inject({ method: "POST", url: `/cards/${card.id}/attachments`, headers: owner.auth, payload: textForm(name, "x".repeat(100)) });
+    assert.equal(upload.statusCode, 201);
+    const [stored] = await db.select().from(cardAttachments).where(eq(cardAttachments.id, upload.json<{ id: string }>().id));
+    uploaded.push({ id: stored!.id, fileKey: stored!.fileKey });
+  }
+  const [first, second] = uploaded as [typeof uploaded[0], typeof uploaded[0]];
+  await db.update(cards).set({
+    description: `Keep ![one](${unsignedMediaUrl(clientId, first.fileKey)}) ![two](${unsignedMediaUrl(clientId, second.fileKey)})`,
+    coverAttachmentId: first.id,
+  }).where(eq(cards.id, card.id));
+
+  // Each removal reads the description and cover it rewrites, so the second must see the first's edit
+  // rather than the card as it stood before the batch.
+  const deleted = await app.inject({
+    method: "POST",
+    url: "/clients/me/storage/files/delete",
+    headers: owner.auth,
+    payload: { files: [{ kind: "card", id: first.id }, { kind: "card", id: second.id }] },
+  });
+  assert.equal(deleted.statusCode, 200);
+  assert.equal(deleted.json<{ deletedCount: number }>().deletedCount, 2);
+
+  const [updatedCard] = await db.select().from(cards).where(eq(cards.id, card.id));
+  assert.equal(updatedCard!.description, "Keep");
+  assert.equal(updatedCard!.coverAttachmentId, null);
+  await app.close();
+});

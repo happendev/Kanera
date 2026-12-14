@@ -72,6 +72,16 @@ export const notifications = pgTable(
     index("notifications_checklist_item_id_idx")
       .on(t.checklistItemId)
       .where(sql`${t.checklistItemId} is not null`),
+    // Retention sweeps prune by read_at and created_at without a recipient filter, and board/workspace
+    // cascades otherwise scan notifications when a board or workspace is deleted.
+    index("notifications_created_at_idx").on(t.createdAt),
+    index("notifications_read_at_idx")
+      .on(t.readAt)
+      .where(sql`${t.readAt} is not null`),
+    index("notifications_board_id_idx")
+      .on(t.boardId)
+      .where(sql`${t.boardId} is not null`),
+    index("notifications_workspace_id_idx").on(t.workspaceId),
     uniqueIndex("notifications_user_activity_uniq").on(t.userId, t.activityId),
     uniqueIndex("notifications_overdue_user_card_uniq")
       .on(t.userId, t.cardId)

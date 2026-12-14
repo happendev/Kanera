@@ -1297,3 +1297,49 @@ void test("request-generated history preserves exact events and summaries across
   assert.equal(events[0]!.text, "Finish item");
   assert.deepEqual(events[2]!.listPath, [firstList.id, secondList.id, thirdList.id]);
 });
+
+// The MCP's work.my_day is one call to this route; its contract test stubs the response, so the
+// section rules (lens, due window, de-duplication, Up next, time zone) are only asserted here.
+void test("My Day briefs the connected user on their own overdue, due-soon and Up next work", async () => {
+  const f = await seed();
+  try {
+    const today = new Date().toISOString().slice(0, 10);
+    const dayOffset = (days: number) => new Date(Date.parse(`${today}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10);
+    const due = (localDate: string) => ({ dueDateLocalDate: localDate, dueDateSlot: "anyTime" as const, dueDateTimezone: "UTC" });
+    const [dueSoon, dueLater, teammateOverdue] = await db.insert(cards).values([
+      { boardId: f.sharedBoard.id, listId: f.homeList.id, title: "Due in three days", position: "3000.0000000000", createdById: f.viewer.id, ...due(dayOffset(3)) },
+      { boardId: f.sharedBoard.id, listId: f.homeList.id, title: "Due next week", position: "4000.0000000000", createdById: f.viewer.id, ...due(dayOffset(7)) },
+      { boardId: f.sharedBoard.id, listId: f.homeList.id, title: "Teammate overdue", position: "5000.0000000000", createdById: f.viewer.id, ...due("2026-07-20") },
+    ]).returning();
+    assert.ok(dueSoon && dueLater && teammateOverdue);
+    await db.insert(cardAssignees).values([
+      { cardId: dueSoon.id, userId: f.viewer.id },
+      { cardId: dueLater.id, userId: f.viewer.id },
+      { cardId: teammateOverdue.id, userId: f.teammate.id },
+    ]);
+    await db.insert(cardPriorities).values({ targetUserId: f.viewer.id, cardId: f.otherWorkspaceMine.id, position: "1000.0000000000", createdById: f.viewer.id });
+
+    type Section = { cards: { id: string; title: string }[] };
+    type MyDay = { timeZone: string; today: string; dueThisWeekThrough: string; overdue: Section; dueThisWeek: Section; overdueChecklists: Section; stale: Section; upNext: unknown; schedule: Record<string, unknown> };
+    const response = await f.app.inject({ method: "POST", url: "/agent-public/work/my-day", headers: auth(f.viewerToken), payload: { timeZone: "UTC" } });
+    assert.equal(response.statusCode, 200, response.body);
+    const briefing = response.json<MyDay>();
+    assert.equal(briefing.timeZone, "UTC");
+    assert.equal(briefing.today, today);
+    assert.equal(briefing.dueThisWeekThrough, dayOffset(6));
+    assert.deepEqual(briefing.overdue.cards.map((card) => card.title), ["My shared card"], "my overdue card only, never a teammate's");
+    assert.deepEqual(briefing.dueThisWeek.cards.map((card) => card.title), ["Due in three days"], "inside the seven-day window, overdue cards not repeated");
+    assert.ok(Array.isArray(briefing.overdueChecklists.cards) && Array.isArray(briefing.stale.cards));
+    assert.deepEqual(Object.keys(briefing.schedule).sort(), ["conflicts", "critical", "lateToStart", "truncated"]);
+    assert.ok(JSON.stringify(briefing.upNext).includes(f.otherWorkspaceMine.id), "Up next carries the viewer's queue");
+
+    const withoutUpNext = await f.app.inject({ method: "POST", url: "/agent-public/work/my-day", headers: auth(f.viewerToken), payload: { upNextLimit: 0 } });
+    assert.equal(withoutUpNext.statusCode, 200, withoutUpNext.body);
+    assert.equal(withoutUpNext.json<MyDay>().upNext, null);
+
+    const badZone = await f.app.inject({ method: "POST", url: "/agent-public/work/my-day", headers: auth(f.viewerToken), payload: { timeZone: "Mars/Olympus" } });
+    assert.equal(badZone.statusCode, 400, badZone.body);
+  } finally {
+    await f.app.close();
+  }
+});

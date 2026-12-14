@@ -773,6 +773,8 @@ export const ja: ErrorCatalog = {
     "完了した作業の日付に未来の日は指定できません。",
   "work-history cursor does not match this query":
     "作業履歴のカーソルがこのクエリと一致しません。",
+  "workspace must be a standard workspace":
+    "ワークスペースは標準ワークスペースである必要があります。",
   "workspace name does not match":
     "ワークスペース名が一致しません。",
   "workspace not found":

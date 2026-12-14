@@ -1,5 +1,5 @@
 import { createComponentFixture } from "../../../../test/component-fixture";
-import { provideZonelessChangeDetection } from "@angular/core";
+import { provideZonelessChangeDetection, signal } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
 import type { WireCardSummary } from "@kanera/shared/events";
 import { describe, expect, it, vi } from "vitest";
@@ -7,6 +7,7 @@ import type { CdkDragDrop } from "@angular/cdk/drag-drop";
 import { ApiClient } from "../../../core/api/api.client";
 import { TABLE_CARD_STORE, type TableCardStore } from "../table-view/table-card-store";
 import { BoardMenuCoordinator } from "../board-menu-coordinator.service";
+import { MinuteClockService } from "../../../shared/minute-clock.service";
 import { BoardCalendarViewComponent } from "./board-calendar-view.component";
 
 function card(overrides: Partial<WireCardSummary> = {}): WireCardSummary {
@@ -60,6 +61,22 @@ describe("BoardCalendarViewComponent", () => {
     fixture.detectChanges();
     return fixture;
   }
+
+  it("turns a tile overdue as time passes, without any card changing", async () => {
+    const now = signal(Date.parse("2026-05-14T12:00:00Z"));
+    await TestBed.configureTestingModule({
+      imports: [BoardCalendarViewComponent],
+      providers: [provideZonelessChangeDetection(), BoardMenuCoordinator, { provide: MinuteClockService, useValue: { now } }],
+    }).compileComponents();
+    const fixture = createComponentFixture(BoardCalendarViewComponent);
+    const due = card({ id: "due", dueDateLocalDate: "2026-05-15", dueDateTimezone: "UTC" });
+    fixture.componentRef.setInput("cards", [due]);
+    fixture.detectChanges();
+    expect(fixture.componentInstance.isOverdue(due)).toBe(false);
+
+    now.set(Date.parse("2026-05-16T12:00:00Z"));
+    expect(fixture.componentInstance.isOverdue(due)).toBe(true);
+  });
 
   it("groups dated cards into month cells and hides undated cards", async () => {
     const fixture = await create([

@@ -3,7 +3,7 @@ import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import type { KaneraClient } from "../kanera-client.js";
 import { registerKaneraTool, type KaneraMcpContext } from "./registry.js";
-import { addLocalDays, cardReference, instantInput, localDateInput, NULL_ANCHOR_EDGES, pageLimit, resolveCardReference, userDateContext, uuid, validationError, workScope } from "./shared.js";
+import { cardReference, compactBody, instantInput, localDateInput, NULL_ANCHOR_EDGES, pageLimit, resolveCardReference, userDateContext, uuid, validationError, workScope } from "./shared.js";
 
 const { AGENT_WORK_HISTORY_PRESETS, WORK_COMPLETION_FILTERS, WORK_CUSTOM_FIELD_CONDITION_OPS, WORK_SORT_VALUES } = await import("@kanera/shared/dto");
 const { MAX_CARD_PRIORITIES_PER_USER } = await import("@kanera/shared/schema");
@@ -172,7 +172,7 @@ function priorityAnchorBody(anchor: z.infer<typeof priorityAnchor>): { afterId: 
 // separate session.get round trip before every priority call.
 async function priorityTargetUserId(api: KaneraClient, targetUserId: string | undefined): Promise<string> {
   if (targetUserId) return targetUserId;
-  const session = await api.get<{ userId: string }>("/api/v1/session");
+  const session = await api.getSession();
   return session.userId;
 }
 
@@ -215,38 +215,11 @@ export function registerWorkTools(server: McpServer, ctx: KaneraMcpContext) {
     timeZone: z.string().trim().min(1).max(100).optional().describe("IANA zone defining today; omit for the user's own zone."),
     limit: z.number().int().min(1).max(50).default(20).describe("Maximum cards per section."),
     upNextLimit: z.number().int().min(0).max(MAX_CARD_PRIORITIES_PER_USER).default(10).describe("Up next entries; 0 skips."),
-  }, async (a, api) => {
-    const { timeZone, today } = await userDateContext(api, a.timeZone);
-    const dueTo = addLocalDays(today, 6);
-    const query = (filters: Record<string, unknown>) => api.post<{ cards: { id: string }[]; nextCursor: string | null } & Record<string, unknown>>(
-      "/api/v1/work/cards/query",
-      ({ lens: "my", filters: { completion: "active", ...filters }, sort: "dueAsc", limit: a.limit }),
-    );
-    const [overdue, dueThisWeek, overdueChecklists, stale, schedule, upNext] = await Promise.all([
-      query({ overdueOnly: true }),
-      query({ dueFrom: today, dueTo }),
-      query({ overdueChecklistOnly: true }),
-      query({ inactiveOnly: true }),
-      // The user's own cards the schedule engine flags, each board scheduled as the Timeline shows it.
-      api.post<{ conflicts: unknown[]; critical: unknown[]; lateToStart: unknown[]; truncated: boolean }>("/api/v1/work/schedule-attention/query", { limit: a.limit, timeZone }),
-      a.upNextLimit === 0
-        ? Promise.resolve(null)
-        : priorityTargetUserId(api, undefined).then((userId) => api.get(`/api/v1/work/priorities/${userId}`, { limit: a.upNextLimit })),
-    ]);
-    // A card due earlier today with a timed slot is already overdue; show it once, in overdue.
-    const overdueIds = new Set(overdue.cards.map((card) => card.id));
-    return {
-      timeZone,
-      today,
-      dueThisWeekThrough: dueTo,
-      overdue,
-      dueThisWeek: { ...dueThisWeek, cards: dueThisWeek.cards.filter((card) => !overdueIds.has(card.id)) },
-      overdueChecklists,
-      stale,
-      upNext,
-      schedule: { conflicts: schedule.conflicts, critical: schedule.critical, lateToStart: schedule.lateToStart, truncated: schedule.truncated },
-    };
-  }, ctx, myDayOutputSchema);
+  }, async (a, api) => api.post("/api/v1/work/my-day", compactBody({
+    timeZone: a.timeZone,
+    limit: a.limit,
+    upNextLimit: a.upNextLimit,
+  })), ctx, myDayOutputSchema);
   registerKaneraTool(server, "work.schedule", "Project when a board's or workspace's open work will finish: the same schedule the Timeline view draws, computed by Kanera's critical-path engine over open cards and their blocks relations, so you and the person looking at the chart never disagree. Pass exactly one of boardId, workspaceId. Every date is a working day (Mon–Fri); durations and slack count working days. Per card: plannedStart/plannedEnd (the bar the card holds), durationDays, earliestStart/earliestFinish (as soon as its blockers allow) and latestStart/latestFinish (as late as it can run without delaying the end of its chain), slackDays (working days it can slip before it delays anything; 0 is none, null when the card has no dates or no chain), critical (on the critical path: chained and without slack, so a day lost here is a day lost on the finish), conflicts (open blockers planned to finish on or after this card's start, with the working days the card would have to move right), blockerIds and dependentIds. summary: projectedFinish (when the critical chain is expected to end), latestDue (the latest due date in the plan, what it promised), slipDays (working days projectedFinish lands after latestDue; 0 means the plan holds), conflictCount, criticalCount, scheduledCount, unscheduledCount (open cards with no dates take no part), range. criticalEdgeIds marks the chain. Use cards.dependency_graph to see who blocks whom; use work.schedule to answer when something finishes, how much room a card has, what is at risk and what slips if a card moves. Completed cards are left out; cards you cannot open are skipped and their dependents simply have one blocker fewer. Returns complete accessible connected chains; display filters do not change the calculation.", {
     boardId: uuid.optional().describe("Schedule this board's open cards; chains are followed into other boards."),
     workspaceId: uuid.optional().describe("Schedule every board of this workspace together."),

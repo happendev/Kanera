@@ -409,7 +409,7 @@
           <input class="ob-inline-name-input" [value]="editingFieldName()" (input)="editingFieldName.set($any($event.target).value)" [maxLength]="workspaceEntityNameMaxLength" (blur)="saveFieldName(field.id)"
             (keydown.enter)="saveFieldName(field.id); $any($event.target).blur()" (keydown.escape)="cancelEditField()" autofocus />
           } @else {
-          <span class="ob-field-name" (click)="startEditField(field)" kTooltip="Click to rename" i18n-kTooltip>{{ field.name }}</span>
+          <span class="ob-field-name" (click)="startEditField(field)" role="button" tabindex="0" (keydown.enter)="startEditField(field)" (keydown.space)="startEditField(field); $event.preventDefault()" kTooltip="Click to rename" i18n-kTooltip>{{ field.name }}</span>
           }
           <span class="ob-item-meta" i18n="Tag showing a custom field's type">{ field.type, select, text {text} number {number} checkbox {checkbox} select {select} date {date} url {url} user {user} other {{{ field.type }}} }</span>
           @if ((field.type === 'select' || field.type === 'user') && field.allowMultiple) {

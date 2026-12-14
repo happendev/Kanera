@@ -90,7 +90,7 @@ function fieldFace(field: WireCustomField, value: CardCustomFieldValue): TileFie
     case "number": {
       const number = Number(value.valueNumber);
       if (value.valueNumber === null || value.valueNumber === "") return null;
-      return { ...face, text: Number.isFinite(number) ? new Intl.NumberFormat(appLocale(), { maximumFractionDigits: 20 }).format(number) : value.valueNumber };
+      return { ...face, text: Number.isFinite(number) ? cachedTileNumberFormat(appLocale()).format(number) : value.valueNumber };
     }
     case "url":
       // A tile is a link to its card, so the address shows as text rather than a nested link.
@@ -98,6 +98,17 @@ function fieldFace(field: WireCustomField, value: CardCustomFieldValue): TileFie
     default:
       return value.valueText?.trim() ? { ...face, text: value.valueText.trim() } : null;
   }
+}
+
+const tileNumberFormatCache = new Map<string, Intl.NumberFormat>();
+
+function cachedTileNumberFormat(locale: string): Intl.NumberFormat {
+  let formatter = tileNumberFormatCache.get(locale);
+  if (!formatter) {
+    formatter = new Intl.NumberFormat(locale, { maximumFractionDigits: 20 });
+    tileNumberFormatCache.set(locale, formatter);
+  }
+  return formatter;
 }
 
 function hostOf(url: string): string {

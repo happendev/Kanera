@@ -38,6 +38,18 @@ export async function cardAttachmentRoutes(app: FastifyInstance, options: { expo
     return rows.map((row) => attachmentResponse(row, exposeCoverMetadata));
   });
 
+  app.get("/cards/:id/attachments/:attachmentId", async (req) => {
+    const { id: cardId, attachmentId } = dto.uuidParams("id", "attachmentId").parse(req.params);
+    const [card] = await db.select({ id: cards.id, boardId: cards.boardId }).from(cards).where(eq(cards.id, cardId)).limit(1);
+    if (!card) throw notFound();
+    await assertCardAccess(req.auth, card);
+
+    const rows = await listCardAttachments(cardId, attachmentId);
+    const row = rows[0];
+    if (!row) throw notFound();
+    return attachmentResponse(row, exposeCoverMetadata);
+  });
+
   /**
    * The file bytes behind an attachment, for API-key clients that cannot use signed media URLs
    * (the media route refuses bearer API keys, and on the public API it is limited per client IP,

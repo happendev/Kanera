@@ -400,6 +400,7 @@ export const ERROR_MESSAGES = [
   "work view not found",
   "work-done day cannot be in the future",
   "work-history cursor does not match this query",
+  "workspace must be a standard workspace",
   "workspace name does not match",
   "workspace not found",
   "workspace not in your organisation",

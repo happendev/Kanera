@@ -62,16 +62,39 @@ function serverTimingAppMs(header: string | null): number | null {
   return match ? Number(match[1]) : null;
 }
 
+export interface KaneraSessionSummary {
+  userId: string;
+  timeZone?: string;
+  today?: string;
+  scope?: string | null;
+  deploymentMode?: string;
+}
+
 export class KaneraClient {
   private readonly baseUrl: URL;
   private readonly fetchImpl: typeof fetch;
   private phaseDepth = 0;
   private digest: string | null = null;
   private mutationCount = 0;
+  private sessionPromise: Promise<KaneraSessionSummary> | null = null;
 
   constructor(private readonly options: KaneraClientOptions) {
     this.baseUrl = new URL(options.baseUrl);
     this.fetchImpl = options.fetchImpl ?? fetch;
+  }
+
+  /**
+   * Memoizes GET /api/v1/session for the lifetime of this single tool invocation so tools needing
+   * both timeZone and userId (e.g., relative dates + priorities) never hit /session twice.
+   */
+  getSession(): Promise<KaneraSessionSummary> {
+    if (!this.sessionPromise) {
+      this.sessionPromise = this.get<KaneraSessionSummary>("/api/v1/session").catch((err) => {
+        this.sessionPromise = null;
+        throw err;
+      });
+    }
+    return this.sessionPromise;
   }
 
   /**

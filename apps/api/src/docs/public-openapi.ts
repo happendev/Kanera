@@ -2021,7 +2021,17 @@ export const publicOpenApiDocument: Record<string, unknown> = {
       delete: operation({ tags: ["Workspaces"], summary: "Delete a workspace", description: "Permanently deletes the workspace after `confirmationName` exactly matches its current name.", operationId: "deleteWorkspace", parameters: [idParam()], requestBody: jsonBody(ref("DeleteWorkspaceBody")), responses: authedResponses({ "204": noContent }) }),
     },
     "/workspaces/{id}/members": {
-      get: operation({ tags: ["Workspaces"], summary: "List workspace members", operationId: "listWorkspaceMembers", parameters: [idParam(), ...pagedQueryParams()], responses: authedResponses({ "200": ok(arrayOf(ref("WorkspaceMember"))) }) }),
+      get: operation({
+        tags: ["Workspaces"],
+        summary: "List workspace members",
+        operationId: "listWorkspaceMembers",
+        parameters: [
+          idParam(),
+          ...pagedQueryParams(),
+          queryParam("standardOnly", { type: "boolean" }, "When true, rejects standalone-board workspaces with 400."),
+        ],
+        responses: authedResponses({ "200": ok(arrayOf(ref("WorkspaceMember"))) }),
+      }),
       post: operation({ tags: ["Workspaces"], summary: "Add a workspace member", operationId: "addWorkspaceMember", parameters: [idParam()], requestBody: jsonBody(ref("AddWorkspaceMemberBody")), responses: authedResponses({ "200": ok(ref("WorkspaceMember")) }) }),
     },
     "/workspaces/{id}/member-candidates": pathItem("get", operation({ tags: ["Workspaces"], summary: "List users that can be added to a workspace", operationId: "listWorkspaceMemberCandidates", parameters: [idParam()], responses: authedResponses({ "200": ok(arrayOf(ref("User"))) }) })),
@@ -2193,7 +2203,10 @@ export const publicOpenApiDocument: Record<string, unknown> = {
         summary: "List workspace boards",
         description: "Use this after listing workspaces to find board ids. Board ids are needed for opening board detail, creating cards, and working with board notes.",
         operationId: "listWorkspaceBoards",
-        parameters: [idParam()],
+        parameters: [
+          idParam(),
+          queryParam("standardOnly", { type: "boolean" }, "When true, rejects standalone-board workspaces with 400."),
+        ],
         responses: authedResponses({ "200": ok(arrayOf(ref("Board"))) }),
       }),
       post: operation({ tags: ["Boards"], summary: "Create a board", description: "Creates a board in a standard workspace. Standalone-board workspaces reject a second board.", operationId: "createBoard", parameters: [idParam("id", "Workspace id.")], requestBody: jsonBody(ref("CreateBoardBody")), responses: authedResponses({ "201": created(ref("Board")) }) }),
@@ -2428,7 +2441,10 @@ export const publicOpenApiDocument: Record<string, unknown> = {
       get: operation({ tags: ["Scratchpad"], summary: "List scratchpad pages", description: "Returns every page with full content, in tab order (position ascending). A scratchpad holds at most 50 pages.", operationId: "listScratchpadNotes", responses: authedResponses({ "200": ok(arrayOf(ref("ScratchpadNote"))) }) }),
       post: operation({ tags: ["Scratchpad"], summary: "Create a scratchpad page", description: "Appends a page at the end of the tab list.", operationId: "createScratchpadNote", requestBody: jsonBody(ref("CreateScratchpadNoteBody")), responses: authedResponses({ "201": created(ref("ScratchpadNote")) }) }),
     },
-    "/scratchpad/notes/{id}": pathItem("patch", operation({ tags: ["Scratchpad"], summary: "Update a scratchpad page", description: "Replaces the title and/or Markdown content. Pass `baseUpdatedAt` from your last read to receive 409 `SCRATCHPAD_STALE` instead of overwriting edits made since; without it the write is last-write-wins.", operationId: "updateScratchpadNote", parameters: [idParam()], requestBody: jsonBody(ref("UpdateScratchpadNoteBody")), responses: authedResponses({ "200": ok(ref("ScratchpadNote")), "409": { $ref: "#/components/responses/Conflict" } }) })),
+    "/scratchpad/notes/{id}": {
+      get: operation({ tags: ["Scratchpad"], summary: "Get a scratchpad page", description: "Returns a single personal scratchpad page with full Markdown content.", operationId: "getScratchpadNote", parameters: [idParam()], responses: authedResponses({ "200": ok(ref("ScratchpadNote")) }) }),
+      patch: operation({ tags: ["Scratchpad"], summary: "Update a scratchpad page", description: "Replaces the title and/or Markdown content. Pass `baseUpdatedAt` from your last read to receive 409 `SCRATCHPAD_STALE` instead of overwriting edits made since; without it the write is last-write-wins.", operationId: "updateScratchpadNote", parameters: [idParam()], requestBody: jsonBody(ref("UpdateScratchpadNoteBody")), responses: authedResponses({ "200": ok(ref("ScratchpadNote")), "409": { $ref: "#/components/responses/Conflict" } }) }),
+    },
     "/scratchpad/capture": pathItem("post", operation({ tags: ["Scratchpad"], summary: "Capture an item to the scratchpad inbox", description: "Atomically appends `text` as an open Markdown task (`- [ ] text`) to the first page titled `pageTitle` (default `Inbox`, case-insensitive), creating that page when it does not exist.", operationId: "captureScratchpadItem", requestBody: jsonBody(ref("CaptureScratchpadItemBody")), responses: authedResponses({ "200": ok(ref("ScratchpadCapture")), "201": created(ref("ScratchpadCapture")) }) })),
     "/notes/{id}": {
       get: operation({ tags: ["Notes"], summary: "Get a note", operationId: "getNote", parameters: [idParam()], responses: authedResponses({ "200": ok(ref("Note")) }) }),
@@ -2745,7 +2761,10 @@ export const publicOpenApiDocument: Record<string, unknown> = {
       }),
     },
     "/cards/{id}/cover": pathItem("patch", operation({ tags: ["Attachments"], summary: "Set or clear a card cover image", operationId: "setCardCover", parameters: [idParam()], requestBody: jsonBody({ type: "object", required: ["attachmentId"], properties: { attachmentId: nullable(uuid) } }), responses: authedResponses({ "200": ok(ref("CardDetail")) }) })),
-    "/cards/{id}/attachments/{attachmentId}": pathItem("delete", operation({ tags: ["Attachments"], summary: "Delete a card attachment", operationId: "deleteCardAttachment", parameters: [idParam(), idParam("attachmentId")], responses: authedResponses({ "204": noContent }) })),
+    "/cards/{id}/attachments/{attachmentId}": {
+      get: operation({ tags: ["Attachments"], summary: "Get a card attachment", operationId: "getCardAttachment", parameters: [idParam(), idParam("attachmentId")], responses: authedResponses({ "200": ok(ref("CardAttachment")) }) }),
+      delete: operation({ tags: ["Attachments"], summary: "Delete a card attachment", operationId: "deleteCardAttachment", parameters: [idParam(), idParam("attachmentId")], responses: authedResponses({ "204": noContent }) }),
+    },
     "/workspaces/{wsId}/custom-fields": pathItem("post", operation({ tags: ["Custom Fields"], summary: "Create a custom field", operationId: "createCustomField", parameters: [idParam("wsId")], requestBody: jsonBody(ref("CreateCustomFieldBody")), responses: authedResponses({ "201": created(ref("CustomField")) }) })),
     "/custom-fields/{id}": {
       patch: operation({ tags: ["Custom Fields"], summary: "Update a custom field", operationId: "updateCustomField", parameters: [idParam()], requestBody: jsonBody(ref("UpdateCustomFieldBody")), responses: authedResponses({ "200": ok(ref("CustomField")) }) }),
@@ -2945,6 +2964,14 @@ export const publicOpenApiDocument: Record<string, unknown> = {
       description: "The connected user's own open, directly assigned cards that the schedule engine (`/cards/schedule`) flags, for a morning briefing: `conflicts` lists cards with an open blocker planned to finish on or after their start, `critical` lists critical-path cards without a conflict. Each board the user holds an assignment on is scheduled on its own, as the Timeline view would show it, using one batched graph read across all assigned boards. Blockers are named only when the caller can open them.",
       requestBody: jsonBody(ref("ScheduleAttentionBody")),
       responses: authedResponses({ "200": ok(ref("ScheduleAttention")) }),
+    })),
+    "/work/my-day": pathItem("post", operation({
+      tags: ["Cards"],
+      summary: "Get your daily work briefing in one request",
+      description: "Combines the caller's overdue cards, cards due within 7 days, overdue checklist items, stale cards, \"Up next\" priority queue, and schedule conflicts/critical path using a single accessible-board lookup.",
+      operationId: "getWorkMyDay",
+      requestBody: jsonBody(zodSchema(dto.agentMyDayQueryBody)),
+      responses: authedResponses({ "200": ok({ type: "object", additionalProperties: true }) }),
     })),
     "/work/portfolio/query": pathItem("post", operation({
       tags: ["Cards"],

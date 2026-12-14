@@ -363,14 +363,28 @@ void test("boards.create refuses a standalone backing workspace without writing"
   const requests: string[] = [];
   const result = await withFetchStub(async (input, init) => {
     requests.push(`${init?.method ?? "GET"} ${fetchInputUrl(input)}`);
-    return new Response(JSON.stringify({ workspace: { id: WORKSPACE_ID, kind: "board", name: "Solo" }, role: "admin" }), { status: 200 });
+    // Localised message on purpose: the tool must branch on `reason`, not on English text.
+    return new Response(JSON.stringify({ code: "BAD_REQUEST", message: "独立看板不能包含另一个看板", reason: "standalone_workspace" }), { status: 400 });
   }, () => toolHandler("boards.create")({ workspaceId: WORKSPACE_ID, name: "Second" }));
 
-  assert.deepEqual(requests, [`GET https://api.example.test/api/v1/workspaces/${WORKSPACE_ID}`]);
+  assert.deepEqual(requests, [`POST https://api.example.test/api/v1/workspaces/${WORKSPACE_ID}/boards`]);
   assert.equal(result.isError, true);
   const payload = parseToolText(result) as { error: { code: string; message: string } };
   assert.equal(payload.error.code, "VALIDATION_ERROR");
   assert.match(payload.error.message, /boards.create_standalone/);
+});
+
+void test("workspace directory tools point a standalone board's caller at boards.get_standalone_settings", async () => {
+  for (const tool of ["workspaces.list_boards", "workspaces.list_members"]) {
+    const result = await withFetchStub(
+      async () => new Response(JSON.stringify({ code: "BAD_REQUEST", message: "workspace must be a standard workspace", reason: "standalone_workspace" }), { status: 400 }),
+      () => toolHandler(tool)({ workspaceId: WORKSPACE_ID }),
+    );
+    assert.equal(result.isError, true, tool);
+    const payload = parseToolText(result) as { error: { code: string; message: string } };
+    assert.equal(payload.error.code, "VALIDATION_ERROR", tool);
+    assert.match(payload.error.message, /boards\.get_standalone_settings/, tool);
+  }
 });
 
 void test("cards.dependency_graph walks the focus card's chains and counts blockers that are not on the map", async () => {
@@ -772,4 +786,21 @@ void test("a failing historical key lookup surfaces its error instead of reading
     return new Response(JSON.stringify({ code: "INTERNAL", message: "lookup failed" }), { status: 500 });
   }, () => toolHandler("cards.get")({ cardId: "DEV-9" }));
   assert.deepEqual(parseToolText(result), { error: { status: 500, code: "INTERNAL", message: "lookup failed" } });
+});
+
+void test("scratchpad.get reports another user's page as not found but keeps a credential refusal", async () => {
+  const noteId = "66666666-6666-4666-8666-666666666666";
+  const forbidden = () => new Response(JSON.stringify({ code: "FORBIDDEN", message: "forbidden" }), { status: 403 });
+  // The page read is refused but the caller's own list loads: the page belongs to someone else.
+  const foreign = await withFetchStub(async (input) => fetchInputUrl(input).endsWith(`/notes/${noteId}`)
+    ? forbidden()
+    : new Response(JSON.stringify([]), { status: 200 }), () => toolHandler("scratchpad.get")({ noteId }));
+  assert.equal(foreign.isError, true);
+  assert.match(JSON.stringify(foreign), /scratchpad page not found; call scratchpad\.list for ids/);
+
+  // A credential that may not use the scratchpad is refused on the list too and stays a 403.
+  const refused = await withFetchStub(async () => forbidden(), () => toolHandler("scratchpad.get")({ noteId }));
+  assert.equal(refused.isError, true);
+  assert.doesNotMatch(JSON.stringify(refused), /scratchpad page not found/);
+  assert.match(JSON.stringify(refused), /FORBIDDEN/);
 });

@@ -10,8 +10,8 @@ import { UpdatesService } from "./core/updates/updates.service";
 import { registerAfterFirstScreen } from "./core/updates/sw-registration";
 import { AnalyticsService } from "./core/analytics/analytics.service";
 import type { AnalyticsRuntimeConfig } from "./core/analytics/analytics.types";
+import { AuthConfigService } from "./core/auth/auth-config.service";
 import { AuthService } from "./core/auth/auth.service";
-import { PublicAuthClient } from "./core/auth/public-auth.client";
 import { analyticsRequiresOptIn } from "./core/consent/consent-region";
 import { CookieConsentService } from "./core/consent/cookie-consent.service";
 import { PwaInstallService } from "./core/install/pwa-install.service";
@@ -30,7 +30,7 @@ export const appConfig: ApplicationConfig = {
     provideAppInitializer(() => {
       const analytics = inject(AnalyticsService);
       const auth = inject(AuthService);
-      const publicAuth = inject(PublicAuthClient);
+      const authConfig = inject(AuthConfigService);
       const consent = inject(CookieConsentService);
       let lastUserId: string | null = null;
       const syncIdentity = () => {
@@ -73,8 +73,10 @@ export const appConfig: ApplicationConfig = {
         // initial "unavailable" state could erase consented cross-subdomain acquisition state.
         if (consent.available()) analytics.setConsent(consent.analyticsAllowed());
       });
-      return publicAuth.get("/auth/config")
-        .then(async (response) => response.ok ? await response.json() as { analytics?: AnalyticsRuntimeConfig | null; deploymentMode?: "self_hosted" | "hosted" } : null)
+      // Do not block initial bootstrap and route rendering on `/auth/config`: analytics and the
+      // consent banner configure reactively once the shared config fetch resolves.
+      void authConfig.load()
+        .then((raw) => raw as { analytics?: AnalyticsRuntimeConfig | null; deploymentMode?: "self_hosted" | "hosted" } | null)
         .then((config) => {
           // configure returns false for self-hosted, local, and non-production clients, so those
           // deployments neither initialise analytics nor display a redundant consent banner.

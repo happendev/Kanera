@@ -7,7 +7,7 @@ import { createRequire } from "node:module";
 import { pathToFileURL } from "node:url";
 import { env } from "./env.js";
 import { McpDistributedRateLimiter, type DistributedRateLimitResult } from "./distributed-rate-limit.js";
-import { mcpAuthFailures, mcpMetricsResponse, observeMcpHttpRequest, trackActiveMcpRequest } from "./metrics.js";
+import { initMcpMetrics, mcpAuthFailures, mcpMetricsResponse, observeMcpHttpRequest, trackActiveMcpRequest } from "./metrics.js";
 import { KaneraApiError, KaneraClient } from "./kanera-client.js";
 import { createKaneraMcpServer, credentialCatalog, sdkLogger } from "./server.js";
 import { MCP_RESOURCE_SCOPES, mcpAuthorizationChallenge } from "./oauth.js";
@@ -143,15 +143,28 @@ export function mcpClientIp(req: IncomingMessage, trustProxy: boolean | number) 
   });
 }
 
-// Deliberately uncached: the contract (and the lifecycle itest) is that a revoked credential gets
-// the 401 challenge on its very next discovery, so a remembered "valid" verdict would be a window
-// in which a revoked key still receives a capability list.
-async function credentialRevoked(token: string, publicApiUrl: string | undefined) {
+// Deliberately uncached on read: the contract (and the lifecycle itest) is that a revoked credential
+// gets the 401 challenge on its very next discovery, so a remembered "valid" verdict would be a
+// window in which a revoked key still receives a capability list. When the probe succeeds it also
+// returns the catalog metadata from the same /session response so discovery never makes two
+// consecutive /session roundtrips.
+async function probeDiscoveryCredential(
+  token: string,
+  publicApiUrl: string | undefined,
+): Promise<{ revoked: true } | { revoked: false; catalog?: CachedCatalog }> {
   try {
-    await new KaneraClient({ baseUrl: publicApiUrl ?? env.KANERA_PUBLIC_API_URL, apiKey: token, timeoutMs: env.MCP_UPSTREAM_TIMEOUT_MS }).get("session");
-    return false;
+    const session = await new KaneraClient({ baseUrl: publicApiUrl ?? env.KANERA_PUBLIC_API_URL, apiKey: token, timeoutMs: env.MCP_UPSTREAM_TIMEOUT_MS })
+      .get<{ scope?: string | null; deploymentMode?: string }>("/api/v1/session");
+    return {
+      revoked: false,
+      catalog: {
+        readOnly: session.scope === "read",
+        ...(session.deploymentMode !== undefined && { hosted: session.deploymentMode === "hosted" }),
+      },
+    };
   } catch (error) {
-    return error instanceof KaneraApiError && error.status === 401;
+    if (error instanceof KaneraApiError && error.status === 401) return { revoked: true };
+    return { revoked: false };
   }
 }
 
@@ -166,15 +179,19 @@ const SCOPE_CACHE_LIMIT = 10_000;
 type CachedCatalog = { readOnly: boolean; hosted?: boolean };
 const scopeCache = new Map<string, CachedCatalog & { expiresAt: number }>();
 
+function cacheCatalogEntry(key: string, catalog: CachedCatalog, now: number): void {
+  scopeCache.delete(key);
+  scopeCache.set(key, { ...catalog, expiresAt: now + SCOPE_CACHE_TTL_MS });
+  if (scopeCache.size > SCOPE_CACHE_LIMIT) scopeCache.delete(scopeCache.keys().next().value!);
+}
+
 async function cachedCatalog(bearerToken: string, downstreamToken: string, publicApiUrl: string | undefined, now: number): Promise<CachedCatalog> {
   const key = createHash("sha256").update(bearerToken).digest("base64url");
   const cached = scopeCache.get(key);
   if (cached && cached.expiresAt > now) return cached;
   const catalog = await credentialCatalog(downstreamToken, publicApiUrl);
   if (catalog === undefined) return { readOnly: false };
-  scopeCache.delete(key);
-  scopeCache.set(key, { ...catalog, expiresAt: now + SCOPE_CACHE_TTL_MS });
-  if (scopeCache.size > SCOPE_CACHE_LIMIT) scopeCache.delete(scopeCache.keys().next().value!);
+  cacheCatalogEntry(key, catalog, now);
   return catalog;
 }
 
@@ -335,47 +352,63 @@ export function createMcpHttpHandler(options: {
       res.end(JSON.stringify({ error: "missing or invalid Kanera bearer token" }));
       return;
     }
-    let downstreamToken = bearerToken;
-    if (isMcpToken) {
-      try {
-        downstreamToken = await tokenExchange(bearerToken, resource);
-      } catch (error) {
-        const unavailable = error instanceof McpTokenExchangeError && error.retryable;
-        mcpAuthFailures.inc({ reason: unavailable ? "token_exchange_unavailable" : "token_exchange" });
-        if (unavailable) {
-          res.setHeader("retry-after", "1");
-          res.writeHead(503, { "content-type": "application/json" });
-          res.end(JSON.stringify({ error: "MCP authentication is temporarily unavailable" }));
+    try {
+      let downstreamToken = bearerToken;
+      if (isMcpToken) {
+        // Exchanged on every request, never cached: delegation tokens are verified downstream by
+        // signature alone, so this exchange is the only per-request check that the OAuth grant is
+        // still live and the user still holds their membership and role. Caching it would let a
+        // revoked grant or a removed member keep calling tools until the cached token expired.
+        try {
+          downstreamToken = await tokenExchange(bearerToken, resource);
+        } catch (error) {
+          const unavailable = error instanceof McpTokenExchangeError && error.retryable;
+          mcpAuthFailures.inc({ reason: unavailable ? "token_exchange_unavailable" : "token_exchange" });
+          if (unavailable) {
+            res.setHeader("retry-after", "1");
+            res.writeHead(503, { "content-type": "application/json" });
+            res.end(JSON.stringify({ error: "MCP authentication is temporarily unavailable" }));
+            return;
+          }
+          if (env.MCP_SERVER_PUBLIC_URL) {
+            res.setHeader("www-authenticate", mcpAuthorizationChallenge(env.MCP_SERVER_PUBLIC_URL, "invalid_token"));
+          }
+          res.writeHead(401, { "content-type": "application/json" });
+          res.end(JSON.stringify({ error: "invalid or expired MCP access token" }));
           return;
         }
-        if (env.MCP_SERVER_PUBLIC_URL) {
-          res.setHeader("www-authenticate", mcpAuthorizationChallenge(env.MCP_SERVER_PUBLIC_URL, "invalid_token"));
-        }
-        res.writeHead(401, { "content-type": "application/json" });
-        res.end(JSON.stringify({ error: "invalid or expired MCP access token" }));
-        return;
       }
-    }
-    try {
+      // Read the body only after the exchange has accepted the token, so an expired or forged MCP
+      // token is refused without buffering what it sent.
       const body = req.method === "POST" ? await readBody(req, bodyMaxBytes) : undefined;
+      const isDiscovery = (body as { method?: unknown } | undefined)?.method === "server/discover";
       // Token shape alone is not authentication, and the SDK answers server/discover itself. Check
       // discovery against the public API (live revocation for static keys and delegated OAuth) so
       // a revoked credential gets the 401 challenge instead of a capability list. Only a definite
       // 401 short-circuits: discovery carries nothing credential-specific, and failing it on an
       // upstream outage would make negotiating clients abort the connection (a 5xx probe is a
       // connect error, not an era verdict) when the outage may be brief.
-      if ((body as { method?: unknown } | undefined)?.method === "server/discover" && await credentialRevoked(downstreamToken, options.publicApiUrl)) {
-        mcpAuthFailures.inc({ reason: "revoked" });
-        if (env.MCP_SERVER_PUBLIC_URL) res.setHeader("www-authenticate", mcpAuthorizationChallenge(env.MCP_SERVER_PUBLIC_URL, "invalid_token"));
-        res.writeHead(401, { "content-type": "application/json" });
-        res.end(JSON.stringify({ error: "invalid or revoked Kanera credential" }));
-        return;
+      let catalog: CachedCatalog | undefined;
+      if (isDiscovery) {
+        const probe = await probeDiscoveryCredential(downstreamToken, options.publicApiUrl);
+        if (probe.revoked) {
+          scopeCache.delete(createHash("sha256").update(bearerToken).digest("base64url"));
+          mcpAuthFailures.inc({ reason: "revoked" });
+          if (env.MCP_SERVER_PUBLIC_URL) res.setHeader("www-authenticate", mcpAuthorizationChallenge(env.MCP_SERVER_PUBLIC_URL, "invalid_token"));
+          res.writeHead(401, { "content-type": "application/json" });
+          res.end(JSON.stringify({ error: "invalid or revoked Kanera credential" }));
+          return;
+        }
+        if (probe.catalog) {
+          cacheCatalogEntry(createHash("sha256").update(bearerToken).digest("base64url"), probe.catalog, now);
+          catalog = probe.catalog;
+        }
       }
-      const catalog = await cachedCatalog(bearerToken, downstreamToken, options.publicApiUrl, now);
-      const scopes = catalog.readOnly ? [MCP_RESOURCE_SCOPES[0]] : [...MCP_RESOURCE_SCOPES];
+      const resolvedCatalog = catalog ?? await cachedCatalog(bearerToken, downstreamToken, options.publicApiUrl, now);
+      const scopes = resolvedCatalog.readOnly ? [MCP_RESOURCE_SCOPES[0]] : [...MCP_RESOURCE_SCOPES];
       const toolNames = mcpToolNameStyle(req.url);
       const extra = {
-        ...(catalog.hosted !== undefined && { hosted: catalog.hosted }),
+        ...(resolvedCatalog.hosted !== undefined && { hosted: resolvedCatalog.hosted }),
         ...(toolNames && { toolNames }),
       };
       await serveMcp(Object.assign(req, { auth: { token: downstreamToken, clientId: "kanera-mcp", scopes, ...(Object.keys(extra).length > 0 && { extra }) } }), res, body);
@@ -390,6 +423,7 @@ export function createMcpHttpHandler(options: {
 }
 
 export function startMcpHttpServer() {
+  initMcpMetrics();
   const distributedRateLimiter = new McpDistributedRateLimiter(env.REDIS_URL);
   const handler = createMcpHttpHandler({
     rateLimitCheck: (key, limit, windowMs, now) => distributedRateLimiter.check(key, limit, windowMs, now),

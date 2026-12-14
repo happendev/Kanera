@@ -204,10 +204,10 @@ export function createEnvironmentSchema(options: EnvironmentSchemaOptions = {}) 
   REALTIME_OUTBOX_POLL_MS: z.coerce.number().int().positive().default(1_000),
   REALTIME_OUTBOX_RETENTION_DAYS: z.coerce.number().int().positive().default(30),
   // Backstop for outbox rows that never dispatch (unhealthy realtime/webhook delivery). Past this
-  // window a row is deleted regardless of dispatch status: a realtime event this old is stale (clients
-  // have long since reconnected and re-fetched current state) and the webhook side is past any retry
-  // horizon. Kept separate from the processed-row window so the "give up on stuck rows" horizon can be
-  // tuned independently; defaults equal.
+  // window a still-pending row is deleted: a realtime event this old is stale (clients have long since
+  // reconnected and re-fetched current state) and the webhook side is past any retry horizon.
+  // Processed rows are governed only by REALTIME_OUTBOX_RETENTION_DAYS. Kept separate so the "give up
+  // on stuck rows" horizon can be tuned independently; defaults equal.
   OUTBOX_STUCK_RETENTION_DAYS: z.coerce.number().int().positive().default(30),
   // Retention windows for tables that would otherwise grow unbounded for active tenants. All are
   // enforced by the daily retention-cleanup sweep; see apps/api/src/lib/retention-cleanup.ts.

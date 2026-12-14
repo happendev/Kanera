@@ -19,10 +19,12 @@ All notable changes to Kanera are documented here.
 ### Changed
 
 - **New look for people without a profile photo:** their generated avatar is now Kanera's own design, with brand-gradient colours, card-shaped characters and the odd smile. Everyone keeps a stable avatar of their own, and colours adjust to read well in every theme.
+- **Faster everyday work:** cards open sooner, because the text editor now loads in the background after the card appears; live board updates, notification badges, link previews, My Day, moving a whole list of cards and imports now need fewer database queries and requests. Notification badges load in one request and fall back to loading each count separately if that fails. MCP `work.my_day` is answered in one request instead of seven or eight. New database indexes speed up common lookups, and expired-data cleanup deletes in small batches.
 - Self-hosted: the worker's database pool is now exactly `WORKER_PG_POOL_MAX` (default `5`, minimum `2`), including its shared listener connection. Previously it used `max(2, budget - 2)`; the default now allows four concurrent worker queries instead of two, still within the documented connection budget.
 
 ### Fixed
 
+- Board, board group, label and custom field names in workspace settings and onboarding can now be renamed from the keyboard: Tab to the name and press Enter or Space.
 - **No more empty space under short comments:** blank lines typed before or after a comment trimmed.
 - Shift+Enter line breaks no longer leave stray `\` characters after saving. Older text with stray backslashes is repaired the next time it's saved.
 - MCP hosts that leave out the `resource` parameter when refreshing an OAuth token, such as Google Antigravity, no longer disconnect when the access token expires.

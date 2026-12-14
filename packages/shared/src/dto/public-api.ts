@@ -3,6 +3,8 @@ import { z } from "zod";
 import { PERSONAL_API_KEY_SCOPES, WORKSPACE_API_KEY_SCOPES } from "../schema/workspace-api-key.js";
 import { CHAT_DESTINATION_EVENT_TYPES } from "../schema/webhook-endpoint.js";
 import { API_KEY_NAME_MAX_LENGTH, GENERAL_NAME_MAX_LENGTH } from "./name-limits.js";
+import { MAX_CARD_PRIORITIES_PER_USER } from "../schema/card-priority.js";
+import { ianaTimeZoneName } from "./_time-zone.js";
 import { offsetPagedQuery } from "./_pagination.js";
 
 export const workspaceApiKeyScope = z.enum(WORKSPACE_API_KEY_SCOPES);
@@ -68,8 +70,17 @@ export type ListWebhookDeliveriesQuery = z.infer<typeof listWebhookDeliveriesQue
 
 // Public agent directories use an offset only behind an opaque MCP cursor. Both values remain
 // optional so the first-party app routes retain their existing complete-directory responses.
-export const agentDirectoryQuery = offsetPagedQuery;
+export const agentDirectoryQuery = offsetPagedQuery.extend({
+  standardOnly: z.enum(["true", "false"]).transform((value) => value === "true").optional(),
+});
 export type AgentDirectoryQuery = z.infer<typeof agentDirectoryQuery>;
+
+export const agentMyDayQueryBody = z.object({
+  timeZone: ianaTimeZoneName.optional(),
+  limit: z.number().int().min(1).max(50).default(20),
+  upNextLimit: z.number().int().min(0).max(MAX_CARD_PRIORITIES_PER_USER).default(10),
+});
+export type AgentMyDayQueryBody = z.infer<typeof agentMyDayQueryBody>;
 
 export const chatDestinationEventType = z.enum(CHAT_DESTINATION_EVENT_TYPES);
 const chatDestinationCommon = {

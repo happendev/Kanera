@@ -2,6 +2,7 @@ import type { AfterViewInit, ElementRef, OnInit } from "@angular/core";
 import { ChangeDetectionStrategy, Component, computed, effect, inject, signal, viewChild } from "@angular/core";
 import { disabled, form, FormField, submit, validate } from "@angular/forms/signals";
 import { RouterLink } from "@angular/router";
+import { AuthConfigService } from "../../core/auth/auth-config.service";
 import { PublicAuthClient } from "../../core/auth/public-auth.client";
 import { TurnstileChallenge } from "../../core/auth/turnstile-challenge";
 import { LogoComponent } from "../../shared/logo.component";
@@ -18,6 +19,7 @@ import { LocaleSwitcherComponent } from "./locale-switcher.component";
 })
 export class ForgotPasswordPage implements OnInit, AfterViewInit {
   private readonly publicAuth = inject(PublicAuthClient);
+  private readonly authConfig = inject(AuthConfigService);
   readonly forgotPasswordModel = signal({ email: "" });
   readonly forgotPasswordForm = form(this.forgotPasswordModel, (passwordReset) => {
     validate(passwordReset.email, ({ value }) => validationError(validateEmail(value().trim())));
@@ -41,8 +43,8 @@ export class ForgotPasswordPage implements OnInit, AfterViewInit {
   }
 
   ngOnInit() {
-    void this.publicAuth.get("/auth/config")
-      .then(async (res) => (res.ok ? parseTurnstileAuthConfig(await res.json()) : { turnstileSiteKey: null }))
+    void this.authConfig.load()
+      .then((raw) => (raw ? parseTurnstileAuthConfig(raw) : { turnstileSiteKey: null }))
       .then((config) => {
         this.turnstileSiteKey.set(config.turnstileSiteKey);
         this.turnstile.load();

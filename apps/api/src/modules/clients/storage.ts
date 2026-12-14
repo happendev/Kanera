@@ -13,7 +13,7 @@ import {
 import { and, eq, inArray, sql, type SQL } from "drizzle-orm";
 import type { FastifyInstance } from "fastify";
 import { db } from "../../db.js";
-import { assertCardAccess, assertOrgRole } from "../../lib/access.js";
+import { assertBatchCardVisibility, assertBoardAccess, assertOrgRole } from "../../lib/access.js";
 import { getUploadEntitlements } from "../../lib/entitlements.js";
 import { getPlanUsage } from "../../lib/tier-limits.js";
 import { emitClientEntitlementsChanged } from "../../realtime/emit.js";
@@ -234,23 +234,48 @@ export async function clientStorageRoutes(app: FastifyInstance) {
     let deletedCount = 0;
     let freedBytes = 0;
 
-    for (const attachment of cardRows) {
-      const [card] = await db.select().from(cards).where(eq(cards.id, attachment.cardId)).limit(1);
-      if (!card) continue;
-      // Org admins manage every board their organisation owns. Unlike the card route this allows
-      // archived cards on purpose: files parked on archived work are the main thing a cleanup frees.
-      const ctx = await assertCardAccess(req.auth, card, "editor");
-      await removeCardAttachment({
-        card,
-        attachment,
-        workspaceId: ctx.workspaceId,
-        actorId: req.auth.sub,
-        mediaClientId: clientId,
-        media: boardMediaTenants(ctx.clientId, req.auth.cid),
-        log: req.log,
-      });
-      deletedCount += 1;
-      freedBytes += attachment.byteSize;
+    if (cardRows.length > 0) {
+      const distinctCardIds = [...new Set(cardRows.map((row) => row.cardId))];
+      const cardById = new Map(
+        (await db.select().from(cards).where(inArray(cards.id, distinctCardIds)))
+          .map((card) => [card.id, card]),
+      );
+      const accessByBoardId = new Map<string, Awaited<ReturnType<typeof assertBoardAccess>>>();
+      const touchedCardIds = new Set<string>();
+      for (const attachment of cardRows) {
+        let card = cardById.get(attachment.cardId);
+        if (!card) continue;
+        // Org admins manage every board their organisation owns. Cache board access across the batch
+        // rather than repeating the 6-table board access lookup for every attachment on it, and settle
+        // the assigned-items-only rule for all of that board's cards in one probe.
+        let ctx = accessByBoardId.get(card.boardId);
+        if (!ctx) {
+          ctx = await assertBoardAccess(req.auth, card.boardId, "editor");
+          const boardCardIds = [...cardById.values()].filter((row) => row.boardId === card!.boardId).map((row) => row.id);
+          await assertBatchCardVisibility(req.auth, ctx, boardCardIds);
+          accessByBoardId.set(card.boardId, ctx);
+        }
+        // removeCardAttachment rewrites the description and picks a replacement cover from the card it
+        // is given, so a card that already lost an attachment in this batch must be re-read or the
+        // next removal would restore the earlier description and cover.
+        if (touchedCardIds.has(card.id)) {
+          const [fresh] = await db.select().from(cards).where(eq(cards.id, card.id)).limit(1);
+          if (!fresh) continue;
+          card = fresh;
+        }
+        touchedCardIds.add(card.id);
+        await removeCardAttachment({
+          card,
+          attachment,
+          workspaceId: ctx.workspaceId,
+          actorId: req.auth.sub,
+          mediaClientId: clientId,
+          media: boardMediaTenants(ctx.clientId, req.auth.cid),
+          log: req.log,
+        });
+        deletedCount += 1;
+        freedBytes += attachment.byteSize;
+      }
     }
 
     if (noteRows.length > 0) {

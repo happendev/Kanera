@@ -757,6 +757,13 @@
       "when": 1797175967596,
       "tag": "0107_silly_the_order",
       "breakpoints": true
+    },
+    {
+      "idx": 108,
+      "version": "7",
+      "when": 1797201285352,
+      "tag": "0108_parched_photon",
+      "breakpoints": true
     }
   ]
 }

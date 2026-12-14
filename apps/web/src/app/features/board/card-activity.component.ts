@@ -713,9 +713,13 @@ export class CardActivityComponent {
   }
 
   private openComposerWithQuote(quote: string) {
-    if (this.addingComment()) {
+    const editor = this.newCommentEditor();
+    if (this.addingComment() && editor) {
       // Composer already open with a draft — prepend the quote, keep the draft.
-      this.newCommentEditor()?.prependMarkdown(quote);
+      editor.prependMarkdown(quote);
+    } else if (this.addingComment()) {
+      // The deferred editor is still loading and reads its value only when it starts.
+      this.newCommentInitialValue.update((value) => quote + value);
     } else {
       this.newCommentInitialValue.set(quote);
       this.addingComment.set(true);

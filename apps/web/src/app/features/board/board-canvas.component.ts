@@ -29,11 +29,8 @@ const MOBILE_KANBAN_QUERY = "(max-width: 768px)";
   ],
   host: {
     class: "lists",
-    "(scroll)": "onScroll()",
     "(click)": "onClick($event)",
     "(mousedown)": "onMouseDown($event)",
-    "(window:mousemove)": "onMouseMove($event)",
-    "(window:mouseup)": "onMouseUp()",
   },
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: "<ng-content />",
@@ -149,7 +146,6 @@ export class BoardCanvasComponent implements OnDestroy {
   private readonly element = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly dragCoordinator = inject(CardDragCoordinator);
   private scrollDrag: { startX: number; startScrollLeft: number } | null = null;
-  readonly scrolled = output<HTMLElement>();
   readonly backgroundClicked = output<MouseEvent>();
   /**
    * Card drag started/finished *on this canvas*. Board uses it to pause its list-growth preloading
@@ -179,13 +175,17 @@ export class BoardCanvasComponent implements OnDestroy {
     return this.element.nativeElement;
   }
 
-  onScroll(): void {
-    this.scrolled.emit(this.nativeElement);
-  }
-
   onClick(event: MouseEvent): void {
     this.backgroundClicked.emit(event);
   }
+
+  private readonly onWindowMouseMove = (event: MouseEvent): void => {
+    this.onMouseMove(event);
+  };
+
+  private readonly onWindowMouseUp = (): void => {
+    this.onMouseUp();
+  };
 
   onMouseDown(event: MouseEvent): void {
     if (event.button !== 0) return;
@@ -193,6 +193,10 @@ export class BoardCanvasComponent implements OnDestroy {
     if (!(target instanceof Element) || target.closest("k-list, k-board-group-column") || target.closest(".add-list")) return;
     this.scrollDrag = { startX: event.clientX, startScrollLeft: this.nativeElement.scrollLeft };
     this.nativeElement.classList.add("is-dragging");
+    // Attach window move/up listeners only while a background pan-drag is active so normal mouse
+    // movement never triggers Angular host-listener change detection across mounted canvases.
+    window.addEventListener("mousemove", this.onWindowMouseMove);
+    window.addEventListener("mouseup", this.onWindowMouseUp);
   }
 
   onMouseMove(event: MouseEvent): void {
@@ -224,6 +228,8 @@ export class BoardCanvasComponent implements OnDestroy {
   private endScrollDrag(): void {
     if (!this.scrollDrag) return;
     this.scrollDrag = null;
+    window.removeEventListener("mousemove", this.onWindowMouseMove);
+    window.removeEventListener("mouseup", this.onWindowMouseUp);
     this.nativeElement.classList.remove("is-dragging");
   }
 

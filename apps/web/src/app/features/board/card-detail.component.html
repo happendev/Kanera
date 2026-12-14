@@ -274,7 +274,7 @@
                 (click)="checklistsService.toggleChecklistItemDueDatePicker(item.id, $event)" aria-label="Change due date" i18n-aria-label kTooltip="Change due date" i18n-kTooltip>
                 <i aria-hidden="true" class="ti ti-calendar-event"></i>
                 {{ itemPresentation?.dueDateText }}
-                <span type="button" class="due-clear" (click)="checklistsService.setChecklistItemDueDate(checklistId, item, ''); $event.stopPropagation()" kTooltip="Clear due date" i18n-kTooltip>
+                <span class="due-clear" (click)="checklistsService.setChecklistItemDueDate(checklistId, item, ''); $event.stopPropagation()" kTooltip="Clear due date" i18n-kTooltip>
                   <i aria-hidden="true" class="ti ti-x"></i>
                 </span>
               </button>
@@ -307,8 +307,10 @@
         @if (itemDrawerService.recoveredChecklistItemDescriptionDraft()) {
         <k-draft-banner mode="recovered" (discard)="itemDrawerService.cancelEditChecklistItemDescription()" />
         }
+        @defer (on immediate) {
         <k-description-editor #checklistItemDescriptionEditor [value]="itemDrawerService.checklistItemDescriptionInitialValue()" [unsavedBaseline]="item.description ?? ''" [cardId]="card().id" [mentionMembers]="members()" [compact]="true"
           (contentChange)="itemDrawerService.onChecklistItemDescriptionDraftChange($event)" (save)="itemDrawerService.saveChecklistItemDescription($event)" (cancel)="itemDrawerService.cancelEditChecklistItemDescription()" />
+        }
         } @else {
         @if (itemDrawerService.recoveredChecklistItemDescriptionDraft()) {
         <k-draft-banner mode="saved" [canEdit]="canEdit()" (edit)="itemDrawerService.startEditChecklistItemDescription()" (discard)="itemDrawerService.cancelEditChecklistItemDescription()" />

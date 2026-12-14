@@ -235,6 +235,26 @@ async function createStandaloneBoard(
   };
 }
 
+/**
+ * The API tags "this is a standalone board's workspace" with `reason: "standalone_workspace"`, so
+ * tools can branch on it without matching an English message the API may localise.
+ */
+function isStandaloneWorkspaceError(error: unknown): boolean {
+  return error instanceof KaneraApiError && error.status === 400 && error.details?.reason === "standalone_workspace";
+}
+
+/** Directory tools for standard workspaces point a standalone board's caller at the tool that fits. */
+async function withStandaloneHint<T>(run: () => Promise<T>): Promise<T> {
+  try {
+    return await run();
+  } catch (error) {
+    if (isStandaloneWorkspaceError(error)) {
+      validationError("workspaceId must identify a standard workspace; for a standalone board use boards.get_standalone_settings with its boardId");
+    }
+    throw error;
+  }
+}
+
 export function registerBootstrapTools(server: McpServer, ctx: KaneraMcpContext) {
   registerKaneraTool(server, "session.get", "Describe the current Kanera credential and canonical web URL. Personal OAuth/API credentials are identity-wide across the user's live organisation memberships; service/workspace credentials report their pinned workspace. scope reflects the current organisation's AI agent access setting; other organisations may cap the credential to read-only or deny it.", {}, (_a, api) =>
     api.get("/api/v1/session"), ctx);
@@ -301,11 +321,14 @@ export function registerBootstrapTools(server: McpServer, ctx: KaneraMcpContext)
       if (body.description) validationError("description is only supported with workspaceId");
       return createStandaloneBoard(api, { name: body.name, templateId, icon: body.icon, iconColor: body.iconColor, seedStarterCards: true, seedAutomations: true });
     }
-    const detail = await api.get<WorkspaceDetail>(`/api/v1/workspaces/${workspaceId}`);
-    if (detail.workspace.kind !== "standard") {
-      validationError("standalone boards own exactly one board; create another standalone board with boards.create_standalone instead");
+    try {
+      return await api.post(`/api/v1/workspaces/${workspaceId}/boards`, compactBody(body));
+    } catch (error) {
+      if (isStandaloneWorkspaceError(error)) {
+        validationError("standalone boards own exactly one board; create another standalone board with boards.create_standalone instead");
+      }
+      throw error;
     }
-    return api.post(`/api/v1/workspaces/${workspaceId}/boards`, compactBody(body));
   }, ctx);
   registerKaneraTool(server, "workspaces.get", "Read a standard workspace and its shared lists, custom fields, labels, templates, and automations. For a standalone board, use boards.get_standalone_settings.", { workspaceId: uuid }, async (a, api) =>
     boundedConfiguration((await standardWorkspaceContext(api, a.workspaceId)).detail), ctx);
@@ -332,12 +355,10 @@ export function registerBootstrapTools(server: McpServer, ctx: KaneraMcpContext)
     automationId: uuid,
   }, (a, api) => api.delete(`/api/v1/automations/${a.automationId}`), ctx);
   registerKaneraTool(server, "workspaces.list_boards", "List a cursor-paginated directory of boards inside a standard workspace. Use boards.list_accessible when the workspace is unknown or the board may be standalone. May include boards the caller cannot open. In board position order.", { workspaceId: uuid, ...collectionPageSchema }, async (a, api) => {
-    await standardWorkspaceContext(api, a.workspaceId);
-    return remoteCollectionPage(api, `/api/v1/workspaces/${a.workspaceId}/boards`, {}, a.limit, a.cursor, `workspace-boards:${a.workspaceId}`);
+    return withStandaloneHint(() => remoteCollectionPage(api, `/api/v1/workspaces/${a.workspaceId}/boards`, { standardOnly: true }, a.limit, a.cursor, `workspace-boards:${a.workspaceId}`));
   }, ctx);
   registerKaneraTool(server, "workspaces.list_members", "List a cursor-paginated directory of a standard workspace's members with userId, displayName, email, and role. Use boards.get to resolve assignees for a standalone board. Requires workspace access. Members in join order, then inherited organisation admins.", { workspaceId: uuid, ...collectionPageSchema }, async (a, api) => {
-    await standardWorkspaceContext(api, a.workspaceId);
-    return remoteCollectionPage(api, `/api/v1/workspaces/${a.workspaceId}/members`, {}, a.limit, a.cursor, `workspace-members:${a.workspaceId}`);
+    return withStandaloneHint(() => remoteCollectionPage(api, `/api/v1/workspaces/${a.workspaceId}/members`, { standardOnly: true }, a.limit, a.cursor, `workspace-members:${a.workspaceId}`));
   }, ctx);
   registerKaneraTool(server, "boards.get_standalone_settings", "Read a standalone board's identity, retention, lists, custom fields, labels, templates, and automations using its visible board id. Requires access to the board's configuration; board-only cross-organisation guests cannot use this tool.", {
     boardId: uuid,

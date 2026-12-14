@@ -2,19 +2,19 @@ import { json as successful, execE2eSql } from "./support/helpers";
 import type { APIRequestContext, Browser, Page } from "@playwright/test";
 import { totpCode } from "./support/totp";
 import ports from "./ports.json";
-import { contextDefaults, TEST_PASSWORD, users } from "./support/env";
+import { contextDefaults, externalDomain, TEST_PASSWORD, userDomain, users } from "./support/env";
 import { expect, test } from "./support/fixtures";
 
 // Organisation single sign-on (OIDC) end to end, against the stub IdP in support/oidc-stub.mjs. The
 // stub signs in whoever the sign-in page names as login_hint unless a test overrides the identity,
 // and it serves the TXT records the API checks when an admin verifies a domain.
 //
-// The E2E accounts share the kanera.test domain, so Amelia's organisation verifies it here. Only one
-// organisation can hold a domain verified; the accounts teardown deletes the organisation, which
+// The E2E accounts share this worker's user domain, so Amelia's organisation verifies it here. Only
+// one organisation can hold a domain verified; the accounts teardown deletes the organisation, which
 // removes its SSO connection and domains with it.
 
 const stub = `http://localhost:${ports.oidc}`;
-const DOMAIN = "kanera.test";
+const DOMAIN = userDomain;
 
 async function stubControl(request: APIRequestContext, path: string, data?: unknown) {
   const res = await request.post(`${stub}/control/${path}`, { data: data ?? {} });
@@ -302,7 +302,7 @@ test("issuer or client replacement and removal retire refresh tokens and pending
 test("managed invitees use SSO before signup and keep their organisation's verified address", async ({ apiAs, request }) => {
   const admin = await apiAs("amelia");
   await configureSso(admin);
-  const email = "invited-employee@kanera.test";
+  const email = `invited-employee@${userDomain}`;
   const inviteToken = await orgInvite(admin, "admin");
   const denied = await request.post("/api/auth/signup", { data: { email, inviteToken, displayName: "Employee", password: TEST_PASSWORD } });
   expect(denied.status()).toBe(403);
@@ -312,7 +312,7 @@ test("managed invitees use SSO before signup and keep their organisation's verif
   expect((await successful<{ status: string }>(await complete(request, h))).status).toBe("signup_details_required");
   const joined = await successful<Session>(await complete(request, h, { signup: { displayName: "Employee" } }));
   expect(joined.user.role).toBe("admin");
-  const changed = await request.post("/api/auth/me/email", { headers: bearer(joined), data: { email: "private@external.test" } });
+  const changed = await request.post("/api/auth/me/email", { headers: bearer(joined), data: { email: `private@${externalDomain}` } });
   expect(changed.status()).toBe(403);
   expect((await successful<Session>(await request.post("/api/auth/refresh"))).user.email).toBe(email);
 });
@@ -321,7 +321,7 @@ test("an explicit invite keeps its role under auto-join and personal MFA returns
   const admin = await apiAs("amelia");
   const maya = await apiAs("maya");
   const home = await successful<{ clientId: string }>(await maya.get("/api/me"));
-  await configureSso(admin, "external.test");
+  await configureSso(admin, externalDomain);
   const token = await orgInvite(admin, "admin");
   const signedIn = await signInThroughSso(request, users.maya.email, token);
   expect(signedIn.user.clientId).toBe(home.clientId);
@@ -354,8 +354,8 @@ test("an explicit invite keeps its role under auto-join and personal MFA returns
 test("board guests can use home SSO and must satisfy the host organisation's MFA policy", async ({ apiAs, page, request, testWorkspace }, testInfo) => {
   const host = await apiAs("amelia");
   const home = await apiAs("maya");
-  await configureSso(home, "external.test");
-  const email = "guest-employee@external.test";
+  await configureSso(home, externalDomain);
+  const email = `guest-employee@${externalDomain}`;
   const invite = await successful<{ token: string }>(await host.post(`/api/workspaces/${testWorkspace.id}/guests/invitations`, {
     data: { boardId: testWorkspace.boardId, email, role: "observer" },
   }));

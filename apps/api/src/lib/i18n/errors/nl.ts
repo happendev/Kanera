@@ -390,6 +390,7 @@ export const nl: ErrorCatalog = {
   "work view not found": "werkweergave niet gevonden",
   "work-done day cannot be in the future": "werkdag kan niet in de toekomst liggen",
   "work-history cursor does not match this query": "werkgeschiedeniscursor komt niet overeen met deze zoekopdracht",
+  "workspace must be a standard workspace": "werkruimte moet een standaard werkruimte zijn",
   "workspace name does not match": "naam van de werkruimte komt niet overeen",
   "workspace not found": "werkruimte niet gevonden",
   "organisation admins already have access to every board": "organisatiebeheerders hebben al toegang tot elk bord",

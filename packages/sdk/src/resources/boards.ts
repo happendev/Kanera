@@ -1,4 +1,4 @@
-import { paginateCursor, paginateOffset, type PageIterator } from "../pagination.js";
+import { DIRECTORY_OFFSET_MAX_LIMIT, paginateCursor, paginateOffset, type PageIterator } from "../pagination.js";
 import type {
   AccessibleBoard, ActivityEvent, Board, BoardRole, BoardSeparator, Card, CreateBoardInput, CustomField, Label, LaneItemReference, List, Member,
   Uuid, WorkspaceKind,
@@ -50,7 +50,7 @@ export class Boards {
 
   iterate(options: { pageSize?: number } & CallOptions = {}): PageIterator<AccessibleBoard> {
     const { pageSize, ...call } = options;
-    return paginateOffset((limit, offset) => this.list({ limit, offset, ...call }), pageSize);
+    return paginateOffset((limit, offset) => this.list({ limit, offset, ...call }), pageSize, DIRECTORY_OFFSET_MAX_LIMIT);
   }
 
   /**
@@ -110,7 +110,12 @@ export class Boards {
 
   iterateCards(boardId: Uuid, listId: Uuid, options: { pageSize?: number } & CallOptions = {}): PageIterator<Card> {
     const { pageSize = 50, ...call } = options;
-    return paginateOffset(async (limit, offset) => (await this.cards(boardId, listId, { limit, offset, ...call })).cards, pageSize);
+    // Board open reports `cardPage.hasMore` itself and caps `cardLimit` at 100, so page on that
+    // signal instead of a lookahead row the endpoint would reject at pageSize 100.
+    return paginateOffset(async (limit, offset) => {
+      const page = await this.cards(boardId, listId, { limit, offset, ...call });
+      return { items: page.cards, hasMore: page.hasMore };
+    }, pageSize, 100);
   }
 
   activity(

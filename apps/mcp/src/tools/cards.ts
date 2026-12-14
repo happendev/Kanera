@@ -753,9 +753,15 @@ export function registerCardTools(server: McpServer, ctx: KaneraMcpContext) {
     offset: z.number().int().min(0).default(0).describe("Byte offset for text pages; use the previous nextOffset."),
   }, async (a, api) => {
     const cardId = await resolveCardReference(api, a.cardId);
-    const attachments = await api.get<PublicAttachment[]>(`/api/v1/cards/${cardId}/attachments`);
-    const found = attachments.find((row) => row.id === a.attachmentId);
-    if (!found) throw new KaneraApiError(404, "NOT_FOUND", "attachment not found on this card; read cards.get for attachment ids");
+    let found: PublicAttachment;
+    try {
+      found = await api.get<PublicAttachment>(`/api/v1/cards/${cardId}/attachments/${a.attachmentId}`);
+    } catch (error) {
+      if (error instanceof KaneraApiError && error.status === 404) {
+        throw new KaneraApiError(404, "NOT_FOUND", "attachment not found on this card; read cards.get for attachment ids");
+      }
+      throw error;
+    }
     const attachment = { id: found.id, cardId: found.cardId, fileName: found.fileName, mimeType: found.mimeType, byteSize: found.byteSize, createdAt: found.createdAt, url: found.url };
     const contentPath = `/api/v1/cards/${cardId}/attachments/${found.id}/content`;
 

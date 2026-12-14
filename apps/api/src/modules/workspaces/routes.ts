@@ -5,7 +5,7 @@ import type { FastifyInstance } from "fastify";
 import { db } from "../../db.js";
 import { assertOrgRole, assertWorkspaceAccess } from "../../lib/access.js";
 import { requestLocale } from "../../lib/i18n/request-locale.js";
-import { badRequest, notFound } from "../../lib/errors.js";
+import { AppError, badRequest, notFound } from "../../lib/errors.js";
 import { assertGuestsAllowed } from "../../lib/tier-limits.js";
 import { deleteWorkspaceCascade } from "../../lib/workspace-delete.js";
 import { emitToWorkspace } from "../../realtime/emit.js";
@@ -93,6 +93,13 @@ export async function workspaceRoutes(app: FastifyInstance, options: WorkspaceRo
     const { id } = dto.uuidParams("id").parse(req.params);
     const directory = dto.agentDirectoryQuery.parse(req.query ?? {});
     const { clientId } = await assertWorkspaceAccess(req.auth, id);
+    if (directory.standardOnly) {
+      const [ws] = await db.select({ kind: workspaces.kind }).from(workspaces).where(eq(workspaces.id, id)).limit(1);
+      if (!ws || ws.kind !== "standard") {
+        // `reason` lets clients (the MCP server) branch without matching the localised message.
+        throw new AppError(400, "BAD_REQUEST", "workspace must be a standard workspace", { reason: "standalone_workspace" });
+      }
+    }
     return listWorkspaceMembers({ workspaceId: id, clientId, directory });
   });
 
@@ -135,6 +142,13 @@ export async function workspaceRoutes(app: FastifyInstance, options: WorkspaceRo
     const { id } = dto.uuidParams("id").parse(req.params);
     const directory = dto.agentDirectoryQuery.parse(req.query ?? {});
     await assertWorkspaceAccess(req.auth, id);
+    if (directory.standardOnly) {
+      const [ws] = await db.select({ kind: workspaces.kind }).from(workspaces).where(eq(workspaces.id, id)).limit(1);
+      if (!ws || ws.kind !== "standard") {
+        // `reason` lets clients (the MCP server) branch without matching the localised message.
+        throw new AppError(400, "BAD_REQUEST", "workspace must be a standard workspace", { reason: "standalone_workspace" });
+      }
+    }
     const rows = await db.select().from(boards).where(and(eq(boards.workspaceId, id), isNull(boards.archivedAt))).orderBy(asc(boards.position));
     return directory.limit === undefined ? rows : rows.slice(directory.offset, directory.offset + directory.limit);
   });

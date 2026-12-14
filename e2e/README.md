@@ -17,9 +17,13 @@ It never touches the development database. You need Docker and a Playwright Chro
 
 CI splits the suite into three duration-balanced shards on separate GitHub-hosted runners. Each shard
 starts its own freshly migrated Postgres, Valkey, API, worker, MCP server and web app.
-Tests remain sequential within that stack (`workers: 1`, `fullyParallel: false`): the per-test
-accounts reuse stable login aliases, so setup/teardown cannot overlap. Every test receives new
-user and organisation IDs, isolating global views, preferences, notifications and credentials.
+Within a stack, `KANERA_E2E_WORKERS` (default 2) workers run whole spec files side by side
+(`fullyParallel: false`, so a file's tests stay in order on one worker). Each worker's accounts use
+their own email domains (`userDomain` and `externalDomain` in `support/env.ts`, such as
+`w1.kanera.test`), because SSO matches whole domains and `sso.spec.ts` verifies its worker's domain.
+Use those exports, never a literal `@kanera.test`, for any address a spec creates. Set
+`KANERA_E2E_WORKERS=1` to run sequentially. Every test receives new user and organisation IDs,
+isolating global views, preferences, notifications and credentials.
 `support/shards.ts` assigns whole spec files, slowest first, to the lightest shard using the recorded
 file durations in `timings.json`. Files stay together and execute in Playwright's normal order.
 New specs are discovered automatically with an estimated weight; the timing file is not an allowlist.
@@ -55,7 +59,7 @@ Playwright's native `--shard=1/3` remains available for count-based partitioning
 with `KANERA_E2E_SHARD`, which would shard an already restricted file set and omit tests.
 
 All shards finish even if one fails, and upload separate `e2e-results-<index>-of-3` artifacts with
-traces, screenshots, service logs, reports and the command/environment in `REPRODUCE.txt`.
+failure traces and screenshots, service logs, reports and the command/environment in `REPRODUCE.txt`.
 The existing `e2e` CI check passes only when every shard passes, so branch protection can continue
 requiring that check. Sharding repeats stack setup on each runner, trading more runner minutes
 for a shorter wait; it does not skip tests or retry failures.
@@ -97,8 +101,7 @@ the API cannot create or expose.
 
 Test identities are defined in `support/env.ts`, independently of demo accounts. All share the
 test-only password `Abc12345`. `apps/api/src/scripts/e2e-accounts.ts` provisions them directly in the
-fixed isolated database; it rejects other database destinations. Each test retains an `accounts.json`
-manifest for diagnosis. Empty home workspaces prevent ordinary logins from entering onboarding;
+fixed isolated database; it rejects other database destinations. Empty home workspaces prevent ordinary logins from entering onboarding;
 signup tests still create their own accounts through the application, using `signUp` (or
 `accounts.removeWithTest` for an API signup) so those organisations do not outlive the test.
 
@@ -129,7 +132,8 @@ Each run writes `e2e/artifacts/<UTC timestamp>-<pid>/`, and the newest 10 runs a
 - `REPRODUCE.txt`: the command, git revision, working-tree state, fixture and browser settings;
 - `worktree.patch` and `untracked.tar.gz`, when the tree was dirty;
 - `results.json` and an HTML report (`report/`);
-- per-test traces and screenshots (`test-results/`);
+- traces and screenshots for failed tests (`test-results/`); set `KANERA_E2E_TRACE=on` to record them for
+  passing tests too, for example when capturing evidence of a visible change;
 - logs for every service (`api`, `public-api`, `worker`, `mcp`, `web`) plus the migration, CLI build and Docker logs.
 
 Open a trace with `pnpm exec playwright show-trace <path>/trace.zip`.

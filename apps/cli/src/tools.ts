@@ -1,6 +1,6 @@
 import { Client, InMemoryTransport, ProtocolError, ProtocolErrorCode, type ServerCapabilities, type Transport } from "@modelcontextprotocol/client";
 import { z } from "zod";
-import { CliError, EXIT, exitCodeForApiError, usageError } from "./errors.js";
+import { ApiFailure, CliError, EXIT, usageError } from "./errors.js";
 import { ToolCatalogCache } from "./tool-cache.js";
 
 export interface ToolCatalogEntry {
@@ -26,26 +26,6 @@ export interface JsonSchema {
   $defs?: Record<string, JsonSchema>;
   definitions?: Record<string, JsonSchema>;
   additionalProperties?: boolean | JsonSchema;
-}
-
-export class ApiFailure extends Error {
-  constructor(
-    readonly status: number,
-    readonly code: string,
-    message: string,
-    readonly retryAfter?: string,
-  ) {
-    super(message);
-    this.name = "ApiFailure";
-  }
-
-  get exitCode() {
-    return exitCodeForApiError(this.status, this.code);
-  }
-
-  get retryable() {
-    return this.status === 408 || this.status === 429 || (this.status >= 500 && this.status !== 501);
-  }
 }
 
 export interface ToolSession {

@@ -1,5 +1,5 @@
 import type { BrowserContext } from "@playwright/test";
-import { contextDefaults, TEST_PASSWORD } from "./support/env";
+import { contextDefaults, TEST_PASSWORD, userDomain } from "./support/env";
 import { expect, test } from "./support/fixtures";
 import { expectBoardLoaded, openBoard, skipOnboardingInvite } from "./support/ui";
 
@@ -8,7 +8,7 @@ import { expectBoardLoaded, openBoard, skipOnboardingInvite } from "./support/ui
 // a newcomer can follow straight onto it.
 
 function emailFor(name: string) {
-  return `${name.toLowerCase().replace(/[^a-z0-9]+/g, "-")}@kanera.test`;
+  return `${name.toLowerCase().replace(/[^a-z0-9]+/g, "-")}@${userDomain}`;
 }
 
 test("a board-only owner invites someone by link from the board members menu", async ({ page, browser, runtimeGuard, signUp, uniqueName }, testInfo) => {

@@ -1,4 +1,4 @@
-import { users, workspaces } from "@kanera/shared/schema";
+import { users } from "@kanera/shared/schema";
 import { eq } from "drizzle-orm";
 import { db } from "../db.js";
 import { env } from "../env.js";
@@ -12,22 +12,26 @@ export interface UserDisplayMetadata {
 
 const userDisplayCache = new ExpiringCache<UserDisplayMetadata>(10_000);
 
-function cacheKey(workspaceId: string, userId: string): string {
-  return `${workspaceId}:${userId}`;
-}
-
-function getCachedUserDisplay(workspaceId: string, userId: string): UserDisplayMetadata | null {
+function getCachedUserDisplay(userId: string): UserDisplayMetadata | null {
   if (env.USER_DISPLAY_CACHE_TTL_MS === 0) return null;
-  return userDisplayCache.get(cacheKey(workspaceId, userId)) ?? null;
+  return userDisplayCache.get(userId) ?? null;
 }
 
-function setCachedUserDisplay(workspaceId: string, userId: string, metadata: UserDisplayMetadata): void {
+function setCachedUserDisplay(userId: string, metadata: UserDisplayMetadata): void {
   if (env.USER_DISPLAY_CACHE_TTL_MS === 0) return;
-  userDisplayCache.set(cacheKey(workspaceId, userId), metadata, Date.now() + env.USER_DISPLAY_CACHE_TTL_MS);
+  userDisplayCache.set(userId, metadata, Date.now() + env.USER_DISPLAY_CACHE_TTL_MS);
 }
 
-export async function getUserDisplay(workspaceId: string, userId: string): Promise<UserDisplayMetadata | null> {
-  const cached = getCachedUserDisplay(workspaceId, userId);
+export function invalidateUserDisplayCache(userId: string): void {
+  userDisplayCache.delete(userId);
+}
+
+export function clearUserDisplayCache(): void {
+  userDisplayCache.clear();
+}
+
+export async function getUserDisplay(_workspaceId: string, userId: string): Promise<UserDisplayMetadata | null> {
+  const cached = getCachedUserDisplay(userId);
   if (cached) return cached;
 
   const [metadata] = await db
@@ -35,10 +39,9 @@ export async function getUserDisplay(workspaceId: string, userId: string): Promi
     // guests; the workspace client id would produce an invalid avatar signature.
     .select({ displayName: users.displayName, avatarUrl: users.avatarUrl, clientId: users.clientId })
     .from(users)
-    .innerJoin(workspaces, eq(workspaces.id, workspaceId))
     .where(eq(users.id, userId))
     .limit(1);
 
-  if (metadata) setCachedUserDisplay(workspaceId, userId, metadata);
+  if (metadata) setCachedUserDisplay(userId, metadata);
   return metadata ?? null;
 }

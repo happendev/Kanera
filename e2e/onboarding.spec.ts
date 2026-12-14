@@ -1,5 +1,5 @@
 import type { Browser, BrowserContext, Page } from "@playwright/test";
-import { contextDefaults, TEST_PASSWORD, webOrigin } from "./support/env";
+import { contextDefaults, TEST_PASSWORD, userDomain, webOrigin } from "./support/env";
 import { expect, test } from "./support/fixtures";
 import { cardTile, expectBoardLoaded, openBoard, scrollBoardToEnd, createCard, skipOnboardingInvite } from "./support/ui";
 
@@ -117,7 +117,7 @@ test("signup creates a workspace whose lists and fields belong to a second board
   try {
     const newcomerName = uniqueName("E2E onboarding invitee");
     await newcomer.locator("#dn").fill(newcomerName);
-    await newcomer.locator("#email").fill(`${newcomerName.toLowerCase().replace(/[^a-z0-9]+/g, "-")}@kanera.test`);
+    await newcomer.locator("#email").fill(`${newcomerName.toLowerCase().replace(/[^a-z0-9]+/g, "-")}@${userDomain}`);
     await newcomer.locator("#password").fill(TEST_PASSWORD);
     await newcomer.locator("form").getByRole("button", { name: "Continue" }).click();
     await expect(newcomer.locator("k-app-shell")).toBeVisible();

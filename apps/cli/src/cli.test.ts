@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { EXIT, exitCodeForApiError } from "./errors.js";
-import { run } from "./cli.js";
+import { run, TOOLS_WITH_URL_ARGUMENT } from "./cli.js";
 
 /**
  * The credential resolver honours KANERA_API_KEY, so a developer with one exported would otherwise
@@ -55,6 +55,16 @@ void test("catalog and structured help work before authentication", async () => 
   const helpData = JSON.parse(help.out.join("")) as { data: { tool: string; inputSchema: unknown } };
   assert.equal(helpData.data.tool, "cards.get");
   assert.ok(helpData.data.inputSchema);
+});
+
+void test("every catalog tool with a url argument claims --url from the API origin", async () => {
+  // The CLI keeps a fixed list so `--url` needs no catalog session. A new tool with a `url` input
+  // missing from it would read a link as the API origin and send the credential to that host.
+  const catalog = capture();
+  assert.equal(await withoutAmbientCredential(() => run(["commands", "--profile", "kanera-cli-test-absent-profile", "--json"], catalog.io)), EXIT.ok);
+  const { data } = JSON.parse(catalog.out.join("")) as { data: { tools: { name: string; inputSchema?: { properties?: Record<string, unknown> } }[] } };
+  const withUrl = data.tools.filter((tool) => tool.inputSchema?.properties && "url" in tool.inputSchema.properties).map((tool) => tool.name);
+  assert.deepEqual(new Set(withUrl), new Set(TOOLS_WITH_URL_ARGUMENT));
 });
 
 void test("surplus positionals and invalid JSON arguments are usage errors", async () => {

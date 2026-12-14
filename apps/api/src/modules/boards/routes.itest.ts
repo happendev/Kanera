@@ -135,6 +135,13 @@ void test("standalone boards enforce one board, mirror renames, support guests, 
   });
   assert.equal(secondBoard.statusCode, 400);
   assert.match(secondBoard.json<{ message: string }>().message, /standalone/i);
+  // MCP branches on this tag, since the message is localised.
+  assert.equal(secondBoard.json<{ reason?: string }>().reason, "standalone_workspace");
+  for (const directory of ["boards", "members"]) {
+    const standardOnly = await app.inject({ method: "GET", url: `/workspaces/${standalone.id}/${directory}?standardOnly=true`, headers: ownerAuth });
+    assert.equal(standardOnly.statusCode, 400, directory);
+    assert.equal(standardOnly.json<{ reason?: string }>().reason, "standalone_workspace", directory);
+  }
 
   const lightweight = await app.inject({ method: "GET", url: `/boards/${standalone.initialBoard.id}`, headers: ownerAuth });
   assert.equal(lightweight.statusCode, 200);

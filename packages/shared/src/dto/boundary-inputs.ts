@@ -37,7 +37,15 @@ export const activityQuery = z.object({ limit: queryInteger.pipe(z.number().min(
 export const activityCursor = z.object({ boardId: z.uuid(), createdAt: offsetTimestamp, priority: z.union([z.literal(0), z.literal(1)]), id: z.uuid() });
 export const invitationLookupQuery = z.object({ token: z.string().min(1).max(512) });
 export const completedCardsCursor = z.object({ completedAt: offsetTimestamp, id: z.uuid() });
-export const workCardsCursor = z.object({ asOf: offsetTimestamp, seenIds: z.array(z.uuid()).max(10_000) });
+export const workCardsCursor = z.union([
+  z.object({
+    asOf: offsetTimestamp,
+    sort: z.enum(["dueAsc", "dueDesc", "titleAsc", "titleDesc", "createdAsc", "createdDesc", "updatedAsc", "updatedDesc", "inProgressAsc", "inProgressDesc"]),
+    key: z.string().max(1024).nullable(),
+    id: z.uuid(),
+  }),
+  z.object({ asOf: offsetTimestamp, seenIds: z.array(z.uuid()).max(10_000) }),
+]);
 export const agentHistoryCursor = z.object({
   kind: z.literal("agentWorkHistory"), signature: z.string().min(1).max(128),
   from: offsetTimestamp, to: offsetTimestamp,

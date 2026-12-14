@@ -7,10 +7,10 @@ import { setupCommand } from "./commands/setup.js";
 import { resolveCredential } from "./config.js";
 import { sessionOptionsFor } from "./oauth.js";
 import type { CommandContext, CommandResult } from "./context.js";
-import { CliError, EXIT, type ExitCode } from "./errors.js";
+import { ApiFailure, CliError, EXIT, type ExitCode } from "./errors.js";
 import { outputMode, render } from "./output.js";
 import { skillDocument } from "./skill.js";
-import { ApiFailure, coerceArguments, openToolSession, proxyRemoteMcp, stdinClosed, type ToolSession } from "./tools.js";
+import type { ToolSession } from "./tools.js";
 import { startUpdateCheck } from "./update.js";
 
 declare const KANERA_CLI_VERSION: string;
@@ -100,6 +100,7 @@ export async function run(argv: string[], io: Io): Promise<ExitCode> {
           urlFlag: ctx.urlFlag,
           profileFlag: ctx.profileFlag,
         });
+        const { openToolSession } = await import("./tools.js");
         opened = await openToolSession(sessionOptionsFor(credential));
       }
       return opened;
@@ -108,6 +109,7 @@ export async function run(argv: string[], io: Io): Promise<ExitCode> {
       if (!catalogOpened) {
         // Tool registration and tools/list are local operations; the placeholder is never sent to
         // Kanera. Keeping discovery credential-free lets an agent learn how to authenticate.
+        const { openToolSession } = await import("./tools.js");
         catalogOpened = await openToolSession({
           apiKey: "kanera_u_offline_catalog",
           publicApiUrl: "https://api.kanera.app",
@@ -173,13 +175,13 @@ function assertPositionals(ctx: CommandContext, maximum: number, expected: strin
  * `--url` is the global API-origin flag, but a tool may take a `url` argument of its own
  * (notes.add_link). Reading a link as the API origin would send the credential to the link's host,
  * so for such a tool the flag is the tool's argument and the origin comes from the profile or
- * KANERA_PUBLIC_API_URL. Decided from the credential-free catalog, before the session opens.
+ * KANERA_PUBLIC_API_URL. Checked against the known tool set to avoid spinning up a second offline
+ * MCP catalog session on every `--url` invocation.
  */
-async function claimSharedFlags(ctx: CommandContext, toolName: string): Promise<Record<string, unknown>> {
-  if (ctx.flags.url === undefined) return {};
-  const catalog = await ctx.catalogSession();
-  const properties = catalog.tools.find((tool) => tool.name === toolName)?.inputSchema.properties ?? {};
-  if (!("url" in properties)) return {};
+export const TOOLS_WITH_URL_ARGUMENT: ReadonlySet<string> = new Set(["notes.add_link"]);
+
+function claimSharedFlags(ctx: CommandContext, toolName: string): Record<string, unknown> {
+  if (ctx.flags.url === undefined || !TOOLS_WITH_URL_ARGUMENT.has(toolName)) return {};
   ctx.urlFlag = undefined;
   return { url: ctx.flags.url };
 }
@@ -210,8 +212,8 @@ async function callTool(ctx: CommandContext): Promise<CommandResult> {
   assertPositionals(ctx, 2, "kanera call <tool> [--arg value]");
   const name = ctx.positionals[1];
   if (!name) throw new CliError("call needs a tool name", EXIT.usage, "Run `kanera commands` to list them.");
-  const claimed = await claimSharedFlags(ctx, name);
-  const session = await ctx.session();
+  const claimed = claimSharedFlags(ctx, name);
+  const [{ coerceArguments }, session] = await Promise.all([import("./tools.js"), ctx.session()]);
   const tool = session.tool(name);
   const args = coerceArguments(tool, toolArguments(ctx, {}, claimed));
   return { tool: tool.name, data: await session.call(tool.name, args) };
@@ -228,8 +230,8 @@ async function callAlias(ctx: CommandContext): Promise<CommandResult> {
       if (positional.length > 1) {
         throw new CliError(`too many positional arguments for ${direct}`, EXIT.usage, `Use flags or \`kanera help ${direct} --json\`.`);
       }
-      const claimed = await claimSharedFlags(ctx, direct);
-      const session = await ctx.session();
+      const claimed = claimSharedFlags(ctx, direct);
+      const [{ coerceArguments }, session] = await Promise.all([import("./tools.js"), ctx.session()]);
       const tool = session.tool(direct);
       const first = Object.keys(tool.inputSchema.properties ?? {})[0];
       const assigned = positional.length > 0 && first ? { [first]: positional[0] } : {};
@@ -238,8 +240,8 @@ async function callAlias(ctx: CommandContext): Promise<CommandResult> {
     throw new CliError(`unknown command "${ctx.positionals.join(" ")}"`, EXIT.usage, "Run `kanera commands` to list them.");
   }
   const assigned = applyPositionals(match.alias, match.rest);
-  const claimed = await claimSharedFlags(ctx, match.alias.tool);
-  const session = await ctx.session();
+  const claimed = claimSharedFlags(ctx, match.alias.tool);
+  const [{ coerceArguments }, session] = await Promise.all([import("./tools.js"), ctx.session()]);
   const tool = session.tool(match.alias.tool);
   const args = coerceArguments(tool, toolArguments(ctx, assigned, claimed));
   return { tool: tool.name, data: await session.call(tool.name, args) };
@@ -256,7 +258,10 @@ async function serveMcp(ctx: CommandContext): Promise<ExitCode> {
     urlFlag: ctx.urlFlag,
     profileFlag: ctx.profileFlag,
   });
-  const { createKaneraMcpServer, credentialCatalog } = await import("@kanera/mcp/server");
+  const [{ createKaneraMcpServer, credentialCatalog }, { proxyRemoteMcp, stdinClosed }] = await Promise.all([
+    import("@kanera/mcp/server"),
+    import("./tools.js"),
+  ]);
   if (credential.kind === "oauth") {
     // OAuth tokens are only valid at the MCP endpoint, so the in-process server (which calls
     // /api/v1) cannot use them; relay the remote server instead.

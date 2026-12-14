@@ -366,3 +366,56 @@ void test("POST /internal-links/resolve hides unassigned cards from assigned-ite
   assert.equal(body.links[hiddenUrl], undefined);
   assert.equal(body.links[hiddenKeyUrl], undefined);
 });
+
+void test("POST /internal-links/resolve decides card access from the card's real board, not the URL board", async () => {
+  const app = await buildIntegrationServer();
+
+  const { accessToken, user: owner } = await signupOwner(app, { orgName: "Acme Spoofed Links", email: "owner-spoofed-links@example.com" });
+  const workspaceCreated = await app.inject({
+    method: "POST",
+    url: "/workspaces",
+    headers: { authorization: `Bearer ${accessToken}` },
+    payload: { name: "Delivery" },
+  });
+  assert.equal(workspaceCreated.statusCode, 201);
+  const workspace = workspaceCreated.json();
+  const [list] = await db.select().from(lists).where(eq(lists.workspaceId, workspace.id)).limit(1);
+  assert.ok(list);
+
+  const [openBoard] = await db.insert(boards).values({ workspaceId: workspace.id, name: "Open Board", position: "1000.0000000000" }).returning();
+  const [privateBoard] = await db.insert(boards).values({ workspaceId: workspace.id, name: "Private Board", position: "2000.0000000000" }).returning();
+  assert.ok(openBoard && privateBoard);
+  await db.insert(boardMembers).values([
+    { boardId: openBoard.id, userId: owner.id, role: "editor" },
+    { boardId: privateBoard.id, userId: owner.id, role: "editor" },
+  ]);
+  const [secretCard] = await db.insert(cards).values({
+    listId: list.id, boardId: privateBoard.id, title: "Secret plans", position: "1000.0000000000", createdById: owner.id,
+  }).returning();
+  assert.ok(secretCard);
+
+  const [member] = await insertTestUsers(db, {
+    clientId: owner.clientId,
+    email: "member-spoofed-links@example.com",
+    passwordHash: "test",
+    displayName: "Member",
+  }).returning();
+  assert.ok(member);
+  await db.insert(workspaceMembers).values({ workspaceId: workspace.id, userId: member.id, role: "member" });
+  await db.insert(boardMembers).values({ boardId: openBoard.id, userId: member.id, role: "editor" });
+  const memberToken = app.jwt.sign({ sub: member.id, cid: owner.clientId, role: "member" });
+
+  // Pairing the hidden card with a board the member can open must not authorise the card's real URL.
+  const spoofedUrl = `/b/${openBoard.id}/c/${secretCard.id}`;
+  const realUrl = `/b/${privateBoard.id}/c/${secretCard.id}`;
+  const response = await app.inject({
+    method: "POST",
+    url: "/internal-links/resolve",
+    headers: { authorization: `Bearer ${memberToken}` },
+    payload: { urls: [spoofedUrl, realUrl] },
+  });
+  assert.equal(response.statusCode, 200);
+  const body = response.json();
+  assert.equal(body.links[spoofedUrl], undefined);
+  assert.equal(body.links[realUrl], undefined);
+});

@@ -390,6 +390,7 @@ export const zhTW: ErrorCatalog = {
   "work view not found": "未找到工作檢視",
   "work-done day cannot be in the future": "工作完成日不能在未來",
   "work-history cursor does not match this query": "工作歷史游標與此查詢不匹配",
+  "workspace must be a standard workspace": "工作區必須是標準工作區",
   "workspace name does not match": "工作區名稱不匹配",
   "workspace not found": "找不到工作區",
   "organisation admins already have access to every board": "組織管理員已經有權訪問所有看板",

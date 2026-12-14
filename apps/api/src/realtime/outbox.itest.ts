@@ -385,3 +385,22 @@ void test("direct realtime outbox retries failed broadcasts", async () => {
     restoreDependencies();
   }
 });
+
+void test("an event for a board deleted after its workspace was cached is skipped quietly", async () => {
+  const app = await buildIntegrationServer();
+  const { accessToken } = await signupOwner(app, { orgName: "Acme Deleted Board", email: "owner-deleted-board@example.com", displayName: "Owner" });
+  const wsCreated = await app.inject({ method: "POST", url: "/workspaces", headers: { authorization: `Bearer ${accessToken}` }, payload: { name: "Delivery" } });
+  assert.equal(wsCreated.statusCode, 201);
+  const workspace = wsCreated.json<{ id: string }>();
+  const [board] = await db.insert(boards).values({ workspaceId: workspace.id, name: "Short-lived", position: "1000.0000000000" }).returning();
+  assert.ok(board);
+
+  // The first publish caches the board's workspace; deleting the board then leaves the cache stale.
+  assert.ok(await publishRealtimeEvent("board", board.id, "board:updated", { board } as never));
+  await db.delete(eventOutbox).where(eq(eventOutbox.boardId, board.id));
+  await db.delete(boards).where(eq(boards.id, board.id));
+
+  assert.equal(await publishRealtimeEvent("board", board.id, "board:updated", { board } as never), null);
+  assert.equal((await db.select().from(eventOutbox).where(eq(eventOutbox.scopeId, board.id))).length, 0);
+  await app.close();
+});

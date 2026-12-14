@@ -7,6 +7,7 @@ import { assertDeliverableRecipient, emailHeaders, permanentEmailFailure, render
 import { notificationDeliveryDuration, notificationDeliveryTotal, notificationQueueWaitDuration } from "./metrics.js";
 import { sendEmail, type SendEmailOptions } from "./smtp.js";
 import { forEachConcurrent } from "./concurrent-delivery.js";
+import { deleteInBatches } from "./batch-delete.js";
 import { startSweepScheduler } from "./sweep-scheduler.js";
 
 const MAX_RETRIES = 3;
@@ -105,12 +106,12 @@ export async function runEmailQueueSweep({
 export async function runEmailQueueCleanup({ db, log }: Pick<EmailQueueDeps, "db" | "log">, now = new Date()): Promise<number> {
   const cutoff = new Date(now.getTime() - RETENTION_MS);
   // Pending and leased emails remain recoverable work; retention applies only after a terminal result.
-  const deleted = await db.delete(emailQueue).where(and(
+  const deletedCount = await deleteInBatches(db, emailQueue, emailQueue.id, and(
     lt(emailQueue.createdAt, cutoff),
     inArray(emailQueue.status, [EMAIL_QUEUE_STATUS.success, EMAIL_QUEUE_STATUS.error]),
-  )).returning({ id: emailQueue.id });
-  if (deleted.length > 0) log.info({ deletedCount: deleted.length }, "purged old email queue rows");
-  return deleted.length;
+  ));
+  if (deletedCount > 0) log.info({ deletedCount }, "purged old email queue rows");
+  return deletedCount;
 }
 
 export function startEmailQueueScheduler(deps: EmailQueueDeps): () => Promise<void> {

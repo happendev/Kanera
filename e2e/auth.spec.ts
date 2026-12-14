@@ -1,4 +1,4 @@
-import { TEST_PASSWORD, users, webOrigin, contextDefaults } from "./support/env";
+import { TEST_PASSWORD, userDomain, users, webOrigin, contextDefaults } from "./support/env";
 import { expect, test } from "./support/fixtures";
 import type { BrowserContext, Page } from "@playwright/test";
 import { totpCode } from "./support/totp";
@@ -186,7 +186,7 @@ test("logout stays signed out after reload when server revocation was unavailabl
 // Create the organisations through signup so both invitation entry points exercise real accounts.
 
 function emailFor(name: string) {
-  return `${name.toLowerCase().replace(/[^a-z0-9]+/g, "-")}@kanera.test`;
+  return `${name.toLowerCase().replace(/[^a-z0-9]+/g, "-")}@${userDomain}`;
 }
 
 async function createStandaloneBoard(page: Page, boardName: string): Promise<string> {

@@ -1,5 +1,5 @@
 import { dto } from "@kanera/shared";
-import type { NotificationGroupCountsResponse, NotificationsPage, PersonalNotificationTestResponse, PushTestResponse, WatcherUser } from "@kanera/shared/dto";
+import type { NotificationGroupCountsResponse, NotificationsPage, NotificationSummaryResponse, PersonalNotificationTestResponse, PushTestResponse, WatcherUser } from "@kanera/shared/dto";
 import { activityEvents, boards, boardWatchers, cards, cardWatchers, lists, NOTIFICATION_REASON, notificationSettings, notifications, users } from "@kanera/shared/schema";
 import { and, asc, desc, eq, gte, isNull, or } from "drizzle-orm";
 import type { FastifyInstance } from "fastify";
@@ -45,6 +45,26 @@ export async function notificationsRoutes(app: FastifyInstance) {
 
   app.get("/notifications/group-counts", async (req): Promise<NotificationGroupCountsResponse> => {
     return notificationGroupCounts(req.auth.sub, req.query);
+  });
+
+  app.get("/notifications/summary", async (req): Promise<NotificationSummaryResponse> => {
+    const userId = req.auth.sub;
+    const [unreadCount, boardsMap, cardsMap, mentionCounts, agentCounts, orgsMap] = await Promise.all([
+      countUnreadNotifications(userId),
+      boardUnreadCounts(userId),
+      cardUnreadCounts(userId),
+      feedCounts(userId, eq(notifications.reason, NOTIFICATION_REASON.MENTIONED)),
+      feedCounts(userId, eq(activityEvents.actorKind, "agent")),
+      orgUnreadCounts(userId),
+    ]);
+    return {
+      unreadCount,
+      boardUnreadCounts: boardsMap,
+      cardUnreadCounts: cardsMap,
+      mentionCounts,
+      agentCounts,
+      orgUnreadCounts: orgsMap,
+    };
   });
 
   app.get("/notifications/unread-count", async (req) => {
@@ -219,6 +239,9 @@ export async function notificationsRoutes(app: FastifyInstance) {
     return markNotificationGroupRead({ userId: req.auth.sub, body });
   });
 
+  // Both watch lists are the complete set of the user's own watch rows: the web client treats them
+  // as authoritative, so a capped, archive-filtered or access-filtered list reads as "not watching"
+  // on cards and boards (archived ones included) the user can still open.
   app.get("/card-watches", async (req) => {
     const rows = await db
       .select({ cardId: cardWatchers.cardId, boardId: cards.boardId, workspaceId: lists.workspaceId })
@@ -245,7 +268,7 @@ export async function notificationsRoutes(app: FastifyInstance) {
       .select({ userId: users.id, displayName: users.displayName, avatarUrl: users.avatarUrl, userClientId: users.clientId })
       .from(boardWatchers)
       .innerJoin(users, eq(users.id, boardWatchers.userId))
-      .where(eq(boardWatchers.boardId, id))
+      .where(and(eq(boardWatchers.boardId, id), isNull(users.deletedAt)))
       .orderBy(asc(users.displayName));
     return rows.map(({ userClientId, avatarUrl, ...row }) => ({
       ...row,
@@ -266,7 +289,7 @@ export async function notificationsRoutes(app: FastifyInstance) {
       .select({ userId: users.id, displayName: users.displayName, avatarUrl: users.avatarUrl, userClientId: users.clientId })
       .from(cardWatchers)
       .innerJoin(users, eq(users.id, cardWatchers.userId))
-      .where(eq(cardWatchers.cardId, id))
+      .where(and(eq(cardWatchers.cardId, id), isNull(users.deletedAt)))
       .orderBy(asc(users.displayName));
     return rows.map(({ userClientId, avatarUrl, ...row }) => ({
       ...row,

@@ -548,7 +548,7 @@ export class CardComponent implements OnChanges, OnDestroy {
     const value = this.valueFor(field.id);
     if (field.type === "date") return formatDate(value, "short") || value;
     if (field.type === "number" && value !== "" && Number.isFinite(Number(value))) {
-      return new Intl.NumberFormat(appLocale(), { maximumFractionDigits: 20 }).format(Number(value));
+      return cachedNumberFormat(appLocale()).format(Number(value));
     }
     return value;
   }
@@ -593,5 +593,15 @@ export class CardComponent implements OnChanges, OnDestroy {
   userCountFor(fieldId: string): number {
     return this.customFieldValuesByField().get(fieldId)?.valueUserIds?.length ?? 0;
   }
+}
 
+const cardNumberFormatCache = new Map<string, Intl.NumberFormat>();
+
+function cachedNumberFormat(locale: string): Intl.NumberFormat {
+  let formatter = cardNumberFormatCache.get(locale);
+  if (!formatter) {
+    formatter = new Intl.NumberFormat(locale, { maximumFractionDigits: 20 });
+    cardNumberFormatCache.set(locale, formatter);
+  }
+  return formatter;
 }

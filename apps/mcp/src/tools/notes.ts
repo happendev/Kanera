@@ -164,9 +164,21 @@ export function registerNoteTools(server: McpServer, ctx: KaneraMcpContext) {
   registerKaneraTool(server, "scratchpad.get", `Read one scratchpad page with full Markdown content. Captured items are "- [ ]" task lines; "- [x]" is done. ${SCRATCHPAD_CREDENTIAL}`, {
     noteId: uuid,
   }, async (a, api) => {
-    const page = (await api.get<ScratchpadPage[]>("/api/v1/scratchpad/notes")).find((row) => row.id === a.noteId);
-    if (!page) throw new KaneraApiError(404, "NOT_FOUND", "scratchpad page not found; call scratchpad.list for ids");
-    return page;
+    const notFound = () => new KaneraApiError(404, "NOT_FOUND", "scratchpad page not found; call scratchpad.list for ids");
+    try {
+      return await api.get<ScratchpadPage>(`/api/v1/scratchpad/notes/${a.noteId}`);
+    } catch (error) {
+      if (!(error instanceof KaneraApiError)) throw error;
+      if (error.status === 404) throw notFound();
+      if (error.status === 403) {
+        // 403 is either a credential that may not use the scratchpad at all, or a page that exists but
+        // is not the caller's in this organisation. Listing fails the same way for the first and
+        // succeeds for the second, which this tool has always reported as not found.
+        await api.get<ScratchpadPage[]>("/api/v1/scratchpad/notes");
+        throw notFound();
+      }
+      throw error;
+    }
   }, ctx);
   registerKaneraTool(server, "scratchpad.update", `Replace a scratchpad page's title and/or full Markdown content, e.g. to tick off a captured task. Pass baseUpdatedAt from scratchpad.get so edits the user made since are not overwritten (409 SCRATCHPAD_STALE returns the current page). Removing an embedded upload's URL from content permanently deletes that file. ${SCRATCHPAD_CREDENTIAL}`, {
     noteId: uuid,

@@ -21,6 +21,22 @@ class MemoryRedis {
   async del(key: string) {
     return this.values.delete(key) ? 1 : 0;
   }
+
+  async eval(script: string, _numKeys: number, key: string, expectedOwner: string, nextValue?: string, _ttlSeconds?: string) {
+    const raw = this.values.get(key);
+    if (!raw) return 0;
+    const current = JSON.parse(raw) as { state?: string; owner?: string };
+    if (current.state !== "pending" || current.owner !== expectedOwner) return 0;
+    if (script.includes("redis.call('DEL'")) {
+      this.values.delete(key);
+      return 1;
+    }
+    if (nextValue !== undefined) {
+      this.values.set(key, nextValue);
+      return 1;
+    }
+    return 0;
+  }
 }
 
 async function buildServer() {
@@ -115,6 +131,8 @@ void test("a pending claim expires within minutes, not with the 24-hour replay w
     },
     get: (key: string) => redis.get(key),
     del: (key: string) => redis.del(key),
+    eval: (script: string, numKeys: number, key: string, expected: string, nextValue?: string, ttlSeconds?: string) =>
+      redis.eval(script, numKeys, key, expected, nextValue, ttlSeconds),
   };
   const app = Fastify({ logger: false });
   app.addHook("preHandler", async (req) => {

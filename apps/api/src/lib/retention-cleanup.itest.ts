@@ -25,13 +25,14 @@ import {
   webhookEndpoints,
   workspaces,
 } from "@kanera/shared/schema";
-import { eq } from "drizzle-orm";
+import { and, eq, isNotNull } from "drizzle-orm";
 import type { FastifyBaseLogger } from "fastify";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { test } from "node:test";
 import { db } from "../db.js";
 import { cleanupAutomationRuns } from "./automations.js";
+import { deleteInBatchesByKey } from "./batch-delete.js";
 import {
   runAdminAuditRetentionCleanup,
   runAuthTokenRetentionCleanup,
@@ -224,4 +225,28 @@ void test("auth token retention purges terminal tokens/invites past the 30d grac
   assert.deepEqual(oauthTokensLeft.map((r) => r.h), [`oauth-token-live-${suffix}`]);
   assert.deepEqual(await db.select({ id: oauthGrants.id }).from(oauthGrants).where(eq(oauthGrants.id, oldRevokedGrant.id)), []);
   assert.deepEqual(await db.select({ id: oauthClients.clientId }).from(oauthClients).where(eq(oauthClients.clientId, unusedOauthClientId)), []);
+});
+
+void test("primary-key batched delete clears every match across batches and keeps the rest", async () => {
+  const { user } = await seedWorkspace();
+  const suffix = randomUUID();
+  const future = new Date(Date.now() + 86_400_000);
+  // Interleave revoked and live tokens so matches straddle batch boundaries of size 2.
+  await db.insert(refreshTokens).values(Array.from({ length: 7 }, (_, index) => ({
+    userId: user.id,
+    tokenHash: `pk-batch-${index}-${suffix}`,
+    expiresAt: future,
+    revokedAt: index % 3 === 1 ? null : new Date("2026-01-01T00:00:00.000Z"),
+  })));
+
+  const deleted = await deleteInBatchesByKey(
+    db,
+    refreshTokens,
+    refreshTokens.id,
+    and(eq(refreshTokens.userId, user.id), isNotNull(refreshTokens.revokedAt)),
+    2,
+  );
+  assert.equal(deleted, 5);
+  const left = await db.select({ h: refreshTokens.tokenHash }).from(refreshTokens).where(eq(refreshTokens.userId, user.id));
+  assert.deepEqual(new Set(left.map((row) => row.h)), new Set([`pk-batch-1-${suffix}`, `pk-batch-4-${suffix}`]));
 });

@@ -1247,6 +1247,29 @@ export async function runListEntryAutomations(
   return applyTriggeredAutomations(tx, rows, opts);
 }
 
+/**
+ * Whether any enabled rule could fire for a card moving from `fromListId` to `toListId`: the same
+ * match as {@link runCardMoveAutomations}, as one existence probe. Bulk movers use it to take a
+ * batched write path only when no rule can observe the intermediate states between cards.
+ */
+export async function hasCardMoveAutomations(tx: Tx, workspaceId: string, fromListId: string, toListId: string): Promise<boolean> {
+  if (fromListId === toListId) return false;
+  const [row] = await tx
+    .select({ id: automations.id })
+    .from(automations)
+    .where(and(
+      eq(automations.workspaceId, workspaceId),
+      eq(automations.enabled, true),
+      isNull(automations.archivedAt),
+      or(
+        and(eq(automations.triggerType, "card_enters_list"), eq(automations.triggerListId, toListId), eq(automations.applyOnMove, true)),
+        and(eq(automations.triggerType, "card_leaves_list"), eq(automations.triggerListId, fromListId)),
+      ),
+    ))
+    .limit(1);
+  return row !== undefined;
+}
+
 export async function runCardMoveAutomations(
   tx: Tx,
   opts: { cardId: string; fromListId: string; toListId: string; boardId: string; workspaceId: string; clientId: string; triggerActorId?: string | null },

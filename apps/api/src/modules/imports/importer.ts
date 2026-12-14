@@ -8,7 +8,6 @@ import type { CardAttachmentRow, CardFeedItem, CommentRow } from "@kanera/shared
 import type { CommitImportBody, ImportResultSummary } from "@kanera/shared/dto";
 import type { WireCard, WireCardChecklist, WireCardChecklistItem, WireCustomField } from "@kanera/shared/events";
 import {
-  activityEvents,
   cardAssignees,
   cardAttachments,
   cardChecklistItems,
@@ -21,8 +20,8 @@ import {
 } from "@kanera/shared/schema";
 import type { ActivityEvent, Board, Card, CardLabel, CustomField, List } from "@kanera/shared/schema";
 import { eq, inArray, sql } from "drizzle-orm";
-import type { TxOnly as Tx } from "../../db.js";
-import { recordActivity } from "../../lib/activity.js";
+import { db, type TxOnly as Tx } from "../../db.js";
+import { recordActivities, type ActivityInput } from "../../lib/activity.js";
 import { allocateCardKeys } from "../../lib/card-keys.js";
 import { downloadTrelloAttachment } from "./trello-attachment-download.js";
 import { badRequest } from "../../lib/errors.js";
@@ -36,7 +35,7 @@ import { between, positionAtIndex } from "../../lib/position.js";
 import type { StorageProvider } from "../../lib/storage/index.js";
 import { attachmentCoverStorageKey, attachmentThumbnailStorageKey, cardAttachmentStorageKey } from "../../lib/storage/keys.js";
 import type { NormalizedTrelloBoard, TrelloAttachmentSource, TrelloCardSource, TrelloChecklistSource, TrelloCustomFieldSource } from "./types.js";
-import { importMemberTargets, insertMany, mapWithConcurrency, ownMapping, toWireImportedCard } from "./shared.js";
+import { importMemberTargets, insertMany, mapWithConcurrency, ownMapping, toWireImportedCard, updateColumnByIds } from "./shared.js";
 import { createImportBoard, mapImportCustomFields, mapImportLabels, mapImportLists } from "./workspace-mapping.js";
 import { trelloCustomFieldTypeToKanera } from "./colors.js";
 import { requestScheduleRecheckForBoards } from "../../lib/schedule-events.js";
@@ -469,65 +468,76 @@ function customFieldValueFor(
   return sourceField ? null : null;
 }
 
-export async function runTrelloImport(
-  tx: Tx,
-  args: {
-    locale?: Locale;
-    source: NormalizedTrelloBoard;
-    body: CommitImportBody;
-    workspaceId: string;
-    clientId: string;
-    actorId: string;
-    actorTimezone: string;
-    targetBoardId?: string | null;
-    storage?: StorageProvider | null;
-    trelloApiKey?: string | null;
-    trelloToken?: string | null;
-    uploadEntitlements?: UploadEntitlements | null;
-    onAttachmentProgress?: (progress: TrelloAttachmentImportProgress) => Promise<void>;
-  },
-): Promise<TrelloImportResult> {
-  const ctx: ImportContext = {
-    tx,
+export type RunTrelloImportArgs = {
+  locale?: Locale;
+  source: NormalizedTrelloBoard;
+  body: CommitImportBody;
+  workspaceId: string;
+  clientId: string;
+  actorId: string;
+  actorTimezone: string;
+  targetBoardId?: string | null;
+  storage?: StorageProvider | null;
+  trelloApiKey?: string | null;
+  trelloToken?: string | null;
+  uploadEntitlements?: UploadEntitlements | null;
+  onAttachmentProgress?: (progress: TrelloAttachmentImportProgress) => Promise<void>;
+};
+
+export interface PreparedTrelloImport {
+  args: RunTrelloImportArgs;
+  actorTimezone: string;
+  actorName: string;
+  actorAvatarUrl: string | null;
+  closedListIds: Set<string>;
+  importCards: TrelloCardSource[];
+  cardIdByTrelloId: Map<string, string>;
+  stored: { uploads: StoredTrelloAttachment[]; warnings: string[] };
+}
+
+/**
+ * Validates member mappings and downloads/uploads all Trello attachments *before* opening a
+ * database transaction so network I/O and image processing never hold a Postgres pool slot or lock.
+ */
+export async function prepareTrelloImport(args: RunTrelloImportArgs, executor: typeof db | Tx = db): Promise<PreparedTrelloImport> {
+  const [workspaceUserIds, actorRow] = await Promise.all([
+    importMemberTargets(executor, args.workspaceId),
+    executor.select({ timezone: users.timezone, displayName: users.displayName, avatarUrl: users.avatarUrl, homeClientId: users.clientId }).from(users).where(eq(users.id, args.actorId)).limit(1),
+  ]);
+  const actorTimezone = actorRow[0]?.timezone ?? args.actorTimezone;
+  const actorName = actorRow[0]?.displayName ?? "Importer";
+  const actorAvatarUrl = actorRow[0]
+    ? withSignedMedia(actorRow[0].homeClientId, { avatarUrl: actorRow[0].avatarUrl }).avatarUrl
+    : null;
+  for (const targetUserId of Object.values(args.body.members)) {
+    if (targetUserId && !workspaceUserIds.has(targetUserId)) throw badRequest("member mapping target not found in workspace");
+  }
+
+  const importedListIds = new Set(args.source.lists.filter((list) => (ownMapping(args.body.lists, list.id)?.action ?? "skip") !== "skip").map((list) => list.id));
+  const closedListIds = new Set(args.source.lists.filter((list) => list.closed).map((list) => list.id));
+  const importCards = args.source.cards.filter((card) =>
+    importedListIds.has(card.listId) &&
+    (args.body.options.includeArchived || (!card.closed && !closedListIds.has(card.listId)))
+  );
+  const cardIdByTrelloId = new Map(importCards.map((card) => [card.id, randomUUID()]));
+  const stagingCtx: ImportContext = {
+    tx: executor as Tx,
     warnings: [],
     locale: SOURCE_LOCALE,
-    actorName: "Importer",
-    actorAvatarUrl: null,
     storage: null,
     trelloApiKey: null,
     trelloToken: null,
     uploadEntitlements: null,
     targetBoardId: null,
     ...args,
+    actorTimezone,
+    actorName,
+    actorAvatarUrl,
   };
-  const [workspaceUserIds, actorRow] = await Promise.all([
-    importMemberTargets(tx, ctx.workspaceId),
-    tx.select({ timezone: users.timezone, displayName: users.displayName, avatarUrl: users.avatarUrl, homeClientId: users.clientId }).from(users).where(eq(users.id, ctx.actorId)).limit(1),
-  ]);
-  ctx.actorTimezone = actorRow[0]?.timezone ?? ctx.actorTimezone;
-  ctx.actorName = actorRow[0]?.displayName ?? "Importer";
-  ctx.actorAvatarUrl = actorRow[0]
-    ? withSignedMedia(actorRow[0].homeClientId, { avatarUrl: actorRow[0].avatarUrl }).avatarUrl
-    : null;
-  for (const targetUserId of Object.values(ctx.body.members)) {
-    if (targetUserId && !workspaceUserIds.has(targetUserId)) throw badRequest("member mapping target not found in workspace");
-  }
-
-  // Which cards come across follows from the request alone (a list is created, mapped or skipped),
-  // and their ids are chosen here, so every file can be stored before the first write. Allocating
-  // card keys below locks the workspace's card counter until commit; downloading under that lock
-  // made every other card creation in the workspace wait, and time out, for the whole copy.
-  const importedListIds = new Set(ctx.source.lists.filter((list) => (ownMapping(ctx.body.lists, list.id)?.action ?? "skip") !== "skip").map((list) => list.id));
-  const closedListIds = new Set(ctx.source.lists.filter((list) => list.closed).map((list) => list.id));
-  const importCards = ctx.source.cards.filter((card) =>
-    importedListIds.has(card.listId) &&
-    (ctx.body.options.includeArchived || (!card.closed && !closedListIds.has(card.listId)))
-  );
-  const cardIdByTrelloId = new Map(importCards.map((card) => [card.id, randomUUID()]));
-  const stored = await storeTrelloAttachments(ctx, cardIdByTrelloId);
-  if (ctx.onAttachmentProgress) {
+  const stored = await storeTrelloAttachments(stagingCtx, cardIdByTrelloId);
+  if (args.onAttachmentProgress) {
     const uploadedAttachmentCount = importCards.reduce((sum, card) => sum + card.attachments.filter((attachment) => attachment.isUpload).length, 0);
-    await ctx.onAttachmentProgress({
+    await args.onAttachmentProgress({
       phase: "finalizing",
       total: uploadedAttachmentCount,
       processed: uploadedAttachmentCount,
@@ -535,13 +545,44 @@ export async function runTrelloImport(
       skipped: Math.max(0, uploadedAttachmentCount - stored.uploads.length),
     });
   }
+  return { args, actorTimezone, actorName, actorAvatarUrl, closedListIds, importCards, cardIdByTrelloId, stored };
+}
+
+export async function cleanupPreparedTrelloImport(prepared: PreparedTrelloImport): Promise<void> {
+  if (!prepared.args.storage || prepared.stored.uploads.length === 0) return;
+  const fileKeys = prepared.stored.uploads.flatMap((upload) => [upload.fileKey, upload.thumbnailFileKey, upload.coverImageFileKey]).filter((key): key is string => !!key);
+  await mapWithConcurrency(fileKeys, ATTACHMENT_COPY_CONCURRENCY, (key) => prepared.args.storage!.delete(key).catch(() => undefined));
+}
+
+export async function writePreparedTrelloImport(tx: Tx, prepared: PreparedTrelloImport): Promise<TrelloImportResult> {
+  const ctx: ImportContext = {
+    tx,
+    warnings: [],
+    locale: SOURCE_LOCALE,
+    storage: null,
+    trelloApiKey: null,
+    trelloToken: null,
+    uploadEntitlements: null,
+    targetBoardId: null,
+    ...prepared.args,
+    actorTimezone: prepared.actorTimezone,
+    actorName: prepared.actorName,
+    actorAvatarUrl: prepared.actorAvatarUrl,
+  };
+  return writeTrelloImport(ctx, prepared);
+}
+
+export async function runTrelloImport(
+  tx: Tx,
+  args: RunTrelloImportArgs,
+): Promise<TrelloImportResult> {
+  const prepared = await prepareTrelloImport(args, tx);
   try {
-    return await writeTrelloImport(ctx, { closedListIds, importCards, cardIdByTrelloId, stored });
+    return await writePreparedTrelloImport(tx, prepared);
   } catch (error) {
     // Nothing references the stored files once the import rolls back; remove them rather than
     // leave them counting against nobody's quota. Best effort: the import error is what matters.
-    const fileKeys = stored.uploads.flatMap((upload) => [upload.fileKey, upload.thumbnailFileKey, upload.coverImageFileKey]).filter((key): key is string => !!key);
-    await mapWithConcurrency(fileKeys, ATTACHMENT_COPY_CONCURRENCY, (key) => ctx.storage!.delete(key).catch(() => undefined));
+    await cleanupPreparedTrelloImport(prepared);
     throw error;
   }
 }
@@ -720,8 +761,8 @@ async function writeTrelloImport(ctx: ImportContext, prepared: {
 
   ctx.warnings.push(...stored.warnings);
   const copiedAttachments = await insertTrelloAttachments(ctx, stored.uploads);
-  for (const [cardId, coverAttachmentId] of copiedAttachments.coverUpdates) {
-    await tx.update(cards).set({ coverAttachmentId, updatedAt: new Date() }).where(eq(cards.id, cardId));
+  if (copiedAttachments.coverUpdates.size > 0) {
+    await updateColumnByIds(tx, cards, cards.id, cards.coverAttachmentId, "uuid", [...copiedAttachments.coverUpdates.entries()], cards.updatedAt);
   }
 
   const skippedCards = ctx.source.cards.filter((card) => skippedListIds.has(card.listId)).length;
@@ -763,9 +804,9 @@ async function writeTrelloImport(ctx: ImportContext, prepared: {
     warnings: Array.from(new Set(ctx.warnings)),
   };
 
-  const createdActivities: ActivityEvent[] = [];
+  const activityInputs: ActivityInput[] = [];
   if (!ctx.targetBoardId) {
-    const boardActivity = await recordActivity(tx, {
+    activityInputs.push({
       boardId: board.id,
       workspaceId: ctx.workspaceId,
       actorId: ctx.actorId,
@@ -774,11 +815,9 @@ async function writeTrelloImport(ctx: ImportContext, prepared: {
       action: "created",
       payload: { name: board.name, importedFrom: "trello", counts: summary },
     });
-    createdActivities.push(boardActivity);
   }
-
   for (const list of listMapping.created) {
-    createdActivities.push(await recordActivity(tx, {
+    activityInputs.push({
       boardId: null,
       workspaceId: ctx.workspaceId,
       actorId: ctx.actorId,
@@ -786,10 +825,10 @@ async function writeTrelloImport(ctx: ImportContext, prepared: {
       entityId: list.id,
       action: "created",
       payload: { name: list.name, importedFrom: "trello" },
-    }));
+    });
   }
   for (const label of labelMapping.created) {
-    createdActivities.push(await recordActivity(tx, {
+    activityInputs.push({
       boardId: null,
       workspaceId: ctx.workspaceId,
       actorId: ctx.actorId,
@@ -797,10 +836,10 @@ async function writeTrelloImport(ctx: ImportContext, prepared: {
       entityId: label.id,
       action: "created",
       payload: { name: label.name, importedFrom: "trello" },
-    }));
+    });
   }
   for (const field of fieldMapping.created) {
-    createdActivities.push(await recordActivity(tx, {
+    activityInputs.push({
       boardId: null,
       workspaceId: ctx.workspaceId,
       actorId: ctx.actorId,
@@ -808,10 +847,10 @@ async function writeTrelloImport(ctx: ImportContext, prepared: {
       entityId: field.id,
       action: "created",
       payload: { name: field.name, icon: field.icon, type: field.type, importedFrom: "trello" },
-    }));
+    });
   }
   for (const card of insertedCards) {
-    createdActivities.push(await recordActivity(tx, {
+    activityInputs.push({
       boardId: board.id,
       workspaceId: ctx.workspaceId,
       actorId: ctx.actorId,
@@ -819,13 +858,11 @@ async function writeTrelloImport(ctx: ImportContext, prepared: {
       entityId: card.id,
       action: "created",
       payload: { title: card.title, listId: card.listId, importedFrom: "trello" },
-    }));
+    });
   }
 
-  const activityRows = createdActivities.length
-    ? await tx.select().from(activityEvents).where(inArray(activityEvents.id, createdActivities.map((activity) => activity.id)))
-    : [];
-  const activityByEntityId = new Map(activityRows.map((activity) => [activity.entityId, activity]));
+  const createdActivities: ActivityEvent[] = await recordActivities(tx, activityInputs);
+  const activityByEntityId = new Map(createdActivities.map((activity) => [activity.entityId, activity]));
   const insertedChecklistItemsByChecklist = new Map<string, WireCardChecklistItem[]>();
   for (const item of insertedChecklistItems) {
     const rows = insertedChecklistItemsByChecklist.get(item.checklistId);
@@ -877,6 +914,19 @@ async function writeTrelloImport(ctx: ImportContext, prepared: {
     ? await tx.select().from(cards).where(inArray(cards.id, Array.from(copiedAttachments.coverUpdates.keys())))
     : [];
 
+  const labelsByCardId = new Map<string, string[]>();
+  for (const row of labelAssignments) {
+    const arr = labelsByCardId.get(row.cardId);
+    if (arr) arr.push(row.labelId);
+    else labelsByCardId.set(row.cardId, [row.labelId]);
+  }
+  const assigneesByCardId = new Map<string, string[]>();
+  for (const row of assignees) {
+    const arr = assigneesByCardId.get(row.cardId);
+    if (arr) arr.push(row.userId);
+    else assigneesByCardId.set(row.cardId, [row.userId]);
+  }
+
   return {
     summary,
     board,
@@ -886,8 +936,14 @@ async function writeTrelloImport(ctx: ImportContext, prepared: {
     events: {
       cardsCreated: insertedCards.map((card) => toWireImportedCard({ ...card, coverAttachmentId: copiedAttachments.coverUpdates.get(card.id) ?? card.coverAttachmentId })),
       cardsUpdated: updatedCards.map(toWireImportedCard),
-      labelsSet: insertedCards.map((card) => ({ cardId: card.id, labelIds: labelAssignments.filter((row) => row.cardId === card.id).map((row) => row.labelId) })).filter((row) => row.labelIds.length > 0),
-      assigneesSet: insertedCards.map((card) => ({ cardId: card.id, assigneeIds: assignees.filter((row) => row.cardId === card.id).map((row) => row.userId) })).filter((row) => row.assigneeIds.length > 0),
+      labelsSet: insertedCards.flatMap((card) => {
+        const labelIds = labelsByCardId.get(card.id);
+        return labelIds?.length ? [{ cardId: card.id, labelIds }] : [];
+      }),
+      assigneesSet: insertedCards.flatMap((card) => {
+        const assigneeIds = assigneesByCardId.get(card.id);
+        return assigneeIds?.length ? [{ cardId: card.id, assigneeIds }] : [];
+      }),
       customFieldValuesSet: fieldValues,
       checklistsCreated: checklistEvents,
       checklistItemsCreated: checklistEvents.flatMap(({ cardId, checklist }) => checklist.items.map((item) => ({ cardId, checklistId: checklist.id, checklistParentItemId: checklist.parentItemId, item }))),

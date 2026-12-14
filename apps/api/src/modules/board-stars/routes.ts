@@ -73,9 +73,11 @@ export async function boardStarRoutes(app: FastifyInstance) {
       // The client only sees the current organisation's stars. Hand those boards the slots they
       // already hold, in the new order, so stars in other organisations keep their places.
       const slots = rows.map((row) => row.position).sort((a, b) => a - b);
-      for (const [index, boardId] of requested.entries()) {
-        await tx.update(boardStars).set({ position: slots[index]! })
-          .where(and(eq(boardStars.userId, req.auth.sub), eq(boardStars.boardId, boardId)));
+      if (requested.length > 0) {
+        const cases = requested.map((boardId, index) => sql`when ${boardId} then ${slots[index]!}::integer`);
+        await tx.update(boardStars)
+          .set({ position: sql`case ${boardStars.boardId} ${sql.join(cases, sql` `)} end` })
+          .where(and(eq(boardStars.userId, req.auth.sub), inArray(boardStars.boardId, requested)));
       }
       return loadStarredBoardIds(tx, req.auth.sub);
     });

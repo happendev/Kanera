@@ -407,16 +407,30 @@ function presentDescriptions(node: unknown, presentText: PresentText): unknown {
 }
 
 function draft7Schema<T extends z.ZodType>(schema: T, presentText: PresentText = keepText): T {
+  let cachedInput: unknown;
+  let cachedOutput: unknown;
   return {
     "~standard": {
       ...schema["~standard"],
       jsonSchema: {
-        input: () => presentDescriptions(stripRedundantKeywords(z.toJSONSchema(schema, { target: "draft-7", io: "input" })), presentText),
-        output: () => presentDescriptions(stripRedundantKeywords(z.toJSONSchema(schema, { target: "draft-7", io: "output" })), presentText),
+        input: () => (cachedInput ??= presentDescriptions(stripRedundantKeywords(z.toJSONSchema(schema, { target: "draft-7", io: "input" })), presentText)),
+        output: () => (cachedOutput ??= presentDescriptions(stripRedundantKeywords(z.toJSONSchema(schema, { target: "draft-7", io: "output" })), presentText)),
       },
     },
   } as unknown as T;
 }
+
+type CompiledToolConfig = {
+  wireName: string;
+  title: string;
+  description: string;
+  inputSchema: z.ZodType;
+  outputSchema: z.ZodType<Record<string, unknown>>;
+  annotations: ToolAnnotations;
+  _meta: Record<string, unknown>;
+};
+
+const compiledToolCache = new Map<string, CompiledToolConfig>();
 
 function roundMs(value: number): number {
   return Math.round(value * 10) / 10;
@@ -497,18 +511,48 @@ export function registerKaneraTool<T extends z.ZodRawShape>(
   const requiresWriteScope = annotations.readOnlyHint !== true
     || name === "automations.list" || name === "automations.list_executions";
   if (ctx.readOnly && requiresWriteScope) return;
-  const supportsReplayProtection = toolBehaviors[name]?.idempotentHint === false
-    && name !== "cards.add_attachment"
-    && name !== "notes.add_attachment";
-  const registeredInputSchema = supportsReplayProtection && !("idempotencyKey" in inputSchema)
-    ? {
-        ...inputSchema,
-        idempotencyKey: z.uuid().optional().describe("Same-write UUID (24h)."),
-      }
-    : inputSchema;
-  const deliveryNote = annotations.openWorldHint && !annotations.readOnlyHint && !annotations.idempotentHint && !description.includes("webhook")
-    ? " May send webhooks."
-    : "";
+  const cacheKey = `${name}:${ctx.toolNames ?? "dotted"}`;
+  let compiled = compiledToolCache.get(cacheKey);
+  if (!compiled) {
+    const supportsReplayProtection = toolBehaviors[name]?.idempotentHint === false
+      && name !== "cards.add_attachment"
+      && name !== "notes.add_attachment";
+    const registeredInputSchema = supportsReplayProtection && !("idempotencyKey" in inputSchema)
+      ? {
+          ...inputSchema,
+          idempotencyKey: z.uuid().optional().describe("Same-write UUID (24h)."),
+        }
+      : inputSchema;
+    const deliveryNote = annotations.openWorldHint && !annotations.readOnlyHint && !annotations.idempotentHint && !description.includes("webhook")
+      ? " May send webhooks."
+      : "";
+    const presentText = toolNameText(ctx);
+    compiled = {
+      wireName: wireToolName(name, ctx),
+      title: toolTitle(name),
+      // A creation remains non-idempotent without its optional replay key; avoid contradictory
+      // retry guidance while keeping the discovery catalog within the host's size budget.
+      description: presentText((supportsReplayProtection
+        ? description.replace("This is not idempotent; do not retry after an ambiguous success.", "Without idempotencyKey, do not retry after ambiguous success.")
+        : description) + deliveryNote),
+      // Input objects are strict at every level: a misspelled or invented field (say `dueDate` for
+      // `dueDateLocalDate`) must fail loudly rather than be stripped, or the model believes it set a
+      // value that was never written. stripRedundantKeywords keeps the catalog free of the matching
+      // additionalProperties: false; enforcement happens here at call time.
+      inputSchema: draft7Schema(z.strictObject(describeInputParameters(registeredInputSchema)), presentText),
+      outputSchema: draft7Schema(outputSchema, presentText),
+      annotations,
+      // SDK 2 serializes _meta but drops a top-level securitySchemes registration field.
+      // OpenAI's compatibility location keeps the policy visible on tools/list in both eras.
+      _meta: {
+        securitySchemes: [{
+          type: "oauth2",
+          scopes: requiresWriteScope ? [...MCP_RESOURCE_SCOPES] : [MCP_RESOURCE_SCOPES[0]],
+        }],
+      },
+    };
+    compiledToolCache.set(cacheKey, compiled);
+  }
   // The SDK infers handler argument types per tool; this registry erases them on purpose so one
   // wrapper can strip idempotencyKey and map errors for every tool. The schema passed below is a
   // z.object (the current overload); the deprecated raw-shape overload is never used.
@@ -525,30 +569,7 @@ export function registerKaneraTool<T extends z.ZodRawShape>(
     },
     callback: (args: unknown, handlerCtx?: { mcpReq: { signal: AbortSignal } }) => Promise<CallToolResult>,
   ) => void;
-  const presentText = toolNameText(ctx);
-  registerTool(wireToolName(name, ctx), {
-    title: toolTitle(name),
-    // A creation remains non-idempotent without its optional replay key; avoid contradictory
-    // retry guidance while keeping the discovery catalog within the host's size budget.
-    description: presentText((supportsReplayProtection
-      ? description.replace("This is not idempotent; do not retry after an ambiguous success.", "Without idempotencyKey, do not retry after ambiguous success.")
-      : description) + deliveryNote),
-    // Input objects are strict at every level: a misspelled or invented field (say `dueDate` for
-    // `dueDateLocalDate`) must fail loudly rather than be stripped, or the model believes it set a
-    // value that was never written. stripRedundantKeywords keeps the catalog free of the matching
-    // additionalProperties: false; enforcement happens here at call time.
-    inputSchema: draft7Schema(z.strictObject(describeInputParameters(registeredInputSchema)), presentText),
-    outputSchema: draft7Schema(outputSchema, presentText),
-    annotations,
-    // SDK 2 serializes _meta but drops a top-level securitySchemes registration field.
-    // OpenAI's compatibility location keeps the policy visible on tools/list in both eras.
-    _meta: {
-      securitySchemes: [{
-        type: "oauth2",
-        scopes: requiresWriteScope ? [...MCP_RESOURCE_SCOPES] : [MCP_RESOURCE_SCOPES[0]],
-      }],
-    },
-  }, async (args, handlerCtx): Promise<CallToolResult> => {
+  registerTool(compiled.wireName, compiled, async (args, handlerCtx): Promise<CallToolResult> => {
     const startedAt = performance.now();
     const logToolCalls = ctx.logToolCalls !== false && env.NODE_ENV !== "test" && process.env.NODE_TEST_CONTEXT === undefined;
     const gapSinceLastCallMs = callGapMs(ctx.apiKey, Date.now());
@@ -598,7 +619,7 @@ export function registerKaneraTool<T extends z.ZodRawShape>(
       const errorCode = error instanceof KaneraApiError ? error.code : "INTERNAL";
       logCall("error", errorCode);
       mcpToolDuration.observe({ tool: name, outcome: "error", error_code: errorCode }, (performance.now() - startedAt) / 1_000);
-      return errorResult(error, presentText);
+      return errorResult(error, toolNameText(ctx));
     }
   });
 }

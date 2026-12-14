@@ -498,24 +498,37 @@ export async function githubLinkRoutes(app: FastifyInstance) {
     const uniqueUrls = [...new Set(body.urls)].slice(0, MAX_URLS);
     const links: Record<string, dto.ResolvedGitHubLink> = {};
 
+    const parsedEntries = uniqueUrls
+      .map((raw) => ({ raw, parsed: parseGitHubUrl(raw) }))
+      .filter((entry): entry is { raw: string; parsed: NonNullable<ReturnType<typeof parseGitHubUrl>> } => entry.parsed !== null);
+
     let installation: typeof githubAppInstallations.$inferSelect | null = null;
-    let credentials: GitHubAppCredentials | null = null;
+    let installationToken: string | undefined;
     if (body.workspaceId) {
+      // Check access even when no URL parses as a GitHub link, so an inaccessible workspace is
+      // refused the same way whatever the batch contains.
       const access = await assertWorkspaceAccess(req.auth, body.workspaceId);
-      installation = await installationForClient(access.clientId);
-      credentials = (await loadDeploymentCredentials())?.credentials ?? null;
+      if (parsedEntries.length > 0) installation = await installationForClient(access.clientId);
+      const credentials = installation ? (await loadDeploymentCredentials())?.credentials ?? null : null;
+      if (installation && credentials && parsedEntries.some(({ parsed }) => repoCovered(installation!, parsed.owner, parsed.repo))) {
+        try {
+          installationToken = (await createInstallationAccessToken(installation.installationId, credentials)) ?? undefined;
+        } catch {
+          // GitHub unreachable or a bad app key must not fail the whole batch: covered links fall
+          // back to unauthenticated resolution below, as each link's failure did before.
+          installationToken = undefined;
+        }
+      }
     }
 
-    await Promise.all(uniqueUrls.map(async (raw) => {
-      const parsed = parseGitHubUrl(raw);
-      if (!parsed) return;
-
+    await Promise.all(parsedEntries.map(async ({ raw, parsed }) => {
       try {
-        let token: string | undefined;
-        if (installation && credentials && repoCovered(installation, parsed.owner, parsed.repo)) {
-          token = await createInstallationAccessToken(installation.installationId, credentials) ?? undefined;
-        }
-        const resolved = await resolveGitHubLink(parsed, token) ?? await resolveGitHubLink(parsed);
+        const covered = Boolean(installation && repoCovered(installation, parsed.owner, parsed.repo));
+        const token = covered ? installationToken : undefined;
+        // Keep the unauthenticated retry when a token was used: a cached token can be stale (app
+        // uninstalled, or the repository removed from its selection) and public repositories must
+        // still resolve then.
+        const resolved = await resolveGitHubLink(parsed, token) ?? (token ? await resolveGitHubLink(parsed) : null);
         if (resolved) links[raw] = resolved;
       } catch {
         // Do not reveal whether private, deleted, rate-limited, or malformed GitHub targets exist.

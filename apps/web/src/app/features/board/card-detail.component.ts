@@ -3,6 +3,7 @@ import { CdkScrollable } from "@angular/cdk/scrolling";
 import { NgTemplateOutlet } from "@angular/common";
 import type { ElementRef } from "@angular/core";
 import {
+  afterNextRender,
   afterRenderEffect,
   ChangeDetectionStrategy,
   Component,
@@ -231,6 +232,25 @@ export class CardDetailComponent {
     return $localize`:Tooltip on the reminder button; when is e.g. "Wed, 4 Mar, 09.00":Reminder: ${formatDateTime(reminder.remindAt, "weekday")}:when:`;
   });
 
+  /**
+   * The rich-text editor (TipTap, ProseMirror, markdown-it and the emoji catalog) is the app's
+   * largest chunk, so every editor in card detail sits in an `@defer` block and opening a card no
+   * longer waits for it. Fetching and evaluating it once the panel is idle keeps the first edit or
+   * comment instant; the service worker already caches it for offline use.
+   */
+  private warmEditorWhenIdle(): void {
+    afterNextRender(() => {
+      const warm = () => { void import("./description-editor.component").catch(() => undefined); };
+      if (typeof window.requestIdleCallback === "function") {
+        const id = window.requestIdleCallback(warm, { timeout: 5_000 });
+        this.destroyRef.onDestroy(() => window.cancelIdleCallback(id));
+      } else {
+        const timer = setTimeout(warm, 1_000);
+        this.destroyRef.onDestroy(() => clearTimeout(timer));
+      }
+    });
+  }
+
   // ── View children ─────────────────────────────────────────────────────────
   readonly panel = viewChild<ElementRef<HTMLElement>>("panel");
   readonly titleInput = computed(() => this.headerSection()?.titleInput());
@@ -308,6 +328,7 @@ export class CardDetailComponent {
   private readonly handleDocumentAttachmentDrop = (event: DragEvent) => void this.attachmentsService.onDocumentAttachmentDrop(event);
 
   constructor() {
+    this.warmEditorWhenIdle();
     this.attachmentsService.attach({
       card: this.card,
       canEdit: this.canEdit,

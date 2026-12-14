@@ -676,6 +676,11 @@ describe("CardDetailComponent realtime regressions", () => {
     fixture.detectChanges();
     fixture.componentInstance.itemDrawerService.startEditChecklistItemDescription();
     fixture.detectChanges();
+    // The editor sits in an @defer block, so it mounts once its chunk resolves.
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      expect(fixture.componentInstance.checklistItemDescriptionEditor()).toBeDefined();
+    });
 
     fixture.componentInstance.checklistItemDescriptionEditor()?.setMarkdown("Local item draft");
     fixture.detectChanges();

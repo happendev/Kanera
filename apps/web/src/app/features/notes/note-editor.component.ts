@@ -259,7 +259,7 @@ const SIZE_FORMAT_OPTIONS: Intl.NumberFormatOptions = { minimumFractionDigits: 1
                       @if (isImageMime(a.mimeType)) {
                         <button type="button" class="ne-attach-thumb is-image" (click)="openAttachmentImage(a.id, $event)" [kTooltip]="a.fileName">
                           @if (visibleMediaUrl(a.url); as thumb) {
-                          <img [src]="thumb" [alt]="a.fileName" />
+                          <img [src]="thumb" [alt]="a.fileName" loading="lazy" decoding="async" />
                           } @else {
                           <i aria-hidden="true" class="ti ti-photo"></i>
                           }

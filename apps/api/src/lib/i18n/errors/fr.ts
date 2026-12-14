@@ -773,6 +773,8 @@ export const fr: ErrorCatalog = {
     "Le jour du travail accompli ne peut pas être dans le futur.",
   "work-history cursor does not match this query":
     "Le curseur de l'historique de travail ne correspond pas à cette requête.",
+  "workspace must be a standard workspace":
+    "L'espace de travail doit être un espace de travail standard.",
   "workspace name does not match":
     "Le nom de l'espace de travail ne correspond pas.",
   "workspace not found":

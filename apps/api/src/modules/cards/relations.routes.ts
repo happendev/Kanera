@@ -6,7 +6,7 @@ import type { FastifyInstance } from "fastify";
 import { db } from "../../db.js";
 import { lockCardsForWrite } from "../../lib/card-write-lock.js";
 import { assertWorkspaceFeature } from "../../lib/workspace-features.js";
-import { assertBoardAccess, assertCardAccess, assignedCardVisibility } from "../../lib/access.js";
+import { assertBatchCardVisibility, assertBoardAccess, assertCardAccess, assignedCardVisibility } from "../../lib/access.js";
 import { emitActivityFeedItem, recordActivity } from "../../lib/activity.js";
 import { assertCardActive } from "../../lib/card-guards.js";
 import {
@@ -50,14 +50,29 @@ function oppositeDirection(direction: CardRelationDirection): CardRelationDirect
 export function cardRelationRoutes(app: FastifyInstance) {
   app.post("/cards/completion-warning", async (req): Promise<dto.CompletionWarningResponse> => {
     const body = dto.completionWarningBody.parse(req.body);
-    let selected;
+    let selected: Array<{ id: string; boardId: string; completedAt: Date | null; archivedAt: Date | null }>;
     if ("cardIds" in body) {
-      selected = await db.select().from(cards).where(inArray(cards.id, body.cardIds));
-      for (const card of selected) await assertCardAccess(req.auth, card, "editor");
+      selected = await db
+        .select({ id: cards.id, boardId: cards.boardId, completedAt: cards.completedAt, archivedAt: cards.archivedAt })
+        .from(cards)
+        .where(inArray(cards.id, body.cardIds));
+      const cardIdsByBoard = new Map<string, string[]>();
+      for (const card of selected) {
+        const list = cardIdsByBoard.get(card.boardId) ?? [];
+        list.push(card.id);
+        cardIdsByBoard.set(card.boardId, list);
+      }
+      for (const [boardId, boardCardIds] of cardIdsByBoard) {
+        const access = await assertBoardAccess(req.auth, boardId, "editor");
+        await assertBatchCardVisibility(req.auth, access, boardCardIds);
+      }
     } else {
       const access = await assertBoardAccess(req.auth, body.boardId, "editor");
-      selected = await db.select().from(cards).where(and(eq(cards.boardId, body.boardId), eq(cards.listId, body.listId),
-        isNull(cards.archivedAt), access.assignedItemsOnly ? assignedCardVisibility(req.auth.sub) : undefined));
+      selected = await db
+        .select({ id: cards.id, boardId: cards.boardId, completedAt: cards.completedAt, archivedAt: cards.archivedAt })
+        .from(cards)
+        .where(and(eq(cards.boardId, body.boardId), eq(cards.listId, body.listId),
+          isNull(cards.archivedAt), access.assignedItemsOnly ? assignedCardVisibility(req.auth.sub) : undefined));
     }
     const counts = await blockedByCounts(db, selected.filter((card) => !card.completedAt && !card.archivedAt).map((card) => card.id));
     return { blockedCardCount: counts.size };

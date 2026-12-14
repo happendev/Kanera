@@ -1,5 +1,5 @@
 import { ACTIVITY_ACTION, cardAttachments, cards, comments, users } from "@kanera/shared/schema";
-import { asc, eq } from "drizzle-orm";
+import { asc, eq, inArray, sql } from "drizzle-orm";
 import { db } from "../../db.js";
 import { recordCoalescedActivity } from "../../lib/activity.js";
 import { touchCardActivity } from "../../lib/card-activity.js";
@@ -11,7 +11,7 @@ import { getStorageForClient } from "../../lib/storage/index.js";
 import { attachmentCoverStorageKey } from "../../lib/storage/keys.js";
 import { stripAttachmentReferences } from "../../lib/strip-attachment-refs.js";
 import { toWireCard } from "../../lib/wire-card.js";
-import { emitToBoard } from "../../realtime/emit.js";
+import { emitManyToBoard, emitToBoard, type BoardEvent } from "../../realtime/emit.js";
 import { ATTACHMENT_MISTAKE_WINDOW_MS, emitCoalescedAttachmentActivity } from "./card-attachments.js";
 
 /**
@@ -120,43 +120,45 @@ export async function removeCardAttachment(params: {
     .select({ id: comments.id, body: comments.body })
     .from(comments)
     .where(eq(comments.cardId, cardId));
+  const mutatedComments: Array<{ id: string; body: string }> = [];
   for (const c of cardComments) {
     const stripped = stripAttachmentReferences(c.body, storedAttachmentUrl);
     if (!stripped.changed) continue;
-    const newBody = stripped.body && stripped.body.trim().length > 0 ? stripped.body : "";
-    if (newBody.length === 0) {
-      // Leave a placeholder so we don't violate the NOT NULL / min(1) DTO
-      await db
-        .update(comments)
-        .set({ body: "(attachment removed)", editedAt: new Date() })
-        .where(eq(comments.id, c.id));
-    } else {
-      await db
-        .update(comments)
-        .set({ body: newBody, editedAt: new Date() })
-        .where(eq(comments.id, c.id));
-    }
-    const [updatedComment] = await db
-      .select({
-        id: comments.id,
-        cardId: comments.cardId,
-        authorId: comments.authorId,
-        authorKind: comments.authorKind,
-        apiKeyId: comments.apiKeyId,
-        apiKeyName: comments.apiKeyName,
-        agentName: comments.agentName,
-        ...commentAuthorColumns,
-        authorClientId: users.clientId,
-        body: comments.body,
-        editedAt: comments.editedAt,
-        createdAt: comments.createdAt,
-      })
-      .from(comments)
-      .innerJoin(users, eq(users.id, comments.authorId))
-      .where(eq(comments.id, c.id))
-      .limit(1);
-    if (updatedComment) {
-      const reactionsMap = await fetchReactionsByComment([updatedComment.id]);
+    const newBody = stripped.body && stripped.body.trim().length > 0 ? stripped.body : "(attachment removed)";
+    mutatedComments.push({ id: c.id, body: newBody });
+  }
+  if (mutatedComments.length > 0) {
+    const editedAt = new Date();
+    const mutatedIds = mutatedComments.map((c) => c.id);
+    const bodyCases = mutatedComments.map((c) => sql`when ${c.id} then ${c.body}`);
+    await db
+      .update(comments)
+      .set({ body: sql`case ${comments.id} ${sql.join(bodyCases, sql` `)} end`, editedAt })
+      .where(inArray(comments.id, mutatedIds));
+
+    const [updatedComments, reactionsMap] = await Promise.all([
+      db
+        .select({
+          id: comments.id,
+          cardId: comments.cardId,
+          authorId: comments.authorId,
+          authorKind: comments.authorKind,
+          apiKeyId: comments.apiKeyId,
+          apiKeyName: comments.apiKeyName,
+          agentName: comments.agentName,
+          ...commentAuthorColumns,
+          authorClientId: users.clientId,
+          body: comments.body,
+          editedAt: comments.editedAt,
+          createdAt: comments.createdAt,
+        })
+        .from(comments)
+        .innerJoin(users, eq(users.id, comments.authorId))
+        .where(inArray(comments.id, mutatedIds)),
+      fetchReactionsByComment(mutatedIds),
+    ]);
+    const events: BoardEvent[] = [];
+    for (const updatedComment of updatedComments) {
       const { authorClientId, authorAvatarUrl, ...comment } = updatedComment;
       const enriched = {
         ...comment,
@@ -164,17 +166,12 @@ export async function removeCardAttachment(params: {
         body: signEmbeddedMediaUrls(comment.body, media) ?? comment.body,
         reactions: reactionsMap.get(updatedComment.id) ?? [],
       };
-      await emitToBoard(card.boardId, "comment:updated", {
-        boardId: card.boardId,
-        cardId,
-        comment: enriched,
-      });
-      await emitToBoard(card.boardId, "card:feedItem:updated", {
-        boardId: card.boardId,
-        cardId,
-        item: { type: "comment", data: enriched },
-      });
+      events.push(
+        { event: "comment:updated", payload: { boardId: card.boardId, cardId, comment: enriched } },
+        { event: "card:feedItem:updated", payload: { boardId: card.boardId, cardId, item: { type: "comment", data: enriched } } },
+      );
     }
+    if (events.length > 0) await emitManyToBoard(card.boardId, events);
   }
 
   if (coverChanged || descriptionChanged) {

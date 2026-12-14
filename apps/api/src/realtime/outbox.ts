@@ -13,10 +13,12 @@ import {
   type McpEventSubscription,
   type WebhookEndpoint,
 } from "@kanera/shared/schema";
-import { and, asc, eq, inArray, lt, sql, type SQL } from "drizzle-orm";
+import { and, asc, eq, inArray, lt, or, sql, type SQL } from "drizzle-orm";
 import type { FastifyBaseLogger } from "fastify";
 import { db, pool } from "../db.js";
 import { env } from "../env.js";
+import { deleteInBatches } from "../lib/batch-delete.js";
+import { ExpiringCache } from "../lib/expiring-cache.js";
 import { loadActiveMcpSubscriptionsByWorkspace } from "../lib/mcp-events.js";
 import { startSweepScheduler } from "../lib/sweep-scheduler.js";
 import { enqueueWebhookDeliveriesForOutboxEvent, loadEnabledEndpointsByWorkspace } from "../lib/webhooks.js";
@@ -60,6 +62,13 @@ async function notifyDirectOutbox(eventId: string): Promise<void> {
   await pool.query("select pg_notify($1, $2)", [DIRECT_OUTBOX_NOTIFY_CHANNEL, eventId]);
 }
 
+const BOARD_WORKSPACE_CACHE_TTL_MS = 10 * 60_000;
+const boardWorkspaceCache = new ExpiringCache<string>(10_000);
+
+export function clearBoardWorkspaceCache(): void {
+  boardWorkspaceCache.clear();
+}
+
 const workspaceForBoardQuery = db
   .select({ workspaceId: boards.workspaceId })
   .from(boards)
@@ -68,8 +77,26 @@ const workspaceForBoardQuery = db
   .prepare("workspaceForBoard");
 
 async function workspaceForBoard(boardId: string): Promise<string | null> {
+  const cached = boardWorkspaceCache.get(boardId);
+  if (cached !== undefined) return cached;
   const [board] = await workspaceForBoardQuery.execute({ boardId });
+  if (board?.workspaceId) {
+    boardWorkspaceCache.set(boardId, board.workspaceId, Date.now() + BOARD_WORKSPACE_CACHE_TTL_MS);
+  }
   return board?.workspaceId ?? null;
+}
+
+/**
+ * A board-scoped insert that fails its board foreign key: the board was deleted after its workspace
+ * was cached. Before the cache, the lookup found no board and the event was skipped silently; a late
+ * emit for a just-deleted board must still be a quiet no-op, not a logged publish failure.
+ */
+function skipDeletedBoard(scope: EventOutboxScope, scopeId: string, err: unknown): boolean {
+  if (scope !== "board") return false;
+  const cause: unknown = err instanceof Error && err.cause ? err.cause : err;
+  if (typeof cause !== "object" || cause === null || !("code" in cause) || cause.code !== "23503") return false;
+  boardWorkspaceCache.delete(scopeId);
+  return true;
 }
 
 // Automation effects are emitted inline, inside the request that triggered them. Without this scope
@@ -105,19 +132,25 @@ export async function publishRealtimeEvent<E extends keyof ServerToClientEvents>
   const workspaceId = scope === "workspace" ? scopeId : await workspaceForBoard(scopeId);
   if (!workspaceId) return null;
 
-  const [event] = await db
-    .insert(eventOutbox)
-    .values({
-      scope,
-      scopeId,
-      workspaceId,
-      boardId: scope === "board" ? scopeId : null,
-      eventType,
-      payload,
-      actor: currentOutboxActor(),
-      realtimeDispatched: options.realtimeDispatched ?? false,
-    })
-    .returning();
+  let event: EventOutbox | undefined;
+  try {
+    [event] = await db
+      .insert(eventOutbox)
+      .values({
+        scope,
+        scopeId,
+        workspaceId,
+        boardId: scope === "board" ? scopeId : null,
+        eventType,
+        payload,
+        actor: currentOutboxActor(),
+        realtimeDispatched: options.realtimeDispatched ?? false,
+      })
+      .returning();
+  } catch (err) {
+    if (skipDeletedBoard(scope, scopeId, err)) return null;
+    throw err;
+  }
 
   if (event) void notifyOutbox(event.id).catch(() => undefined);
   return event ?? null;
@@ -137,9 +170,15 @@ export async function publishRealtimeEvents(
   const workspaceId = scope === "workspace" ? scopeId : await workspaceForBoard(scopeId);
   if (!workspaceId) return;
   const actor = currentOutboxActor();
-  const inserted = await db.insert(eventOutbox).values(events.map(({ eventType, payload, realtimeDispatched }) => ({
-    scope, scopeId, workspaceId, boardId: scope === "board" ? scopeId : null, eventType, payload, actor, realtimeDispatched,
-  }))).returning({ id: eventOutbox.id });
+  let inserted: { id: string }[];
+  try {
+    inserted = await db.insert(eventOutbox).values(events.map(({ eventType, payload, realtimeDispatched }) => ({
+      scope, scopeId, workspaceId, boardId: scope === "board" ? scopeId : null, eventType, payload, actor, realtimeDispatched,
+    }))).returning({ id: eventOutbox.id });
+  } catch (err) {
+    if (skipDeletedBoard(scope, scopeId, err)) return;
+    throw err;
+  }
   if (inserted[0]) void notifyOutbox(inserted[0].id).catch(() => undefined);
 }
 
@@ -384,52 +423,63 @@ export async function processDirectRealtimeOutbox(options: { log?: FastifyBaseLo
 async function cleanupOutboxTable(
   table: typeof eventOutbox | typeof directRealtimeOutbox,
   processed: SQL,
+  pending: SQL,
   label: "event outbox" | "direct realtime outbox",
   options: { log?: FastifyBaseLogger; now?: Date } = {},
 ): Promise<number> {
   const now = options.now ?? new Date();
   const cutoff = new Date(now.getTime() - env.REALTIME_OUTBOX_RETENTION_DAYS * 24 * 60 * 60 * 1000);
-  const deleted = await db
-    .delete(table)
-    .where(and(processed, lt(table.createdAt, cutoff)))
-    .returning({ id: table.id });
-  if (deleted.length > 0) {
-    options.log?.info({ deletedCount: deleted.length, retentionDays: env.REALTIME_OUTBOX_RETENTION_DAYS }, `purged processed ${label} rows`);
+  const deletedCount = await deleteInBatches(db, table, table.id, and(processed, lt(table.createdAt, cutoff)));
+  if (deletedCount > 0) {
+    options.log?.info({ deletedCount, retentionDays: env.REALTIME_OUTBOX_RETENTION_DAYS }, `purged processed ${label} rows`);
   }
-  const stuck = await purgeStuckOutboxRows(table, now, options.log, label);
-  return deleted.length + stuck;
+  const stuck = await purgeStuckOutboxRows(table, pending, now, options.log, label);
+  return deletedCount + stuck;
 }
 
 function cleanupRealtimeOutbox(options: { log?: FastifyBaseLogger; now?: Date } = {}): Promise<number> {
-  return cleanupOutboxTable(eventOutbox, and(eq(eventOutbox.realtimeDispatched, true), eq(eventOutbox.webhooksEnqueued, true))!, "event outbox", options);
+  return cleanupOutboxTable(
+    eventOutbox,
+    and(eq(eventOutbox.realtimeDispatched, true), eq(eventOutbox.webhooksEnqueued, true))!,
+    or(eq(eventOutbox.realtimeDispatched, false), eq(eventOutbox.webhooksEnqueued, false))!,
+    "event outbox",
+    options,
+  );
 }
 
 function cleanupDirectRealtimeOutbox(options: { log?: FastifyBaseLogger; now?: Date } = {}): Promise<number> {
-  return cleanupOutboxTable(directRealtimeOutbox, eq(directRealtimeOutbox.realtimeDispatched, true), "direct realtime outbox", options);
+  return cleanupOutboxTable(
+    directRealtimeOutbox,
+    eq(directRealtimeOutbox.realtimeDispatched, true),
+    eq(directRealtimeOutbox.realtimeDispatched, false),
+    "direct realtime outbox",
+    options,
+  );
 }
 
 /**
  * Backstop for rows that never dispatch (unhealthy realtime/webhook delivery). Past
  * OUTBOX_STUCK_RETENTION_DAYS a row is deleted regardless of dispatch status — an undelivered realtime
  * event this old is stale (clients have long since reconnected and re-fetched current state) and the
- * webhook side is past any retry horizon. This is a warn (not info) because it means events were
- * dropped without delivering: it should be rare and worth an operator's attention if it recurs.
+ * webhook side is past any retry horizon. Matching the partial pending index avoids full-scanning
+ * 30 days of already-processed outbox history on every daily sweep.
  */
 async function purgeStuckOutboxRows(
   table: typeof eventOutbox | typeof directRealtimeOutbox,
+  pending: SQL,
   now: Date,
   log: FastifyBaseLogger | undefined,
   label: string,
 ): Promise<number> {
   const cutoff = new Date(now.getTime() - env.OUTBOX_STUCK_RETENTION_DAYS * 24 * 60 * 60 * 1000);
-  const deleted = await db.delete(table).where(lt(table.createdAt, cutoff)).returning({ id: table.id });
-  if (deleted.length > 0) {
+  const deletedCount = await deleteInBatches(db, table, table.id, and(pending, lt(table.createdAt, cutoff)));
+  if (deletedCount > 0) {
     log?.warn(
-      { deletedCount: deleted.length, retentionDays: env.OUTBOX_STUCK_RETENTION_DAYS },
+      { deletedCount, retentionDays: env.OUTBOX_STUCK_RETENTION_DAYS },
       `purged stuck (undelivered) ${label} rows past backstop retention`,
     );
   }
-  return deleted.length;
+  return deletedCount;
 }
 
 export function startRealtimeOutboxDispatcher(

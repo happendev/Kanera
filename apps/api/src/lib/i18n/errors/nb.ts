@@ -390,6 +390,7 @@ export const nb: ErrorCatalog = {
   "work view not found": "Arbeidsvisningen ble ikke funnet",
   "work-done day cannot be in the future": "Dagen for utført arbeid kan ikke være i fremtiden",
   "work-history cursor does not match this query": "Markøren for arbeidshistorikken samsvarer ikke med denne spørringen",
+  "workspace must be a standard workspace": "Arbeidsområdet må være et standard arbeidsområde",
   "workspace name does not match": "Navnet på arbeidsområdet samsvarer ikke",
   "workspace not found": "Arbeidsområdet ble ikke funnet",
   "organisation admins already have access to every board": "Organisasjonsadministratorer har allerede tilgang til alle tavler",

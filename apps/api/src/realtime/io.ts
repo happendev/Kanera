@@ -12,7 +12,7 @@ import { assertBoardAccess, isOrgAdmin } from "../lib/access.js";
 import { setRealtimeMetricsLogger } from "./metrics.js";
 import { PresenceTracker } from "./presence.js";
 import { createAdapterPair } from "../redis.js";
-import { broadcastPresenceToWorkspace } from "./broadcast.js";
+import { broadcastPresenceToWorkspace, invalidateRestrictedBoardMembersCache, subscribeRestrictedBoardMembersInvalidation } from "./broadcast.js";
 import { boardVisibleWorkspaceRoom } from "./rooms.js";
 import { eqAnyUuid } from "../lib/sql-arrays.js";
 
@@ -33,6 +33,7 @@ function claimsFromSocket(data: SocketData): AuthClaims {
 let io: IoServer | null = null;
 let presence: PresenceTracker | null = null;
 let closeAdapterPair: (() => Promise<void>) | null = null;
+let closeMembersInvalidation: (() => Promise<void>) | null = null;
 
 export async function recordPresenceOffline(event: Parameters<ServerToClientEvents["presence:changed"]>[0]): Promise<Parameters<ServerToClientEvents["presence:changed"]>[0]> {
   if (event.online) return event;
@@ -85,15 +86,8 @@ export function disconnectUserRealtimeSockets(userId: string): void {
   for (const socket of server.sockets.sockets.values()) {
     if (socket.data.userId === userId) socket.disconnect(true);
   }
-  void server.fetchSockets()
-    .then((sockets) => {
-      for (const socket of sockets) {
-        if (socket.data.userId === userId) socket.disconnect(true);
-      }
-    })
-    .catch(() => {
-      server.in(`user:${userId}`).disconnectSockets(true);
-    });
+  // Room-targeted remote disconnect avoids broadcasting fetchSockets() across every replica.
+  server.in(`user:${userId}`).disconnectSockets(true);
 }
 
 // Ending a support session revokes its HTTP token on the next request (the tenant plugin re-checks
@@ -105,24 +99,18 @@ export function disconnectSupportSessionSockets(sessionId: string): void {
   for (const socket of server.sockets.sockets.values()) {
     if (socket.data.supportSessionId === sessionId) socket.disconnect(true);
   }
-  void server.fetchSockets()
-    .then((sockets) => {
-      for (const socket of sockets) {
-        if (socket.data.supportSessionId === sessionId) socket.disconnect(true);
-      }
-    })
-    .catch(() => {
-      // Other processes are unreachable; their sockets fall back to JWT expiry.
-    });
+  server.in(`support:${sessionId}`).disconnectSockets(true);
 }
 
 export async function closeRealtimeIo(): Promise<void> {
   const server = io;
   const activePresence = presence;
   const closeAdapter = closeAdapterPair;
+  const closeInvalidation = closeMembersInvalidation;
   io = null;
   presence = null;
   closeAdapterPair = null;
+  closeMembersInvalidation = null;
 
   try {
     if (server && activePresence) {
@@ -145,7 +133,7 @@ export async function closeRealtimeIo(): Promise<void> {
         else await server.sockets.adapter.close();
       }
     } finally {
-      await closeAdapter?.();
+      await Promise.all([closeAdapter?.(), closeInvalidation?.()]);
     }
   }
 }
@@ -178,6 +166,7 @@ export async function setupIo(app: FastifyInstance): Promise<IoServer> {
   const adapterPair = await createAdapterPair();
   closeAdapterPair = adapterPair.close;
   io.adapter(createAdapter(adapterPair.pubClient, adapterPair.subClient));
+  closeMembersInvalidation = await subscribeRestrictedBoardMembersInvalidation();
   app.addHook("onClose", async () => {
     await closeRealtimeIo();
   });
@@ -245,6 +234,9 @@ export async function setupIo(app: FastifyInstance): Promise<IoServer> {
     let disconnected = false;
     void socket.join(`client:${socket.data.clientId}`);
     void socket.join(`user:${socket.data.userId}`);
+    if (socket.data.supportSessionId) {
+      void socket.join(`support:${socket.data.supportSessionId}`);
+    }
 
     void (isOrgAdmin(claims)
       ? db
@@ -324,6 +316,7 @@ export async function setupIo(app: FastifyInstance): Promise<IoServer> {
         const access = await assertBoardAccess(claims, boardId);
         await socket.join(boardVisibleWorkspaceRoom(access.workspaceId));
         if (access.assignedItemsOnly) {
+          invalidateRestrictedBoardMembersCache(boardId);
           await socket.leave(`board:${boardId}`);
           return ack(true);
         }
@@ -473,5 +466,6 @@ export async function setupBroadcastIo(): Promise<IoServer> {
   const adapterPair = await createAdapterPair();
   closeAdapterPair = adapterPair.close;
   io.adapter(createAdapter(adapterPair.pubClient, adapterPair.subClient));
+  closeMembersInvalidation = await subscribeRestrictedBoardMembersInvalidation();
   return io;
 }

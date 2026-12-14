@@ -5,7 +5,7 @@ import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import { db } from "../db.js";
 import { loadOwnPriorityQueueSnapshot } from "../lib/card-priority-queue.js";
 import { enqueuePriorityQueueMcpEvents } from "../lib/mcp-events.js";
-import { broadcastToBoard, broadcastToClient, broadcastToUser, broadcastToWorkspace } from "./broadcast.js";
+import { broadcastManyToBoard, broadcastToBoard, broadcastToClient, broadcastToUser, broadcastToWorkspace } from "./broadcast.js";
 import { logRealtimePublishFailure } from "./metrics.js";
 import { currentOutboxActor, publishDirectRealtimeEvent, publishUserRealtimeEvents, publishRealtimeEvent, publishRealtimeEvents } from "./outbox.js";
 import { eqAnyUuid } from "../lib/sql-arrays.js";
@@ -71,10 +71,16 @@ export async function emitManyToBoard(boardId: string, events: BoardEvent[]): Pr
       logRealtimePublishFailure(err, { scope: "board", scopeId: boardId, event: batch[0]!.event });
       return [];
     });
-    const rows = batch.map(({ event, payload }, index) => {
-      const stamped = { ...compactBoardRealtimePayload(event, payload), ...revisions[index] };
-      return { eventType: event, payload: stamped, realtimeDispatched: broadcastToBoard(boardId, event, stamped) };
-    });
+    const stampedEvents = batch.map(({ event, payload }, index) => ({
+      event,
+      payload: { ...compactBoardRealtimePayload(event, payload), ...revisions[index] },
+    }));
+    const realtimeDispatched = broadcastManyToBoard(boardId, stampedEvents);
+    const rows = stampedEvents.map(({ event, payload }) => ({
+      eventType: event,
+      payload,
+      realtimeDispatched,
+    }));
     await publishRealtimeEvents("board", boardId, rows)
       .catch((err: unknown) => { logRealtimePublishFailure(err, { scope: "board", scopeId: boardId, event: batch[0]!.event }); });
   }
@@ -159,7 +165,8 @@ export async function boardRealtimeAudience(boardId: string): Promise<string[]> 
   return rows.rows.map((row) => row.userId);
 }
 
-async function workspaceAdminRealtimeAudience(workspaceId: string): Promise<string[]> {
+async function workspaceAdminsRealtimeAudience(workspaceIds: string[]): Promise<string[]> {
+  if (workspaceIds.length === 0) return [];
   const memberAdmins = db
     .select({ userId: workspaceMembers.userId })
     .from(workspaceMembers)
@@ -170,7 +177,7 @@ async function workspaceAdminRealtimeAudience(workspaceId: string): Promise<stri
       eq(clientMembers.userId, workspaceMembers.userId),
     ))
     .where(and(
-      eq(workspaceMembers.workspaceId, workspaceId),
+      eqAnyUuid(workspaceMembers.workspaceId, workspaceIds),
       eq(workspaceMembers.role, "admin"),
       isNull(clientMembers.removedAt),
       isNull(clientMembers.suspendedAt),
@@ -179,15 +186,44 @@ async function workspaceAdminRealtimeAudience(workspaceId: string): Promise<stri
   const orgAdmins = db
     .select({ userId: clientMembers.userId })
     .from(clientMembers)
+    .innerJoin(users, eq(users.id, clientMembers.userId))
     .innerJoin(workspaces, eq(workspaces.clientId, clientMembers.clientId))
     .where(and(
-      eq(workspaces.id, workspaceId),
+      eqAnyUuid(workspaces.id, workspaceIds),
       inArray(clientMembers.clientRole, ["owner", "admin"]),
       isNull(clientMembers.removedAt),
       isNull(clientMembers.suspendedAt),
+      isNull(users.deletedAt),
     ));
   const [workspaceRows, orgRows] = await Promise.all([memberAdmins, orgAdmins]);
   return Array.from(new Set([...workspaceRows, ...orgRows].map((row) => row.userId)));
+}
+
+async function workspaceAdminRealtimeAudience(workspaceId: string): Promise<string[]> {
+  return workspaceAdminsRealtimeAudience([workspaceId]);
+}
+
+async function emitDirectUserBatch<E extends keyof ServerToClientEvents>(
+  event: E,
+  userPayloads: UserPayload<E>[],
+): Promise<void> {
+  const pending = userPayloads.filter(({ userId, payload }) => !broadcastToUser(userId, event, payload));
+  for (let offset = 0; offset < pending.length; offset += 100) {
+    const chunk = pending.slice(offset, offset + 100);
+    try {
+      await publishUserRealtimeEvents(event, chunk);
+    } catch (err) {
+      const cause: unknown = err instanceof Error ? err.cause : undefined;
+      if (typeof cause === "object" && cause !== null && "code" in cause && cause.code === "23503") {
+        for (const { userId, payload } of chunk) {
+          await publishDirectRealtimeEvent("user", userId, event, payload)
+            .catch((error) => logRealtimePublishFailure(error, { scope: "user", scopeId: userId, event }));
+        }
+      } else {
+        logRealtimePublishFailure(err, { scope: "user", scopeId: chunk[0]!.userId, event });
+      }
+    }
+  }
 }
 
 async function globalWorkSeparatorRealtimeAudience(workspaceId: string, targetUserId: string): Promise<string[]> {
@@ -322,9 +358,7 @@ export async function emitToGlobalWorkSeparatorAudience<E extends keyof ServerTo
   // Global Work separators are personal app layout, not workspace data or a public webhook surface.
   // Durable direct-user events keep every eligible session convergent without publishing them into
   // the workspace outbox consumed by public integrations.
-  await Promise.all(audienceUserIds.map((userId) =>
-    emitToUserDurable(userId, event, ...([payload] as Parameters<ServerToClientEvents[E]>))
-  ));
+  await emitDirectUserBatch(event, audienceUserIds.map((userId) => ({ userId, payload })));
 }
 
 /**
@@ -360,10 +394,8 @@ export async function emitCardPriorityInvalidated(targetUserId: string): Promise
     .select({ workspaceId: workspaceMembers.workspaceId })
     .from(workspaceMembers)
     .where(eq(workspaceMembers.userId, targetUserId));
-  const adminAudiences = await Promise.all(
-    membershipRows.map((row) => workspaceAdminRealtimeAudience(row.workspaceId)),
-  );
-  const audienceUserIds = new Set([targetUserId, ...adminAudiences.flat()]);
+  const adminAudience = await workspaceAdminsRealtimeAudience(membershipRows.map((row) => row.workspaceId));
+  const audienceUserIds = new Set([targetUserId, ...adminAudience]);
   // Read after the caller's commit, like the ping itself, so the snapshot describes the queue the
   // mutation produced. Read failures must not swallow the ping: convergence-by-refetch is the
   // fallback the whole design leans on.
@@ -376,13 +408,18 @@ export async function emitCardPriorityInvalidated(targetUserId: string): Promise
     return null;
   });
   await Promise.all([
-    ...[...audienceUserIds].map((userId) =>
-      emitToUserDurable(userId, SERVER_EVENTS.CARD_PRIORITY_INVALIDATED, {
-        targetUserId,
-        // Managers still receive only the content-free invalidation. The target can suppress its
-        // redundant GET only when the corresponding full snapshot has actually arrived.
-        ...(userId === targetUserId && snapshot ? { snapshotAt: snapshot.snapshotAt } : {}),
+    emitDirectUserBatch(
+      SERVER_EVENTS.CARD_PRIORITY_INVALIDATED,
+      [...audienceUserIds].map((userId) => ({
+        userId,
+        payload: {
+          targetUserId,
+          // Managers still receive only the content-free invalidation. The target can suppress its
+          // redundant GET only when the corresponding full snapshot has actually arrived.
+          ...(userId === targetUserId && snapshot ? { snapshotAt: snapshot.snapshotAt } : {}),
+        },
       })),
+    ),
     // A failed enqueue must not fail the caller's already-committed write, like any emit here.
     enqueuePriorityQueueMcpEvents(targetUserId, currentOutboxActor()).catch((err) => {
       logRealtimePublishFailure(err, { scope: "user", scopeId: targetUserId, event: SERVER_EVENTS.CARD_PRIORITY_INVALIDATED });

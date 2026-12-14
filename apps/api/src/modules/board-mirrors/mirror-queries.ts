@@ -71,20 +71,41 @@ export async function loadMirrorRows(mirrorIds: string[], claims: AuthClaims): P
     .leftJoin(sourceDisablers, eq(sourceDisablers.id, boardMirrors.sourceDisabledById))
     .where(inArray(boardMirrors.id, mirrorIds));
 
-  const listRows = await db
-    .select({
-      mirrorId: boardMirrorLists.mirrorId,
-      sourceListId: boardMirrorLists.sourceListId,
-      sourceListName: sourceLists.name,
-      targetListId: boardMirrorLists.targetListId,
-      targetListName: targetLists.name,
-      targetListArchivedAt: targetLists.archivedAt,
-    })
-    .from(boardMirrorLists)
-    .innerJoin(sourceLists, eq(sourceLists.id, boardMirrorLists.sourceListId))
-    .innerJoin(targetLists, eq(targetLists.id, boardMirrorLists.targetListId))
-    .where(inArray(boardMirrorLists.mirrorId, mirrorIds))
-    .orderBy(asc(sourceLists.position));
+  const workspaceIds = [...new Set(rows.flatMap((row) => [row.mirror.sourceWorkspaceId, row.mirror.targetWorkspaceId]))];
+  const [listRows, availableListRows, dirtyErrorRows, accessEntries] = await Promise.all([
+    db
+      .select({
+        mirrorId: boardMirrorLists.mirrorId,
+        sourceListId: boardMirrorLists.sourceListId,
+        sourceListName: sourceLists.name,
+        targetListId: boardMirrorLists.targetListId,
+        targetListName: targetLists.name,
+        targetListArchivedAt: targetLists.archivedAt,
+      })
+      .from(boardMirrorLists)
+      .innerJoin(sourceLists, eq(sourceLists.id, boardMirrorLists.sourceListId))
+      .innerJoin(targetLists, eq(targetLists.id, boardMirrorLists.targetListId))
+      .where(inArray(boardMirrorLists.mirrorId, mirrorIds))
+      .orderBy(asc(sourceLists.position)),
+    workspaceIds.length > 0
+      ? db
+        .select({ id: lists.id, name: lists.name, workspaceId: lists.workspaceId })
+        .from(lists)
+        .where(and(inArray(lists.workspaceId, workspaceIds), isNull(lists.archivedAt)))
+        .orderBy(asc(lists.position))
+      : [],
+    // DISTINCT ON picks only the highest-attempt / latest error per mirror rather than streaming
+    // every dirty card row into Node memory.
+    db
+      .selectDistinctOn([boardMirrorDirtyCards.mirrorId], {
+        mirrorId: boardMirrorDirtyCards.mirrorId,
+        lastError: boardMirrorDirtyCards.lastError,
+      })
+      .from(boardMirrorDirtyCards)
+      .where(and(inArray(boardMirrorDirtyCards.mirrorId, mirrorIds), isNotNull(boardMirrorDirtyCards.lastError)))
+      .orderBy(boardMirrorDirtyCards.mirrorId, desc(boardMirrorDirtyCards.attempts), desc(boardMirrorDirtyCards.updatedAt)),
+    Promise.all(rows.map(async (row) => [row.mirror.id, await resolveBoardMirrorAccess(claims, row.mirror)] as const)),
+  ]);
   const listsByMirror = new Map<string, dto.BoardMirrorListRow[]>();
   for (const row of listRows) {
     const list = listsByMirror.get(row.mirrorId) ?? [];
@@ -97,20 +118,17 @@ export async function loadMirrorRows(mirrorIds: string[], claims: AuthClaims): P
     });
     listsByMirror.set(row.mirrorId, list);
   }
-  const workspaceIds = [...new Set(rows.flatMap((row) => [row.mirror.sourceWorkspaceId, row.mirror.targetWorkspaceId]))];
-  const availableListRows = await db.select({ id: lists.id, name: lists.name, workspaceId: lists.workspaceId }).from(lists).where(and(inArray(lists.workspaceId, workspaceIds), isNull(lists.archivedAt))).orderBy(asc(lists.position));
   const availableByWorkspace = new Map<string, dto.BoardMirrorAvailableList[]>();
-  for (const list of availableListRows) availableByWorkspace.set(list.workspaceId, [...(availableByWorkspace.get(list.workspaceId) ?? []), { id: list.id, name: list.name }]);
-  const dirtyErrorRows = await db
-    .select({ mirrorId: boardMirrorDirtyCards.mirrorId, lastError: boardMirrorDirtyCards.lastError })
-    .from(boardMirrorDirtyCards)
-    .where(and(inArray(boardMirrorDirtyCards.mirrorId, mirrorIds), isNotNull(boardMirrorDirtyCards.lastError)))
-    .orderBy(desc(boardMirrorDirtyCards.attempts), desc(boardMirrorDirtyCards.updatedAt));
+  for (const list of availableListRows) {
+    const arr = availableByWorkspace.get(list.workspaceId) ?? [];
+    arr.push({ id: list.id, name: list.name });
+    availableByWorkspace.set(list.workspaceId, arr);
+  }
   const dirtyErrorByMirror = new Map<string, string>();
   for (const row of dirtyErrorRows) {
-    if (row.lastError && !dirtyErrorByMirror.has(row.mirrorId)) dirtyErrorByMirror.set(row.mirrorId, row.lastError);
+    if (row.lastError) dirtyErrorByMirror.set(row.mirrorId, row.lastError);
   }
-  const accessByMirror = new Map(await Promise.all(rows.map(async (row) => [row.mirror.id, await resolveBoardMirrorAccess(claims, row.mirror)] as const)));
+  const accessByMirror = new Map(accessEntries);
   return rows.map((row) => ({
     id: row.mirror.id,
     sourceBoardId: row.mirror.sourceBoardId,

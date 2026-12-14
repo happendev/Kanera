@@ -57,6 +57,18 @@ export const sdkLogger: SdkLogger = {
   warn: (...args) => console.warn(JSON.stringify({ event: "mcp_sdk_warning", message: format(...args) })),
 };
 
+const instructionsCache = new Map<string, string>();
+
+function cachedServerInstructions(ctx: KaneraMcpContext, presentText: PresentText): string {
+  const key = `${Boolean(ctx.readOnly)}:${Boolean(ctx.events)}:${ctx.toolNames ?? "dotted"}`;
+  let instructions = instructionsCache.get(key);
+  if (instructions === undefined) {
+    instructions = presentText([serverInstructions, ctx.readOnly && readOnlyInstructions, ctx.events && eventInstructions].filter(Boolean).join(" "));
+    instructionsCache.set(key, instructions);
+  }
+  return instructions;
+}
+
 export function createKaneraMcpServer(ctx: KaneraMcpContext) {
   const presentText = toolNameText(ctx);
   // A shared cache keyed on the endpoint could hand one naming style's catalog to the other.
@@ -74,7 +86,7 @@ export function createKaneraMcpServer(ctx: KaneraMcpContext) {
     },
     {
       logger: sdkLogger,
-      instructions: presentText([serverInstructions, ctx.readOnly && readOnlyInstructions, ctx.events && eventInstructions].filter(Boolean).join(" ")),
+      instructions: cachedServerInstructions(ctx, presentText),
       // ttlMs/cacheScope are REQUIRED on these 2026-07-28 results. Prompt and template catalogs are
       // identical for every credential; resource reads opt out per resource. The full tool catalog
       // stays public (serving it to a read-only key is harmless: the API refuses its writes), but

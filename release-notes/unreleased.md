@@ -18,6 +18,7 @@ When an AI agent works on a card, its card activity now shows the work run by ru
 ## Improvements
 
 - [AI agents] Google Antigravity and other MCP hosts that reject dots in tool names can enable every Kanera tool by connecting to `https://mcp.kanera.app/mcp?tool_names=underscore`
+- [Performance] Live board updates, notification badges, link previews, My Day, list moves and imports are faster
 - [Appearance] People without a profile photo get a new Kanera-designed avatar that reads well in every theme
 
 ## Bug fixes

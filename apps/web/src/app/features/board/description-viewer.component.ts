@@ -916,13 +916,50 @@ export class DescriptionViewerComponent {
     return from === null ? html : markInlineChanges(this.renderMarkdown(stripEmptyTaskItems(from)), html);
   });
 
+  private readonly extractedUrls = computed(() => {
+    const html = this.cleanHtml();
+    if (!html.includes("<a")) return { internal: [] as string[], github: [] as string[] };
+    const doc = this.parseHtml(html);
+    if (!doc) return { internal: [] as string[], github: [] as string[] };
+    const internal: string[] = [];
+    const github: string[] = [];
+    for (const anchor of Array.from(doc.querySelectorAll("a[href]"))) {
+      const href = anchor.getAttribute("href") ?? "";
+      if (this.isKaneraInternalHref(href)) internal.push(href);
+      else if (this.isSupportedGitHubHref(href)) github.push(href);
+    }
+    return { internal, github };
+  });
+
   readonly html = computed(() => {
-    const decoratedInternal = this.decorateInternalLinks(this.cleanHtml(), this.resolvedLinks());
-    const decoratedGitHub = this.decorateGitHubLinks(decoratedInternal, this.resolvedGitHubLinks());
-    const decorated = this.decorateAttachmentLinks(decoratedGitHub);
-    const withVisibleMedia = this.suppressExpiredMediaImages(decorated);
-    const withDiagrams = this.insertDiagrams(withVisibleMedia, this.diagramSources(), this.diagramTheme(), this.renderedDiagrams());
-    return this.sanitizer.bypassSecurityTrustHtml(withDiagrams);
+    const base = this.cleanHtml();
+    const resolvedInternal = this.resolvedLinks();
+    const resolvedGitHub = this.resolvedGitHubLinks();
+    const sources = this.diagramSources();
+    const theme = this.diagramTheme();
+    const rendered = this.renderedDiagrams();
+    const hasAnchors = base.includes("<a");
+    const hasMedia = base.includes("/api/media/");
+    const hasDiagrams = sources.length > 0;
+    if (!hasAnchors && !hasMedia && !hasDiagrams) {
+      return this.sanitizer.bypassSecurityTrustHtml(base);
+    }
+    const doc = this.parseHtml(base);
+    if (!doc) return this.sanitizer.bypassSecurityTrustHtml(base);
+
+    let changed = false;
+    if (hasAnchors) {
+      const hasResolvedInternal = Object.keys(resolvedInternal).length > 0;
+      const hasResolvedGitHub = Object.keys(resolvedGitHub).length > 0;
+      if (hasResolvedInternal || hasResolvedGitHub || hasMedia) {
+        if (this.decorateLinksInDocument(doc, resolvedInternal, resolvedGitHub, hasResolvedInternal, hasResolvedGitHub, hasMedia)) {
+          changed = true;
+        }
+      }
+    }
+    if (hasMedia && this.suppressExpiredMediaImagesInDocument(doc)) changed = true;
+    if (hasDiagrams && this.insertDiagramsInDocument(doc, sources, theme, rendered)) changed = true;
+    return this.sanitizer.bypassSecurityTrustHtml(changed ? doc.body.innerHTML : base);
   });
 
   private renderMarkdown(markdown: string): string {
@@ -969,10 +1006,9 @@ export class DescriptionViewerComponent {
     });
 
     effect(() => {
-      const html = this.cleanHtml();
       if (!this.api) return;
       const resolved = untracked(() => this.resolvedLinks());
-      const urls = this.extractResolvableUrls(html).filter((url) => !resolved[url] && !this.requestedLinks.has(url));
+      const urls = this.extractedUrls().internal.filter((url) => !resolved[url] && !this.requestedLinks.has(url));
       if (!urls.length) return;
 
       const unique = [...new Set(urls)].slice(0, 50);
@@ -991,7 +1027,7 @@ export class DescriptionViewerComponent {
       const first = this.seenLinkRevision === null;
       this.seenLinkRevision = revision;
       if (first || !this.api) return;
-      const urls = [...new Set(this.extractResolvableUrls(untracked(() => this.cleanHtml())))].slice(0, 50);
+      const urls = [...new Set(untracked(() => this.extractedUrls().internal))].slice(0, 50);
       if (!urls.length) return;
       void this.api.post<ResolveInternalLinksResponse>("/internal-links/resolve", { urls })
         .then((response) => {
@@ -1012,11 +1048,10 @@ export class DescriptionViewerComponent {
     });
 
     effect(() => {
-      const html = this.cleanHtml();
       const workspaceId = this.workspaceId() ?? undefined;
       if (!this.api) return;
       const resolved = untracked(() => this.resolvedGitHubLinks());
-      const urls = this.extractGitHubUrls(html).filter((url) => !resolved[url] && !this.requestedGitHubLinks.has(url));
+      const urls = this.extractedUrls().github.filter((url) => !resolved[url] && !this.requestedGitHubLinks.has(url));
       if (!urls.length) return;
 
       const unique = [...new Set(urls)].slice(0, 50);
@@ -1207,22 +1242,6 @@ export class DescriptionViewerComponent {
     return `<span class="mention-chip" data-user-id="${this.escapeAttr(userId)}" style="${this.escapeAttr(style)}">${avatar}<span>@${this.escapeHtml(label)}</span></span>`;
   }
 
-  private extractResolvableUrls(html: string): string[] {
-    const doc = this.parseHtml(html);
-    if (!doc) return [];
-    return Array.from(doc.querySelectorAll("a[href]"))
-      .map((anchor) => anchor.getAttribute("href") ?? "")
-      .filter((href) => this.isKaneraInternalHref(href));
-  }
-
-  private extractGitHubUrls(html: string): string[] {
-    const doc = this.parseHtml(html);
-    if (!doc) return [];
-    return Array.from(doc.querySelectorAll("a[href]"))
-      .map((anchor) => anchor.getAttribute("href") ?? "")
-      .filter((href) => this.isSupportedGitHubHref(href));
-  }
-
   private linkBareInternalUrls(markdown: string): string {
     const uuid = "[0-9a-fA-F-]{36}";
     const organisationKey = "[A-Fa-f0-9]{16}";
@@ -1250,52 +1269,48 @@ export class DescriptionViewerComponent {
     });
   }
 
-  private decorateInternalLinks(html: string, resolved: Record<string, ResolvedInternalLink>): string {
-    const doc = this.parseHtml(html);
-    if (!doc) return html;
-
+  private decorateLinksInDocument(
+    doc: Document,
+    resolvedInternal: Record<string, ResolvedInternalLink>,
+    resolvedGitHub: Record<string, ResolvedGitHubLink>,
+    hasResolvedInternal: boolean,
+    hasResolvedGitHub: boolean,
+    hasMedia: boolean,
+  ): boolean {
+    let changed = false;
     for (const anchor of Array.from(doc.querySelectorAll<HTMLAnchorElement>("a[href]"))) {
       const href = anchor.getAttribute("href") ?? "";
-      if (!this.isKaneraInternalHref(href)) continue;
-      const link = resolved[href];
-      if (!link) continue;
-
-      anchor.classList.add("internal-link-chip", link.kind === "card" ? "is-card" : link.kind === "note" ? "is-note" : "is-board");
-      anchor.setAttribute("href", link.href);
-      anchor.setAttribute("title", this.internalLinkTitle(link));
-      const fallbackIcon = link.kind === "card" ? "cardboards" : link.kind === "note" ? "file-text" : "layout-board";
-      const candidateIcon = link.kind === "card" ? link.boardIcon : link.icon;
-      // This decoration happens after DOMPurify. Escaping quotes does not stop
-      // whitespace from introducing a second application CSS class.
-      const iconSlug = candidateIcon && /^[a-z0-9-]{1,60}$/.test(candidateIcon) ? candidateIcon : fallbackIcon;
-      const iconColor = link.kind === "card" ? link.boardIconColor : link.kind === "board" ? link.iconColor : link.color;
-      if (iconColor) anchor.setAttribute("style", `--internal-link-color: var(--color-${this.escapeAttr(iconColor)})`);
-      const hint = this.internalLinkHint(link);
-      anchor.innerHTML = `
+      if (hasResolvedInternal && this.isKaneraInternalHref(href)) {
+        const link = resolvedInternal[href];
+        if (!link) continue;
+        anchor.classList.add("internal-link-chip", link.kind === "card" ? "is-card" : link.kind === "note" ? "is-note" : "is-board");
+        anchor.setAttribute("href", link.href);
+        anchor.setAttribute("title", this.internalLinkTitle(link));
+        const fallbackIcon = link.kind === "card" ? "cardboards" : link.kind === "note" ? "file-text" : "layout-board";
+        const candidateIcon = link.kind === "card" ? link.boardIcon : link.icon;
+        // This decoration happens after DOMPurify. Escaping quotes does not stop
+        // whitespace from introducing a second application CSS class.
+        const iconSlug = candidateIcon && /^[a-z0-9-]{1,60}$/.test(candidateIcon) ? candidateIcon : fallbackIcon;
+        const iconColor = link.kind === "card" ? link.boardIconColor : link.kind === "board" ? link.iconColor : link.color;
+        if (iconColor) anchor.setAttribute("style", `--internal-link-color: var(--color-${this.escapeAttr(iconColor)})`);
+        const hint = this.internalLinkHint(link);
+        anchor.innerHTML = `
         <i class="ti ti-${this.escapeAttr(iconSlug)}" aria-hidden="true"></i>
         <span class="internal-link-title">${this.escapeHtml(link.title)}</span>
         <span class="internal-link-hint">${this.escapeHtml(hint)}</span>
       `;
-    }
+        changed = true;
+        continue;
+      }
 
-    return doc.body.innerHTML;
-  }
-
-  private decorateGitHubLinks(html: string, resolved: Record<string, ResolvedGitHubLink>): string {
-    const doc = this.parseHtml(html);
-    if (!doc) return html;
-
-    for (const anchor of Array.from(doc.querySelectorAll<HTMLAnchorElement>("a[href]"))) {
-      const href = anchor.getAttribute("href") ?? "";
-      if (!this.isSupportedGitHubHref(href)) continue;
-      const link = resolved[href];
-      if (!link) continue;
-
-      anchor.classList.add("github-link-card", `is-${link.kind}`);
-      anchor.setAttribute("href", link.href);
-      anchor.setAttribute("title", this.githubTitle(link));
-      const iconSlug = link.kind === "pull" ? "git-pull-request" : link.kind === "issue" ? "circle-dot" : link.kind === "release" ? "tag" : link.kind === "commit" ? "git-commit" : "brand-github";
-      anchor.innerHTML = `
+      if (hasResolvedGitHub && this.isSupportedGitHubHref(href)) {
+        const link = resolvedGitHub[href];
+        if (!link) continue;
+        anchor.classList.add("github-link-card", `is-${link.kind}`);
+        anchor.setAttribute("href", link.href);
+        anchor.setAttribute("title", this.githubTitle(link));
+        const iconSlug = link.kind === "pull" ? "git-pull-request" : link.kind === "issue" ? "circle-dot" : link.kind === "release" ? "tag" : link.kind === "commit" ? "git-commit" : "brand-github";
+        anchor.innerHTML = `
         <span class="github-link-card-header">
           <span>
             <span class="github-link-card-title">
@@ -1314,30 +1329,23 @@ export class DescriptionViewerComponent {
         </span>
         ${this.githubStatsHtml(link)}
       `;
-    }
+        changed = true;
+        continue;
+      }
 
-    return doc.body.innerHTML;
-  }
-
-  private decorateAttachmentLinks(html: string): string {
-    const doc = this.parseHtml(html);
-    if (!doc) return html;
-
-    for (const anchor of Array.from(doc.querySelectorAll<HTMLAnchorElement>("a[href]"))) {
-      const href = anchor.getAttribute("href") ?? "";
-      if (!this.isKaneraMediaHref(href)) continue;
-      const fileName = this.attachmentFileNameForLink(anchor);
-      if (!fileName) continue;
-
-      anchor.classList.add("attachment-link-chip");
-      anchor.setAttribute("title", fileName);
-      anchor.innerHTML = `
+      if (hasMedia && this.isKaneraMediaHref(href)) {
+        const fileName = this.attachmentFileNameForLink(anchor);
+        if (!fileName) continue;
+        anchor.classList.add("attachment-link-chip");
+        anchor.setAttribute("title", fileName);
+        anchor.innerHTML = `
         <i class="ti ${this.escapeAttr(attachmentIconClass(this.mediaMimeHint(href), fileName))}"></i>
         <span class="attachment-link-title">${this.escapeHtml(fileName)}</span>
       `;
+        changed = true;
+      }
     }
-
-    return doc.body.innerHTML;
+    return changed;
   }
 
   // Strip embedded <img> whose signed-media src has already expired (e.g. a
@@ -1345,10 +1353,7 @@ export class DescriptionViewerComponent {
   // only produces a 404; the live fetch re-supplies markup with re-signed URLs,
   // and offline the URL could not be served anyway. Non-media images are left
   // untouched.
-  private suppressExpiredMediaImages(html: string): string {
-    if (!html.includes("/api/media/")) return html;
-    const doc = this.parseHtml(html);
-    if (!doc) return html;
+  private suppressExpiredMediaImagesInDocument(doc: Document): boolean {
     let changed = false;
     for (const img of Array.from(doc.querySelectorAll<HTMLImageElement>("img[src]"))) {
       if (isSignedMediaUrlExpired(img.getAttribute("src"))) {
@@ -1356,7 +1361,7 @@ export class DescriptionViewerComponent {
         changed = true;
       }
     }
-    return changed ? doc.body.innerHTML : html;
+    return changed;
   }
 
   /**
@@ -1364,10 +1369,7 @@ export class DescriptionViewerComponent {
    * `pre > code.language-mermaid` per fence the lexer found. A block still rendering (or offline,
    * before the Mermaid chunk loads) keeps its source; one that failed to parse keeps it with a note.
    */
-  private insertDiagrams(html: string, sources: string[], theme: MermaidTheme, rendered: Record<string, string | null>): string {
-    if (!sources.length) return html;
-    const doc = this.parseHtml(html);
-    if (!doc) return html;
+  private insertDiagramsInDocument(doc: Document, sources: string[], theme: MermaidTheme, rendered: Record<string, string | null>): boolean {
     let changed = false;
     doc.querySelectorAll("pre > code.language-mermaid").forEach((code, index) => {
       const source = sources[index];
@@ -1411,7 +1413,7 @@ export class DescriptionViewerComponent {
       this.applyDiagramZoom(figure, this.diagramZoom.get(index) ?? 1);
       pre.replaceWith(figure);
     });
-    return changed ? doc.body.innerHTML : html;
+    return changed;
   }
 
   private parseHtml(html: string): Document | null {

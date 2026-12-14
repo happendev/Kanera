@@ -287,18 +287,10 @@ function localDateIn(timeZone: string): string {
   }
 }
 
-export function addLocalDays(date: string, days: number): string {
-  const next = new Date(`${date}T00:00:00Z`);
-  next.setUTCDate(next.getUTCDate() + days);
-  return next.toISOString().slice(0, 10);
-}
-
-type SessionClock = { userId: string; timeZone?: string; today?: string };
-
 /** The user's own zone and today's date there, which every relative date resolves against. */
 export async function userDateContext(api: KaneraClient, explicitTimeZone?: string): Promise<DateContext> {
   if (explicitTimeZone) return { timeZone: explicitTimeZone, today: localDateIn(explicitTimeZone) };
-  const session = await api.get<SessionClock>("/api/v1/session");
+  const session = await api.getSession();
   const timeZone = session.timeZone ?? "UTC";
   return { timeZone, today: session.today ?? localDateIn(timeZone) };
 }

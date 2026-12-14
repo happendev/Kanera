@@ -22,6 +22,7 @@ import { notificationDeliveryDuration, notificationDeliveryTotal, notificationQu
 import { decryptSecret } from "./secrets.js";
 import { outboundHttpClient } from "./outbound-http.js";
 import { forEachConcurrent } from "./concurrent-delivery.js";
+import { deleteInBatches } from "./batch-delete.js";
 import { startSweepScheduler } from "./sweep-scheduler.js";
 import { DEFAULT_PUSH_TTL, ensureWebPushReady, handleSubscriptionError, toPushSubscription, webPushClient } from "./web-push.js";
 import { signWebhookPayload } from "./webhook-signing.js";
@@ -519,12 +520,12 @@ async function processPushQueueRow({ db, log }: PushQueueDeps, row: PushQueue): 
 export async function runPushQueueCleanup({ db, log }: PushQueueDeps, now = new Date()): Promise<number> {
   const cutoff = new Date(now.getTime() - RETENTION_MS);
   // Queued and leased rows are unresolved work. Retention may remove only terminal audit rows.
-  const deleted = await db.delete(pushQueue).where(and(
+  const deletedCount = await deleteInBatches(db, pushQueue, pushQueue.id, and(
     lt(pushQueue.createdAt, cutoff),
     inArray(pushQueue.status, [PUSH_QUEUE_STATUS.success, PUSH_QUEUE_STATUS.error, PUSH_QUEUE_STATUS.cancelled]),
-  )).returning({ id: pushQueue.id });
-  if (deleted.length > 0) log.info({ deletedCount: deleted.length }, "purged old push queue rows");
-  return deleted.length;
+  ));
+  if (deletedCount > 0) log.info({ deletedCount }, "purged old push queue rows");
+  return deletedCount;
 }
 
 export function startPushQueueScheduler(deps: PushQueueDeps): () => Promise<void> {

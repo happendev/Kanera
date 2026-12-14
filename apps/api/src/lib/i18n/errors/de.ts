@@ -773,6 +773,8 @@ export const de: ErrorCatalog = {
     "Der Tag für erledigte Arbeit darf nicht in der Zukunft liegen.",
   "work-history cursor does not match this query":
     "Der Cursor für den Arbeitsverlauf passt nicht zu dieser Abfrage.",
+  "workspace must be a standard workspace":
+    "Der Arbeitsbereich muss ein Standard-Arbeitsbereich sein.",
   "workspace name does not match":
     "Der Name des Arbeitsbereichs stimmt nicht überein.",
   "workspace not found":

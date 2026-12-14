@@ -773,6 +773,8 @@ export const ptBR: ErrorCatalog = {
     "O dia de trabalho concluído não pode estar no futuro.",
   "work-history cursor does not match this query":
     "O cursor do histórico de trabalho não corresponde a esta consulta.",
+  "workspace must be a standard workspace":
+    "O espaço de trabalho deve ser um espaço de trabalho padrão.",
   "workspace name does not match":
     "O nome do espaço de trabalho não corresponde.",
   "workspace not found":

@@ -1,15 +1,12 @@
 import { dto } from "@kanera/shared";
 import {
-  cardAttachments,
   clientMembers,
   clients,
   emailQueue,
   EMAIL_QUEUE_STATUS,
   eventOutbox,
-  noteAttachments,
   PUSH_QUEUE_STATUS,
   pushQueue,
-  scratchpadNoteAttachments,
   users,
   webhookDeliveries,
   type EmailQueueStatus,
@@ -50,6 +47,26 @@ async function auditQueue(req: FastifyRequest, action: string, queue: string, id
   });
 }
 
+// The dashboard issues ten independent aggregate queries. Running them all at once would take the
+// whole default PG_POOL_MAX (10) for one page load and queue every other admin request behind it, so
+// keep a few in flight: still far fewer round-trip waits than running them one after another.
+const DASHBOARD_QUERY_CONCURRENCY = 3;
+
+type Settled<T extends readonly (() => PromiseLike<unknown>)[]> = { -readonly [K in keyof T]: Awaited<ReturnType<T[K]>> };
+
+/** Runs lazy queries with at most `limit` in flight, returning results in task order. */
+async function runBounded<const T extends readonly (() => PromiseLike<unknown>)[]>(limit: number, tasks: T): Promise<Settled<T>> {
+  const results: unknown[] = new Array<unknown>(tasks.length);
+  let next = 0;
+  await Promise.all(Array.from({ length: Math.min(limit, tasks.length) }, async () => {
+    while (next < tasks.length) {
+      const index = next++;
+      results[index] = await tasks[index]!();
+    }
+  }));
+  return results as Settled<T>;
+}
+
 export async function adminOpsRoutes(app: FastifyInstance) {
   // Grouped health snapshot across the durable queues plus org/user totals. Read-only.
   app.get("/ops/health", async (req) => {
@@ -80,122 +97,185 @@ export async function adminOpsRoutes(app: FastifyInstance) {
       join client excluded_client on excluded_client.id = excluded_workspace.client_id and excluded_client.analytics_excluded = true
       where excluded_workspace.id = ${eventOutbox.workspaceId}
     )`;
-    const emailRows = await db
-      .select({ status: emailQueue.status, count: sql<number>`count(*)::int` })
-      .from(emailQueue)
-      .where(includedEmail)
-      .groupBy(emailQueue.status);
-    const webhookRows = await db
-      .select({ status: webhookDeliveries.status, count: sql<number>`count(*)::int` })
-      .from(webhookDeliveries)
-      .where(includedWebhook)
-      .groupBy(webhookDeliveries.status);
-    const pushRows = await db
-      .select({ status: pushQueue.status, count: sql<number>`count(*)::int` })
-      .from(pushQueue)
-      .where(includedPush)
-      .groupBy(pushQueue.status);
-    const [pushPending] = await db
-      .select({
-        oldestQueuedAt: sql<Date | null>`min(${pushQueue.createdAt}) filter (where ${pushQueue.status} in ('queued', 'immediate'))`,
-      })
-      .from(pushQueue)
-      .where(includedPush);
-    // Outbox has no status column — a row is "pending" until BOTH realtime + webhook fanout complete.
-    const [outboxPendingRow] = await db
-      .select({ outboxPending: sql<number>`count(*)::int` })
-      .from(eventOutbox)
-      .where(and(includedOutbox, or(eq(eventOutbox.realtimeDispatched, false), eq(eventOutbox.webhooksEnqueued, false))));
-    const outboxPending = outboxPendingRow?.outboxPending ?? 0;
-    const [outboxTotalRow] = await db.select({ outboxTotal: sql<number>`count(*)::int` }).from(eventOutbox).where(includedOutbox);
-    const outboxTotal = outboxTotalRow?.outboxTotal ?? 0;
-
     const emptyTotals = { total: 0, suspended: 0, deleted: 0 };
-    const [orgTotals = emptyTotals] = await db
-      .select({
-        total: sql<number>`count(*)::int`,
-        suspended: sql<number>`count(*) filter (where ${clients.suspendedAt} is not null)::int`,
-        deleted: sql<number>`count(*) filter (where ${clients.deletedAt} is not null)::int`,
-      })
-      .from(clients)
-      .where(eq(clients.analyticsExcluded, false));
-    const [userTotals = emptyTotals] = await db
-      .select({
-        total: sql<number>`count(*)::int`,
-        suspended: sql<number>`count(*) filter (where exists (
-          select 1 from ${clientMembers} cm
-          join ${clients} membership_client on membership_client.id = cm.client_id and membership_client.analytics_excluded = false
-          where cm.user_id = ${users.id} and cm.suspended_at is not null and cm.removed_at is null
-        ))::int`,
-        deleted: sql<number>`count(*) filter (where ${users.deletedAt} is not null)::int`,
-      })
-      .from(users)
-      .innerJoin(clients, eq(clients.id, users.clientId))
-      .where(eq(clients.analyticsExcluded, false));
-    const [planMembers = { freeUsers: 0, trialUsers: 0 }] = await db
-      .select({
-        // Trialing is a paid entitlement tier, but the portal splits it out so growth/conversion is visible.
-        freeUsers: sql<number>`count(*) filter (where ${clients.plan} = 'free')::int`,
-        trialUsers: sql<number>`count(*) filter (where ${clients.plan} = 'paid' and ${clients.billingStatus} = 'trialing')::int`,
-      })
-      .from(clientMembers)
-      .innerJoin(users, eq(users.id, clientMembers.userId))
-      .innerJoin(clients, eq(clientMembers.clientId, clients.id))
-      .where(and(isNull(users.deletedAt), isNull(clientMembers.suspendedAt), isNull(clientMembers.removedAt), isNull(clients.deletedAt), eq(clients.analyticsExcluded, false)));
-    const [proSeats = { proSeats: 0 }] = await db
-      .select({
-        // Purchased capacity, not current organisation headcount, is what Stripe bills and therefore
-        // the only reliable platform-wide Pro-seat total. Historical orgs can temporarily have more
-        // active membership rows than their purchased capacity.
-        proSeats: sql<number>`coalesce(sum(${clients.seatLimit}) filter (where ${clients.plan} = 'paid' and ${clients.billingStatus} in ('active', 'past_due')), 0)::int`,
-      })
-      .from(clients)
-      .where(and(isNull(clients.deletedAt), eq(clients.analyticsExcluded, false)));
-    const planAccess = { ...planMembers, ...proSeats };
-
-    // Keep the dashboard total aligned with tenant quota accounting: card, note, and scratchpad
-    // attachments all consume storage, while derived cover images are not separate attachment rows.
-    // This enumeration must match `getOrgStorageUsage` in lib/entitlements.ts.
-    const [cardStorage] = await db
-      .select({ bytes: sql<string>`coalesce(sum(${cardAttachments.byteSize}), 0)::bigint` })
-      .from(cardAttachments)
-      .innerJoin(clients, eq(clients.id, cardAttachments.clientId))
-      .where(eq(clients.analyticsExcluded, false));
-    const [noteStorage] = await db
-      .select({ bytes: sql<string>`coalesce(sum(${noteAttachments.byteSize}), 0)::bigint` })
-      .from(noteAttachments)
-      .innerJoin(clients, eq(clients.id, noteAttachments.clientId))
-      .where(eq(clients.analyticsExcluded, false));
-    const [scratchpadStorage] = await db
-      .select({ bytes: sql<string>`coalesce(sum(${scratchpadNoteAttachments.byteSize}), 0)::bigint` })
-      .from(scratchpadNoteAttachments)
-      .innerJoin(clients, eq(clients.id, scratchpadNoteAttachments.clientId))
-      .where(eq(clients.analyticsExcluded, false));
-    const storageUsedBytes = Number(cardStorage?.bytes ?? 0)
-      + Number(noteStorage?.bytes ?? 0)
-      + Number(scratchpadStorage?.bytes ?? 0);
-
     type TrendRow = { date: string; activeUsers: number; registrations: number; cards: number; boards: number; automationEffectful: number; automationNoop: number; automationFailed: number };
-    // Generate the calendar first so quiet days remain visible instead of disappearing from the chart.
-    // Active users reflects the latest presence timestamp we retain; historical sessions are not stored.
-    // Every product metric resolves through its owning tenant so analytics-excluded demo data cannot
-    // inflate a chart even though the demo remains live and exercises normal application paths.
-    const trendRows = await db.execute<TrendRow>(sql`
-      with days as (
-        select generate_series(current_date - (${days - 1} * interval '1 day'), current_date, interval '1 day')::date as day
-      )
-      select
-        to_char(days.day, 'YYYY-MM-DD') as date,
-        (select count(*)::int from "user" u join client uc on uc.id = u.client_id and uc.analytics_excluded = false where u.last_online_at >= days.day and u.last_online_at < days.day + interval '1 day') as "activeUsers",
-        (select count(*)::int from "user" u join client uc on uc.id = u.client_id and uc.analytics_excluded = false where u.created_at >= days.day and u.created_at < days.day + interval '1 day') as registrations,
-        (select count(*)::int from card c join board cb on cb.id = c.board_id join workspace cw on cw.id = cb.workspace_id join client cc on cc.id = cw.client_id and cc.analytics_excluded = false where c.created_at >= days.day and c.created_at < days.day + interval '1 day') as cards,
-        (select count(*)::int from board b join workspace bw on bw.id = b.workspace_id join client bc on bc.id = bw.client_id and bc.analytics_excluded = false where b.created_at >= days.day and b.created_at < days.day + interval '1 day') as boards,
-        (select count(*)::int from automation_run ar join automation a on a.id = ar.automation_id join workspace aw on aw.id = a.workspace_id join client ac on ac.id = aw.client_id and ac.analytics_excluded = false where ar.outcome = 'effectful' and ar.ran_at >= days.day and ar.ran_at < days.day + interval '1 day') as "automationEffectful",
-        (select count(*)::int from automation_run ar join automation a on a.id = ar.automation_id join workspace aw on aw.id = a.workspace_id join client ac on ac.id = aw.client_id and ac.analytics_excluded = false where ar.outcome = 'noop' and ar.ran_at >= days.day and ar.ran_at < days.day + interval '1 day') as "automationNoop",
-        (select count(*)::int from automation_run ar join automation a on a.id = ar.automation_id join workspace aw on aw.id = a.workspace_id join client ac on ac.id = aw.client_id and ac.analytics_excluded = false where ar.outcome = 'failed' and ar.ran_at >= days.day and ar.ran_at < days.day + interval '1 day') as "automationFailed"
-      from days
-      order by days.day
-    `);
+
+    const [
+      emailRows,
+      webhookRows,
+      pushRows,
+      outboxRows,
+      orgTotalsRows,
+      userTotalsRows,
+      planMembersRows,
+      proSeatsRows,
+      storageRows,
+      trendRows,
+    ] = await runBounded(DASHBOARD_QUERY_CONCURRENCY, [
+      () => db
+        .select({ status: emailQueue.status, count: sql<number>`count(*)::int` })
+        .from(emailQueue)
+        .where(includedEmail)
+        .groupBy(emailQueue.status),
+      () => db
+        .select({ status: webhookDeliveries.status, count: sql<number>`count(*)::int` })
+        .from(webhookDeliveries)
+        .where(includedWebhook)
+        .groupBy(webhookDeliveries.status),
+      // Single pass over push_queue returns both per-status counts and oldest queued timestamp.
+      () => db
+        .select({
+          status: pushQueue.status,
+          count: sql<number>`count(*)::int`,
+          oldestQueuedAt: sql<Date | null>`min(${pushQueue.createdAt}) filter (where ${pushQueue.status} in ('queued', 'immediate'))`,
+        })
+        .from(pushQueue)
+        .where(includedPush)
+        .groupBy(pushQueue.status),
+      // Single pass over event_outbox returns both pending and total counts.
+      () => db
+        .select({
+          outboxPending: sql<number>`count(*) filter (where ${eventOutbox.realtimeDispatched} = false or ${eventOutbox.webhooksEnqueued} = false)::int`,
+          outboxTotal: sql<number>`count(*)::int`,
+        })
+        .from(eventOutbox)
+        .where(includedOutbox),
+      () => db
+        .select({
+          total: sql<number>`count(*)::int`,
+          suspended: sql<number>`count(*) filter (where ${clients.suspendedAt} is not null)::int`,
+          deleted: sql<number>`count(*) filter (where ${clients.deletedAt} is not null)::int`,
+        })
+        .from(clients)
+        .where(eq(clients.analyticsExcluded, false)),
+      () => db
+        .select({
+          total: sql<number>`count(*)::int`,
+          suspended: sql<number>`count(*) filter (where exists (
+            select 1 from ${clientMembers} cm
+            join ${clients} membership_client on membership_client.id = cm.client_id and membership_client.analytics_excluded = false
+            where cm.user_id = ${users.id} and cm.suspended_at is not null and cm.removed_at is null
+          ))::int`,
+          deleted: sql<number>`count(*) filter (where ${users.deletedAt} is not null)::int`,
+        })
+        .from(users)
+        .innerJoin(clients, eq(clients.id, users.clientId))
+        .where(eq(clients.analyticsExcluded, false)),
+      () => db
+        .select({
+          freeUsers: sql<number>`count(*) filter (where ${clients.plan} = 'free')::int`,
+          trialUsers: sql<number>`count(*) filter (where ${clients.plan} = 'paid' and ${clients.billingStatus} = 'trialing')::int`,
+        })
+        .from(clientMembers)
+        .innerJoin(users, eq(users.id, clientMembers.userId))
+        .innerJoin(clients, eq(clientMembers.clientId, clients.id))
+        .where(and(isNull(users.deletedAt), isNull(clientMembers.suspendedAt), isNull(clientMembers.removedAt), isNull(clients.deletedAt), eq(clients.analyticsExcluded, false))),
+      () => db
+        .select({
+          proSeats: sql<number>`coalesce(sum(${clients.seatLimit}) filter (where ${clients.plan} = 'paid' and ${clients.billingStatus} in ('active', 'past_due')), 0)::int`,
+        })
+        .from(clients)
+        .where(and(isNull(clients.deletedAt), eq(clients.analyticsExcluded, false))),
+      // Single round trip summing card, note, and scratchpad attachment storage.
+      () => db.execute<{ totalBytes: string }>(sql`
+        select (
+          coalesce((select sum(ca.byte_size) from card_attachment ca inner join client c on c.id = ca.client_id where c.analytics_excluded = false), 0)
+          + coalesce((select sum(na.byte_size) from note_attachment na inner join client c on c.id = na.client_id where c.analytics_excluded = false), 0)
+          + coalesce((select sum(sa.byte_size) from scratchpad_note_attachment sa inner join client c on c.id = sa.client_id where c.analytics_excluded = false), 0)
+        )::bigint::text as "totalBytes"
+      `),
+      // Single-pass GROUP BY per table over the date window instead of 7 x days correlated subqueries.
+      () => db.execute<TrendRow>(sql`
+        with bounds as (
+          select
+            (current_date - (${days - 1} * interval '1 day'))::date as start_day,
+            (current_date + interval '1 day')::date as end_day
+        ),
+        days as (
+          select generate_series(bounds.start_day, current_date, interval '1 day')::date as day
+          from bounds
+        ),
+        active_users as (
+          select date_trunc('day', u.last_online_at)::date as day, count(*)::int as cnt
+          from "user" u
+          join client uc on uc.id = u.client_id and uc.analytics_excluded = false
+          cross join bounds
+          where u.last_online_at >= bounds.start_day and u.last_online_at < bounds.end_day
+          group by 1
+        ),
+        registrations as (
+          select date_trunc('day', u.created_at)::date as day, count(*)::int as cnt
+          from "user" u
+          join client uc on uc.id = u.client_id and uc.analytics_excluded = false
+          cross join bounds
+          where u.created_at >= bounds.start_day and u.created_at < bounds.end_day
+          group by 1
+        ),
+        cards_by_day as (
+          select date_trunc('day', c.created_at)::date as day, count(*)::int as cnt
+          from card c
+          join board cb on cb.id = c.board_id
+          join workspace cw on cw.id = cb.workspace_id
+          join client cc on cc.id = cw.client_id and cc.analytics_excluded = false
+          cross join bounds
+          where c.created_at >= bounds.start_day and c.created_at < bounds.end_day
+          group by 1
+        ),
+        boards_by_day as (
+          select date_trunc('day', b.created_at)::date as day, count(*)::int as cnt
+          from board b
+          join workspace bw on bw.id = b.workspace_id
+          join client bc on bc.id = bw.client_id and bc.analytics_excluded = false
+          cross join bounds
+          where b.created_at >= bounds.start_day and b.created_at < bounds.end_day
+          group by 1
+        ),
+        automations_by_day as (
+          select
+            date_trunc('day', ar.ran_at)::date as day,
+            count(*) filter (where ar.outcome = 'effectful')::int as effectful,
+            count(*) filter (where ar.outcome = 'noop')::int as noop,
+            count(*) filter (where ar.outcome = 'failed')::int as failed
+          from automation_run ar
+          join automation a on a.id = ar.automation_id
+          join workspace aw on aw.id = a.workspace_id
+          join client ac on ac.id = aw.client_id and ac.analytics_excluded = false
+          cross join bounds
+          where ar.ran_at >= bounds.start_day and ar.ran_at < bounds.end_day
+          group by 1
+        )
+        select
+          to_char(days.day, 'YYYY-MM-DD') as date,
+          coalesce(active_users.cnt, 0)::int as "activeUsers",
+          coalesce(registrations.cnt, 0)::int as registrations,
+          coalesce(cards_by_day.cnt, 0)::int as cards,
+          coalesce(boards_by_day.cnt, 0)::int as boards,
+          coalesce(automations_by_day.effectful, 0)::int as "automationEffectful",
+          coalesce(automations_by_day.noop, 0)::int as "automationNoop",
+          coalesce(automations_by_day.failed, 0)::int as "automationFailed"
+        from days
+        left join active_users on active_users.day = days.day
+        left join registrations on registrations.day = days.day
+        left join cards_by_day on cards_by_day.day = days.day
+        left join boards_by_day on boards_by_day.day = days.day
+        left join automations_by_day on automations_by_day.day = days.day
+        order by days.day
+      `),
+    ] as const);
+
+    const oldestQueuedAt = pushRows.reduce<Date | null>((oldest, row) => {
+      if (!row.oldestQueuedAt) return oldest;
+      const value = row.oldestQueuedAt instanceof Date ? row.oldestQueuedAt : new Date(row.oldestQueuedAt);
+      return !oldest || value < oldest ? value : oldest;
+    }, null);
+    const outboxPending = outboxRows[0]?.outboxPending ?? 0;
+    const outboxTotal = outboxRows[0]?.outboxTotal ?? 0;
+    const orgTotals = orgTotalsRows[0] ?? emptyTotals;
+    const userTotals = userTotalsRows[0] ?? emptyTotals;
+    const planMembers = planMembersRows[0] ?? { freeUsers: 0, trialUsers: 0 };
+    const proSeats = proSeatsRows[0] ?? { proSeats: 0 };
+    const planAccess = { ...planMembers, ...proSeats };
+    const storageUsedBytes = Number(storageRows.rows[0]?.totalBytes ?? 0);
 
     const emailByName = Object.fromEntries(
       Object.entries(EMAIL_STATUS_BY_NAME).map(([name, code]) => [name, emailRows.find((r) => r.status === code)?.count ?? 0]),
@@ -209,7 +289,7 @@ export async function adminOpsRoutes(app: FastifyInstance) {
 
     return {
       emailQueue: emailByName,
-      pushQueue: { ...pushByName, oldestQueuedAt: iso(pushPending?.oldestQueuedAt) },
+      pushQueue: { ...pushByName, oldestQueuedAt: iso(oldestQueuedAt) },
       webhookDeliveries: webhookByName,
       eventOutbox: { pending: outboxPending, dispatched: outboxTotal - outboxPending, total: outboxTotal },
       orgs: orgTotals,

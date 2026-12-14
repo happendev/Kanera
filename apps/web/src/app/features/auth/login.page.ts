@@ -3,6 +3,7 @@ import type { OnInit } from "@angular/core";
 import { disabled, form, FormField, submit, validate } from "@angular/forms/signals";
 import { Router, RouterLink } from "@angular/router";
 import { AuthService } from "../../core/auth/auth.service";
+import { AuthConfigService } from "../../core/auth/auth-config.service";
 import { PublicAuthClient } from "../../core/auth/public-auth.client";
 import { MFA_ENROLLMENT_HANDOFF_KEY, MFA_VERIFY_HANDOFF_KEY, parseAuthResponse } from "../../core/auth/auth-response";
 import { LogoComponent } from "../../shared/logo.component";
@@ -87,6 +88,8 @@ export class LoginPage implements OnInit {
   readonly providerReturnUrl = computed(() => this.safeReturnUrl());
   readonly environmentBannerLabel = computed(() => environmentBannerLabel(this.kaneraEnvironment()));
 
+  private readonly authConfig = inject(AuthConfigService);
+
   // Signup and invite acceptance can end in an organisation-mandated enrollment instead of a session.
   // They hand the challenge over through navigation state, which is only readable while that
   // navigation is current, so it is captured here and acted on in ngOnInit.
@@ -96,8 +99,8 @@ export class LoginPage implements OnInit {
   private readonly handedOverVerifyChallenge = readHandedOverToken(this.router.currentNavigation()?.extras.state, MFA_VERIFY_HANDOFF_KEY);
 
   constructor() {
-    void this.publicAuth.get("/auth/config")
-      .then(async (res) => (res.ok ? parseEnvironmentAuthConfig(await res.json()) : { kaneraEnvironment: "production" as const }))
+    void this.authConfig.load()
+      .then((raw) => (raw ? parseEnvironmentAuthConfig(raw) : { kaneraEnvironment: "production" as const }))
       .then((config) => this.kaneraEnvironment.set(config.kaneraEnvironment))
       .catch(() => this.kaneraEnvironment.set("production"));
   }

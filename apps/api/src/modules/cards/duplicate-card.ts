@@ -42,7 +42,7 @@ import type { StorageProvider } from "../../lib/storage/index.js";
 import { cardAttachmentUrlMap, rewriteCopiedMediaUrls } from "../../lib/copied-media-urls.js";
 import { getStorageForClient } from "../../lib/storage/index.js";
 import { attachmentCoverStorageKey, attachmentThumbnailStorageKey, cardAttachmentStorageKey } from "../../lib/storage/keys.js";
-import { emitToBoard } from "../../realtime/emit.js";
+import { emitManyToBoard, emitToBoard, type BoardEvent } from "../../realtime/emit.js";
 import { toWireCard } from "../../lib/wire-card.js";
 import { requestScheduleRecheckForBoards } from "../../lib/schedule-events.js";
 import { ensureBoardMembershipForUsers, shouldAutoWatchAuthoredCards } from "../../lib/card-assignment.js";
@@ -349,25 +349,42 @@ export async function duplicateCustomFieldValues(
   return rows;
 }
 
+const ATTACHMENT_COPY_CONCURRENCY = 4;
+
 async function copyAttachmentsForDuplicate(
   sourceAttachments: (typeof cardAttachments.$inferSelect)[],
   dstCtx: Pick<BoardAccessContext, "clientId">,
   newCardId: string,
 ): Promise<{ copiedAttachments: DuplicatedAttachment[]; dstStorage: StorageProvider }> {
   const dstStorage = await getStorageForClient(dstCtx.clientId);
-  const attachmentCopyTasks = sourceAttachments.map(async (att) => ({
-    src: att,
-    copy: await copyAttachmentBlobs(dstStorage, dstCtx.clientId, att, newCardId),
-  }));
-  try {
-    const copiedAttachments = await Promise.all(attachmentCopyTasks);
-    return { copiedAttachments, dstStorage };
-  } catch (err) {
-    const settledCopies = await Promise.allSettled(attachmentCopyTasks);
+  const copiedAttachments: DuplicatedAttachment[] = [];
+  let cursor = 0;
+  const failure: { error: Error | null } = { error: null };
+
+  const worker = async () => {
+    while (cursor < sourceAttachments.length && failure.error === null) {
+      const index = cursor++;
+      const att = sourceAttachments[index]!;
+      try {
+        copiedAttachments[index] = {
+          src: att,
+          copy: await copyAttachmentBlobs(dstStorage, dstCtx.clientId, att, newCardId),
+        };
+      } catch (err) {
+        if (failure.error === null) failure.error = err instanceof Error ? err : new Error(String(err));
+      }
+    }
+  };
+
+  await Promise.all(
+    Array.from({ length: Math.min(ATTACHMENT_COPY_CONCURRENCY, sourceAttachments.length) }, () => worker()),
+  );
+
+  if (failure.error !== null) {
     await Promise.all(
-      settledCopies
-        .filter((result): result is PromiseFulfilledResult<DuplicatedAttachment> => result.status === "fulfilled")
-        .map(({ value: { copy } }) =>
+      copiedAttachments
+        .filter((item): item is DuplicatedAttachment => Boolean(item))
+        .map(({ copy }) =>
           Promise.allSettled([
             dstStorage.delete(copy.fileKey),
             copy.thumbnailFileKey ? dstStorage.delete(copy.thumbnailFileKey) : Promise.resolve(),
@@ -375,8 +392,10 @@ async function copyAttachmentsForDuplicate(
           ]),
         ),
     );
-    throw err;
+    throw failure.error;
   }
+
+  return { copiedAttachments, dstStorage };
 }
 
 type SourceCommentForDuplicate = typeof comments.$inferSelect & { authorName: string };
@@ -815,11 +834,10 @@ export async function duplicateCardInto({
       const insertedAttachments: (typeof cardAttachments.$inferSelect)[] = [];
       const attachmentIdMap = new Map<string, string>();
       let newCoverAttachmentId: string | null = null;
-      for (const { src, copy } of copiedAttachments) {
-        const copiedCommentId = src.commentId ? sourceCommentIdToNewId.get(src.commentId) ?? null : null;
-        const [row] = await tx
-          .insert(cardAttachments)
-          .values({
+      if (copiedAttachments.length > 0) {
+        const attachmentValues = copiedAttachments.map(({ src, copy }) => {
+          const copiedCommentId = src.commentId ? sourceCommentIdToNewId.get(src.commentId) ?? null : null;
+          return {
             cardId: inserted!.id,
             clientId: dstCtx.clientId,
             uploadedById: actor.sub,
@@ -835,13 +853,21 @@ export async function duplicateCardInto({
             coverImageWidth: copy.coverImageFileKey ? src.coverImageWidth : null,
             coverImageHeight: copy.coverImageFileKey ? src.coverImageHeight : null,
             coverImageColor: copy.coverImageFileKey ? src.coverImageColor : null,
-            source: src.source === "comment" && copiedCommentId ? "comment" : src.source === "comment" ? "attachment" : src.source,
+            source: src.source === "comment" && copiedCommentId ? "comment" as const : src.source === "comment" ? "attachment" as const : src.source,
             commentId: copiedCommentId,
-          })
-          .returning();
-        insertedAttachments.push(row!);
-        attachmentIdMap.set(src.id, row!.id);
-        if (includeCover && source.coverAttachmentId === src.id) newCoverAttachmentId = row!.id;
+          };
+        });
+        const rows = await tx.insert(cardAttachments).values(attachmentValues).returning();
+        // Postgres does not promise RETURNING order matches VALUES order, so pair each row with its
+        // source by the storage key minted for that copy, which is unique per copied file.
+        const srcByFileKey = new Map(copiedAttachments.map(({ src, copy }) => [copy.fileKey, src]));
+        for (const row of rows) {
+          const src = srcByFileKey.get(row.fileKey);
+          if (!src) continue;
+          insertedAttachments.push(row);
+          attachmentIdMap.set(src.id, row.id);
+          if (includeCover && source.coverAttachmentId === src.id) newCoverAttachmentId = row.id;
+        }
       }
 
       // Copies are uploaded by whoever duplicates the card, so their own thumbs-up is dropped: nobody
@@ -1017,20 +1043,20 @@ export async function emitDuplicatedCardIntoBoard({
   await emitToBoard(boardId, SERVER_EVENTS.CARD_CREATED, { boardId, card: wireCard });
   await emitCardActivityFeedItem(boardId, card.id, activity);
 
+  const followUpEvents: BoardEvent[] = [];
   const copiedChecklists = await loadChecklistsForCard(card.id);
   for (const checklist of copiedChecklists) {
-    await emitToBoard(boardId, SERVER_EVENTS.CARD_CHECKLIST_CREATED, { boardId, cardId: card.id, checklist });
+    followUpEvents.push({ event: SERVER_EVENTS.CARD_CHECKLIST_CREATED, payload: { boardId, cardId: card.id, checklist } });
   }
 
-  if (labelIds.length > 0) await emitToBoard(boardId, SERVER_EVENTS.CARD_LABELS_SET, { boardId, cardId: card.id, labelIds });
-  if (assigneeIds.length > 0) await emitToBoard(boardId, SERVER_EVENTS.CARD_ASSIGNEES_SET, { boardId, cardId: card.id, assigneeIds });
+  if (labelIds.length > 0) followUpEvents.push({ event: SERVER_EVENTS.CARD_LABELS_SET, payload: { boardId, cardId: card.id, labelIds } });
+  if (assigneeIds.length > 0) followUpEvents.push({ event: SERVER_EVENTS.CARD_ASSIGNEES_SET, payload: { boardId, cardId: card.id, assigneeIds } });
   // CARD_CREATED carries only the card row. Publish copied field snapshots afterwards so clients
   // that already have the destination board open see the complete initial mirror without a reload.
   for (const value of customFieldValues) {
-    await emitToBoard(boardId, SERVER_EVENTS.CARD_CUSTOM_FIELD_VALUE_SET, {
-      boardId,
-      cardId: card.id,
-      ...value,
+    followUpEvents.push({
+      event: SERVER_EVENTS.CARD_CUSTOM_FIELD_VALUE_SET,
+      payload: { boardId, cardId: card.id, ...value },
     });
   }
 
@@ -1041,32 +1067,38 @@ export async function emitDuplicatedCardIntoBoard({
       .where(eq(users.id, actor.sub))
       .limit(1);
     const uploadedByName = userRow[0]?.displayName ?? "";
-    const uploadedByAvatarUrl = userRow[0]?.avatarUrl ?? null;
+    const uploadedByAvatarUrl = withSignedMedia(userRow[0]?.homeClientId ?? actor.cid, {
+      uploadedByAvatarUrl: userRow[0]?.avatarUrl ?? null,
+    }).uploadedByAvatarUrl;
     for (const att of attachmentRows) {
       const shaped = shapeAttachmentMedia(att);
-      await emitToBoard(boardId, SERVER_EVENTS.CARD_ATTACHMENT_CREATED, {
-        boardId,
-        cardId: card.id,
-        attachment: {
-          id: att.id,
-          cardId: att.cardId,
-          fileName: att.fileName,
-          mimeType: att.mimeType,
-          byteSize: att.byteSize,
-          url: shaped.url,
-          thumbnailUrl: shaped.thumbnailUrl,
-          createdAt: att.createdAt,
-          uploadedById: att.uploadedById,
-          uploadedByName,
-          uploadedByAvatarUrl: withSignedMedia(userRow[0]?.homeClientId ?? actor.cid, { uploadedByAvatarUrl }).uploadedByAvatarUrl,
-          source: att.source,
-          commentId: att.commentId,
+      followUpEvents.push({
+        event: SERVER_EVENTS.CARD_ATTACHMENT_CREATED,
+        payload: {
+          boardId,
+          cardId: card.id,
+          attachment: {
+            id: att.id,
+            cardId: att.cardId,
+            fileName: att.fileName,
+            mimeType: att.mimeType,
+            byteSize: att.byteSize,
+            url: shaped.url,
+            thumbnailUrl: shaped.thumbnailUrl,
+            createdAt: att.createdAt,
+            uploadedById: att.uploadedById,
+            uploadedByName,
+            uploadedByAvatarUrl,
+            source: att.source,
+            commentId: att.commentId,
+          },
         },
       });
     }
     if (card.coverAttachmentId) {
-      await emitToBoard(boardId, SERVER_EVENTS.CARD_UPDATED, { boardId, card: wireCard });
+      followUpEvents.push({ event: SERVER_EVENTS.CARD_UPDATED, payload: { boardId, card: wireCard } });
     }
   }
+  if (followUpEvents.length > 0) await emitManyToBoard(boardId, followUpEvents);
   return wireCard;
 }

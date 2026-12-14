@@ -4,7 +4,6 @@ import { getAllowedAttachmentExtension } from "@kanera/shared/attachments";
 import type { BoardExportArchive, CardAttachmentRow, CardFeedItem, CommentRow, CommitImportBody, ImportResultSummary, ReactionUserSummary } from "@kanera/shared/dto";
 import type { WireCard, WireCardChecklist, WireCardChecklistItem, WireCustomField } from "@kanera/shared/events";
 import {
-  activityEvents,
   cardAssignees,
   cardAttachments,
   cardChecklistItems,
@@ -23,7 +22,7 @@ import { eq, inArray, sql } from "drizzle-orm";
 import { db, type TxOnly as Tx } from "../../db.js";
 import type { AuthClaims } from "../../auth/plugin.js";
 import { authoriseMedia } from "../media/authorise-media.js";
-import { recordActivity } from "../../lib/activity.js";
+import { recordActivities, type ActivityInput } from "../../lib/activity.js";
 import { allocateCardKeys } from "../../lib/card-keys.js";
 import { clampStartToDue } from "../../lib/due-date.js";
 import { getUploadEntitlements } from "../../lib/entitlements.js";
@@ -35,7 +34,7 @@ import { between, positionAtIndex } from "../../lib/position.js";
 import type { StorageProvider } from "../../lib/storage/index.js";
 import { cardAttachmentStorageKey } from "../../lib/storage/keys.js";
 import { rewriteCopiedMediaUrls } from "../../lib/copied-media-urls.js";
-import { importMemberTargets, insertMany, mapWithConcurrency, ownMapping, toWireImportedCard } from "./shared.js";
+import { importMemberTargets, insertMany, mapWithConcurrency, ownMapping, toWireImportedCard, updateColumnByIds } from "./shared.js";
 import { createImportBoard, mapImportCustomFields, mapImportLabels, mapImportLists } from "./workspace-mapping.js";
 import { requestScheduleRecheckForBoards } from "../../lib/schedule-events.js";
 
@@ -364,35 +363,95 @@ function attachmentUrlForms(rawUrl: string): string[] {
   return Array.from(forms).filter((form) => form.length > 1).sort((a, b) => b.length - a.length);
 }
 
-export async function runKaneraBoardImport(tx: Tx, args: { auth: AuthClaims; locale?: Locale; source: BoardExportArchive; body: CommitImportBody; workspaceId: string; targetBoardId?: string | null; storage: StorageProvider; sourceLabel?: ArchiveImportSource; fetchAttachment?: ServiceAttachmentFetcher }): Promise<KaneraBoardImportResult> {
-  const ctx: ImportContext = { tx, locale: SOURCE_LOCALE, warnings: [], actorName: "Importer", actorAvatarUrl: null, targetBoardId: null, sourceLabel: "kanera", ...args, clientId: args.auth.cid, actorId: args.auth.sub };
+export type RunKaneraBoardImportArgs = {
+  auth: AuthClaims;
+  locale?: Locale;
+  source: BoardExportArchive;
+  body: CommitImportBody;
+  workspaceId: string;
+  targetBoardId?: string | null;
+  storage: StorageProvider;
+  sourceLabel?: ArchiveImportSource;
+  fetchAttachment?: ServiceAttachmentFetcher;
+};
+
+export interface PreparedKaneraBoardImport {
+  args: RunKaneraBoardImportArgs;
+  actorName: string;
+  actorAvatarUrl: string | null;
+  warnings: string[];
+  memberMap: Map<string, string>;
+  importCards: BoardExportArchive["cards"];
+  cardIdBySourceId: Map<string, string>;
+  storedAttachments: StoredAttachment[];
+}
+
+/**
+ * Validates member mappings and copies all archive/service attachments into storage *before*
+ * opening a database transaction so remote HTTP fetches never hold a Postgres connection open.
+ */
+export async function prepareKaneraBoardImport(args: RunKaneraBoardImportArgs, executor: typeof db | Tx = db): Promise<PreparedKaneraBoardImport> {
   const [workspaceUserIds, actorRow] = await Promise.all([
-    importMemberTargets(tx, ctx.workspaceId),
-    tx.select({ displayName: users.displayName, avatarUrl: users.avatarUrl, homeClientId: users.clientId }).from(users).where(eq(users.id, ctx.actorId)).limit(1),
+    importMemberTargets(executor, args.workspaceId),
+    executor.select({ displayName: users.displayName, avatarUrl: users.avatarUrl, homeClientId: users.clientId }).from(users).where(eq(users.id, args.auth.sub)).limit(1),
   ]);
-  ctx.actorName = actorRow[0]?.displayName ?? "Importer";
-  ctx.actorAvatarUrl = actorRow[0]
+  const actorName = actorRow[0]?.displayName ?? "Importer";
+  const actorAvatarUrl = actorRow[0]
     ? withSignedMedia(actorRow[0].homeClientId, { avatarUrl: actorRow[0].avatarUrl }).avatarUrl
     : null;
-  for (const targetUserId of Object.values(ctx.body.members)) {
+  for (const targetUserId of Object.values(args.body.members)) {
     if (targetUserId && !workspaceUserIds.has(targetUserId)) throw badRequest("member mapping target not found in workspace");
   }
-  const memberMap = new Map(Object.entries(ctx.body.members).filter((entry): entry is [string, string] => !!entry[1]));
-
-  // Which cards come across follows from the request alone (a list is created, mapped or skipped),
-  // and their ids are chosen here, so every file can be stored before the first write. Allocating
-  // card keys below locks the workspace's card counter until commit; downloading under that lock
-  // made every other card creation in the workspace wait, and time out, for the whole copy.
-  const importedListIds = new Set(ctx.source.lists.filter((list) => (ownMapping(ctx.body.lists, list.id)?.action ?? "skip") !== "skip").map((list) => list.id));
-  const importCards = ctx.source.cards.filter((card) => importedListIds.has(card.listId) && (ctx.body.options.includeArchived || !card.archivedAt));
+  const memberMap = new Map(Object.entries(args.body.members).filter((entry): entry is [string, string] => !!entry[1]));
+  const importedListIds = new Set(args.source.lists.filter((list) => (ownMapping(args.body.lists, list.id)?.action ?? "skip") !== "skip").map((list) => list.id));
+  const importCards = args.source.cards.filter((card) => importedListIds.has(card.listId) && (args.body.options.includeArchived || !card.archivedAt));
   const cardIdBySourceId = new Map(importCards.map((card) => [card.id, randomUUID()]));
-  const storedAttachments = await storeAttachments(ctx, cardIdBySourceId);
+  const warnings: string[] = [];
+  const stagingCtx: ImportContext = {
+    tx: executor as Tx,
+    locale: SOURCE_LOCALE,
+    warnings,
+    actorName,
+    actorAvatarUrl,
+    targetBoardId: null,
+    sourceLabel: "kanera",
+    ...args,
+    clientId: args.auth.cid,
+    actorId: args.auth.sub,
+  };
+  const storedAttachments = await storeAttachments(stagingCtx, cardIdBySourceId);
+  return { args, actorName, actorAvatarUrl, warnings, memberMap, importCards, cardIdBySourceId, storedAttachments };
+}
+
+export async function cleanupPreparedKaneraBoardImport(prepared: PreparedKaneraBoardImport): Promise<void> {
+  if (prepared.storedAttachments.length === 0) return;
+  await mapWithConcurrency(prepared.storedAttachments, ATTACHMENT_COPY_CONCURRENCY, (stored) => prepared.args.storage.delete(stored.fileKey).catch(() => undefined));
+}
+
+export async function writePreparedKaneraBoardImport(tx: Tx, prepared: PreparedKaneraBoardImport): Promise<KaneraBoardImportResult> {
+  const ctx: ImportContext = {
+    tx,
+    locale: SOURCE_LOCALE,
+    warnings: [...prepared.warnings],
+    actorName: prepared.actorName,
+    actorAvatarUrl: prepared.actorAvatarUrl,
+    targetBoardId: null,
+    sourceLabel: "kanera",
+    ...prepared.args,
+    clientId: prepared.args.auth.cid,
+    actorId: prepared.args.auth.sub,
+  };
+  return writeImport(ctx, prepared);
+}
+
+export async function runKaneraBoardImport(tx: Tx, args: RunKaneraBoardImportArgs): Promise<KaneraBoardImportResult> {
+  const prepared = await prepareKaneraBoardImport(args, tx);
   try {
-    return await writeImport(ctx, { memberMap, importCards, cardIdBySourceId, storedAttachments });
+    return await writePreparedKaneraBoardImport(tx, prepared);
   } catch (error) {
     // Nothing references the stored files once the import rolls back; remove them rather than
     // leave them counting against nobody's quota. Best effort: the import error is what matters.
-    await mapWithConcurrency(storedAttachments, ATTACHMENT_COPY_CONCURRENCY, (stored) => ctx.storage.delete(stored.fileKey).catch(() => undefined));
+    await cleanupPreparedKaneraBoardImport(prepared);
     throw error;
   }
 }
@@ -589,14 +648,19 @@ async function writeImport(ctx: ImportContext, prepared: {
   const insertedReactions = await insertMany<typeof reactionRows[number], typeof commentReactions.$inferSelect>(tx, commentReactions, reactionRows);
 
   const attachments = await insertAttachments(ctx, prepared.storedAttachments, commentIdBySourceId);
+  const rewrittenCardDescriptions: Array<{ id: string; description: string | null }> = [];
   for (const card of insertedCards) {
     // Copied attachments get new storage keys; without this rewrite an imported board keeps pointing
     // at the source's files, which break once the source board, organisation or service account is gone.
     const description = rewriteCopiedMediaUrls(card.description, attachments.urlsByOwner.get(card.id) ?? NO_URLS);
     if (description === card.description) continue;
     card.description = description;
-    await tx.update(cards).set({ description }).where(eq(cards.id, card.id));
+    rewrittenCardDescriptions.push({ id: card.id, description });
   }
+  if (rewrittenCardDescriptions.length > 0) {
+    await updateColumnByIds(tx, cards, cards.id, cards.description, "text", rewrittenCardDescriptions.map((row) => [row.id, row.description] as const));
+  }
+  const rewrittenComments: Array<{ id: string; body: string }> = [];
   for (const comment of insertedComments) {
     // A comment can also link to an attachment belonging to its card.
     const cardUrls = attachments.urlsByOwner.get(comment.cardId);
@@ -605,10 +669,13 @@ async function writeImport(ctx: ImportContext, prepared: {
     const body = rewriteCopiedMediaUrls(comment.body, urls ?? NO_URLS);
     if (body === comment.body) continue;
     comment.body = body;
-    await tx.update(comments).set({ body }).where(eq(comments.id, comment.id));
+    rewrittenComments.push({ id: comment.id, body });
   }
-  for (const [cardId, coverAttachmentId] of attachments.coverUpdates) {
-    await tx.update(cards).set({ coverAttachmentId, updatedAt: new Date() }).where(eq(cards.id, cardId));
+  if (rewrittenComments.length > 0) {
+    await updateColumnByIds(tx, comments, comments.id, comments.body, "text", rewrittenComments.map((row) => [row.id, row.body] as const));
+  }
+  if (attachments.coverUpdates.size > 0) {
+    await updateColumnByIds(tx, cards, cards.id, cards.coverAttachmentId, "uuid", [...attachments.coverUpdates.entries()], cards.updatedAt);
   }
 
   const skippedByList = ctx.source.cards.filter((card) => skippedListIds.has(card.listId)).length;
@@ -629,17 +696,17 @@ async function writeImport(ctx: ImportContext, prepared: {
     warnings: Array.from(new Set(ctx.warnings)),
   };
 
-  const createdActivities: ActivityEvent[] = [];
+  const activityInputs: ActivityInput[] = [];
   if (!ctx.targetBoardId) {
-    createdActivities.push(await recordActivity(tx, { boardId: board.id, workspaceId: ctx.workspaceId, actorId: ctx.actorId, entityType: "board", entityId: board.id, action: "created", payload: { name: board.name, importedFrom: ctx.sourceLabel, counts: summary } }));
+    activityInputs.push({ boardId: board.id, workspaceId: ctx.workspaceId, actorId: ctx.actorId, entityType: "board", entityId: board.id, action: "created", payload: { name: board.name, importedFrom: ctx.sourceLabel, counts: summary } });
   }
-  for (const list of listMapping.created) createdActivities.push(await recordActivity(tx, { boardId: null, workspaceId: ctx.workspaceId, actorId: ctx.actorId, entityType: "list", entityId: list.id, action: "created", payload: { name: list.name, importedFrom: ctx.sourceLabel } }));
-  for (const label of labelMapping.created) createdActivities.push(await recordActivity(tx, { boardId: null, workspaceId: ctx.workspaceId, actorId: ctx.actorId, entityType: "cardLabel", entityId: label.id, action: "created", payload: { name: label.name, importedFrom: ctx.sourceLabel } }));
-  for (const field of fieldMapping.created) createdActivities.push(await recordActivity(tx, { boardId: null, workspaceId: ctx.workspaceId, actorId: ctx.actorId, entityType: "customField", entityId: field.id, action: "created", payload: { name: field.name, icon: field.icon, type: field.type, importedFrom: ctx.sourceLabel } }));
-  for (const card of insertedCards) createdActivities.push(await recordActivity(tx, { boardId: board.id, workspaceId: ctx.workspaceId, actorId: ctx.actorId, entityType: "card", entityId: card.id, action: "created", payload: { title: card.title, listId: card.listId, importedFrom: ctx.sourceLabel } }));
+  for (const list of listMapping.created) activityInputs.push({ boardId: null, workspaceId: ctx.workspaceId, actorId: ctx.actorId, entityType: "list", entityId: list.id, action: "created", payload: { name: list.name, importedFrom: ctx.sourceLabel } });
+  for (const label of labelMapping.created) activityInputs.push({ boardId: null, workspaceId: ctx.workspaceId, actorId: ctx.actorId, entityType: "cardLabel", entityId: label.id, action: "created", payload: { name: label.name, importedFrom: ctx.sourceLabel } });
+  for (const field of fieldMapping.created) activityInputs.push({ boardId: null, workspaceId: ctx.workspaceId, actorId: ctx.actorId, entityType: "customField", entityId: field.id, action: "created", payload: { name: field.name, icon: field.icon, type: field.type, importedFrom: ctx.sourceLabel } });
+  for (const card of insertedCards) activityInputs.push({ boardId: board.id, workspaceId: ctx.workspaceId, actorId: ctx.actorId, entityType: "card", entityId: card.id, action: "created", payload: { title: card.title, listId: card.listId, importedFrom: ctx.sourceLabel } });
 
-  const activityRows = createdActivities.length ? await tx.select().from(activityEvents).where(inArray(activityEvents.id, createdActivities.map((activity) => activity.id))) : [];
-  const activityByEntityId = new Map(activityRows.map((activity) => [activity.entityId, activity]));
+  const createdActivities: ActivityEvent[] = await recordActivities(tx, activityInputs);
+  const activityByEntityId = new Map(createdActivities.map((activity) => [activity.entityId, activity]));
   const insertedChecklistItemsByChecklist = new Map<string, WireCardChecklistItem[]>();
   for (const item of insertedChecklistItems) {
     const rows = insertedChecklistItemsByChecklist.get(item.checklistId);
@@ -667,9 +734,13 @@ async function writeImport(ctx: ImportContext, prepared: {
     };
     return { cardId: comment.cardId, comment: row, item: { type: "comment" as const, data: row } };
   });
-  const usersById = new Map((await tx.select({ id: users.id, displayName: users.displayName, avatarUrl: users.avatarUrl }).from(users).where(inArray(users.id, insertedReactions.map((reaction) => reaction.userId)))).map((user) => [user.id, user]));
+  const reactionUserIds = [...new Set(insertedReactions.map((reaction) => reaction.userId))];
+  const usersById = reactionUserIds.length > 0
+    ? new Map((await tx.select({ id: users.id, displayName: users.displayName, avatarUrl: users.avatarUrl }).from(users).where(inArray(users.id, reactionUserIds))).map((user) => [user.id, user]))
+    : new Map<string, { id: string; displayName: string; avatarUrl: string | null }>();
+  const commentById = new Map(insertedComments.map((comment) => [comment.id, comment]));
   const reactionsAdded = insertedReactions.flatMap((reaction) => {
-    const comment = insertedComments.find((candidate) => candidate.id === reaction.commentId);
+    const comment = commentById.get(reaction.commentId);
     const user = usersById.get(reaction.userId);
     return comment && user ? [{ cardId: comment.cardId, commentId: comment.id, type: "thumbs_up" as const, user }] : [];
   });

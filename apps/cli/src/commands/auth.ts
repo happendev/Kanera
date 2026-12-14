@@ -8,7 +8,7 @@ import {
 import { cliClientName, discover, pollForTokens, registerClient, revoke, sessionOptionsFor, startDeviceAuthorization } from "../oauth.js";
 import { CliError, EXIT, usageError } from "../errors.js";
 import type { CommandContext, CommandResult } from "../context.js";
-import { openToolSession, type ToolSessionOptions } from "../tools.js";
+import type { ToolSessionOptions } from "../tools.js";
 
 interface SessionSummary {
   userId?: string;
@@ -82,6 +82,7 @@ async function promptSecret(prompt: string): Promise<string> {
 }
 
 async function describeSession(options: ToolSessionOptions): Promise<SessionSummary> {
+  const { openToolSession } = await import("../tools.js");
   const session = await openToolSession(options);
   try {
     return await session.call("session.get", {}) as SessionSummary;

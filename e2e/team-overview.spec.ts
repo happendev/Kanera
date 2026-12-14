@@ -474,8 +474,7 @@ test("Overview credits an automation's completion to the card's assignees, live"
   await page.screenshot({ path: test.info().outputPath("team-overview-automated-done.png"), fullPage: true });
 
   // The My lens reads the same feed through the viewer's own filter.
-  const marcusPage = await pageAs("marcus");
-  await marcusPage.goto("/my-cards");
+  const marcusPage = await pageAs("marcus", { destination: "/my-cards" });
   await marcusPage.getByRole("button", { name: "My overview", exact: true }).click();
   await marcusPage.getByRole("searchbox", { name: "Search cards" }).fill(suffix);
   await expect(row(section(personPanel(marcusPage, "Marcus Cole"), "Recently done"), shipped)).toBeVisible();

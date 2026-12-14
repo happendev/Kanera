@@ -1,6 +1,6 @@
 import type { CardAttachmentRow } from "@kanera/shared/dto";
 import { cardAttachments, users } from "@kanera/shared/schema";
-import { desc, eq } from "drizzle-orm";
+import { and, desc, eq } from "drizzle-orm";
 import { db } from "../../db.js";
 import {
   emitActivityFeedItem,
@@ -45,12 +45,14 @@ export async function selectAttachmentRow(attachmentId: string): Promise<Attachm
 }
 
 /** Attachment rows of one card, newest first, shaped for the API response. */
-export async function listCardAttachments(cardId: string) {
+export async function listCardAttachments(cardId: string, attachmentId?: string) {
   const rows = await db
     .select(attachmentRowColumns)
     .from(cardAttachments)
     .innerJoin(users, eq(users.id, cardAttachments.uploadedById))
-    .where(eq(cardAttachments.cardId, cardId))
+    .where(attachmentId
+      ? and(eq(cardAttachments.cardId, cardId), eq(cardAttachments.id, attachmentId))
+      : eq(cardAttachments.cardId, cardId))
     .orderBy(desc(cardAttachments.createdAt));
 
   return rows.map(({ uploadedByClientId, uploadedByAvatarUrl, ...row }) => ({

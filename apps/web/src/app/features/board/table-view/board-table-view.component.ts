@@ -126,6 +126,9 @@ import {
 
 export type { HostedTableCardReorder, TableRunGroup, TableSummaryRow };
 
+/** Stable empty picker for a card whose workspace has no loaded lists. */
+const EMPTY_STATUS_GROUPS: PickerGroup[] = [{ id: "lists", options: [] }];
+
 @Component({
   selector: "k-board-table-view",
   standalone: true,
@@ -659,19 +662,49 @@ export class BoardTableViewComponent implements OnDestroy {
     return this.sortedLists().filter((list) => list.workspaceId === workspaceId);
   }
 
+  private readonly defaultStatusGroups = computed<PickerGroup[]>(() => [{
+    id: "lists",
+    options: this.sortedLists().map((list) => ({
+      id: list.id,
+      label: list.name,
+      icon: list.icon || "list",
+      color: list.color,
+    })),
+  }]);
+
+  private readonly statusGroupsByWorkspace = computed(() => {
+    const grouped = new Map<string, PickerGroup[]>();
+    if (!this.crossBoard()) return grouped;
+    const listsByWorkspace = new Map<string, AnyList[]>();
+    for (const list of this.sortedLists()) {
+      const bucket = listsByWorkspace.get(list.workspaceId);
+      if (bucket) bucket.push(list);
+      else listsByWorkspace.set(list.workspaceId, [list]);
+    }
+    for (const [workspaceId, lists] of listsByWorkspace) {
+      grouped.set(workspaceId, [{
+        id: "lists",
+        options: lists.map((list) => ({
+          id: list.id,
+          label: list.name,
+          icon: list.icon || "list",
+          color: list.color,
+        })),
+      }]);
+    }
+    return grouped;
+  });
+
   // One ungrouped run of options, matching every other list picker in the app. Emitting a group per
   // list gave each one a heading identical to its own single option, so the popover read as every
   // status printed twice.
   statusGroupsFor(card: AnyCard): PickerGroup[] {
-    return [{
-      id: "lists",
-      options: this.listsForCard(card).map((list) => ({
-        id: list.id,
-        label: list.name,
-        icon: list.icon || "list",
-        color: list.color,
-      })),
-    }];
+    if (!this.crossBoard()) return this.defaultStatusGroups();
+    const workspaceId = this.sourceBoardById().get(card.boardId)?.workspaceId;
+    if (!workspaceId) return this.defaultStatusGroups();
+    // A workspace with no loaded lists offers none: lists from another workspace would only be
+    // rejected by the server.
+    return this.statusGroupsByWorkspace().get(workspaceId) ?? EMPTY_STATUS_GROUPS;
   }
 
   /**
@@ -1236,20 +1269,53 @@ export class BoardTableViewComponent implements OnDestroy {
     return byField;
   });
 
+  private readonly emptyLabels: AnyLabel[] = [];
+  private readonly emptyMembers: AnyMember[] = [];
+  private readonly emptyIds: string[] = [];
+
+  private readonly assigneeIdsByCard = computed(() => {
+    const map = new Map<string, string[]>();
+    for (const [cardId, members] of this.assigneesByCard()) {
+      map.set(cardId, members.map((member) => member.userId));
+    }
+    return map;
+  });
+
+  private readonly labelIdsByCard = computed(() => {
+    const map = new Map<string, string[]>();
+    for (const [cardId, labels] of this.labelsByCard()) {
+      map.set(cardId, labels.map((label) => label.id));
+    }
+    return map;
+  });
+
+  private readonly assigneeNamesByCard = computed(() => {
+    const map = new Map<string, string>();
+    for (const [cardId, assignees] of this.assigneesByCard()) {
+      map.set(
+        cardId,
+        assignees.length === 1
+          ? assignees[0]!.displayName
+          : assignees.map((member) => member.displayName.split(" ")[0]).join(", "),
+      );
+    }
+    return map;
+  });
+
   labelsForCard(cardId: string): AnyLabel[] {
-    return this.labelsByCard().get(cardId) ?? [];
+    return this.labelsByCard().get(cardId) ?? this.emptyLabels;
   }
 
   assigneesForCard(cardId: string): AnyMember[] {
-    return this.assigneesByCard().get(cardId) ?? [];
+    return this.assigneesByCard().get(cardId) ?? this.emptyMembers;
   }
 
   assigneeIdsForCard(cardId: string): string[] {
-    return this.assigneesForCard(cardId).map((member) => member.userId);
+    return this.assigneeIdsByCard().get(cardId) ?? this.emptyIds;
   }
 
   labelIdsForCard(cardId: string): string[] {
-    return this.labelsForCard(cardId).map((label) => label.id);
+    return this.labelIdsByCard().get(cardId) ?? this.emptyIds;
   }
 
   listName(card: AnyCard): string {
@@ -1531,14 +1597,35 @@ export class BoardTableViewComponent implements OnDestroy {
 
   // ── Read-only columns ─────────────────────────────────────────────────────
   // Checklist counts ride along on the card, so no extra input or request is needed for the column.
+  private readonly checklistSummaryCache = new WeakMap<AnyCard, { done: number; total: number; progress: number }>();
+
   checklistSummary(card: AnyCard): { done: number; total: number; progress: number } {
+    const cached = this.checklistSummaryCache.get(card);
+    if (cached) return cached;
     const total = "checklistTotalCount" in card ? card.checklistTotalCount : 0;
     const done = "checklistDoneCount" in card ? card.checklistDoneCount : 0;
-    return { done, total, progress: total === 0 ? 0 : Math.round((done / total) * 100) };
+    const summary = { done, total, progress: total === 0 ? 0 : Math.round((done / total) * 100) };
+    this.checklistSummaryCache.set(card, summary);
+    return summary;
   }
 
+  private relativeTimeCacheBucket = -1;
+  private readonly relativeTimeCache = new Map<string, string>();
+
   relativeTime(value: Date | string | null | undefined): string {
-    return formatRelativeTime(value);
+    if (!value) return "";
+    const bucket = Math.floor(this.clock.now() / 60_000);
+    if (bucket !== this.relativeTimeCacheBucket) {
+      this.relativeTimeCacheBucket = bucket;
+      this.relativeTimeCache.clear();
+    }
+    const key = value instanceof Date ? String(value.getTime()) : value;
+    const cached = this.relativeTimeCache.get(key);
+    if (cached !== undefined) return cached;
+    const formatted = formatRelativeTime(value);
+    if (this.relativeTimeCache.size >= 2000) this.relativeTimeCache.clear();
+    this.relativeTimeCache.set(key, formatted);
+    return formatted;
   }
 
   /**
@@ -1605,9 +1692,7 @@ export class BoardTableViewComponent implements OnDestroy {
    * card with one assignee has the room for their full name, so it keeps it.
    */
   assigneeNames(cardId: string): string {
-    const assignees = this.assigneesForCard(cardId);
-    if (assignees.length === 1) return assignees[0]!.displayName;
-    return assignees.map((member) => member.displayName.split(" ")[0]).join(", ");
+    return this.assigneeNamesByCard().get(cardId) ?? "";
   }
 
   // ── Row drag & drop ───────────────────────────────────────────────────────
