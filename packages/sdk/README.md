@@ -273,8 +273,7 @@ that in a trusted first-party context — for anything user-facing, call Kanera 
 
 ## License
 
-[MIT](LICENSE). The SDK is deliberately more permissive than the Kanera server (Elastic License
-2.0), so embedding it in your application raises no license-policy questions.
+[Apache License 2.0](LICENSE). See [NOTICE](NOTICE) for attribution.
 
 ### Create cards with custom fields and external references
 

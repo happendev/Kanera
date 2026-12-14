@@ -77,15 +77,13 @@ The CLI bundles the `@kanera/mcp` tool layer with esbuild at build time, so the 
 has **zero runtime dependencies**. The SDK is compiled with `tsc` to plain ESM plus type
 declarations and also has no runtime dependencies.
 
-The CLI is licensed **Elastic-2.0**, matching the repository. Its bundle contains third-party
+The CLI is licensed **Apache-2.0**. Its bundle contains third-party
 MIT/Apache-2.0/BSD/ISC code, so its build generates `dist/THIRD_PARTY_NOTICES.md` from the bundle's
 metafile — every bundled package's license text ships with the executable, and the package test
 fails if it goes missing.
 
-The SDK is licensed **MIT** (`packages/sdk/LICENSE`) so that embedding it in an integrator's
-application passes open-source-only dependency policies and license scanners; the server remains
-Elastic-2.0, which is where the managed-service protection lives. The SDK bundles nothing, so its
-own LICENSE — which npm includes in the tarball automatically — is sufficient. Both package suites (`pnpm test:cli`,
+The SDK is also licensed **Apache-2.0**. Its tarball includes `LICENSE` and `NOTICE`.
+Both package suites (`pnpm test:cli`,
 `pnpm test:sdk`) pack the real tarball and verify a clean `npm install` of it, so a broken publish
 fails in CI rather than on an integrator's machine.
 

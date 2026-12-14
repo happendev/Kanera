@@ -35,6 +35,12 @@ async function fixture() {
   assert.equal(key.statusCode, 201, key.body);
   return { app, owner, workspace, key: key.json<{ id: string; secret: string }>() };
 }
+// These tests drain immediately. PostgreSQL's default now() can be microseconds ahead
+// of the worker's millisecond cutoff, leaving a freshly inserted delivery unclaimed.
+async function queueDueDelivery(subscriptionId: string, payload: typeof mcpEventDeliveries.$inferInsert["payload"]) {
+  await db.insert(mcpEventDeliveries).values({ subscriptionId, payload, nextAttemptAt: new Date(0) });
+}
+
 function checkSignature(headers: Record<string, string>, body: string, signingSecret: string) {
   const value = createHmac("sha256", Buffer.from(signingSecret.slice(6), "base64"))
     .update(`${headers["webhook-id"]}.${headers["webhook-timestamp"]}.${body}`).digest("base64");
@@ -157,7 +163,7 @@ void test("MCP HTTP lifecycle persists, filters, rotates keys, retries and stops
     // Revocation is checked by the worker even while no bearer request is running.
     await db.update(workspaceApiKeys).set({ revokedAt: new Date() }).where(eq(workspaceApiKeys.id, f.key.id));
     const stored = (await db.select().from(mcpEventSubscriptions))[0]!;
-    await db.insert(mcpEventDeliveries).values({ subscriptionId: stored.id, payload: { eventId: "evt_revoke", name: "comment.created", timestamp: new Date().toISOString(), data: { workspaceId: f.workspace.id, boardId: f.workspace.boardId, cardId: card.id, actor }, cursor: null } });
+    await queueDueDelivery(stored.id, { eventId: "evt_revoke", name: "comment.created", timestamp: new Date().toISOString(), data: { workspaceId: f.workspace.id, boardId: f.workspace.boardId, cardId: card.id, actor }, cursor: null });
     await processMcpEventDeliveries(send);
     assert.equal(delivered.length, 2);
     assert.equal((await rpc("server/discover")).status, 401, "a revoked credential gets the auth challenge, not a capability list");
@@ -183,7 +189,7 @@ void test("callback failure and lost membership never deliver application data",
       assert.equal(invalid.json<{ code: string }>().code, "VALIDATION");
     }
     await db.insert(mcpEventSubscriptions).values({ id: "sub_access", workspaceId: f.workspace.id, userId: f.owner.user.id, ownerApiKeyId: f.key.id, name: payload.name, arguments: payload.arguments, url: payload.delivery.url, encryptedSecret: encryptSecret(payload.delivery.secret), verifiedAt: new Date(), expiresAt: new Date(Date.now() + 60_000) });
-    await db.insert(mcpEventDeliveries).values({ subscriptionId: "sub_access", payload: { eventId: "evt_access", name: "card.created", timestamp: new Date().toISOString(), data: { workspaceId: f.workspace.id, boardId: f.workspace.boardId, cardId: randomUUID(), actor }, cursor: null } });
+    await queueDueDelivery("sub_access", { eventId: "evt_access", name: "card.created", timestamp: new Date().toISOString(), data: { workspaceId: f.workspace.id, boardId: f.workspace.boardId, cardId: randomUUID(), actor }, cursor: null });
     await db.delete(workspaceMembers).where(eq(workspaceMembers.userId, f.owner.user.id));
     let attempts = 0;
     await processMcpEventDeliveries(async () => { attempts++; return { status: 204, body: "" }; });
@@ -213,7 +219,7 @@ void test("410 and 413 stop individual retries, and disconnected OAuth connectio
     });
   };
   const queue = async (id: string) => {
-    await db.insert(mcpEventDeliveries).values({ subscriptionId: id, payload: { eventId: randomUUID(), name: "card.updated", timestamp: new Date().toISOString(), data: { workspaceId: f.workspace.id, boardId: f.workspace.boardId, cardId, actor }, cursor: null } });
+    await queueDueDelivery(id, { eventId: randomUUID(), name: "card.updated", timestamp: new Date().toISOString(), data: { workspaceId: f.workspace.id, boardId: f.workspace.boardId, cardId, actor }, cursor: null });
   };
   await insertSubscription("sub_gone");
   await insertSubscription("sub_large");
@@ -232,7 +238,7 @@ void test("410 and 413 stop individual retries, and disconnected OAuth connectio
   assert.equal(attempts, 3, "410 only rejects its event; future events still reach the receiver");
   // A deleted card rejects only its queued occurrence; watching the rest of the board continues.
   await insertSubscription("sub_missing");
-  await db.insert(mcpEventDeliveries).values({ subscriptionId: "sub_missing", payload: { eventId: randomUUID(), name: "card.updated", timestamp: new Date().toISOString(), data: { workspaceId: f.workspace.id, boardId: f.workspace.boardId, cardId: randomUUID(), actor }, cursor: null } });
+  await queueDueDelivery("sub_missing", { eventId: randomUUID(), name: "card.updated", timestamp: new Date().toISOString(), data: { workspaceId: f.workspace.id, boardId: f.workspace.boardId, cardId: randomUUID(), actor }, cursor: null });
   await processMcpEventDeliveries(send);
   assert.equal(attempts, 3);
   const [remaining] = await db.select().from(mcpEventSubscriptions).where(eq(mcpEventSubscriptions.id, "sub_missing"));
@@ -277,7 +283,7 @@ void test("restricted cross-organisation guests only subscribe to visible assign
     const accepted = await subscribe(args);
     assert.equal(accepted.statusCode, 200, accepted.body);
     assert.equal(callbacks, 1);
-    await db.insert(mcpEventDeliveries).values({ subscriptionId: accepted.json<{ id: string }>().id, payload: { eventId: randomUUID(), name: "comment.created", timestamp: new Date().toISOString(), data: { workspaceId: f.workspace.id, boardId: f.workspace.boardId, cardId, actor }, cursor: null } });
+    await queueDueDelivery(accepted.json<{ id: string }>().id, { eventId: randomUUID(), name: "comment.created", timestamp: new Date().toISOString(), data: { workspaceId: f.workspace.id, boardId: f.workspace.boardId, cardId, actor }, cursor: null });
     await db.delete(cardAssignees).where(eq(cardAssignees.cardId, cardId));
     await processMcpEventDeliveries(async () => { callbacks++; return { status: 204, body: "" }; });
     assert.equal(callbacks, 1, "losing assignment stops delivery during the subscription lifetime");
@@ -293,7 +299,7 @@ void test("retries stop after the bounded budget and record endpoint health with
     name: "card.updated", arguments: { workspaceId: f.workspace.id }, url: "https://receiver.example/flaky",
     encryptedSecret: encryptSecret(secret()), verifiedAt: new Date(), expiresAt: new Date(Date.now() + 60_000),
   });
-  await db.insert(mcpEventDeliveries).values({ subscriptionId: "sub_flaky", payload: { eventId: "evt_flaky", name: "card.updated", timestamp: new Date().toISOString(), data: { workspaceId: f.workspace.id, boardId: f.workspace.boardId, cardId, actor }, cursor: null } });
+  await queueDueDelivery("sub_flaky", { eventId: "evt_flaky", name: "card.updated", timestamp: new Date().toISOString(), data: { workspaceId: f.workspace.id, boardId: f.workspace.boardId, cardId, actor }, cursor: null });
   let attempts = 0;
   const send: McpWebhookRequest = async () => { attempts++; return { status: 503, body: "upstream secret detail" }; };
   // A row whose secret cannot be decrypted must not abort the batch for the healthy rows beside it.
@@ -302,7 +308,7 @@ void test("retries stop after the bounded budget and record endpoint health with
     name: "card.updated", arguments: { workspaceId: f.workspace.id }, url: "https://receiver.example/corrupt",
     encryptedSecret: "encv1.AAAAAAAAAAAAAAAA.AAAA.AAAAAAAAAAAAAAAAAAAAAA", verifiedAt: new Date(), expiresAt: new Date(Date.now() + 60_000),
   });
-  await db.insert(mcpEventDeliveries).values({ subscriptionId: "sub_corrupt", payload: { eventId: "evt_corrupt", name: "card.updated", timestamp: new Date().toISOString(), data: { workspaceId: f.workspace.id, boardId: f.workspace.boardId, cardId, actor }, cursor: null } });
+  await queueDueDelivery("sub_corrupt", { eventId: "evt_corrupt", name: "card.updated", timestamp: new Date().toISOString(), data: { workspaceId: f.workspace.id, boardId: f.workspace.boardId, cardId, actor }, cursor: null });
   for (let i = 0; i < 8; i++) {
     await db.update(mcpEventDeliveries).set({ nextAttemptAt: new Date(0) }).where(eq(mcpEventDeliveries.subscriptionId, "sub_flaky"));
     await processMcpEventDeliveries(send);
@@ -317,7 +323,7 @@ void test("retries stop after the bounded budget and record endpoint health with
   assert.ok(health?.failedSince);
   assert.equal(health?.lastDeliveryAt, null);
   // A connection failure is categorised, never echoed.
-  await db.insert(mcpEventDeliveries).values({ subscriptionId: "sub_flaky", payload: { eventId: "evt_timeout", name: "card.updated", timestamp: new Date().toISOString(), data: { workspaceId: f.workspace.id, boardId: f.workspace.boardId, cardId, actor }, cursor: null } });
+  await queueDueDelivery("sub_flaky", { eventId: "evt_timeout", name: "card.updated", timestamp: new Date().toISOString(), data: { workspaceId: f.workspace.id, boardId: f.workspace.boardId, cardId, actor }, cursor: null });
   await processMcpEventDeliveries(async () => { throw new McpCallbackError("timeout"); });
   const [timedOut] = await db.select().from(mcpEventSubscriptions).where(eq(mcpEventSubscriptions.id, "sub_flaky"));
   assert.equal(timedOut?.lastError, "timeout");
