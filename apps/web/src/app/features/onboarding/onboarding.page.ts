@@ -21,6 +21,7 @@ import { IconPickerComponent } from "../../shared/icon-picker.component";
 import { LogoComponent } from "../../shared/logo.component";
 import { TooltipDirective } from "../../shared/tooltip.directive";
 import { UpgradePromptService } from "../../shared/upgrade-prompt.service";
+import { WorkspaceModelSceneComponent } from "./workspace-model-scene.component";
 import { standaloneBoardCreatePayload, workspaceTemplateSeedPayload } from "@kanera/shared/workspace-template-payload";
 
 interface DraftItem {
@@ -89,7 +90,7 @@ const draftLabelsFromTemplate = (template: WorkspaceTemplate): DraftLabel[] => t
 @Component({
   selector: "k-onboarding",
   standalone: true,
-  imports: [CdkDropList, CdkDrag, LogoComponent, IconPickerComponent, ColorPickerComponent, TooltipDirective],
+  imports: [CdkDropList, CdkDrag, LogoComponent, IconPickerComponent, ColorPickerComponent, TooltipDirective, WorkspaceModelSceneComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: "./onboarding.page.html",
   styleUrl: "./onboarding.page.scss",

@@ -8,5 +8,11 @@ Kanera is source-available software licensed under the Elastic License
 You may not provide Kanera to third parties as a hosted or managed
 service. See the Limitations section in LICENSE for full details.
 
+Exceptions: the `@kanera/sdk` package (packages/sdk) and the `@kanera/cli`
+package (apps/cli) are licensed under the Apache License, Version 2.0. See
+the LICENSE and NOTICE files in those directories. As distributed in the
+published `@kanera/cli` package, that includes the Kanera MCP tool layer and
+shared contracts bundled into its executable.
+
 The Kanera name, logos, and related brand assets are not licensed for use
 except as described in TRADEMARKS.md.

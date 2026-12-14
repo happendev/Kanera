@@ -1,0 +1,13 @@
+Kanera CLI (@kanera/cli)
+
+Copyright 2026 Happen Software Limited.
+
+This product is licensed under the Apache License, Version 2.0. See LICENSE.
+That includes the Kanera MCP tool layer and shared Kanera contracts bundled
+into the `kanera` executable, as distributed in this package.
+
+Third-party packages bundled into the executable remain under their own
+licenses. See THIRD_PARTY_NOTICES.md.
+
+The Kanera name, logos, and related brand assets are not licensed for use
+except as described in https://github.com/happendev/Kanera/blob/main/TRADEMARKS.md.

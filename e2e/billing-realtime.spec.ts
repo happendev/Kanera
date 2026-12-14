@@ -1,7 +1,7 @@
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { expect, test } from "./support/fixtures";
-import { expectBoardLoaded } from "./support/ui";
+import { expectBoardLoaded, skipWelcome } from "./support/ui";
 
 const run = promisify(execFile);
 
@@ -54,6 +54,7 @@ test("billing conversions publish board changes only after commit and restore th
     if (payload.includes("board:deleted") && payload.includes(board.id)) deletions.push(payload);
   }));
   await page.goto("/");
+  await skipWelcome(page);
   const link = page.locator("a.board-link").filter({ hasText: "Restored billing board" });
   await expect(link).toBeVisible();
 

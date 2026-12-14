@@ -1,0 +1,96 @@
+<div class="dps">
+  <!-- Decorative drawing; the captions below tell the same story as text. Status glyphs are the
+       map's own Tabler outline icons (circle-dashed, player-play, circle-check, lock, lock-open,
+       plus), drawn inline so they can move with the SVG. -->
+  <svg class="dps-svg" viewBox="0 0 400 112" aria-hidden="true" focusable="false">
+    <g class="dps-scene">
+      <!-- Connectors, as the map draws a "blocks" link: a plain wire and arrow, and once the blocker
+           is done a dashed green "cleared" one. The plain wires draw in behind the link handle;
+           their arrowheads are separate shapes (not markers) so nothing shows before the line
+           arrives. -->
+      <path class="dps-wire dps-wire-ab" d="M108 56 H147" pathLength="1" />
+      <path class="dps-arrow dps-arrow-ab" d="M142 51.5 L150 56 L142 60.5 Z" />
+      <path class="dps-cleared" d="M108 56 H147" />
+      <path class="dps-cleared-arrow" d="M142 51.5 L150 56 L142 60.5 Z" />
+
+      <path class="dps-wire dps-wire-bc" d="M250 56 H289" pathLength="1" />
+      <path class="dps-arrow dps-arrow-bc" d="M284 51.5 L292 56 L284 60.5 Z" />
+
+      @for (tile of tiles; track tile.id) {
+      <g [attr.transform]="'translate(' + tile.x + ' 14)'">
+        <g class="dps-tile" [class]="'dps-tile-' + tile.id">
+          <rect class="dps-ping" x="-4" y="-4" width="108" height="92" rx="11" />
+          <rect class="dps-bg" width="100" height="84" rx="8" />
+          @for (status of washes(tile); track status) {
+          <rect class="dps-wash" [class]="'is-' + status" [class.is-final]="isFinal(tile, status)" width="100" height="84" rx="8" />
+          }
+          <rect class="dps-outline" x=".5" y=".5" width="99" height="83" rx="7.5" />
+
+          <g class="dps-body">
+            <text class="dps-key" x="29" y="21.5">{{ tile.key }}</text>
+            <text class="dps-title" x="10" y="47">{{ tile.title }}</text>
+          </g>
+
+          <!-- One status glyph per state the tile passes through, stacked in the same spot. -->
+          @for (status of tile.statuses; track status) {
+          <g class="dps-status" [class]="'is-' + status" [class.is-final]="isFinal(tile, status)">
+            <g class="dps-glyph" transform="translate(9 9) scale(.625)">
+              @switch (status) {
+              @case ('open') {
+              <path d="M8.56 3.69a9 9 0 0 0 -2.92 1.95" /><path d="M3.69 8.56a9 9 0 0 0 -.69 3.44" />
+              <path d="M3.69 15.44a9 9 0 0 0 1.95 2.92" /><path d="M8.56 20.31a9 9 0 0 0 3.44 .69" />
+              <path d="M15.44 20.31a9 9 0 0 0 2.92 -1.95" /><path d="M20.31 15.44a9 9 0 0 0 .69 -3.44" />
+              <path d="M20.31 8.56a9 9 0 0 0 -1.95 -2.92" /><path d="M15.44 3.69a9 9 0 0 0 -3.44 -.69" />
+              }
+              @case ('starter') {
+              <path d="M7 4v16l13 -8l-13 -8" />
+              }
+              @case ('blocked') {
+              <path d="M5 13a2 2 0 0 1 2 -2h10a2 2 0 0 1 2 2v6a2 2 0 0 1 -2 2h-10a2 2 0 0 1 -2 -2v-6" />
+              <path d="M11 16a1 1 0 1 0 2 0a1 1 0 0 0 -2 0" /><path d="M8 11v-4a4 4 0 1 1 8 0v4" />
+              }
+              @case ('ready') {
+              <path d="M5 13a2 2 0 0 1 2 -2h10a2 2 0 0 1 2 2v6a2 2 0 0 1 -2 2h-10a2 2 0 0 1 -2 -2l0 -6" />
+              <path d="M11 16a1 1 0 1 0 2 0a1 1 0 1 0 -2 0" /><path d="M8 11v-5a4 4 0 0 1 8 0" />
+              }
+              @case ('done') {
+              <path d="M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0" /><path d="M9 12l2 2l4 -4" />
+              }
+              }
+            </g>
+          </g>
+          }
+
+          <!-- Status pills, right-aligned in the foot like the map tile's. -->
+          @for (pill of pills.get(tile.id); track pill.status) {
+          <g class="dps-pill" [class]="'is-' + pill.status" [class.is-final]="isFinal(tile, pill.status)">
+            <rect class="dps-pill-bg" [attr.x]="pill.x" y="58" [attr.width]="pill.width" height="16" rx="8" />
+            <text class="dps-pill-text" [attr.x]="pill.x + pill.width / 2" y="69.5" text-anchor="middle">{{ pill.label }}</text>
+          </g>
+          }
+        </g>
+      </g>
+      }
+
+      <!-- Completion travelling down the cleared connector to the card it frees. -->
+      <circle class="dps-pulse" r="3.5" />
+
+      <!-- The map's link handle (a "+" on a tile's right edge), dragged to the card it blocks. Drawn
+           at the origin and placed by its keyframes. -->
+      @for (link of ['ab', 'bc']; track link) {
+      <g class="dps-handle" [class]="'dps-handle-' + link">
+        <circle class="dps-handle-dot" r="8" />
+        <g class="dps-glyph" transform="translate(-6 -6) scale(.5)"><path d="M12 5l0 14" /><path d="M5 12l14 0" /></g>
+      </g>
+      }
+    </g>
+  </svg>
+
+  <!-- All captions share one grid cell, so the block keeps the tallest caption's height and the
+       page never shifts as they take turns. -->
+  <ol class="dps-captions">
+    @for (caption of captions; track $index) {
+    <li class="dps-caption" [class]="'dps-caption-' + $index">{{ caption }}</li>
+    }
+  </ol>
+</div>

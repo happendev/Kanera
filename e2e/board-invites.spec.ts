@@ -1,7 +1,7 @@
 import type { BrowserContext } from "@playwright/test";
 import { contextDefaults, TEST_PASSWORD, userDomain } from "./support/env";
 import { expect, test } from "./support/fixtures";
-import { expectBoardLoaded, openBoard, skipOnboardingInvite } from "./support/ui";
+import { expectBoardLoaded, openBoard, skipOnboardingInvite, skipWelcome } from "./support/ui";
 
 // A brand-new owner opening their board's members menu has nobody in the organisation to add. The
 // menu must offer the next step instead of a dead end: an invite link that grants this board, which
@@ -55,6 +55,7 @@ test("a board-only owner invites someone by link from the board members menu", a
     await newcomer.locator("#password").fill(TEST_PASSWORD);
     await newcomer.locator("form").getByRole("button", { name: "Continue" }).click();
 
+    await skipWelcome(newcomer);
     await expect(newcomer.locator("k-app-shell")).toBeVisible();
     await expect(newcomer).not.toHaveURL(/\/onboarding/);
     await openBoard(newcomer, boardName);
@@ -121,6 +122,7 @@ test("a standalone-board owner invites someone onto that board and the newcomer 
     await newcomer.locator("form").getByRole("button", { name: "Continue" }).click();
 
     // A member lands on Home, never onboarding, and the granted board is in their navigation.
+    await skipWelcome(newcomer);
     await expect(newcomer.locator("k-app-shell")).toBeVisible();
     await expect(newcomer).not.toHaveURL(/\/onboarding/);
     await openBoard(newcomer, boardName);

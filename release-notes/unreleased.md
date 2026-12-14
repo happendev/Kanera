@@ -7,6 +7,7 @@ When an AI agent works on a card, its card activity now shows the work run by ru
 
 ## New features
 
+- [Onboarding] A short animated tour greets you by name the first time you sign in, and once for existing accounts after this update
 - [AI agents] Install the Kanera plugin in Google Antigravity to get the Kanera skill and sign in with OAuth
 - [AI agents] Card activity groups an agent's comments, changes and progress updates under each run
 - [AI agents] Reorder a whole board list in one call with the new `lists.reorder` MCP tool, CLI command, SDK method and API endpoint
@@ -18,12 +19,14 @@ When an AI agent works on a card, its card activity now shows the work run by ru
 
 ## Improvements
 
+- [SDK] The Kanera SDK and CLI are now licensed under Apache 2.0, so you can build them into any application or pipeline
 - [AI agents] Google Antigravity and other MCP hosts that reject dots in tool names can enable every Kanera tool by connecting to `https://mcp.kanera.app/mcp?tool_names=underscore`
 - [Performance] Live board updates, notification badges, link previews, My Day, list moves and imports are faster
 - [Appearance] People without a profile photo get a new Kanera-designed avatar that reads well in every theme
 
 ## Bug fixes
 
+- [Notifications] Setting a due date that has already passed no longer sends you an overdue alert about it
 - [Editor] Shift+Enter line breaks no longer leave stray backslashes after saving
 - [AI agents] Google Antigravity and other MCP hosts no longer lose their Kanera connection when the sign-in token refreshes
 - [Mobile] PDF attachments open in the preview on Android phones instead of showing a broken-file icon

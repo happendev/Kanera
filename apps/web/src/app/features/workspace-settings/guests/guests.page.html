@@ -98,7 +98,11 @@
             </button>
           </div>
           } @empty {
-          <k-empty-state size="sm" icon="users" title="No external board guests" i18n-title text="Guests are people from other organisations invited to specific boards." i18n-text />
+          <!-- The scene's captions explain who guests are and what they see, so the state keeps only its
+               title and drops the glyph the drawing replaces. -->
+          <k-empty-state size="sm" icon="" title="No external board guests" i18n-title>
+            <k-guest-access-scene class="guest-access-scene" />
+          </k-empty-state>
           }
         </div>
       </div>

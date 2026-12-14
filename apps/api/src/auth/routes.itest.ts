@@ -713,6 +713,31 @@ void test("renaming yourself tells collaborators through the workspace event str
   assert.deepEqual(events[0]!.payload, { userId, displayName: "Renamed", avatarUrl: null });
 });
 
+// E2E covers the scene; this pins the two server rules it relies on: dismissal is one-way, and the
+// first dismissal's time is kept when another tab or a replay dismisses again.
+void test("the first-login welcome stays pending until dismissed, and the first dismissal sticks", async () => {
+  const { app, accessToken, userId } = await signupUser();
+  const headers = authHeader(accessToken);
+  const me = async () => (await app.inject({ method: "GET", url: "/me", headers })).json<{ welcomePending: boolean }>().welcomePending;
+  assert.equal(await me(), true);
+  // Other profile edits never count as having seen it.
+  assert.equal((await app.inject({ method: "PATCH", url: "/auth/me", headers, payload: { timezone: "Europe/London" } })).statusCode, 200);
+  assert.equal(await me(), true);
+
+  assert.equal((await app.inject({ method: "PATCH", url: "/auth/me", headers, payload: { welcomed: false } })).statusCode, 400);
+  const dismissed = await app.inject({ method: "PATCH", url: "/auth/me", headers, payload: { welcomed: true } });
+  assert.equal(dismissed.statusCode, 200);
+  assert.equal(dismissed.json<{ welcomePending: boolean }>().welcomePending, false);
+  const [first] = await db.select({ welcomedAt: users.welcomedAt }).from(users).where(eq(users.id, userId));
+  assert.ok(first!.welcomedAt);
+
+  await new Promise((resolve) => setTimeout(resolve, 5));
+  assert.equal((await app.inject({ method: "PATCH", url: "/auth/me", headers, payload: { welcomed: true } })).statusCode, 200);
+  const [again] = await db.select({ welcomedAt: users.welcomedAt }).from(users).where(eq(users.id, userId));
+  assert.equal(again!.welcomedAt!.getTime(), first!.welcomedAt.getTime());
+  assert.equal(await me(), false);
+});
+
 void test("profile edits and avatar upload and removal change only the signed-in account", async () => {
   const { app, accessToken, userId } = await signupUser();
   const headers = authHeader(accessToken);

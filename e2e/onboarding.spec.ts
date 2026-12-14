@@ -1,7 +1,7 @@
 import type { Browser, BrowserContext, Page } from "@playwright/test";
 import { contextDefaults, TEST_PASSWORD, userDomain, webOrigin } from "./support/env";
 import { expect, test } from "./support/fixtures";
-import { cardTile, expectBoardLoaded, openBoard, scrollBoardToEnd, createCard, skipOnboardingInvite } from "./support/ui";
+import { cardTile, expectBoardLoaded, openBoard, scrollBoardToEnd, createCard, skipOnboardingInvite, skipWelcome } from "./support/ui";
 
 // The Development Team template's example cards, seeded onto every board created from it.
 const DEVELOPMENT_EXAMPLE_CARDS = [
@@ -120,6 +120,7 @@ test("signup creates a workspace whose lists and fields belong to a second board
     await newcomer.locator("#email").fill(`${newcomerName.toLowerCase().replace(/[^a-z0-9]+/g, "-")}@${userDomain}`);
     await newcomer.locator("#password").fill(TEST_PASSWORD);
     await newcomer.locator("form").getByRole("button", { name: "Continue" }).click();
+    await skipWelcome(newcomer);
     await expect(newcomer.locator("k-app-shell")).toBeVisible();
     await expect(newcomer).not.toHaveURL(/\/onboarding/);
     await openBoard(newcomer, "Engineering");
@@ -175,6 +176,56 @@ test("signup can start with a standalone board without completing workspace onbo
   await page.goto("/onboarding");
   // A standalone board remains independent: it does not turn hasWorkspace on.
   await expect(page.getByRole("heading", { name: "How do you want to start?" })).toBeVisible();
+});
+
+// The welcome plays once per account: over onboarding at first sign-in, never again after it is
+// dismissed, on any device.
+test("a new account's first sign-in plays the welcome once and remembers it on the account", async ({ page, browser, runtimeGuard, signUp, uniqueName }, testInfo) => {
+  // The greeting uses the first word of the display name.
+  const email = await signUp(page, uniqueName("Robin E2E welcome"), { keepWelcome: true });
+  const welcome = page.locator("k-welcome-scene");
+  const dialog = welcome.getByRole("dialog", { name: "Welcome to Kanera, Robin" });
+  await expect(dialog).toBeVisible();
+  // Onboarding is already underneath, waiting.
+  await expect(page.getByRole("heading", { name: "How do you want to start?" })).toBeAttached();
+  await expect(welcome.getByRole("button", { name: "Get started" })).toBeHidden();
+  await page.screenshot({ path: testInfo.outputPath("welcome-opening.png") });
+
+  // Play to the end: Skip gives way to Get started, which takes focus from it.
+  await welcome.getByRole("button", { name: "Skip intro" }).focus();
+  await page.evaluate(() => {
+    for (const animation of document.querySelector("k-welcome-scene")!.getAnimations({ subtree: true })) animation.finish();
+  });
+  const getStarted = welcome.getByRole("button", { name: "Get started" });
+  await expect(getStarted).toBeVisible();
+  await expect(getStarted).toBeFocused();
+  await expect(welcome.getByRole("button", { name: "Skip intro" })).toHaveCount(0);
+  await page.screenshot({ path: testInfo.outputPath("welcome-finished-desktop.png") });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.screenshot({ path: testInfo.outputPath("welcome-finished-phone.png") });
+  await page.setViewportSize(contextDefaults.viewport);
+
+  await getStarted.click();
+  await expect(welcome).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "How do you want to start?" })).toBeVisible();
+
+  // Recorded on the account: not on reload, and not in a fresh browser either.
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "How do you want to start?" })).toBeVisible();
+  await expect(welcome).toHaveCount(0);
+  const context = await browser.newContext(contextDefaults);
+  runtimeGuard.watchContext(context, "second-device");
+  try {
+    const second = await context.newPage();
+    await second.goto("/login");
+    await second.locator("#email").fill(email);
+    await second.locator("#password").fill(TEST_PASSWORD);
+    await second.locator("form").getByRole("button", { name: "Sign in" }).click();
+    await expect(second.getByRole("heading", { name: "How do you want to start?" })).toBeVisible();
+    await expect(second.locator("k-welcome-scene")).toHaveCount(0);
+  } finally {
+    await context.close();
+  }
 });
 
 // Exercise the checklist from a real signup, including its initial onboarding state.

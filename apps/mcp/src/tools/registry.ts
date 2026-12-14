@@ -186,7 +186,8 @@ function validationIssues(details: Record<string, unknown> | undefined): Array<{
   });
 }
 
-function errorResult(error: unknown, presentText: PresentText): CallToolResult {
+function errorResult(error: unknown, ctx: KaneraMcpContext): CallToolResult {
+  const presentText = toolNameText(ctx);
   if (error instanceof KaneraApiError) {
     const issues = validationIssues(error.details);
     const candidates = Array.isArray(error.details?.candidates) ? error.details.candidates : undefined;
@@ -205,6 +206,7 @@ function errorResult(error: unknown, presentText: PresentText): CallToolResult {
           "mcp/www_authenticate": [mcpAuthorizationChallenge(
             env.MCP_SERVER_PUBLIC_URL ?? `http://localhost:${env.MCP_PORT}/mcp`,
             "invalid_token",
+            ctx.toolNames,
           )],
         },
       }),
@@ -619,7 +621,7 @@ export function registerKaneraTool<T extends z.ZodRawShape>(
       const errorCode = error instanceof KaneraApiError ? error.code : "INTERNAL";
       logCall("error", errorCode);
       mcpToolDuration.observe({ tool: name, outcome: "error", error_code: errorCode }, (performance.now() - startedAt) / 1_000);
-      return errorResult(error, toolNameText(ctx));
+      return errorResult(error, ctx);
     }
   });
 }

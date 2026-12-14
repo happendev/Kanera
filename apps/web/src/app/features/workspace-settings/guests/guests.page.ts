@@ -4,12 +4,13 @@ import { AvatarComponent } from "../../../shared/avatar.component";
 import { DocsLinkComponent } from "../../../shared/docs-link.component";
 import { TooltipDirective } from "../../../shared/tooltip.directive";
 import { WorkspaceSettingsContext } from "../workspace-settings.context";
+import { GuestAccessSceneComponent } from "./guest-access-scene.component";
 import { GuestsSettingsService } from "./guests-settings.service";
 
 @Component({
   selector: "k-workspace-settings-guests",
   standalone: true,
-  imports: [EmptyStateComponent, AvatarComponent, DocsLinkComponent, TooltipDirective],
+  imports: [EmptyStateComponent, AvatarComponent, DocsLinkComponent, TooltipDirective, GuestAccessSceneComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   providers: [GuestsSettingsService],
   templateUrl: "./guests.page.html",

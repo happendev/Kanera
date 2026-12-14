@@ -1,27 +1,65 @@
 import { ToastService } from "./shared/toast.service";
 import { ToastStackComponent } from "./shared/toast-stack.component";
-import { ChangeDetectionStrategy, Component, effect, inject } from "@angular/core";
-import { RouterOutlet } from "@angular/router";
+import { ChangeDetectionStrategy, Component, computed, effect, inject, signal } from "@angular/core";
+import { toSignal } from "@angular/core/rxjs-interop";
+import { NavigationEnd, Router, RouterOutlet } from "@angular/router";
+import { filter, map } from "rxjs";
 import { AuthService } from "./core/auth/auth.service";
 import { AuthSyncService } from "./core/auth/auth-sync.service";
 import { CookieConsentComponent } from "./core/consent/cookie-consent.component";
 import { DensityService } from "./core/theme/density.service";
 import { ThemeService } from "./core/theme/theme.service";
+import { WelcomeSceneComponent } from "./features/welcome/welcome-scene.component";
+
+/**
+ * Routes the first-login welcome never covers: sign-in and recovery pages, invite acceptance (it
+ * plays once the person lands in the app), OAuth consent for an agent, support entry and the
+ * scratchpad's share target. Everything else, onboarding included, is the app proper.
+ */
+const WELCOME_EXCLUDED_PATH = /^\/(login|signup|forgot-password|reset-password|email|board-invite|invite|support|trello-auth-callback|auth|oauth|scratchpad)(\/|\?|#|$)/;
 
 @Component({
   selector: "k-root",
   standalone: true,
-  imports: [RouterOutlet, CookieConsentComponent, ToastStackComponent],
+  imports: [RouterOutlet, CookieConsentComponent, ToastStackComponent, WelcomeSceneComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   // Keep CDK Overlay out of bootstrap; once loaded, retain the stack across route changes.
+  // The welcome scene is deferred too: only a brand-new account ever downloads it.
   template: `<router-outlet /><k-cookie-consent />
-    @defer (when toasts.rendered().length > 0) { <k-toast-stack /> }`,
+    @defer (when toasts.rendered().length > 0) { <k-toast-stack /> }
+    @if (showWelcome()) { @defer (on immediate) { <k-welcome-scene [preview]="welcomePreviewOnly()" (closed)="welcomePreview.set(false)" /> } }`,
 })
 export class AppComponent {
   readonly toasts = inject(ToastService);
   private readonly authSync = inject(AuthSyncService);
   private readonly auth = inject(AuthService);
   private readonly theme = inject(ThemeService);
+  private readonly router = inject(Router);
+
+  private readonly url = toSignal(
+    this.router.events.pipe(filter((event) => event instanceof NavigationEnd), map((event) => event.urlAfterRedirects)),
+    { initialValue: "" },
+  );
+
+  /**
+   * Development only: add `?welcome` to any app URL to play the welcome scene while working on it.
+   * It neither needs nor records the account's flag, so it replays on every reload.
+   */
+  readonly welcomePreview = signal(typeof location !== "undefined" && new URLSearchParams(location.search).has("welcome"));
+  readonly welcomePreviewOnly = computed(() => this.auth.user()?.welcomePending !== true);
+
+  /**
+   * The first sign-in of an account (or a development preview), in the app proper. Never during a support session (the flag
+   * belongs to the person, not the operator acting as them) or offline (nothing could record it),
+   * and not before the first navigation settles, so a guard redirect can't flash it.
+   */
+  readonly showWelcome = computed(() =>
+    (this.auth.user()?.welcomePending === true
+      || (this.welcomePreview() && this.auth.user()?.kaneraEnvironment === "development"))
+    && !this.auth.isSupportSession()
+    && !this.auth.offlineSession()
+    && this.url() !== ""
+    && !WELCOME_EXCLUDED_PATH.test(this.url()));
 
   // Plain field, not a signal: the effect below writes it, and making it reactive would re-trigger
   // the effect that set it.

@@ -2,12 +2,17 @@
 // package's stryker.config.mjs. Run through `pnpm test:mutation <package>`
 // (scripts/mutation-test.mjs); see docs/mutation-testing.md.
 import { globSync } from "node:fs";
+import { availableParallelism } from "node:os";
 
 export const baseConfig = {
   coverageAnalysis: "perTest",
   // Static mutants (module-level code) are covered by every test that imports the module, so
   // each one reruns the whole suite. They are skipped to keep runs practical.
   ignoreStatic: true,
+  // Stryker defaults to one test process per core, which saturates large machines and slows
+  // every mutant toward its timeout (reported as Timeout, counted as killed). Cap at 6;
+  // `--concurrency` overrides it.
+  concurrency: Math.min(6, Math.max(availableParallelism() - 1, 1)),
   reporters: ["clear-text", "progress", "html", "json"],
   htmlReporter: { fileName: "reports/mutation/index.html" },
   jsonReporter: { fileName: "reports/mutation/mutation.json" },

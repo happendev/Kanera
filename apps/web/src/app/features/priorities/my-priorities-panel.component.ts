@@ -6,6 +6,7 @@ import { BodyScrollLockService } from "../../shared/body-scroll-lock.service";
 import { EmptyStateComponent } from "../../shared/empty-state.component";
 import { PriorityQueueComponent } from "../../shared/priority-queue/priority-queue.component";
 import { TooltipDirective } from "../../shared/tooltip.directive";
+import { UpNextSceneComponent } from "./up-next-scene.component";
 import { isDueSoon, isOverdue } from "../board/due-date.util";
 import { icu } from "../../core/i18n/icu";
 
@@ -27,7 +28,7 @@ const CLOSE_ANIMATION_MS = 110;
 @Component({
   selector: "k-my-priorities-panel",
   standalone: true,
-  imports: [CdkTrapFocus, EmptyStateComponent, PriorityQueueComponent, RouterLink, TooltipDirective],
+  imports: [CdkTrapFocus, EmptyStateComponent, PriorityQueueComponent, RouterLink, TooltipDirective, UpNextSceneComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { "(document:keydown.escape)": "onEscape()" },
   templateUrl: "./my-priorities-panel.component.html",

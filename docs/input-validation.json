@@ -3316,7 +3316,7 @@
     "apps/api/src/public-api-server.ts": "ebef805fd0fa7a5cdb11c21a8f27d5acb8fd4ede21a2fac86437eee18b744245",
     "apps/api/src/server.ts": "c2728427dd09927f1db5abc9fcc2b0d9079a4e27e6c871798526bd4d09f53587",
     "apps/api/src/admin/plugin.ts": "15986bf3a9b6164c6ebe8c43025f7f32ee95bd55a83c7e9257a2433d7bbb0fcd",
-    "apps/api/src/auth/routes.ts": "84e2077d44ab8ac1507521089a09f6a8bf117623e92295c4e4a570633e259491",
+    "apps/api/src/auth/routes.ts": "5673aa88d14c2bbc25a70155f4fbd5ddeb1634841c89de9df84a84dfb6b06419",
     "apps/api/src/admin/auth.routes.ts": "bd1cd002edb69a0108c153eb77b1d1a54651f84c6904c24e201a88c0604895b7",
     "apps/api/src/admin/admins.routes.ts": "8c696e83e8a8973d169c86578d2958c9a64033a590ace0bbcddf4628080b6210",
     "apps/api/src/admin/demo.routes.ts": "8fd11135d23e9f61fb5c63c47f469c5036da54f00a541abb5d0ff2018062ad67",
@@ -3399,7 +3399,7 @@
     "packages/shared/src/dto/admin.ts": "99659dea65fd75be2db5b2a95a53c81f5e4778c80bb933dc60fa66b351a86bcc",
     "packages/shared/src/dto/agent-runs.ts": "d3dc222cdf706d2016f438793a319e0ef13357daa0928e119a9de0e64aa1a00f",
     "packages/shared/src/dto/agent-work.ts": "f55563b39e8b17f89ea14fa44b6a6dfa478301266309257012f9959f4930eb35",
-    "packages/shared/src/dto/auth.ts": "706e5e9f964d8969a1d6c7e3601afb81622d32b14e1a3f8ebb58e9f7fa8b60a6",
+    "packages/shared/src/dto/auth.ts": "a5d1d942a303c0ed6ca64af003ad642bb531f8d026b82e33f865800bb688bb4a",
     "packages/shared/src/dto/automations.ts": "5d20b00ed8f51bb7d04041c95d8152e03269218be3681529a72b9d63977d5b97",
     "packages/shared/src/dto/board-export.ts": "f42bfaf4b327b143dc32b967e29628026266008f175cd2039f931c92155d14d1",
     "packages/shared/src/dto/board-invitations.ts": "ba6219296eff3990069572bb849a5141c68de66dba3c88da4a4cd253036790ee",
@@ -4023,7 +4023,7 @@
       "cookies": "v66f21e980a63"
     },
     "apps/api/src/auth/routes.ts#http:PATCH /auth/me": {
-      "handlerSha256": "610c1b15c880b53e3ed7ec7c436e6a06fd4b9bd1ab7a70589ee2179cf850a80a",
+      "handlerSha256": "7ca8fea32340e0802086eec9425f0c7b92867ef45976de89db75050be1b57c42",
       "params": "v322750628d67",
       "query": "v322750628d67",
       "body": "v7b6372ca8dac",

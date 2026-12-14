@@ -20,6 +20,7 @@ import {
   type EmailVerificationPurpose,
 } from "@kanera/shared/schema";
 import { and, desc, eq, gt, inArray, isNull, lt, ne, sql } from "drizzle-orm";
+import type { PgUpdateSetSource } from "drizzle-orm/pg-core";
 import { z } from "zod";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { db } from "../db.js";
@@ -770,7 +771,7 @@ export async function authRoutes(app: FastifyInstance) {
     // Email is deliberately not editable here — it goes through the verified two-step
     // flow below so the address is always proven before it lands on the account.
     const body = dto.updateMeBody.parse(req.body);
-    const updates: Partial<typeof users.$inferInsert> = {};
+    const updates: PgUpdateSetSource<typeof users> = {};
     if (body.displayName !== undefined) updates.displayName = body.displayName;
     if (body.timezone !== undefined) updates.timezone = normalizeTimezone(body.timezone);
     if (body.showCardKeys !== undefined) updates.showCardKeys = body.showCardKeys;
@@ -778,6 +779,8 @@ export async function authRoutes(app: FastifyInstance) {
     if (body.theme !== undefined) updates.theme = body.theme;
     if (body.accent !== undefined) updates.accent = body.accent;
     if (body.locale !== undefined) updates.locale = body.locale;
+    // Keep the first dismissal: replaying or a second tab dismissing later must not move it.
+    if (body.welcomed) updates.welcomedAt = sql`coalesce(${users.welcomedAt}, now())`;
     let homeClientId: string | null = null;
     if (Object.keys(updates).length > 0) {
       const [updated] = await db

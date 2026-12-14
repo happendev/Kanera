@@ -27,3 +27,10 @@
     accent-color: var(--accent);
   }
 }
+
+// The access explainer under the empty state's copy, while no guest has joined yet. The empty
+// state centres its children, so give the scene the full width to size itself within.
+.guest-access-scene {
+  width: 100%;
+  margin-top: var(--space-3);
+}

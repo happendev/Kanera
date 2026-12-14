@@ -76,8 +76,8 @@ function internals() {
 
 // Resources and prompts are exercised through a real client so the test pins the wire contract
 // rather than SDK-private registration fields.
-async function connectedClient() {
-  const server = createKaneraMcpServer({ apiKey: "kanera_live_test", publicApiUrl: "https://api.example.test", logToolCalls: false });
+async function connectedClient(toolNames?: "underscore") {
+  const server = createKaneraMcpServer({ apiKey: "kanera_live_test", publicApiUrl: "https://api.example.test", logToolCalls: false, ...(toolNames && { toolNames }) });
   const client = new Client({ name: "kanera-contract-test", version: "1.0.0" });
   const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
   await Promise.all([server.connect(serverTransport), client.connect(clientTransport)]);
@@ -110,6 +110,27 @@ void test("tool authentication failures expose reauthorization metadata without 
         assert.equal(result._meta?.["mcp/www_authenticate"], undefined);
       }
     }
+  } finally {
+    globalThis.fetch = originalFetch;
+    env.MCP_SERVER_PUBLIC_URL = originalResource;
+    await close();
+  }
+});
+
+void test("tool authentication failures on the underscore address point reauthorization at that address", async () => {
+  const originalFetch = globalThis.fetch;
+  const originalResource = env.MCP_SERVER_PUBLIC_URL;
+  env.MCP_SERVER_PUBLIC_URL = "https://mcp.kanera.test/mcp";
+  const { client, close } = await connectedClient("underscore");
+  try {
+    globalThis.fetch = async () => new Response(JSON.stringify({ error: { code: "UNAUTHENTICATED", message: "request rejected" } }), { status: 401 });
+    const result = await client.callTool({ name: "session_get", arguments: {} });
+    const challenges = result._meta?.["mcp/www_authenticate"] as string[];
+    assert.match(challenges[0]!, /resource_metadata="https:\/\/mcp\.kanera\.test\/\.well-known\/oauth-protected-resource\?tool_names=underscore"/u);
+    // A local server without a public URL still points the host at itself.
+    env.MCP_SERVER_PUBLIC_URL = undefined;
+    const local = await client.callTool({ name: "session_get", arguments: {} });
+    assert.match((local._meta?.["mcp/www_authenticate"] as string[])[0]!, new RegExp(`resource_metadata="http://localhost:${env.MCP_PORT}/\\.well-known/oauth-protected-resource\\?tool_names=underscore"`, "u"));
   } finally {
     globalThis.fetch = originalFetch;
     env.MCP_SERVER_PUBLIC_URL = originalResource;

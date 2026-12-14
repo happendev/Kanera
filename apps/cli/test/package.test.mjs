@@ -55,6 +55,8 @@ void test("the packed CLI installs and runs without workspace or development dep
     assert.equal(existsSync(join(installDir, "node_modules", "@kanera", "mcp")), false);
     assert.equal(existsSync(join(installDir, "node_modules", "tsx")), false);
     assert.equal(existsSync(join(installDir, "node_modules", "@kanera", "cli", "dist", "LICENSE")), true);
+    assert.match(readFileSync(join(installDir, "node_modules", "@kanera", "cli", "dist", "LICENSE"), "utf8"), /Apache License\s+Version 2\.0/u);
+    assert.equal(existsSync(join(installDir, "node_modules", "@kanera", "cli", "dist", "NOTICE")), true);
 
     // The executable bundles MIT/Apache/BSD/ISC code whose licenses require their notices to ship
     // with redistributed copies; the build collects them from the bundle's metafile.
