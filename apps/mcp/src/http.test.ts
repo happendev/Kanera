@@ -4,6 +4,7 @@ import { createServer, type IncomingMessage } from "node:http";
 import { connect } from "node:net";
 import { createMcpHttpHandler, McpTokenExchangeError, mcpAuthorizationChallenge, mcpClientIp, mcpRequestPathname } from "./http.js";
 import { env } from "./env.js";
+import { mcpAuthFailures } from "./metrics.js";
 
 void test("MCP OAuth challenge requests both read and write resource scopes", () => {
   assert.equal(
@@ -58,17 +59,36 @@ async function withHttpServer(
 }
 
 void test("HTTP MCP endpoint rejects missing and malformed API key authorization", async () => {
-  await withHttpServer(async (baseUrl) => {
-    for (const authorization of [undefined, "Basic abc", "Bearer wrong", "Bearer kanera_"]) {
-      const response = await fetch(`${baseUrl}/mcp`, {
-        method: "POST",
-        headers: authorization ? { authorization } : undefined,
-        body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "initialize", params: {} }),
-      });
-      assert.equal(response.status, 401);
-      assert.deepEqual(await response.json(), { error: "missing or invalid Kanera bearer token" });
-    }
-  });
+  const originalResource = env.MCP_SERVER_PUBLIC_URL;
+  try {
+    await withHttpServer(async (baseUrl) => {
+      for (const publicUrl of [undefined, "https://mcp.kanera.test/mcp"]) {
+        env.MCP_SERVER_PUBLIC_URL = publicUrl;
+        for (const authorization of [undefined, "Basic abc", "Bearer wrong", "Bearer kanera_"]) {
+          const response = await fetch(`${baseUrl}/mcp`, {
+            method: "POST",
+            headers: authorization ? { authorization } : undefined,
+            body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "initialize", params: {} }),
+          });
+          assert.equal(response.status, 401);
+          assert.deepEqual(await response.json(), { error: "missing or invalid Kanera bearer token" });
+          const challenge = response.headers.get("www-authenticate");
+          if (!publicUrl) {
+            // Without a public URL there is no resource to name, so no challenge is advertised.
+            assert.equal(challenge, null);
+          } else {
+            assert.equal(
+              challenge,
+              mcpAuthorizationChallenge(publicUrl, authorization ? "invalid_token" : undefined),
+              "a missing token asks for sign-in; a malformed one is an invalid token",
+            );
+          }
+        }
+      }
+    });
+  } finally {
+    env.MCP_SERVER_PUBLIC_URL = originalResource;
+  }
 });
 
 void test("HTTP handler publishes OAuth protected-resource metadata", async () => {
@@ -106,11 +126,18 @@ void test("HTTP 401 challenges on the underscore address point at metadata namin
       const missing = await fetch(`${baseUrl}/mcp?tool_names=underscore`, { method: "POST", body: "{}" });
       assert.equal(missing.status, 401);
       assert.ok(missing.headers.get("www-authenticate")?.includes(metadata));
+      assert.ok(!missing.headers.get("www-authenticate")?.includes("error="));
       const rejected = await fetch(`${baseUrl}/mcp?tool_names=underscore`, { method: "POST", headers: { authorization: `Bearer kanera_mcp_${"A".repeat(43)}` }, body: "{}" });
       assert.equal(rejected.status, 401);
-      assert.ok(rejected.headers.get("www-authenticate")?.includes(metadata));
+      assert.equal(rejected.headers.get("www-authenticate"), mcpAuthorizationChallenge("https://mcp.kanera.test/mcp", "invalid_token", "underscore"));
+      assert.deepEqual(await rejected.json(), { error: "invalid or expired MCP access token" });
       // The token itself stays bound to the plain resource, which the API issued it for.
       assert.deepEqual(exchangedResources, ["https://mcp.kanera.test/mcp"]);
+      // Without a public URL there is no resource to name, so a rejected token gets no challenge.
+      env.MCP_SERVER_PUBLIC_URL = undefined;
+      const unnamed = await fetch(`${baseUrl}/mcp?tool_names=underscore`, { method: "POST", headers: { authorization: `Bearer kanera_mcp_${"A".repeat(43)}` }, body: "{}" });
+      assert.equal(unnamed.status, 401);
+      assert.equal(unnamed.headers.get("www-authenticate"), null);
     }, {
       tokenExchange: async (_token, resource) => {
         exchangedResources.push(resource);
@@ -119,6 +146,43 @@ void test("HTTP 401 challenges on the underscore address point at metadata namin
     });
   } finally {
     env.MCP_SERVER_PUBLIC_URL = originalResource;
+  }
+});
+
+void test("HTTP server/discover with a revoked credential gets an invalid_token challenge", async () => {
+  // Discovery is answered by the SDK without calling a tool, so this probe is the only place a
+  // revoked key is caught before the host is shown a capability list.
+  const api = createServer((_req, res) => {
+    res.writeHead(401, { "content-type": "application/json" });
+    res.end(JSON.stringify({ error: { code: "UNAUTHENTICATED", message: "revoked" } }));
+  });
+  await new Promise<void>((resolve) => api.listen(0, "127.0.0.1", resolve));
+  const address = api.address();
+  assert.ok(address && typeof address !== "string");
+  const originalResource = env.MCP_SERVER_PUBLIC_URL;
+  const revokedCount = async () => (await mcpAuthFailures.get()).values.find((value) => value.labels.reason === "revoked")?.value ?? 0;
+  const revokedBefore = await revokedCount();
+  try {
+    await withHttpServer(async (baseUrl) => {
+      for (const publicUrl of [undefined, "https://mcp.kanera.test/mcp"]) {
+        env.MCP_SERVER_PUBLIC_URL = publicUrl;
+        const response = await fetch(`${baseUrl}/mcp?tool_names=underscore`, {
+          method: "POST",
+          headers: { authorization: `Bearer kanera_u_test_${"V".repeat(43)}`, "content-type": "application/json" },
+          body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "server/discover", params: {} }),
+        });
+        assert.equal(response.status, 401);
+        assert.deepEqual(await response.json(), { error: "invalid or revoked Kanera credential" });
+        assert.equal(
+          response.headers.get("www-authenticate"),
+          publicUrl ? mcpAuthorizationChallenge(publicUrl, "invalid_token", "underscore") : null,
+        );
+      }
+      assert.equal(await revokedCount(), revokedBefore + 2);
+    }, { publicApiUrl: `http://127.0.0.1:${address.port}` });
+  } finally {
+    env.MCP_SERVER_PUBLIC_URL = originalResource;
+    await new Promise<void>((resolve) => api.close(() => resolve()));
   }
 });
 

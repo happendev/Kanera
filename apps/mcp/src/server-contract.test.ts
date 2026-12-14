@@ -127,6 +127,10 @@ void test("tool authentication failures on the underscore address point reauthor
     const result = await client.callTool({ name: "session_get", arguments: {} });
     const challenges = result._meta?.["mcp/www_authenticate"] as string[];
     assert.match(challenges[0]!, /resource_metadata="https:\/\/mcp\.kanera\.test\/\.well-known\/oauth-protected-resource\?tool_names=underscore"/u);
+    // A local server without a public URL still points the host at itself.
+    env.MCP_SERVER_PUBLIC_URL = undefined;
+    const local = await client.callTool({ name: "session_get", arguments: {} });
+    assert.match((local._meta?.["mcp/www_authenticate"] as string[])[0]!, new RegExp(`resource_metadata="http://localhost:${env.MCP_PORT}/\\.well-known/oauth-protected-resource\\?tool_names=underscore"`, "u"));
   } finally {
     globalThis.fetch = originalFetch;
     env.MCP_SERVER_PUBLIC_URL = originalResource;
