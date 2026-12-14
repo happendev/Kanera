@@ -1,0 +1,7 @@
+{
+  "mcpServers": {
+    "kanera": {
+      "serverUrl": "https://mcp.kanera.app/mcp?tool_names=underscore"
+    }
+  }
+}
