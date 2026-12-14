@@ -1,8 +1,8 @@
 # Releasing Kanera
 
 This document covers cutting a workspace release and publishing Kanera's agent-facing surfaces:
-the hosted MCP server, `@kanera/cli`, `@kanera/sdk`, MCP Registry metadata, the OpenAI plugin, the
-published Claude connector, and the public skill/discovery files on Kanera-site. Deploying the
+the hosted MCP server, `@kanera/cli`, `@kanera/sdk`, MCP Registry metadata, the OpenAI and Antigravity
+plugins, the published Claude connector, and the public skill/discovery files on Kanera-site. Deploying the
 hosted application itself is documented in [DEPLOY.md](DEPLOY.md).
 
 ## What ships where
@@ -14,6 +14,7 @@ hosted application itself is documented in [DEPLOY.md](DEPLOY.md).
 | Self-host images and standalone `docker-compose.yml` | GHCR (`ghcr.io/happendev/kanera-*`) and GitHub release assets | workspace version (`vX.Y.Z` tags) | `publish-images.yml` |
 | MCP server metadata | MCP registry | independent (`mcp-vX.Y.Z` tags) | `publish-mcp.yml` |
 | OpenAI Kanera plugin | OpenAI universal Plugins Directory | MCP version (`mcp-vX.Y.Z` tags) | manual review and publish through the OpenAI plugin portal |
+| Antigravity Kanera plugin | Google Antigravity Marketplace | independent | partner intake form and Google review |
 | Kanera Agent Skill | GitHub and `www.kanera.app` | source snapshot | merge this repo, then deploy Kanera-site |
 | Published Claude connector | Claude connector directory | live MCP server | deploy MCP; update the directory listing only when its public metadata or connection changes |
 | Kanera docs and agent discovery | `www.kanera.app` | site commit | build and deploy the sibling Kanera-site repository |
@@ -223,6 +224,22 @@ After changing the app metadata, skill, or MCP catalog:
 The portal submission is the public release. The local plugin directory is the validated source
 package used for development and review; committing it alone does not replace an installed remote
 plugin or its reviewed skill snapshot.
+
+## Publishing the Antigravity Kanera plugin
+
+The Antigravity manifest in `integrations/plugins/kanera/.antigravity-plugin/plugin.json`
+has its own version. Bump it for each Antigravity release, including changes to the shared
+skill or icon.
+
+1. Run `pnpm test:integrations` and `agy plugin validate ./integrations/plugins/kanera`.
+   The Antigravity validator may warn about the OpenAI `.mcp.json` in the shared package.
+   Resolve all Antigravity findings before submission.
+2. Verify local installation and OAuth tool discovery against a test deployment.
+3. Give Google a public, commit-pinned link to the plugin documentation and source under
+   `integrations/plugins/kanera`. A company representative with authority to make Google's
+   commitments should submit the [partner intake form](https://forms.gle/2EX5RFYPoJe1UgxR9).
+4. Once Google approves the listing and it appears in the Marketplace, add its install link
+   to Kanera's Antigravity guide. See [Google's publishing guide](https://antigravity.google/docs/build-plugins/#publish-to-the-antigravity-marketplace).
 
 ## Verifying the published Claude connector
 
