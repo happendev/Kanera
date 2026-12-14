@@ -1,8 +1,10 @@
 import { createComponentFixture } from "../../../test/component-fixture";
 import { TestBed } from "@angular/core/testing";
+import { By } from "@angular/platform-browser";
 import type { CardFeedItem } from "@kanera/shared/events";
 import { describe, expect, it, vi } from "vitest";
 import { STORAGE_KEYS } from "../../core/browser/browser-contracts";
+import { AvatarComponent } from "../../shared/avatar.component";
 import { ToastService } from "../../shared/toast.service";
 import { BoardState } from "./board-state";
 import { CardActivityComponent } from "./card-activity.component";
@@ -592,6 +594,48 @@ describe("CardActivityComponent realtime regressions", () => {
     );
     expect(actionLabels(0)).toEqual(["Reply", "Edit", "Delete"]);
     expect(actionLabels(1)).toEqual(["Reply"]);
+  });
+
+  it("draws an agent's comments and changes with the person's own avatar and online dot", async () => {
+    const fixture = createComponentFixture(CardActivityComponent);
+    fixture.componentRef.setInput("cardId", "card-1");
+    fixture.componentRef.setInput("canEdit", false);
+    fixture.componentRef.setInput("members", [{ userId: "user-2" }]);
+    await fixture.whenStable();
+    fixture.componentInstance.feedItems.set([
+      { type: "comment", data: createComment({ id: "own", authorId: "user-2", authorKind: "user" }) },
+      { type: "comment", data: createComment({ id: "agent", authorId: "user-2", authorKind: "agent", agentName: "Claude" }) },
+      { type: "activity", data: createActivity({ id: "agent-change", actorId: "user-2", actorKind: "agent", agentName: "Claude" }) },
+    ]);
+    await fixture.whenStable();
+
+    const avatars = fixture.debugElement.queryAll(By.directive(AvatarComponent)).map((el) => el.componentInstance as AvatarComponent);
+    expect(avatars).toHaveLength(3);
+    for (const avatar of avatars) {
+      expect(avatar.userId()).toBe("user-2");
+      expect(avatar.showPresence()).toBe(true);
+    }
+    const art = Array.from((fixture.nativeElement as HTMLElement).querySelectorAll<HTMLImageElement>("img.avatar-art"), (img) => img.src);
+    expect(new Set(art).size).toBe(1);
+  });
+
+  it("keeps API-key rows name-only and shows no online dot for people off the board", async () => {
+    const fixture = createComponentFixture(CardActivityComponent);
+    fixture.componentRef.setInput("cardId", "card-1");
+    fixture.componentRef.setInput("canEdit", false);
+    fixture.componentRef.setInput("members", [{ userId: "user-2" }]);
+    await fixture.whenStable();
+    fixture.componentInstance.feedItems.set([
+      { type: "comment", data: createComment({ id: "key", authorId: "user-2", authorKind: "apiKey", apiKeyName: "Importer" }) },
+      { type: "comment", data: createComment({ id: "guest-agent", authorId: "user-9", authorKind: "agent", agentName: "Claude" }) },
+    ]);
+    await fixture.whenStable();
+
+    const [key, guest] = fixture.debugElement.queryAll(By.directive(AvatarComponent)).map((el) => el.componentInstance as AvatarComponent);
+    expect(key!.userId()).toBeNull();
+    expect(key!.showPresence()).toBe(false);
+    expect(guest!.userId()).toBe("user-9");
+    expect(guest!.showPresence()).toBe(false);
   });
 
   it("replaces and removes realtime activity feed items by id", async () => {

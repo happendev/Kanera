@@ -289,6 +289,18 @@ describe("groupCards with includeEmptyGroups", () => {
     expect(groups.map((group) => group.label)).toEqual(["Alex"]);
   });
 
+  it("keys each person group's avatar on the person, not the label", () => {
+    // The viewer's own group reads "Me"; a name-keyed avatar would draw them as someone else.
+    const groups = groupCards([card({ id: "a" }), card({ id: "b" })], "assignee", "position", {
+      ...baseCtx,
+      currentUserId: "u1",
+      members: [member("u1", "Alex")],
+      assigneesByCard: new Map([["a", [member("u1", "Alex")]], ["b", [member("gone", "Former")]]]),
+    });
+
+    expect(groups.map((group) => [group.label, group.avatarUserId])).toEqual([["Me", "u1"], ["Unknown", "gone"]]);
+  });
+
   it("emits every label and every select option, plus their empty buckets", () => {
     const labelGroups = groupCards([card({ id: "a" })], "label", "position", {
       ...baseCtx,

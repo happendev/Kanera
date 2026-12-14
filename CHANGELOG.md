@@ -26,6 +26,7 @@ All notable changes to Kanera are documented here.
 
 ### Fixed
 
+- **One avatar per person, everywhere:** comments and changes an AI agent makes for someone (marked "via Claude" or similar) now show that person's own avatar, online dot and profile card in card activity, and their avatar and online dot in notifications, including when grouped by person. People without a profile photo also get the same generated avatar in board and table group headings (including your own "Me" group), Work done, the dependency map and related cards, instead of a different one there.
 - **No overdue alert for a due date you just set in the past:** if you give a card a due date that has already passed, you no longer get an overdue notification, push or email about it. Everyone else watching the card or board, or assigned to it, is still told. A due date you set in the future still alerts you when it passes.
 - Board, board group, label and custom field names in workspace settings and onboarding can now be renamed from the keyboard: Tab to the name and press Enter or Space.
 - **No more empty space under short comments:** blank lines typed before or after a comment trimmed.

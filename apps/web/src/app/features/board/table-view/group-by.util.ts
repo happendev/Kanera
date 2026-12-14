@@ -191,7 +191,7 @@ function groupByUserField(cards: AnyCard[], field: AnyCustomField, ctx: Grouping
   const groups = orderedUserIds.map((userId) => {
     const member = memberById.get(userId);
     const group = customFieldGroup(field, userId, member?.displayName ?? UNKNOWN_PERSON, byUser.get(userId) ?? [], sortMode);
-    return { ...group, icon: null, avatarUrl: member?.avatarUrl ?? null };
+    return { ...group, icon: null, avatarUrl: member?.avatarUrl ?? null, avatarUserId: userId };
   });
   appendEmptyCustomFieldGroup(groups, field, empty, sortMode, ctx);
   return groups;
@@ -456,6 +456,7 @@ function groupByAssignee(cards: AnyCard[], ctx: GroupingContext, sortMode: SortB
       icon: null,
       color: null,
       avatarUrl: member.avatarUrl,
+      avatarUserId: member.userId,
       acceptsDrop: false,
       meta: { userId: member.userId },
       cards: sortGroupCards(byUser.get(member.userId) ?? [], sortMode),
@@ -472,6 +473,7 @@ function groupByAssignee(cards: AnyCard[], ctx: GroupingContext, sortMode: SortB
       icon: null,
       color: null,
       avatarUrl: member?.avatarUrl ?? null,
+      avatarUserId: userId,
       acceptsDrop: false,
       meta: { userId },
       cards: sortGroupCards(list, sortMode),

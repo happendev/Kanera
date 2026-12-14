@@ -336,8 +336,16 @@ export class CardActivityComponent {
       };
   }
 
+  // An agent acts through a person's OAuth grant, so authorId/actorId is that person: draw their
+  // avatar, profile and online dot exactly as for their own comments. API-key rows speak for the
+  // key (labelled with its name), not a person, so they stay name-only.
+  personAvatarId(kind: string, id: string | null): string | null {
+    return kind === "user" || kind === "agent" ? id : null;
+  }
+
   showAuthorPresence(authorKind: string, authorId: string | null): boolean {
-    return authorKind === "user" && Boolean(authorId && this.memberIds().has(authorId));
+    const personId = this.personAvatarId(authorKind, authorId);
+    return Boolean(personId && this.memberIds().has(personId));
   }
 
   copiedSystemAuthorName(comment: CommentRow): string | null {
