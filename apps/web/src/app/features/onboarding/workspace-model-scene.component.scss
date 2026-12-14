@@ -1,0 +1,554 @@
+// One loop drives everything. Every element's resting style is its finished state; the keyframes
+// below only say when and how it arrives. That keeps the layout fixed (nothing reflows, so the page
+// height never changes) and lets reduced motion show the finished picture by dropping animation.
+//
+// Beats, as a share of the loop:
+//    3–13%  three standalone boards arrive, each with its own setup docked on it
+//   14–24%  the lists that differ between them pulse: they have drifted apart
+//   20–35%  a workspace draws in around them; the three setups merge into one shared setup, the
+//           boards drop to their row and their lists come into line with it
+//   45–62%  a new list pops into the shared setup and lands on every board together
+//   66–91%  the same list lights up on every board and a cross-board count appears
+//   95–100% the whole scene fades and starts over
+
+:host {
+  display: block;
+  width: 100%;
+}
+
+.wms {
+  // Long enough to read each caption; the beats above are tuned to this length.
+  --wms-loop: 24s;
+  // Easing for things that travel between two resting places.
+  --wms-travel: cubic-bezier(.6, 0, .25, 1);
+
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+}
+
+.wms-svg {
+  display: block;
+  width: min(100%, 560px);
+  height: auto;
+  aspect-ratio: 600 / 330;
+  overflow: visible;
+  font-family: inherit;
+}
+
+%loop {
+  animation-duration: var(--wms-loop);
+  animation-iteration-count: infinite;
+  animation-fill-mode: both;
+  animation-timing-function: linear;
+}
+
+// Centre-origin transforms on SVG shapes.
+%self-origin {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.wms-scene {
+  @extend %loop;
+  animation-name: wms-scene;
+}
+
+// The cards stagger with animation-delay, which shifts their whole loop: they wrap back to their
+// hidden start up to ~270ms after everything else does. The scene stays hidden for the first 3%
+// (720ms) so that wrap happens out of sight; otherwise late cards flash their end-of-loop state as
+// the next loop fades in. Keep this longer than the largest delay.
+@keyframes wms-scene {
+  0%, 3% { opacity: 0; }
+  3.5%, 95% { opacity: 1; }
+  100% { opacity: 0; }
+}
+
+// ─── Workspace frame and heading ─────────────────────────────────────────────
+
+.wms-frame-fill {
+  fill: color-mix(in srgb, var(--accent) 5%, var(--surface));
+
+  @extend %loop;
+  animation-name: wms-frame-fill;
+}
+
+.wms-frame-line {
+  fill: none;
+  stroke: color-mix(in srgb, var(--accent) 38%, var(--border));
+  stroke-width: 1.25;
+  stroke-dasharray: 1;
+
+  @extend %loop;
+  animation-name: wms-frame-line;
+}
+
+@keyframes wms-frame-fill {
+  0%, 24% { opacity: 0; }
+  30%, 100% { opacity: 1; }
+}
+
+@keyframes wms-frame-line {
+  0%, 20% { stroke-dashoffset: 1; animation-timing-function: var(--wms-travel); }
+  27%, 100% { stroke-dashoffset: 0; }
+}
+
+.wms-head {
+  @extend %loop;
+  animation-name: wms-head;
+}
+
+@keyframes wms-head {
+  0%, 24% { opacity: 0; transform: translateX(-6px); animation-timing-function: var(--ease-out); }
+  29%, 100% { opacity: 1; transform: none; }
+}
+
+.wms-head-tile {
+  fill: var(--surface);
+  stroke: color-mix(in srgb, var(--accent) 34%, var(--border));
+}
+
+.wms-glyph {
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 2;
+}
+
+.wms-head-glyph {
+  stroke: var(--accent);
+}
+
+.wms-head-text {
+  fill: var(--text);
+  font-size: 17px;
+  font-weight: 700;
+}
+
+// ─── Cross-board report ──────────────────────────────────────────────────────
+
+.wms-report {
+  @extend %self-origin;
+  @extend %loop;
+  animation-name: wms-report;
+}
+
+@keyframes wms-report {
+  0%, 67% { opacity: 0; transform: scale(.85); animation-timing-function: var(--spring); }
+  70%, 89% { opacity: 1; transform: none; }
+  92%, 100% { opacity: 0; transform: none; }
+}
+
+.wms-report-bg {
+  fill: var(--surface);
+  stroke: color-mix(in srgb, var(--color-blue) 55%, var(--border));
+}
+
+.wms-report-glyph {
+  stroke: var(--color-blue);
+}
+
+.wms-report-swatch {
+  fill: var(--color-blue);
+}
+
+.wms-report-count {
+  fill: var(--text);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+// ─── Connectors and pulses ───────────────────────────────────────────────────
+
+.wms-stem {
+  fill: none;
+  stroke: color-mix(in srgb, var(--accent) 45%, var(--border));
+  stroke-dasharray: 1;
+  stroke-linecap: round;
+  stroke-width: 2;
+
+  @extend %loop;
+  animation-name: wms-stem;
+}
+
+// Draws while the boards drop out from under their setups, so board and setup stay joined.
+@keyframes wms-stem {
+  0%, 29% { stroke-dashoffset: 1; animation-timing-function: var(--wms-travel); }
+  35%, 100% { stroke-dashoffset: 0; }
+}
+
+.wms-pulse {
+  fill: var(--color-amber);
+  opacity: 0;
+  filter: drop-shadow(0 0 4px color-mix(in srgb, var(--color-amber) 70%, transparent));
+
+  @extend %loop;
+}
+
+// Pulses ride the connector paths: down 23, across 180, down 23 (segment lengths set the stops).
+.wms-pulse-a { animation-name: wms-pulse-a; }
+.wms-pulse-b { animation-name: wms-pulse-b; }
+.wms-pulse-c { animation-name: wms-pulse-c; }
+
+@keyframes wms-pulse-a {
+  0%, 50% { opacity: 0; transform: translate(300px, 112px); }
+  50.4% { opacity: 1; transform: translate(300px, 114px); }
+  53% { opacity: 1; transform: translate(300px, 160px); }
+  53.8%, 100% { opacity: 0; transform: translate(300px, 160px); }
+}
+
+@keyframes wms-pulse-b {
+  0%, 50% { opacity: 0; transform: translate(300px, 112px); }
+  50.4% { opacity: 1; transform: translate(300px, 114px); }
+  50.8% { transform: translate(300px, 137px); }
+  52.6% { transform: translate(120px, 137px); }
+  53% { opacity: 1; transform: translate(120px, 160px); }
+  53.8%, 100% { opacity: 0; transform: translate(120px, 160px); }
+}
+
+@keyframes wms-pulse-c {
+  0%, 50% { opacity: 0; transform: translate(300px, 112px); }
+  50.4% { opacity: 1; transform: translate(300px, 114px); }
+  50.8% { transform: translate(300px, 137px); }
+  52.6% { transform: translate(480px, 137px); }
+  53% { opacity: 1; transform: translate(480px, 160px); }
+  53.8%, 100% { opacity: 0; transform: translate(480px, 160px); }
+}
+
+// ─── Setups: each board's own, then the shared one ───────────────────────────
+
+.wms-bar {
+  // Scale about the bar itself (its centre in SVG units), not the group's box, which also holds
+  // the hidden label and would shift the docking point with it.
+  transform-box: view-box;
+  transform-origin: 300px 90px;
+
+  @extend %loop;
+  animation-name: wms-bar;
+}
+
+// Starts as board A's own setup: board-width (0.6 × 260) and docked 6 units above the board's
+// raised top (112), exactly like B's and C's. Then it grows into the workspace's shared setup
+// while the boards drop to their row.
+@keyframes wms-bar {
+  0%, 4% { opacity: 0; transform: translateY(-5px) scale(.6); animation-timing-function: var(--ease-out); }
+  8%, 27% { opacity: 1; transform: translateY(3px) scale(.6); animation-timing-function: var(--wms-travel); }
+  34%, 100% { opacity: 1; transform: none; }
+}
+
+.wms-bar-label {
+  fill: var(--text-muted);
+  font-size: 12px;
+  font-weight: 600;
+
+  @extend %loop;
+  animation-name: wms-bar-label;
+}
+
+@keyframes wms-bar-label {
+  0%, 31% { opacity: 0; }
+  35%, 100% { opacity: 1; }
+}
+
+.wms-bar-bg {
+  fill: var(--surface);
+  stroke: var(--border);
+  filter: drop-shadow(0 1px 2px rgb(0 0 0 / .08));
+}
+
+.wms-bar-divider {
+  stroke: var(--divider, var(--border));
+  stroke-width: 1;
+}
+
+.wms-bar-glyph {
+  stroke: var(--accent);
+}
+
+// B's and C's own setups: on screen only while the boards stand alone, then they fly into the
+// shared setup (180 units to the centre) as the workspace takes over.
+.wms-own {
+  opacity: 0;
+
+  @extend %loop;
+}
+
+.wms-own-b { animation-name: wms-own-b; }
+.wms-own-c { animation-name: wms-own-c; }
+
+@keyframes wms-own-b {
+  0%, 3% { opacity: 0; transform: translateY(-5px); animation-timing-function: var(--ease-out); }
+  7%, 26% { opacity: 1; transform: none; animation-timing-function: var(--wms-travel); }
+  31% { opacity: .6; }
+  32%, 100% { opacity: 0; transform: translate(180px, -6px); }
+}
+
+@keyframes wms-own-c {
+  0%, 5% { opacity: 0; transform: translateY(-5px); animation-timing-function: var(--ease-out); }
+  9%, 26% { opacity: 1; transform: none; animation-timing-function: var(--wms-travel); }
+  31% { opacity: .6; }
+  32%, 100% { opacity: 0; transform: translate(-180px, -6px); }
+}
+
+// The lists that differ between the standalone boards pulse twice, in their setups and on the
+// boards themselves.
+.wms-swatch.is-drift {
+  @extend %self-origin;
+  @extend %loop;
+  animation-name: wms-drift;
+}
+
+@keyframes wms-drift {
+  0%, 14% { transform: none; animation-timing-function: var(--ease-out); }
+  16% { transform: scale(1.35); }
+  18% { transform: none; }
+  20% { transform: scale(1.35); }
+  22%, 100% { transform: none; }
+}
+
+.wms-swatch.is-added {
+  @extend %self-origin;
+  @extend %loop;
+  animation-name: wms-swatch-new;
+}
+
+@keyframes wms-swatch-new {
+  0%, 46% { opacity: 0; transform: scale(.2); animation-timing-function: var(--spring); }
+  48.5% { opacity: 1; transform: scale(1.25); }
+  50%, 100% { opacity: 1; transform: none; }
+}
+
+// ─── Boards ──────────────────────────────────────────────────────────────────
+
+.wms-board {
+  @extend %self-origin;
+  @extend %loop;
+}
+
+.wms-board-b { animation-name: wms-board-b; }
+.wms-board-a { animation-name: wms-board-a; }
+.wms-board-c { animation-name: wms-board-c; }
+
+// The boards start 48 units up, so the standalone boards and their setups sit in the middle of
+// the stage rather than under a workspace that hasn't drawn yet, then drop to their row as the
+// workspace takes the setup. Each has its own keyframes rather than an animation-delay, so the
+// stagger can't leak across the loop boundary.
+@keyframes wms-board-b {
+  0%, 3% { opacity: 0; transform: translateY(-38px); animation-timing-function: var(--ease-out); }
+  7%, 27% { opacity: 1; transform: translateY(-48px); animation-timing-function: var(--wms-travel); }
+  34%, 100% { opacity: 1; transform: none; }
+}
+
+@keyframes wms-board-a {
+  0%, 4% { opacity: 0; transform: translateY(-38px); animation-timing-function: var(--ease-out); }
+  8%, 27% { opacity: 1; transform: translateY(-48px); animation-timing-function: var(--wms-travel); }
+  34%, 100% { opacity: 1; transform: none; }
+}
+
+@keyframes wms-board-c {
+  0%, 5% { opacity: 0; transform: translateY(-38px); animation-timing-function: var(--ease-out); }
+  9%, 27% { opacity: 1; transform: translateY(-48px); animation-timing-function: var(--wms-travel); }
+  34%, 100% { opacity: 1; transform: none; }
+}
+
+.wms-board-bg {
+  fill: var(--surface);
+  stroke: var(--border);
+  filter: drop-shadow(0 1px 3px rgb(0 0 0 / .08));
+}
+
+.wms-board-tile {
+  fill: color-mix(in srgb, var(--board-color) 18%, transparent);
+}
+
+.wms-board-glyph {
+  stroke: var(--board-color);
+}
+
+.wms-board-name {
+  fill: var(--text);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.wms-col-bg {
+  fill: color-mix(in srgb, var(--text) 5%, var(--surface));
+}
+
+// A drifted list wears the board's own colour until the shared setup lands, pulsing with its
+// swatch while the drift is pointed out.
+.wms-col-bar.is-drift {
+  @extend %self-origin;
+  @extend %loop;
+  animation-name: wms-col-drift;
+}
+
+@keyframes wms-col-drift {
+  0%, 14% { fill: var(--own); transform: none; animation-timing-function: var(--ease-out); }
+  16% { transform: scaleY(2.2); }
+  18% { transform: none; }
+  20% { transform: scaleY(2.2); }
+  22%, 29% { fill: var(--own); transform: none; }
+  33%, 100% { fill: var(--shared); transform: none; }
+}
+
+// Three lists fill the board until the fourth lands, then make room for it. The scale is the
+// three-list column width over the four-list one: (142 / 3 - 6) / 29.5.
+.wms-col:not(.is-added) {
+  transform-box: fill-box;
+  transform-origin: left center;
+
+  @extend %loop;
+  animation-name: wms-col-squeeze;
+}
+
+@keyframes wms-col-squeeze {
+  0%, 53% {
+    transform: translateX(calc(var(--dx) * 1px)) scaleX(1.401);
+    animation-timing-function: cubic-bezier(.2, .8, .2, 1);
+  }
+  57%, 100% { transform: none; }
+}
+
+// The new list's column grows down from its header on every board at once.
+.wms-col.is-added {
+  transform-box: fill-box;
+  transform-origin: top;
+
+  @extend %loop;
+  animation-name: wms-col-new;
+}
+
+@keyframes wms-col-new {
+  0%, 53% { opacity: 0; transform: scaleY(0); animation-timing-function: cubic-bezier(.2, .8, .2, 1); }
+  53.7% { opacity: 1; }
+  57%, 100% { opacity: 1; transform: none; }
+}
+
+.wms-card {
+  // Cards read as raised tiles on the column in both themes.
+  fill: color-mix(in srgb, var(--text) 16%, var(--surface));
+
+  @extend %loop;
+  animation-name: wms-card;
+  animation-delay: calc(var(--i, 0) * 90ms);
+}
+
+@keyframes wms-card {
+  0%, 8% { opacity: 0; transform: translateY(-5px); animation-timing-function: var(--ease-out); }
+  11%, 100% { opacity: 1; transform: none; }
+}
+
+// Each board flashes as the new list lands, all three together.
+.wms-ping {
+  fill: none;
+  stroke: var(--color-amber);
+  stroke-width: 2;
+  opacity: 0;
+
+  @extend %self-origin;
+  @extend %loop;
+  animation-name: wms-ping;
+}
+
+@keyframes wms-ping {
+  0%, 54% { opacity: 0; transform: none; }
+  55% { opacity: .9; transform: none; animation-timing-function: var(--ease-out); }
+  60%, 100% { opacity: 0; transform: scale(1.06); }
+}
+
+// The same list picked out on every board for the cross-board count. It sits at the four-list
+// position, which the columns have reached by this beat.
+.wms-lens {
+  fill: color-mix(in srgb, var(--color-blue) 16%, transparent);
+  stroke: var(--color-blue);
+  stroke-width: 1.5;
+
+  @extend %loop;
+  animation-name: wms-lens;
+}
+
+@keyframes wms-lens {
+  0%, 66% { opacity: 0; }
+  68.5%, 89% { opacity: 1; }
+  92%, 100% { opacity: 0; }
+}
+
+// ─── Captions ────────────────────────────────────────────────────────────────
+
+.wms-captions {
+  display: grid;
+  max-width: 460px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.wms-caption {
+  grid-area: 1 / 1;
+  color: var(--text);
+  font-size: var(--text-base);
+  font-weight: 500;
+  line-height: 1.5;
+  text-align: center;
+  opacity: 0;
+
+  @extend %loop;
+}
+
+// The finished picture's caption, for reduced motion.
+.wms-caption-4 {
+  opacity: 1;
+}
+
+.wms-caption-0 { animation-name: wms-caption-0; }
+.wms-caption-1 { animation-name: wms-caption-1; }
+.wms-caption-2 { animation-name: wms-caption-2; }
+.wms-caption-3 { animation-name: wms-caption-3; }
+.wms-caption-4 { animation-name: wms-caption-4; }
+
+@keyframes wms-caption-0 {
+  0%, 3% { opacity: 0; transform: translateY(4px); }
+  5%, 12.5% { opacity: 1; transform: none; }
+  13.5%, 100% { opacity: 0; transform: translateY(-4px); }
+}
+
+@keyframes wms-caption-1 {
+  0%, 13.5% { opacity: 0; transform: translateY(4px); }
+  14.5%, 23.5% { opacity: 1; transform: none; }
+  24.5%, 100% { opacity: 0; transform: translateY(-4px); }
+}
+
+@keyframes wms-caption-2 {
+  0%, 24.5% { opacity: 0; transform: translateY(4px); }
+  25.5%, 43% { opacity: 1; transform: none; }
+  44%, 100% { opacity: 0; transform: translateY(-4px); }
+}
+
+@keyframes wms-caption-3 {
+  0%, 44% { opacity: 0; transform: translateY(4px); }
+  45%, 64% { opacity: 1; transform: none; }
+  65%, 100% { opacity: 0; transform: translateY(-4px); }
+}
+
+@keyframes wms-caption-4 {
+  0%, 65% { opacity: 0; transform: translateY(4px); }
+  66%, 93% { opacity: 1; transform: none; }
+  95%, 100% { opacity: 0; }
+}
+
+// On a phone the drawing renders at about half size, where its small labels stop being legible;
+// the captions carry the words there.
+@media (max-width: 480px) {
+  .wms-board-name,
+  .wms-bar-label {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .wms * {
+    animation: none !important;
+  }
+}

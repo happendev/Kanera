@@ -225,34 +225,9 @@
       <p i18n>Group similar work into one workspace, such as a team, department, or client group. Every board inside it uses the same lists, custom fields, automations and labels, so the process stays consistent.</p>
     </div>
 
-    <!-- One quiet diagram: workspace → shared setup → boards. The point is the
-         shape (setup lives on the workspace, boards inherit it), not the detail. -->
+    <!-- Animated explainer: a board on its own, then a workspace holding one setup for every board. -->
     <section class="ob-model" aria-label="How Kanera workspaces work" i18n-aria-label>
-      <div class="ob-model-workspace">
-        <div class="ob-model-workspace-head">
-          <i aria-hidden="true" class="ti ti-building"></i>
-          <span i18n="Diagram heading: a workspace">Workspace</span>
-        </div>
-        <div class="ob-model-shared">
-          <span class="ob-model-shared-label" i18n="Diagram label: setup shared by every board in a workspace">Shared setup</span>
-          <div class="ob-model-shared-chips">
-            <span><i aria-hidden="true" class="ti ti-list"></i> <ng-container i18n="Diagram chip">Lists</ng-container></span>
-            <span><i aria-hidden="true" class="ti ti-forms"></i> <ng-container i18n="Diagram chip">Custom fields</ng-container></span>
-            <span><i aria-hidden="true" class="ti ti-tags"></i> <ng-container i18n="Diagram chip">Labels</ng-container></span>
-            <span><i aria-hidden="true" class="ti ti-bolt"></i> <ng-container i18n="Diagram chip">Automations</ng-container></span>
-          </div>
-        </div>
-      </div>
-
-      <div class="ob-model-connector" aria-hidden="true"></div>
-
-      <div class="ob-model-boards">
-        <div class="ob-model-board"><i aria-hidden="true" class="ti ti-layout-kanban"></i> <ng-container i18n="Example board name in a diagram">Client A</ng-container></div>
-        <div class="ob-model-board"><i aria-hidden="true" class="ti ti-layout-kanban"></i> <ng-container i18n="Example board name in a diagram">Client B</ng-container></div>
-        <div class="ob-model-board is-ghost"><i aria-hidden="true" class="ti ti-plus"></i> <ng-container i18n="Diagram: placeholder for another board">New board</ng-container></div>
-      </div>
-
-      <p class="ob-model-note" i18n>Because every board matches, you can see assigned work, filter, and report across the whole workspace at once.</p>
+      <k-workspace-model-scene />
     </section>
 
     <div class="ob-footer">

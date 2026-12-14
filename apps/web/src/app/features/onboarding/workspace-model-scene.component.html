@@ -1,0 +1,130 @@
+<div class="wms">
+  <!-- Decorative drawing; the captions below tell the same story as text. Glyphs are Tabler
+       outline paths (building, layout-kanban, forms, tag, bolt, chart-bar), drawn inline so they
+       can move with the SVG. -->
+  <svg class="wms-svg" viewBox="0 0 600 330" aria-hidden="true" focusable="false">
+    <!-- Field, label and automation glyphs, as they sit in the shared-setup bar. -->
+    <ng-template #setupGlyphs>
+      <svg:path class="wms-bar-divider" d="M338 80 V100" />
+      <svg:g class="wms-glyph wms-bar-glyph" transform="translate(350 81) scale(.75)">
+        <svg:path d="M12 3a3 3 0 0 0 -3 3v12a3 3 0 0 0 3 3" /><svg:path d="M6 3a3 3 0 0 1 3 3v12a3 3 0 0 1 -3 3" />
+        <svg:path d="M13 7h7a1 1 0 0 1 1 1v8a1 1 0 0 1 -1 1h-7" /><svg:path d="M5 7h-1a1 1 0 0 0 -1 1v8a1 1 0 0 0 1 1h1" />
+        <svg:path d="M17 12h.01" /><svg:path d="M13 12h.01" />
+      </svg:g>
+      <svg:g class="wms-glyph wms-bar-glyph" transform="translate(377 81) scale(.75)">
+        <svg:path d="M6.5 7.5a1 1 0 1 0 2 0a1 1 0 1 0 -2 0" />
+        <svg:path d="M3 6v5.172a2 2 0 0 0 .586 1.414l7.71 7.71a2.41 2.41 0 0 0 3.408 0l5.592 -5.592a2.41 2.41 0 0 0 0 -3.408l-7.71 -7.71a2 2 0 0 0 -1.414 -.586h-5.172a3 3 0 0 0 -3 3" />
+      </svg:g>
+      <svg:g class="wms-glyph wms-bar-glyph" transform="translate(404 81) scale(.75)">
+        <svg:path d="M13 3l0 7l6 0l-8 11l0 -7l-6 0l8 -11" />
+      </svg:g>
+    </ng-template>
+
+    <g class="wms-scene">
+      <!-- Workspace frame: fill and outline draw in around the standalone boards. -->
+      <rect class="wms-frame-fill" x="12" y="10" width="576" height="310" rx="16" />
+      <rect class="wms-frame-line" x="12" y="10" width="576" height="310" rx="16" pathLength="1" />
+
+      <g class="wms-head">
+        <rect class="wms-head-tile" x="28" y="22" width="26" height="26" rx="7" />
+        <g class="wms-glyph wms-head-glyph" transform="translate(32 26) scale(.75)">
+          <path d="M3 21l18 0" /><path d="M9 8l1 0" /><path d="M9 12l1 0" /><path d="M9 16l1 0" />
+          <path d="M14 8l1 0" /><path d="M14 12l1 0" /><path d="M14 16l1 0" />
+          <path d="M5 21v-16a2 2 0 0 1 2 -2h10a2 2 0 0 1 2 2v16" />
+        </g>
+        <text class="wms-head-text" x="64" y="41" i18n="Diagram heading: a workspace">Workspace</text>
+      </g>
+
+      <!-- Cross-board count for the highlighted list: its cards on every board, added up. -->
+      <g class="wms-report">
+        <rect class="wms-report-bg" x="494" y="23" width="78" height="24" rx="12" />
+        <g class="wms-glyph wms-report-glyph" transform="translate(504 29) scale(.5)">
+          <path d="M3 13a1 1 0 0 1 1 -1h4a1 1 0 0 1 1 1v6a1 1 0 0 1 -1 1h-4a1 1 0 0 1 -1 -1l0 -6" />
+          <path d="M15 9a1 1 0 0 1 1 -1h4a1 1 0 0 1 1 1v10a1 1 0 0 1 -1 1h-4a1 1 0 0 1 -1 -1l0 -10" />
+          <path d="M9 5a1 1 0 0 1 1 -1h4a1 1 0 0 1 1 1v14a1 1 0 0 1 -1 1h-4a1 1 0 0 1 -1 -1l0 -14" />
+          <path d="M4 20h14" />
+        </g>
+        <rect class="wms-report-swatch" x="523" y="31" width="20" height="8" rx="4" />
+        <text class="wms-report-count" x="551" y="40">{{ reportCount }}</text>
+      </g>
+
+      <!-- Connectors from the shared setup down to each board; they draw as the boards drop away
+           from the setups they started with. -->
+      <path class="wms-stem" d="M300 112 V160" pathLength="1" />
+      <path class="wms-stem" d="M300 112 V130 Q300 137 293 137 H127 Q120 137 120 144 V160" pathLength="1" />
+      <path class="wms-stem" d="M300 112 V130 Q300 137 307 137 H473 Q480 137 480 144 V160" pathLength="1" />
+
+      @for (board of boards; track board.key) {
+      <g [attr.transform]="'translate(' + board.x + ' 160)'">
+        <g class="wms-board" [class]="'wms-board-' + board.key">
+          <rect class="wms-ping" x="-4" y="-4" width="168" height="158" rx="13" />
+          <rect class="wms-board-bg" x="0" y="0" width="160" height="150" rx="10" />
+          <rect class="wms-board-tile" x="12" y="12" width="20" height="20" rx="5.5" [style.--board-color]="board.color" />
+          <g class="wms-glyph wms-board-glyph" transform="translate(16 16) scale(.5)" [style.--board-color]="board.color">
+            <path d="M4 4l6 0" /><path d="M14 4l6 0" />
+            <path d="M4 10a2 2 0 0 1 2 -2h2a2 2 0 0 1 2 2v8a2 2 0 0 1 -2 2h-2a2 2 0 0 1 -2 -2l0 -8" />
+            <path d="M14 10a2 2 0 0 1 2 -2h2a2 2 0 0 1 2 2v2a2 2 0 0 1 -2 2h-2a2 2 0 0 1 -2 -2l0 -2" />
+          </g>
+          <text class="wms-board-name" x="40" y="27">{{ board.name }}</text>
+
+          @for (list of lists; track $index; let col = $index) {
+          <g class="wms-col" [class.is-added]="list.added" [style.--dx]="list.dx">
+            <rect class="wms-col-bg" [attr.x]="list.x" y="42" width="29.5" height="96" rx="5" />
+            <rect class="wms-col-bar" [class.is-drift]="drifted(board, col)" [attr.x]="list.x" y="42" width="29.5" height="3" rx="1.5"
+              [style.fill]="list.color" [style.--own]="board.ownColors[col] ?? list.color" [style.--shared]="list.color" />
+            @for (slot of cardSlots; track slot) {
+            @if (slot < board.cards[col]) {
+            <rect class="wms-card" [attr.x]="list.x + 3.5" [attr.y]="51 + slot * 17" width="22.5" height="12" rx="3" [style.--i]="col + slot" />
+            }
+            }
+          </g>
+          }
+
+          <!-- The same list on every board, picked out for the cross-board count. -->
+          <rect class="wms-lens" [attr.x]="lists[1].x" y="42" width="29.5" height="96" rx="5" />
+        </g>
+      </g>
+      }
+
+      <!-- B's and C's own setups, docked on their boards while they stand alone. They are drawn
+           as the shared bar at the same docked size, so all three read as one kind of thing,
+           and fly into the shared bar when the workspace takes over. -->
+      @for (board of ownBarBoards; track board.key) {
+      <g [attr.transform]="'translate(' + (board.x - 220) + ' 0)'">
+        <g class="wms-own" [class]="'wms-own-' + board.key">
+          <g transform="translate(300 93) scale(.6) translate(-300 -90)">
+            <rect class="wms-bar-bg" x="170" y="68" width="260" height="44" rx="12" />
+            @for (color of board.ownColors; track $index; let i = $index) {
+            <rect class="wms-swatch" [class.is-drift]="drifted(board, i)" [attr.x]="swatchX(i)" y="85" width="28" height="10" rx="5" [style.fill]="color" />
+            }
+            <ng-container [ngTemplateOutlet]="setupGlyphs" />
+          </g>
+        </g>
+      </g>
+      }
+
+      <!-- The setup: board A's own at first, then the workspace's shared setup for every board. -->
+      <g class="wms-bar">
+        <text class="wms-bar-label" x="300" y="58" text-anchor="middle" i18n="Diagram label: setup shared by every board in a workspace">Shared setup</text>
+        <rect class="wms-bar-bg" x="170" y="68" width="260" height="44" rx="12" />
+        @for (list of lists; track $index; let i = $index) {
+        <rect class="wms-swatch" [class.is-added]="list.added" [attr.x]="swatchX(i)" y="85" width="28" height="10" rx="5" [style.fill]="list.color" />
+        }
+        <ng-container [ngTemplateOutlet]="setupGlyphs" />
+      </g>
+
+      <!-- Pulses carrying the new list down every connector at once. -->
+      <circle class="wms-pulse wms-pulse-a" r="4" />
+      <circle class="wms-pulse wms-pulse-b" r="4" />
+      <circle class="wms-pulse wms-pulse-c" r="4" />
+    </g>
+  </svg>
+
+  <!-- All captions share one grid cell, so the block keeps the tallest caption's height and the
+       page never shifts as they take turns. -->
+  <ol class="wms-captions">
+    @for (caption of captions; track $index) {
+    <li class="wms-caption" [class]="'wms-caption-' + $index">{{ caption }}</li>
+    }
+  </ol>
+</div>

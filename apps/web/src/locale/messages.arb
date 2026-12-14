@@ -7000,6 +7000,7 @@
       "src/app/features/home/home.page.html",
       "src/app/features/notifications/notifications-panel.component.ts",
       "src/app/features/onboarding/onboarding.page.html",
+      "src/app/features/onboarding/workspace-model-scene.component.html",
       "src/app/features/share-target/share-target.page.html",
       "src/app/features/workspace-settings/api/api.page.html",
       "src/app/features/workspace-settings/automations/automation-presentation.util.ts",
@@ -19480,8 +19481,7 @@
     "description": "Getting started step button",
     "x-files": [
       "src/app/features/home/getting-started.component.ts",
-      "src/app/features/home/home.page.html",
-      "src/app/features/onboarding/onboarding.page.html"
+      "src/app/features/home/home.page.html"
     ]
   },
   "6792733980959743509": "Create an automation",
@@ -23026,41 +23026,6 @@
       "src/app/features/onboarding/onboarding.page.html"
     ]
   },
-  "4817199149567479454": "Shared setup",
-  "@4817199149567479454": {
-    "description": "Diagram label: setup shared by every board in a workspace",
-    "x-files": [
-      "src/app/features/onboarding/onboarding.page.html"
-    ]
-  },
-  "6112696339048270378": "Automations",
-  "@6112696339048270378": {
-    "description": "Diagram chip",
-    "x-files": [
-      "src/app/features/onboarding/onboarding.page.html",
-      "src/app/features/workspace-settings/workspace-settings.types.ts"
-    ]
-  },
-  "7518038165835271883": "Client A",
-  "@7518038165835271883": {
-    "description": "Example board name in a diagram",
-    "x-files": [
-      "src/app/features/onboarding/onboarding.page.html"
-    ]
-  },
-  "3082229683210801181": "Client B",
-  "@3082229683210801181": {
-    "description": "Example board name in a diagram",
-    "x-files": [
-      "src/app/features/onboarding/onboarding.page.html"
-    ]
-  },
-  "808990479062215855": "Because every board matches, you can see assigned work, filter, and report across the whole workspace at once.",
-  "@808990479062215855": {
-    "x-files": [
-      "src/app/features/onboarding/onboarding.page.html"
-    ]
-  },
   "4318280465526191501": "What type of work are you doing?",
   "@4318280465526191501": {
     "x-files": [
@@ -23481,6 +23446,69 @@
     "x-files": [
       "src/app/features/onboarding/onboarding.page.ts",
       "src/app/features/workspace-settings/fields/fields.page.ts"
+    ]
+  },
+  "4817199149567479454": "Shared setup",
+  "@4817199149567479454": {
+    "description": "Diagram label: setup shared by every board in a workspace",
+    "x-files": [
+      "src/app/features/onboarding/workspace-model-scene.component.html"
+    ]
+  },
+  "3082229683210801181": "Client B",
+  "@3082229683210801181": {
+    "description": "Example board name in a diagram",
+    "x-files": [
+      "src/app/features/onboarding/workspace-model-scene.component.ts"
+    ]
+  },
+  "7518038165835271883": "Client A",
+  "@7518038165835271883": {
+    "description": "Example board name in a diagram",
+    "x-files": [
+      "src/app/features/onboarding/workspace-model-scene.component.ts"
+    ]
+  },
+  "6475452558001638601": "Client C",
+  "@6475452558001638601": {
+    "description": "Example board name in a diagram",
+    "x-files": [
+      "src/app/features/onboarding/workspace-model-scene.component.ts"
+    ]
+  },
+  "2349935927679209227": "A board on its own keeps its own lists, fields and labels.",
+  "@2349935927679209227": {
+    "description": "Onboarding animation caption, step 1 of 5",
+    "x-files": [
+      "src/app/features/onboarding/workspace-model-scene.component.ts"
+    ]
+  },
+  "6086645746372338604": "Set up separately, boards drift apart and are hard to compare.",
+  "@6086645746372338604": {
+    "description": "Onboarding animation caption, step 2 of 5",
+    "x-files": [
+      "src/app/features/onboarding/workspace-model-scene.component.ts"
+    ]
+  },
+  "5175825053679269302": "A workspace gives all its boards one shared setup.",
+  "@5175825053679269302": {
+    "description": "Onboarding animation caption, step 3 of 5",
+    "x-files": [
+      "src/app/features/onboarding/workspace-model-scene.component.ts"
+    ]
+  },
+  "1608432485996763732": "Change the setup once and every board updates together.",
+  "@1608432485996763732": {
+    "description": "Onboarding animation caption, step 4 of 5",
+    "x-files": [
+      "src/app/features/onboarding/workspace-model-scene.component.ts"
+    ]
+  },
+  "5541699126646563151": "Because every board matches, you can filter and report across all of them.",
+  "@5541699126646563151": {
+    "description": "Onboarding animation caption, step 5 of 5",
+    "x-files": [
+      "src/app/features/onboarding/workspace-model-scene.component.ts"
     ]
   },
   "3695559523905300854": "{$START_TAG_STRONG}{$COUNT}{$CLOSE_TAG_STRONG} due soon",
@@ -29848,6 +29876,13 @@
   },
   "3188389494264426470": "Custom Fields",
   "@3188389494264426470": {
+    "description": "Workspace settings tab",
+    "x-files": [
+      "src/app/features/workspace-settings/workspace-settings.types.ts"
+    ]
+  },
+  "6112696339048270378": "Automations",
+  "@6112696339048270378": {
     "description": "Workspace settings tab",
     "x-files": [
       "src/app/features/workspace-settings/workspace-settings.types.ts"
