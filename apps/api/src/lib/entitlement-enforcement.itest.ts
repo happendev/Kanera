@@ -8,18 +8,12 @@ import { db } from "../db.js";
 import { env } from "../env.js";
 import { buildPublicApiServer } from "../public-api-server.js";
 import { buildIntegrationServer, testUploadsDir } from "../test/integration.js";
+import { signupOwner } from "../test/api-fixtures.js";
 
-type SignupResponse = { accessToken: string; user: { id: string; clientId: string } };
 type App = Awaited<ReturnType<typeof buildIntegrationServer>>;
 
 async function signupOrg(app: App, name: string) {
-  const res = await app.inject({
-    method: "POST",
-    url: "/auth/signup",
-    payload: { orgName: name, email: `owner-${randomUUID()}@example.com`, password: "Abc12345", displayName: "Owner" },
-  });
-  assert.equal(res.statusCode, 200);
-  return res.json<SignupResponse>();
+  return signupOwner(app, { orgName: name, email: `owner-${randomUUID()}@example.com` });
 }
 
 // Sets billing directly (not via convertClientPlan), so it does NOT revoke keys or disable webhooks.

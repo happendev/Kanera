@@ -1,20 +1,5 @@
 import { expect, type Locator, type Page } from "@playwright/test";
-import { TEST_PASSWORD, webOrigin } from "./env";
-
-/**
- * Creates a brand-new account and organisation through the signup form and stops at onboarding.
- * Returns the email, for API calls made as that account.
- */
-export async function signUp(page: Page, name: string): Promise<string> {
-  const email = `${name.toLowerCase().replace(/[^a-z0-9]+/g, "-")}@kanera.test`;
-  await page.goto("/signup");
-  await page.locator("#dn").fill(name);
-  await page.locator("#email").fill(email);
-  await page.locator("#password").fill(TEST_PASSWORD);
-  await page.locator("form").getByRole("button", { name: "Continue" }).click();
-  await expect(page).toHaveURL(/\/onboarding/);
-  return email;
-}
+import { webOrigin } from "./env";
 
 /**
  * Onboarding closes on a "Who works on this with you?" step for organisation admins once the board

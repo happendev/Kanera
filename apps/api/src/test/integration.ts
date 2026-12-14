@@ -3,6 +3,9 @@ import type { FastifyInstance } from "fastify";
 import { rm } from "node:fs/promises";
 import "./setup.integration.js";
 import { db, pool } from "../db.js";
+import { clearUserDisplayCache } from "../lib/user-display-cache.js";
+import { clearRestrictedBoardMembersCache } from "../realtime/broadcast.js";
+import { clearBoardWorkspaceCache } from "../realtime/outbox.js";
 import { waitForNotificationFanoutForTests } from "../lib/notifications.js";
 import { closeRedis, getRedis, initRedis } from "../redis.js";
 import type { BuildServerOptions } from "../server.js";
@@ -41,6 +44,9 @@ beforeEach(async () => {
   await Promise.all(apps.splice(0).map((app) => app.close()));
   await initRedis();
   await getRedis().flushdb();
+  clearRestrictedBoardMembersCache();
+  clearBoardWorkspaceCache();
+  clearUserDisplayCache();
   await waitForNotificationFanoutForTests();
   const currentDb = await db.execute<{ current_database: string }>("select current_database()");
   if (!/^kanera_test(?:_[a-z0-9_]+)?$/.test(currentDb.rows[0]?.current_database ?? "")) {

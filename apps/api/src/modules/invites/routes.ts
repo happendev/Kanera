@@ -41,6 +41,10 @@ export async function inviteRoutes(app: FastifyInstance) {
           eq(inviteTokens.tokenHash, hashOpaqueToken(token)),
           isNull(inviteTokens.revokedAt),
           sql`(${inviteTokens.expiresAt} is null or ${inviteTokens.expiresAt} > now())`,
+          // Same organisation gate as accepting: a suspended or deleted organisation's link must
+          // not preview its name and workspaces to an anonymous holder, nor promise a join that fails.
+          isNull(clients.suspendedAt),
+          isNull(clients.deletedAt),
         ),
       )
       .limit(1);

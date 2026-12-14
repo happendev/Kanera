@@ -22,6 +22,23 @@ export async function assertExternalLinkWriteAccess(
   await assertWorkspaceAccess(auth, workspaceId, "admin");
 }
 
+/**
+ * Reading external links reveals entity ids from every board in the workspace, and workspace
+ * membership alone does not grant board access. Reads therefore need the same workspace-wide reach
+ * as writes: a workspace key (which already spans the whole workspace, so any scope may read) or a
+ * workspace admin, whose board access is materialized on every board.
+ */
+export async function assertExternalLinkReadAccess(
+  auth: AuthClaims,
+  workspaceId: string,
+) {
+  if (auth.authKind === "apiKey" && auth.apiKeyKind !== "personal") {
+    await assertWorkspaceAccess(auth, workspaceId);
+    return;
+  }
+  await assertWorkspaceAccess(auth, workspaceId, "admin");
+}
+
 export type ExternalLinkDb = Db | Parameters<Parameters<Db["transaction"]>[0]>[0];
 
 export interface ExternalLinkLookup {

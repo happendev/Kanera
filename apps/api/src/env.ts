@@ -1,4 +1,5 @@
-import { createHash, timingSafeEqual } from "node:crypto";
+import { createHash } from "node:crypto";
+import { constantTimeEqual } from "./lib/constant-time.js";
 import { z } from "zod";
 import "./load-env.js";
 
@@ -35,7 +36,7 @@ function sha256Hex(value: string) {
 function matchesSha256(value: string, expectedSha256: string) {
   const actual = Buffer.from(sha256Hex(value), "hex");
   const expected = Buffer.from(expectedSha256, "hex");
-  return actual.length === expected.length && timingSafeEqual(actual, expected);
+  return constantTimeEqual(actual, expected);
 }
 
 export function isLocalUrl(value: string) {
@@ -168,9 +169,11 @@ export function createEnvironmentSchema(options: EnvironmentSchemaOptions = {}) 
     .union([z.string(), z.boolean()])
     .transform((v) => v === true || v === "true")
     .default(false),
-  // Worker startup removes two retired LISTEN slots from this budget; API processes use it as-is.
+  // Per-process pool for the app, public API and admin processes.
   PG_POOL_MAX: z.coerce.number().int().positive().default(10),
-  WORKER_PG_POOL_MAX: z.coerce.number().int().positive().default(5),
+  // The worker's whole pool, including its one shared LISTEN session; two is the minimum that leaves
+  // room for a query beside the listener.
+  WORKER_PG_POOL_MAX: z.coerce.number().int().min(2).default(5),
   PG_IDLE_TIMEOUT_MS: z.coerce.number().int().nonnegative().default(30_000),
   PG_CONNECTION_TIMEOUT_MS: z.coerce.number().int().nonnegative().default(5_000),
   PG_STATEMENT_TIMEOUT_MS: z.coerce.number().int().nonnegative().default(30_000),
@@ -201,10 +204,10 @@ export function createEnvironmentSchema(options: EnvironmentSchemaOptions = {}) 
   REALTIME_OUTBOX_POLL_MS: z.coerce.number().int().positive().default(1_000),
   REALTIME_OUTBOX_RETENTION_DAYS: z.coerce.number().int().positive().default(30),
   // Backstop for outbox rows that never dispatch (unhealthy realtime/webhook delivery). Past this
-  // window a row is deleted regardless of dispatch status: a realtime event this old is stale (clients
-  // have long since reconnected and re-fetched current state) and the webhook side is past any retry
-  // horizon. Kept separate from the processed-row window so the "give up on stuck rows" horizon can be
-  // tuned independently; defaults equal.
+  // window a still-pending row is deleted: a realtime event this old is stale (clients have long since
+  // reconnected and re-fetched current state) and the webhook side is past any retry horizon.
+  // Processed rows are governed only by REALTIME_OUTBOX_RETENTION_DAYS. Kept separate so the "give up
+  // on stuck rows" horizon can be tuned independently; defaults equal.
   OUTBOX_STUCK_RETENTION_DAYS: z.coerce.number().int().positive().default(30),
   // Retention windows for tables that would otherwise grow unbounded for active tenants. All are
   // enforced by the daily retention-cleanup sweep; see apps/api/src/lib/retention-cleanup.ts.

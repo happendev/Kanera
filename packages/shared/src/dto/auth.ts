@@ -7,6 +7,7 @@ import { CLIENT_BILLING_STATUSES, CLIENT_PLANS } from "../schema/client.js";
 import { SIGN_IN_PROVIDERS } from "../schema/user-identity.js";
 import { GENERAL_NAME_MAX_LENGTH } from "./name-limits.js";
 import { deploymentModeSchema, kaneraEnvironmentSchema } from "./deployment.js";
+import type { Entitlements } from "./clients.js";
 
 // Why the API answered 401 UNAUTHORIZED, sent as `reason` beside `code` on the error body. Expired
 // access tokens are the routine trigger for a client's refresh-and-retry; the other reasons are
@@ -120,7 +121,10 @@ export const switchOrgBody = z.object({ clientId: z.uuid() });
 export type SwitchOrgBody = z.infer<typeof switchOrgBody>;
 
 export const mfaCode = z.string().trim().min(6).max(32);
-export const mfaChallengeBody = z.object({ challengeToken: z.string().min(1), code: mfaCode });
+// A purpose-bound challenge token is the only authority for sign-in MFA and enforced enrollment, on
+// both the tenant and admin surfaces. The challenge body (token + code) also confirms enrollment.
+export const mfaChallengeTokenBody = z.object({ challengeToken: z.string().min(1) });
+export const mfaChallengeBody = mfaChallengeTokenBody.extend({ code: mfaCode });
 // `code` is required only when the caller already has an enabled factor (replacing it).
 // Password-gated settings re-confirm the account owner with the current password. Accounts that sign
 // in only through a provider have none, so they send `emailCode` from POST /auth/me/step-up-code.
@@ -176,6 +180,8 @@ export const authResponse = z.object({
     organisations: z.array(authOrganisation),
     canCreateOrganisation: z.boolean(),
     storageUsage: storageUsageResponse,
+    // Plan limits of the active organisation; the server sends them with every session payload.
+    entitlements: z.custom<Entitlements>((value) => typeof value === "object" && value !== null),
     analyticsExcluded: z.boolean(),
     boardInviteRedirect: z.string().nullable().optional(),
   }),

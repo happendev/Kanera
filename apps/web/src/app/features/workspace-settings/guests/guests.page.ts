@@ -3,20 +3,23 @@ import { ChangeDetectionStrategy, Component, inject } from "@angular/core";
 import { AvatarComponent } from "../../../shared/avatar.component";
 import { DocsLinkComponent } from "../../../shared/docs-link.component";
 import { TooltipDirective } from "../../../shared/tooltip.directive";
-import { WorkspaceSettingsPage } from "../workspace-settings.page";
+import { WorkspaceSettingsContext } from "../workspace-settings.context";
+import { GuestsSettingsService } from "./guests-settings.service";
 
 @Component({
   selector: "k-workspace-settings-guests",
   standalone: true,
   imports: [EmptyStateComponent, AvatarComponent, DocsLinkComponent, TooltipDirective],
   changeDetection: ChangeDetectionStrategy.OnPush,
+  providers: [GuestsSettingsService],
   templateUrl: "./guests.page.html",
   styleUrl: "./guests.page.scss",
 })
 export class WorkspaceSettingsGuestsPage {
-  protected readonly settings = inject(WorkspaceSettingsPage);
+  private readonly ctx = inject(WorkspaceSettingsContext);
+  readonly settings = inject(GuestsSettingsService);
 
   constructor() {
-    this.settings.selectedTab.set("guests");
+    this.ctx.selectedTab.set("guests");
   }
 }

@@ -6,6 +6,7 @@ import {
   boardMirrors,
   boards,
   cards,
+  clientMembers,
   clients,
   externalLinks,
   lists,
@@ -70,20 +71,41 @@ export async function loadMirrorRows(mirrorIds: string[], claims: AuthClaims): P
     .leftJoin(sourceDisablers, eq(sourceDisablers.id, boardMirrors.sourceDisabledById))
     .where(inArray(boardMirrors.id, mirrorIds));
 
-  const listRows = await db
-    .select({
-      mirrorId: boardMirrorLists.mirrorId,
-      sourceListId: boardMirrorLists.sourceListId,
-      sourceListName: sourceLists.name,
-      targetListId: boardMirrorLists.targetListId,
-      targetListName: targetLists.name,
-      targetListArchivedAt: targetLists.archivedAt,
-    })
-    .from(boardMirrorLists)
-    .innerJoin(sourceLists, eq(sourceLists.id, boardMirrorLists.sourceListId))
-    .innerJoin(targetLists, eq(targetLists.id, boardMirrorLists.targetListId))
-    .where(inArray(boardMirrorLists.mirrorId, mirrorIds))
-    .orderBy(asc(sourceLists.position));
+  const workspaceIds = [...new Set(rows.flatMap((row) => [row.mirror.sourceWorkspaceId, row.mirror.targetWorkspaceId]))];
+  const [listRows, availableListRows, dirtyErrorRows, accessEntries] = await Promise.all([
+    db
+      .select({
+        mirrorId: boardMirrorLists.mirrorId,
+        sourceListId: boardMirrorLists.sourceListId,
+        sourceListName: sourceLists.name,
+        targetListId: boardMirrorLists.targetListId,
+        targetListName: targetLists.name,
+        targetListArchivedAt: targetLists.archivedAt,
+      })
+      .from(boardMirrorLists)
+      .innerJoin(sourceLists, eq(sourceLists.id, boardMirrorLists.sourceListId))
+      .innerJoin(targetLists, eq(targetLists.id, boardMirrorLists.targetListId))
+      .where(inArray(boardMirrorLists.mirrorId, mirrorIds))
+      .orderBy(asc(sourceLists.position)),
+    workspaceIds.length > 0
+      ? db
+        .select({ id: lists.id, name: lists.name, workspaceId: lists.workspaceId })
+        .from(lists)
+        .where(and(inArray(lists.workspaceId, workspaceIds), isNull(lists.archivedAt)))
+        .orderBy(asc(lists.position))
+      : [],
+    // DISTINCT ON picks only the highest-attempt / latest error per mirror rather than streaming
+    // every dirty card row into Node memory.
+    db
+      .selectDistinctOn([boardMirrorDirtyCards.mirrorId], {
+        mirrorId: boardMirrorDirtyCards.mirrorId,
+        lastError: boardMirrorDirtyCards.lastError,
+      })
+      .from(boardMirrorDirtyCards)
+      .where(and(inArray(boardMirrorDirtyCards.mirrorId, mirrorIds), isNotNull(boardMirrorDirtyCards.lastError)))
+      .orderBy(boardMirrorDirtyCards.mirrorId, desc(boardMirrorDirtyCards.attempts), desc(boardMirrorDirtyCards.updatedAt)),
+    Promise.all(rows.map(async (row) => [row.mirror.id, await resolveBoardMirrorAccess(claims, row.mirror)] as const)),
+  ]);
   const listsByMirror = new Map<string, dto.BoardMirrorListRow[]>();
   for (const row of listRows) {
     const list = listsByMirror.get(row.mirrorId) ?? [];
@@ -96,20 +118,17 @@ export async function loadMirrorRows(mirrorIds: string[], claims: AuthClaims): P
     });
     listsByMirror.set(row.mirrorId, list);
   }
-  const workspaceIds = [...new Set(rows.flatMap((row) => [row.mirror.sourceWorkspaceId, row.mirror.targetWorkspaceId]))];
-  const availableListRows = await db.select({ id: lists.id, name: lists.name, workspaceId: lists.workspaceId }).from(lists).where(and(inArray(lists.workspaceId, workspaceIds), isNull(lists.archivedAt))).orderBy(asc(lists.position));
   const availableByWorkspace = new Map<string, dto.BoardMirrorAvailableList[]>();
-  for (const list of availableListRows) availableByWorkspace.set(list.workspaceId, [...(availableByWorkspace.get(list.workspaceId) ?? []), { id: list.id, name: list.name }]);
-  const dirtyErrorRows = await db
-    .select({ mirrorId: boardMirrorDirtyCards.mirrorId, lastError: boardMirrorDirtyCards.lastError })
-    .from(boardMirrorDirtyCards)
-    .where(and(inArray(boardMirrorDirtyCards.mirrorId, mirrorIds), isNotNull(boardMirrorDirtyCards.lastError)))
-    .orderBy(desc(boardMirrorDirtyCards.attempts), desc(boardMirrorDirtyCards.updatedAt));
+  for (const list of availableListRows) {
+    const arr = availableByWorkspace.get(list.workspaceId) ?? [];
+    arr.push({ id: list.id, name: list.name });
+    availableByWorkspace.set(list.workspaceId, arr);
+  }
   const dirtyErrorByMirror = new Map<string, string>();
   for (const row of dirtyErrorRows) {
-    if (row.lastError && !dirtyErrorByMirror.has(row.mirrorId)) dirtyErrorByMirror.set(row.mirrorId, row.lastError);
+    if (row.lastError) dirtyErrorByMirror.set(row.mirrorId, row.lastError);
   }
-  const accessByMirror = new Map(await Promise.all(rows.map(async (row) => [row.mirror.id, await resolveBoardMirrorAccess(claims, row.mirror)] as const)));
+  const accessByMirror = new Map(accessEntries);
   return rows.map((row) => ({
     id: row.mirror.id,
     sourceBoardId: row.mirror.sourceBoardId,
@@ -163,23 +182,15 @@ export async function loadWorkspaceMirrorStatus(workspaceId: string): Promise<{ 
 export async function loadBoardMirrorStatus(auth: AuthClaims, boardId: string): Promise<dto.BoardMirrorStatus> {
   const visibleIds = await visibleBoardMirrorIds(boardId, auth.cid);
   if (visibleIds.length === 0) return { count: 0, inboundCount: 0, outboundCount: 0, canManage: false };
-  const [result] = await db
-    .select({
-      count: sql<number>`count(*)::int`,
-      inboundCount: sql<number>`count(*) filter (where ${boardMirrors.targetBoardId} = ${boardId})::int`,
-      outboundCount: sql<number>`count(*) filter (where ${boardMirrors.sourceBoardId} = ${boardId})::int`,
-    })
-    .from(boardMirrors)
-    .where(inArray(boardMirrors.id, visibleIds));
   const visibleMirrors = await db.select().from(boardMirrors).where(inArray(boardMirrors.id, visibleIds));
   const capabilities = await Promise.all(visibleMirrors.map((mirror) => resolveBoardMirrorAccess(auth, mirror)));
   // Both incoming and outgoing relationships make this board part of a mirror and belong in
   // the single management count shown in its header menu. Direction counts let that menu prevent
   // a mirror target from opening a source creation flow before the heavier dialog is requested.
   return {
-    count: result?.count ?? 0,
-    inboundCount: result?.inboundCount ?? 0,
-    outboundCount: result?.outboundCount ?? 0,
+    count: visibleMirrors.length,
+    inboundCount: visibleMirrors.filter((mirror) => mirror.targetBoardId === boardId).length,
+    outboundCount: visibleMirrors.filter((mirror) => mirror.sourceBoardId === boardId).length,
     canManage: capabilities.some((access) => access.manageSource || access.manageTarget),
   };
 }
@@ -335,17 +346,33 @@ export async function listMirrorSourceBoards(auth: AuthClaims, targetBoardId: st
     .innerJoin(workspaces, eq(workspaces.id, boards.workspaceId))
     .innerJoin(clients, eq(clients.id, workspaces.clientId))
     .leftJoin(boardMembers, and(eq(boardMembers.boardId, boards.id), eq(boardMembers.userId, auth.sub)))
+    .leftJoin(clientMembers, and(eq(clientMembers.clientId, workspaces.clientId), eq(clientMembers.userId, auth.sub)))
     .leftJoin(standaloneBoardGroups, eq(standaloneBoardGroups.id, boards.standaloneGroupId))
     .where(and(
       eq(workspaces.boardLinkingEnabled, true),
+      // The picker discloses board, workspace, list and organisation names, so it follows the same
+      // live-organisation and active-membership rules as loadAccessibleBoards' explicit grants.
+      isNull(clients.suspendedAt),
+      isNull(clients.deletedAt),
       env.KANERA_DEPLOYMENT_MODE === "hosted" ? eq(clients.plan, "paid") : undefined,
       env.KANERA_DEPLOYMENT_MODE === "hosted" ? inArray(clients.billingStatus, PAID_BILLING_STATUSES) : undefined,
       isNull(boards.archivedAt),
       isNull(workspaces.archivedAt),
       sql`${boards.id} <> ${targetBoardId}`,
-      isOrgAdmin(auth)
-        ? or(eq(workspaces.clientId, auth.cid), eq(boardMembers.role, "editor"))
-        : eq(boardMembers.role, "editor"),
+      or(
+        isOrgAdmin(auth) ? eq(workspaces.clientId, auth.cid) : undefined,
+        and(
+          eq(boardMembers.role, "editor"),
+          // An assigned-items-only editor cannot read the whole board, so it cannot be a source.
+          eq(boardMembers.assignedItemsOnly, false),
+          // Same-org grants count only in the active organisation while the membership is active;
+          // a retained board row of a suspended/removed member is not guest access.
+          or(
+            and(eq(workspaces.clientId, auth.cid), isNull(clientMembers.suspendedAt), isNull(clientMembers.removedAt)),
+            isNull(clientMembers.userId),
+          ),
+        ),
+      ),
       // Creation still performs the authoritative locked checks. These matching predicates keep
       // stale, reverse, duplicate, and chained choices out of the target-first selector.
       notExists(db.select({ id: boardMirrors.id }).from(boardMirrors).where(eq(boardMirrors.targetBoardId, boards.id))),

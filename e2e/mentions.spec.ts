@@ -1,11 +1,11 @@
-import { expect, test } from "./support/scenario";
+import { expect, test } from "./support/fixtures";
 import { createCard, openBoard, openCard } from "./support/ui";
 
-test("a comment mention creates a durable unread notification with a working card link and read action", async ({ page, signIn, pageAs, uniqueName }) => {
+test("a comment mention creates a durable unread notification with a working card link and read action", async ({ testWorkspace, page, signIn, pageAs, uniqueName }) => {
   const title = uniqueName("E2E mention card");
   await signIn(page, "amelia");
   const recipient = await pageAs("marcus");
-  await openBoard(page, "E2E primary board");
+  await openBoard(page, testWorkspace.boardName);
   await createCard(page, title);
   const detail = await openCard(page, title);
   await detail.getByRole("button", { name: /Comments/ }).click();
@@ -47,11 +47,11 @@ test("a comment mention creates a durable unread notification with a working car
   await expect(recipient.getByRole("dialog", { name: `Card detail: ${title}` })).toBeVisible();
 });
 
-test("a mention can be thumbed-up from the drawer without opening the card", async ({ page, signIn, pageAs, uniqueName }, testInfo) => {
+test("a mention can be thumbed-up from the drawer without opening the card", async ({ testWorkspace, page, signIn, pageAs, uniqueName }, testInfo) => {
   const title = uniqueName("E2E mention thumbs card");
   await signIn(page, "amelia");
   const recipient = await pageAs("marcus");
-  await openBoard(page, "E2E primary board");
+  await openBoard(page, testWorkspace.boardName);
   await createCard(page, title);
   const detail = await openCard(page, title);
   await detail.getByRole("button", { name: /Comments/ }).click();

@@ -45,12 +45,11 @@ const ENTITIES: { name: string; table: unknown; synthetic?: string[]; omitted?: 
   {
     name: "CardAttachment",
     table: schema.cardAttachments,
-    // Published as `sizeBytes`; stored as `byteSize`.
-    synthetic: ["sizeBytes"],
+    synthetic: [],
     // Storage keys are internal: the contract exposes signed URLs instead, so a consumer can
     // never come to depend on the bucket layout.
     omitted: [
-      "clientId", "uploadedById", "byteSize", "fileKey", "thumbnailFileKey", "coverImageFileKey",
+      "clientId", "uploadedById", "fileKey", "thumbnailFileKey", "coverImageFileKey",
       "coverImageWidth", "coverImageHeight", "coverImageColor", "source", "commentId", "searchVector",
     ],
   },

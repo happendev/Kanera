@@ -1,4 +1,4 @@
-import { provideZonelessChangeDetection } from "@angular/core";
+import { provideZonelessChangeDetection, signal } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
 import { Router } from "@angular/router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -7,38 +7,8 @@ import { AuthService } from "../auth/auth.service";
 import { UpdatesService } from "../updates/updates.service";
 import { SOCKET_IO, SocketService } from "./socket.service";
 
-type Handler = (...args: unknown[]) => void;
-
-class SocketStub {
-  connected = true;
-  readonly io = {
-    on: vi.fn(),
-  };
-  readonly emit = vi.fn((event: string, _payload: unknown, ack?: (ok: boolean) => void) => {
-    if (event === "workspace:join") ack?.(true);
-    return this;
-  });
-  readonly on = vi.fn((event: string, handler: Handler) => {
-    const handlers = this.handlers.get(event) ?? new Set<Handler>();
-    handlers.add(handler);
-    this.handlers.set(event, handlers);
-    return this;
-  });
-  readonly connect = vi.fn(() => this);
-  readonly disconnect = vi.fn();
-  private readonly handlers = new Map<string, Set<Handler>>();
-
-  trigger(event: string, ...args: unknown[]) {
-    for (const handler of this.handlers.get(event) ?? []) handler(...args);
-  }
-
-  reset() {
-    this.handlers.clear();
-    this.connected = true;
-  }
-}
-
-const socket = new SocketStub();
+import { SocketStub } from "../../../test/socket-stub";
+const socket = new SocketStub({ autoAckEvents: ["workspace:join"] });
 
 describe("SocketService", () => {
   beforeEach(() => {
@@ -114,11 +84,9 @@ describe("SocketService", () => {
     Object.defineProperty(document, "visibilityState", { value: "visible", configurable: true });
   });
 
-  // Each test constructs its own SocketService, and the constructor registers a real
-  // document-level 'visibilitychange' listener that outlives the test (SocketService is a
-  // root singleton with no teardown hook). Dispatching a genuine document event would also
-  // fire every earlier test's leftover listener. Capturing this test's own handler and
-  // invoking it directly keeps each test isolated from that accumulation.
+  // Each test constructs its own SocketService, which registers a real document-level
+  // 'visibilitychange' listener that lives until the test injector is torn down. Capturing this
+  // test's own handler and invoking it directly keeps the test independent of teardown timing.
   function captureVisibilityHandler(addEventListenerSpy: MockInstance<Document["addEventListener"]>): () => void {
     const call = addEventListenerSpy.mock.calls.find((call) => call[0] === "visibilitychange");
     if (!call) throw new Error("SocketService did not register a visibilitychange listener");
@@ -150,6 +118,44 @@ describe("SocketService", () => {
     expect(socket.connect).toHaveBeenCalledTimes(1);
     expect(socket.disconnect).toHaveBeenCalledTimes(1);
     addEventListenerSpy.mockRestore();
+  });
+
+  it("restores a cold offline session when the tab becomes visible without an 'online' event", async () => {
+    // Started offline from cache (no bearer token); the network came back during sleep, and on
+    // Linux/Chromium only visibilitychange reports it.
+    const offlineSession = signal(true);
+    const refresh = vi.fn(() => {
+      offlineSession.set(false);
+      return Promise.resolve("token");
+    });
+    TestBed.overrideProvider(AuthService, {
+      useValue: { getAccessToken: vi.fn(() => null), refresh, reloadMe: vi.fn(), user: vi.fn(() => ({ id: "user-1" })), offlineSession },
+    });
+    const addEventListenerSpy = vi.spyOn(document, "addEventListener");
+    const service = TestBed.inject(SocketService);
+    const onVisibilityChange = captureVisibilityHandler(addEventListenerSpy);
+    service.connect();
+    socket.connected = false;
+
+    onVisibilityChange();
+
+    expect(refresh).toHaveBeenCalledTimes(1);
+    await vi.waitFor(() => expect(socket.connect).toHaveBeenCalledTimes(1));
+    expect(service.online()).toBe(true);
+    addEventListenerSpy.mockRestore();
+  });
+
+  it("stops reacting to browser network events once the service is destroyed", () => {
+    const service = TestBed.inject(SocketService);
+    service.connect();
+    socket.connected = false;
+    TestBed.resetTestingModule();
+
+    window.dispatchEvent(new Event("online"));
+    document.dispatchEvent(new Event("visibilitychange"));
+
+    expect(socket.disconnect).not.toHaveBeenCalled();
+    expect(socket.connect).not.toHaveBeenCalled();
   });
 
   it("rejoins each referenced workspace once after reconnect", () => {

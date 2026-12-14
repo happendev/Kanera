@@ -13,7 +13,8 @@ import { assertCardActive } from "../../lib/card-guards.js";
 import { assertCanUploadAttachment, getUploadEntitlements, isStorageFull, storageQuotaExceededError } from "../../lib/entitlements.js";
 import { badRequest, forbidden, notFound } from "../../lib/errors.js";
 import { generateCoverImage, generateThumbnail, isProcessableImage } from "../../lib/image.js";
-import { signedAvatarUrl, unsignedMediaUrl } from "../../lib/media-keys.js";
+import { signedAvatarUrl, unsignedMediaUrl, boardMediaTenants } from "../../lib/media-keys.js";
+import { toWireCard } from "../../lib/wire-card.js";
 import { getStorageForClient } from "../../lib/storage/index.js";
 import { attachmentCoverStorageKey, attachmentThumbnailStorageKey, cardAttachmentStorageKey } from "../../lib/storage/keys.js";
 import { emitToBoard } from "../../realtime/emit.js";
@@ -161,7 +162,9 @@ export async function storeCardAttachment(
   }
 
   // Uploads that do not become the cover are still activity on the card.
-  if (!coverChanged) await touchCardActivity(cardId, auth.cid);
+  // A cross-org guest's card text may embed the host's media and their own.
+  const media = boardMediaTenants(ctx.clientId, auth.cid);
+  if (!coverChanged) await touchCardActivity(cardId, media);
 
   await emitToBoard(card.boardId, "card:attachment:created", {
     boardId: card.boardId,
@@ -172,7 +175,7 @@ export async function storeCardAttachment(
   if (coverChanged) {
     const [updatedCard] = await db.select().from(cards).where(eq(cards.id, cardId)).limit(1);
     if (updatedCard) {
-      await emitToBoard(card.boardId, "card:updated", { boardId: card.boardId, card: updatedCard });
+      await emitToBoard(card.boardId, "card:updated", { boardId: card.boardId, card: toWireCard(updatedCard, media) });
     }
   }
 

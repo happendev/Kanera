@@ -8,18 +8,13 @@ import { db } from "../db.js";
 import { env } from "../env.js";
 import { buildAdminIntegrationServer, buildIntegrationServer } from "../test/integration.js";
 import { adminAuthHeader, createAdmin, loginAdmin } from "../test/admin-fixtures.js";
+import { signupOwner } from "../test/api-fixtures.js";
 
 type SignupResult = { tenantApp: FastifyInstance; clientId: string; userId: string; email: string };
 
 async function signupOrg(orgName: string, email: string): Promise<SignupResult> {
   const tenantApp = await buildIntegrationServer();
-  const res = await tenantApp.inject({
-    method: "POST",
-    url: "/auth/signup",
-    payload: { orgName, email, password: "Abc12345", displayName: "Owner" },
-  });
-  assert.equal(res.statusCode, 200);
-  const { user } = res.json<{ user: { id: string; clientId: string } }>();
+  const { user } = await signupOwner(tenantApp, { orgName, email });
   return { tenantApp, clientId: user.clientId, userId: user.id, email };
 }
 

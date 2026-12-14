@@ -1,6 +1,6 @@
 import { cardAttachments, noteAttachments, notes } from "@kanera/shared/schema";
 import { and, eq, inArray, like, sql, type SQL } from "drizzle-orm";
-import { db } from "../db.js";
+import { db, type Tx } from "../db.js";
 import { parseMediaReference } from "./media-keys.js";
 import { getStorageForClient } from "./storage/index.js";
 import type { StorageProvider } from "./storage/types.js";
@@ -50,11 +50,53 @@ export async function deleteAttachmentFiles(
   await deleteStorageFiles(storage, keys);
 }
 
-/** A stored note file, addressed by the tenant that physically holds it. */
-export interface NoteAttachmentFile {
+/** A stored file, addressed by the tenant whose storage physically holds it. */
+export interface TenantStorageFile {
   clientId: string;
   key: string;
+}
+
+/** A stored note file, addressed by the tenant that physically holds it. */
+export interface NoteAttachmentFile extends TenantStorageFile {
   workspaceId: string;
+}
+
+/**
+ * Every physical file (original, thumbnail, cover) of the given cards' attachments, each addressed
+ * by the tenant that holds it. Capture before the cascade delete, then delete the bytes after
+ * commit with `deleteTenantStorageFiles`.
+ *
+ * The row's client_id is the host org charged for the file, but the bytes live under the uploader's
+ * tenant (a cross-org guest uploads into their home org), which only the media URL records; derived
+ * files are written next to the original (card-attachment-remove.ts deletes all three there).
+ */
+export async function collectCardAttachmentFiles(cardIds: string[], tx: Tx = db): Promise<TenantStorageFile[]> {
+  if (cardIds.length === 0) return [];
+  const rows = await tx
+    .select({
+      url: cardAttachments.url,
+      rowClientId: cardAttachments.clientId,
+      fileKey: cardAttachments.fileKey,
+      thumbnailFileKey: cardAttachments.thumbnailFileKey,
+      coverImageFileKey: cardAttachments.coverImageFileKey,
+    })
+    .from(cardAttachments)
+    .where(inArray(cardAttachments.cardId, cardIds));
+  return rows.flatMap((row) => {
+    const clientId = parseMediaReference(row.url)?.clientId ?? row.rowClientId;
+    return [row.fileKey, row.thumbnailFileKey, row.coverImageFileKey]
+      .filter((key): key is string => Boolean(key))
+      .map((key) => ({ clientId, key }));
+  });
+}
+
+/** Best-effort delete of files across tenants, each from its own tenant's storage. */
+export async function deleteTenantStorageFiles(files: readonly TenantStorageFile[]): Promise<void> {
+  const keysByClient = new Map<string, string[]>();
+  for (const file of files) keysByClient.set(file.clientId, [...(keysByClient.get(file.clientId) ?? []), file.key]);
+  for (const [clientId, keys] of keysByClient) {
+    await deleteStorageFiles(await getStorageForClient(clientId), keys);
+  }
 }
 
 async function collectNoteFiles(where: SQL): Promise<NoteAttachmentFile[]> {
@@ -115,9 +157,5 @@ export async function deleteNoteFiles(files: NoteAttachmentFile[]): Promise<void
       .limit(1);
     if (!stillEmbedded) deletable.push(file);
   }
-  const keysByClient = new Map<string, string[]>();
-  for (const file of deletable) keysByClient.set(file.clientId, [...(keysByClient.get(file.clientId) ?? []), file.key]);
-  for (const [clientId, keys] of keysByClient) {
-    await deleteStorageFiles(await getStorageForClient(clientId), keys);
-  }
+  await deleteTenantStorageFiles(deletable);
 }

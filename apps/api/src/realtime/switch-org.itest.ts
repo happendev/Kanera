@@ -6,6 +6,7 @@ import { clientMembers, clients, workspaceMembers, workspaces } from "@kanera/sh
 import { db } from "../db.js";
 import { buildIntegrationServer } from "../test/integration.js";
 import { emitClientEntitlementsChanged } from "./emit.js";
+import { signupOwner } from "../test/api-fixtures.js";
 
 type Session = { accessToken: string; user: { id: string; clientId: string } };
 
@@ -65,13 +66,7 @@ void test("switching evicts the old socket and reconnects into only the new orga
   if (!address || typeof address === "string") throw new Error("test server did not bind");
   const url = `http://127.0.0.1:${address.port}`;
 
-  const signup = await app.inject({
-    method: "POST",
-    url: "/auth/signup",
-    payload: { orgName: "Socket Org A", email: "socket-switch@example.com", password: "Abc12345", displayName: "Socket Switcher" },
-  });
-  assert.equal(signup.statusCode, 200, signup.body);
-  const initial = signup.json<Session>();
+  const initial = await signupOwner(app, { orgName: "Socket Org A", email: "socket-switch@example.com", displayName: "Socket Switcher" });
   const [orgB] = await db.insert(clients).values({ name: "Socket Org B" }).returning();
   await db.insert(clientMembers).values({ clientId: orgB!.id, userId: initial.user.id, clientRole: "member" });
   const [workspaceA, workspaceB] = await db.insert(workspaces).values([

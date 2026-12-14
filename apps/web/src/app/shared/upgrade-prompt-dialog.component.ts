@@ -1,5 +1,5 @@
 import { CdkTrapFocus } from "@angular/cdk/a11y";
-import { ChangeDetectionStrategy, Component, HostListener, input, output } from "@angular/core";
+import { ChangeDetectionStrategy, Component, input, output } from "@angular/core";
 
 export interface UpgradePromptContent {
   headline: string;
@@ -14,6 +14,7 @@ export interface UpgradePromptContent {
   selector: "k-upgrade-prompt-dialog",
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
+  host: { "(document:keydown.escape)": "onEscape()" },
   imports: [CdkTrapFocus],
   template: `
     <div class="backdrop" (click)="dismissed.emit()">
@@ -68,7 +69,6 @@ export class UpgradePromptDialogComponent {
   readonly dismissed = output<void>();
   readonly reviewPlan = output<void>();
 
-  @HostListener("document:keydown.escape")
   onEscape(): void {
     this.dismissed.emit();
   }

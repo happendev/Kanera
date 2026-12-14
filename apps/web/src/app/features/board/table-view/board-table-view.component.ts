@@ -1,8 +1,4 @@
-import { GettingStartedService } from "../../../core/getting-started/getting-started.service";
-import { CardDragCoordinator } from "../card-drag-coordinator.service";
-import { ToastService } from "../../../shared/toast.service";
 import { NgTemplateOutlet } from "@angular/common";
-import { MenuDirective } from "../../../shared/menu.directive";
 import type { CdkDragDrop, CdkDragStart } from "@angular/cdk/drag-drop";
 import { CdkDrag, CdkDragHandle, CdkDropList, CdkDropListGroup, moveItemInArray } from "@angular/cdk/drag-drop";
 import type { OnDestroy } from "@angular/core";
@@ -12,21 +8,21 @@ import {
   Component,
   computed,
   effect,
-  ElementRef,
   inject,
   input,
   output,
   signal,
+  type ElementRef,
   type TemplateRef,
   untracked,
   viewChild,
 } from "@angular/core";
 import type { WorkTablePresentation } from "@kanera/shared/dto";
-import { CARD_TITLE_MAX_LENGTH, CUSTOM_FIELD_TEXT_MAX_LENGTH, CUSTOM_FIELD_URL_MAX_LENGTH } from "@kanera/shared/card-value-limits";
 import type { WireCustomFieldOption } from "@kanera/shared/events";
 import type { CardCustomFieldValue } from "@kanera/shared/schema";
 import { ApiClient } from "../../../core/api/api.client";
-import { downloadTextFile } from "../../../core/browser/download";
+import { GettingStartedService } from "../../../core/getting-started/getting-started.service";
+import { icu } from "../../../core/i18n/icu";
 import { NotificationsService } from "../../../core/notifications/notifications.service";
 import { unreadMarkLabel } from "../../../core/notifications/unread-mark";
 import { AnchoredPanelDirective } from "../../../shared/anchored-panel.directive";
@@ -34,35 +30,66 @@ import { AnchoredPickerPopover } from "../../../shared/anchored-picker.popover";
 import { AutofocusDirective } from "../../../shared/autofocus.directive";
 import { AvatarComponent } from "../../../shared/avatar.component";
 import { CardKeyDisplayService } from "../../../shared/card-key-display.service";
+import { formatDate } from "../../../shared/date-format";
 import { FitLabelsDirective } from "../../../shared/fit-labels.directive";
+import { MenuDirective } from "../../../shared/menu.directive";
+import { MinuteClockService } from "../../../shared/minute-clock.service";
 import type { PickerGroup } from "../../../shared/picker-list.component";
-import { PendingCustomFieldIds } from "../../../shared/pending-custom-field-ids";
+import { byPosition } from "../../../shared/position-sort";
+import { priorityRankHeat } from "../../../shared/priority-rank";
 import { TooltipDirective } from "../../../shared/tooltip.directive";
 import { BoardMenuCoordinator } from "../board-menu-coordinator.service";
 import { BoardState } from "../board-state";
 import { CardActionsMenuPopover } from "../card-actions-menu.popover";
-import { CardLabelsComponent } from "../card-labels.component";
+import { CardDragCoordinator } from "../card-drag-coordinator.service";
 import { CARD_DRAG_START_DELAY } from "../card-drag-scroll";
+import { CardLabelsComponent } from "../card-labels.component";
 import { openCardDetailInNewTab } from "../card-navigation.util";
 import { DatePickerPopover } from "../date-picker.popover";
-import { formatDueDate, isDueSoon, isOverdue, type DueDateSlotSelection } from "../due-date.util";
+import { formatDueDate, isDueSoon, isOverdue } from "../due-date.util";
 import { LabelPickerPopover } from "../label-picker.popover";
 import type { BulkCardMenuPayload, BulkCardSelectionPayload, BulkListSelectionPayload, CardDropPayload } from "../list.component";
 import { MemberPickerPopover } from "../member-picker.popover";
 import { SelectPickerPopover } from "../select-picker.popover";
+import { hasTimeInProgress, timeInProgressChip, type TimeInProgressChip } from "../time-in-progress.util";
 import { FilterBarComponent, type FilterLabel, type FilterMember } from "./filter-bar.component";
+import { IN_PROGRESS_COLUMN_ID } from "./export.util";
 import type { FilterValue } from "./filter.types";
-import {
-  buildBoardExportPayload,
-  buildWorkbookExport,
-  IN_PROGRESS_COLUMN_ID,
-  IN_PROGRESS_EXPORT_LABEL,
-  neutraliseSpreadsheetFormula,
-  sanitizeExportFileName,
-  styledSheetData,
-  timestampForFileName,
-} from "./export.util";
 import { groupCards, sortGroupCards } from "./group-by.util";
+import {
+  aggregateKeyForColumn,
+  computeAggregateValues,
+  computeSummaryRowsFor,
+  type TableAggregateInputs,
+} from "./table-aggregates.util";
+import { TableCellEditorService } from "./table-cell-editor.service";
+import {
+  ROW_INTERACTION_STOP_SELECTOR,
+  applySavedColumnOrder,
+  builtinColumnIcon,
+  builtinColumnLabel,
+  formatRelativeTime,
+} from "./table-columns.util";
+import { TableExportService, type TableExportContext } from "./table-export.service";
+import { TableLayoutService } from "./table-layout.service";
+import {
+  EMPTY_CARDS,
+  GROW_NEAR_BOTTOM_PX,
+  INITIAL_ROW_CAP,
+  NO_BREAKDOWN,
+  qualifiedName,
+  ROW_CAP_PAGE,
+  SHORT_BUILT_IN_COLUMNS,
+  SHORT_TEXT_MAX_CHARS,
+  TABLE_TEXT,
+  TITLE_COLUMN_ID,
+  UNKNOWN_VALUE,
+  type ColumnItem,
+  type GroupByOption,
+  type HostedTableCardReorder,
+  type TableRunGroup,
+  type TableSummaryRow,
+} from "./table-text.util";
 import type {
   AggregateConfig,
   AggregateMetric,
@@ -74,28 +101,11 @@ import type {
   CardGroup,
   GroupBy,
   SortBy,
+  SourceBoardRef,
+  SourceOrganisationRef,
+  SourceWorkspaceRef,
 } from "./table-view.types";
-import type { SourceBoardRef, SourceOrganisationRef, SourceWorkspaceRef } from "./table-view.types";
-import { priorityRankHeat } from "../../../shared/priority-rank";
 import { CROSS_BOARD_GROUP_BY_OPTIONS, GROUP_BY_OPTIONS, SORT_BY_OPTIONS } from "./table-view.types";
-import { boardStateCardStore, TABLE_CARD_STORE, type TableCardStore } from "./table-card-store";
-import { formatTrackedDuration, hasTimeInProgress, timeInProgressChip, timeInProgressMs, type TimeInProgressChip } from "../time-in-progress.util";
-import { MinuteClockService } from "../../../shared/minute-clock.service";
-import {
-  ROW_INTERACTION_STOP_SELECTOR,
-  applySavedColumnOrder,
-  builtinColumnIcon,
-  builtinColumnLabel,
-  clampWidth,
-  cssEscape,
-  formatRelativeTime,
-  columnWidthsEqual,
-  distributeColumnSlack,
-  gridTemplateFrom,
-  lendSpareWidthToFirst,
-  measuredColumnContentWidth,
-  measuredColumnContentWidths,
-} from "./table-columns.util";
 import {
   readAggregateConfig,
   readAggregateSplitBy,
@@ -113,116 +123,18 @@ import {
   writeSortBy,
   type ColumnWidths,
 } from "./view-preference";
-import { byPosition } from "../../../shared/position-sort";
-import { appLocale } from "../../../core/i18n/locale";
-import { formatDate } from "../../../shared/date-format";
-import { icu } from "../../../core/i18n/icu";
 
-const TITLE_COLUMN_ID = "title";
-const ACTIONS_COLUMN_WIDTH = 38;
-/** Mirrors `--tv-run-inset`: the strip the full-width bands pay as inline padding on both sides. */
-const TABLE_RUN_INSET = 10;
-/** Most of a narrow sheet the frozen Title column takes by default; see `titleWidthCap`. */
-const TITLE_MAX_SHEET_SHARE = 0.42;
-/** Room a wide sheet always keeps for the columns scrolling beside Title; see `titleWidthCap`. */
-const TITLE_SHEET_RESERVE = 560;
-/** Title track width below which the grid drops the card-key prefix; see `compactTitle`. */
-const COMPACT_TITLE_WIDTH = 300;
-/** Breathing room after an auto-fit, so the widest value does not sit flush against the divider. */
-const AUTO_FIT_SLACK = 4;
-/**
- * Mirrors the hover step in `.tv-title-trigger`'s trailing padding (38px over 14px at rest): the title
- * steps clear of the overlaid Open button on hover, so a title sized to fit at rest must also have
- * room for that step or it would ellipse the moment the row is hovered.
- */
-const TITLE_OPEN_RESERVE = 24;
-/** Regions where a background pan would steal a gesture that already means something else. */
-const TABLE_PAN_STOP_SELECTOR = ".tv-row, .tv-header, .tv-footer, .tv-sum-row, .tv-new-task";
-/** Shared empty slice, so a collapsed group does not allocate a fresh array on every recompute. */
-const EMPTY_CARDS: AnyCard[] = [];
-const INITIAL_ROW_CAP = 80;
-const ROW_CAP_PAGE = 80;
-const GROW_NEAR_BOTTOM_PX = 600;
-interface EditingCell {
-  cardId: string;
-  col: string;
-  /** Multi-value grouping can mount the same card in several runs. Only the chosen copy edits. */
-  groupKey?: string;
-}
+export type { HostedTableCardReorder, TableRunGroup, TableSummaryRow };
 
-interface OpenPicker {
-  cardId: string;
-  col: string;
-}
-
-interface ColumnItem {
-  id: string;
-  label: string;
-  icon: string;
-  visible: boolean;
-}
-
-/** One group's run of rows, rendered as a bound block with its own drop list. */
-export interface TableRunGroup {
-  key: string;
-  /**
-   * Only set when the group *is* a list, which is what makes it a legal drop target and gives it an
-   * add row. Grouping by assignee or a select field produces buckets a card cannot simply be dropped
-   * into — that would mean an assignment, not a move — so those groups carry null.
-   */
-  listId: string | null;
-  /** Empty when grouping is off, which is what suppresses the run header for the single block. */
-  name: string;
-  icon: string | null;
-  color: string | null;
-  avatarUrl: string | null;
-  cards: AnyCard[];
-  /** Every card in the group, including rows withheld by collapse or incremental rendering. */
-  cardIds: string[];
-  /** Cards in the whole group — `cards` above can be truncated by the incremental render cap. */
-  total: number;
-  /** Subtotal rows rendered beneath this group's cards; empty when nothing is summarised. */
-  summaries: TableSummaryRow[];
-  collapsed: boolean;
-}
-
-export interface HostedTableCardReorder {
-  groupKey: string;
-  cardId: string;
-  previousIndex: number;
-  currentIndex: number;
-}
-
-/**
- * One line of a summary block: the grand breakdown above the footer, or a group's own subtotals.
- *
- * Values are keyed by column id rather than positional so the row survives a column reorder, and a
- * column with nothing to show is simply absent instead of holding a placeholder.
- */
-export interface TableSummaryRow {
-  key: string;
-  label: string;
-  values: Record<string, string>;
-}
-
-interface GroupByOption {
-  value: GroupBy;
-  label: string;
-  icon: string;
-}
-
-/** Built-in columns short enough to pair two to a line on the stacked phone card (see `pairedColumns`). */
-const SHORT_BUILT_IN_COLUMNS: ReadonlySet<string> = new Set(["priority", "status", "assignees", "start", "due", "checklist", "created", "updated", "inProgress"]);
-/**
- * The longest text value that still fits half the stacked phone card (about 155px at the cell size), so
- * a text field whose every value is this short ("2026-12", a client code) pairs like a number does.
- */
-const SHORT_TEXT_MAX_CHARS = 16;
+/** Stable empty picker for a card whose workspace has no loaded lists. */
+const EMPTY_STATUS_GROUPS: PickerGroup[] = [{ id: "lists", options: [] }];
 
 @Component({
   selector: "k-board-table-view",
   standalone: true,
-  imports: [NgTemplateOutlet, MenuDirective,
+  imports: [
+    NgTemplateOutlet,
+    MenuDirective,
     AnchoredPanelDirective,
     AnchoredPickerPopover,
     AutofocusDirective,
@@ -241,19 +153,21 @@ const SHORT_TEXT_MAX_CHARS = 16;
     SelectPickerPopover,
     TooltipDirective,
   ],
+  providers: [TableLayoutService, TableCellEditorService, TableExportService],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: "./board-table-view.component.html",
   styleUrl: "./board-table-view.component.scss",
 })
 export class BoardTableViewComponent implements OnDestroy {
-  private readonly toasts = inject(ToastService);
   private readonly gettingStarted = inject(GettingStartedService);
   private readonly api = inject(ApiClient);
-  private readonly pendingCustomFieldIds = new PendingCustomFieldIds();
   private readonly state = inject(BoardState);
   private readonly clock = inject(MinuteClockService);
   private readonly notifications = inject(NotificationsService);
   private readonly menuCoordinator = inject(BoardMenuCoordinator);
+  protected readonly layout = inject(TableLayoutService);
+  readonly editor = inject(TableCellEditorService);
+  private readonly exporter = inject(TableExportService);
   /**
    * Row drags report through the shared coordinator like lane drags do. Each run is a CDK drop list
    * sorted against the geometry measured at drag start, so the board's socket bridge and Global Work
@@ -261,14 +175,7 @@ export class BoardTableViewComponent implements OnDestroy {
    */
   private readonly cardDrag = inject(CardDragCoordinator);
   private rowDragGroupKey: string | null = null;
-  private readonly hostEl = inject<ElementRef<HTMLElement>>(ElementRef);
   protected readonly showCardKeys = inject(CardKeyDisplayService).showCardKeys;
-  /**
-   * Optimistic writes go to whichever projection is actually rendering these rows. Falls back to
-   * the ambient BoardState, so a board page needs no provider; Global Work overrides the token.
-   */
-  private readonly cardStore: TableCardStore =
-    inject(TABLE_CARD_STORE, { optional: true }) ?? boardStateCardStore(this.state, this.api);
 
   /** Bound tooltip and aria text the template switches between; see TABLE_TEXT. */
   protected readonly text = TABLE_TEXT;
@@ -489,20 +396,7 @@ export class BoardTableViewComponent implements OnDestroy {
     const hosted = this.hostCollapsedGroupKeys();
     return hosted === null ? this.localCollapsedGroups() : new Set(hosted);
   });
-  readonly editingCell = signal<EditingCell | null>(null);
-  readonly editDraft = signal("");
-  readonly editError = signal<string | null>(null);
-  readonly editFailed = signal(false);
-  readonly savingEdit = signal(false);
-  readonly editLabel = signal("");
-  private static nextEditorId = 0;
-  readonly editFeedbackId = `table-edit-feedback-${BoardTableViewComponent.nextEditorId++}`;
-  private editOriginal = "";
-  private editSave: Promise<boolean> | null = null;
-  // A late save must not move focus back after the user has chosen another cell or cancelled.
-  private editIntent = 0;
-  private destroyed = false;
-  readonly openPicker = signal<OpenPicker | null>(null);
+
   readonly columnsOpen = signal(false);
   // The show/hide panel has two triggers — the toolbar button and the `+` at the end of the header
   // row — but only one instance in the DOM. Anchoring to the element that opened it keeps the panel
@@ -519,23 +413,6 @@ export class BoardTableViewComponent implements OnDestroy {
   readonly actionsMenuPoint = signal<{ x: number; y: number } | null>(null);
   readonly activeActionsCardId = computed(() => this.menuCoordinator.activeCardMenuId());
   readonly hostAddOpenGroupKey = signal<string | null>(null);
-
-  private resizingColumn: {
-    id: string;
-    startX: number;
-    startWidth: number;
-    removeListeners: () => void;
-  } | null = null;
-
-  private backgroundPan: { el: HTMLElement; startX: number; startScrollLeft: number } | null = null;
-  private readonly onPanMove = (event: MouseEvent) => {
-    const pan = this.backgroundPan;
-    if (!pan) return;
-    // Text would otherwise be range-selected across the rows the pointer sweeps over.
-    event.preventDefault();
-    pan.el.scrollLeft = pan.startScrollLeft - (event.clientX - pan.startX);
-  };
-  private readonly onPanEnd = () => this.endBackgroundPan();
 
   readonly sortedLists = computed(() => [...this.lists()].sort(byPosition));
   readonly sortedCustomFields = computed(() =>
@@ -577,76 +454,20 @@ export class BoardTableViewComponent implements OnDestroy {
     })),
   );
 
-  /**
-   * The scrollport's inner width, tracked so the columns can spend whatever the sheet is not using.
-   * Zero until the observer has reported once, which the distribution below reads as "unknown" and
-   * falls back to the natural widths — the sheet must never render narrower than its content just
-   * because a measurement has not arrived yet.
-   */
-  private readonly scrollportWidth = signal(0);
-  /** Intrinsic widths of the currently mounted header and values, refreshed after their DOM renders. */
-  private readonly measuredContentWidths = signal<Record<string, number>>({});
-  private scrollportObserver: ResizeObserver | null = null;
-  private contentObserver: MutationObserver | null = null;
-  private contentMeasurementFrame: number | null = null;
   private readonly scrollEl = viewChild<ElementRef<HTMLElement>>("scrollEl");
 
-  /**
-   * Columns absorb the leftover width instead of leaving it to the trailing filler track, so a sheet
-   * with a handful of narrow columns fills the pane rather than stranding half of it empty.
-   *
-   * Only the space the row actually has is shared out: the scrollport less the run inset the bands pay
-   * as padding and the fixed actions column, both of which sit in the same grid. When the columns
-   * already exceed that, there is no slack and the sheet keeps its natural width and scrolls.
-   */
-  private readonly columnTrackWidths = computed(() => {
-    const ids = [TITLE_COLUMN_ID, ...this.visibleColumns()];
-    const available = this.scrollportWidth() - TABLE_RUN_INSET * 2 - ACTIONS_COLUMN_WIDTH;
-    const measured = this.measuredContentWidths();
-    // A width the viewer dragged (or auto-fitted) is theirs; growing or trimming it would undo the gesture.
-    const isPinned = (id: string) => this.columnWidths()[id] !== undefined;
-    // A missing first-render measurement means "stay at the natural width", never "grow blindly".
-    const targetFor = (id: string) => Math.max(
-      this.widthForColumn(id),
-      measured[id] === undefined
-        ? 0
-        : Math.ceil(measured[id]) + AUTO_FIT_SLACK + (id === TITLE_COLUMN_ID ? TITLE_OPEN_RESERVE : 0),
-    );
-    const slackWidths = distributeColumnSlack({
-      ids,
-      available,
-      baseFor: (id) => this.widthForColumn(id),
-      isPinned,
-      targetFor,
-    });
-    // Title is the flexible column: once the sheet has no free width left, a still-truncated title
-    // takes the room the visible secondary columns are not using, down to their own content. Capped at
-    // the Title column's resize maximum so it never outgrows what a drag could make it.
-    const widths = lendSpareWidthToFirst({
-      ids,
-      widths: slackWidths,
-      available,
-      targetFor: (id) => this.clampColumn(id, targetFor(id)),
-      floorFor: (id) => measured[id] === undefined
-        ? Number.POSITIVE_INFINITY
-        : this.clampColumn(id, Math.ceil(measured[id]) + AUTO_FIT_SLACK),
-      isPinned,
-    });
-    return { ids, widthFor: (id: string) => widths[id] ?? this.widthForColumn(id) };
-  });
+  private readonly columnTrackLayout = computed(() =>
+    this.layout.computeColumnTrackWidths(this.visibleColumns(), this.columnWidths()),
+  );
 
-  readonly gridTemplate = computed(() => {
-    const { ids, widthFor } = this.columnTrackWidths();
-    return gridTemplateFrom(ids, widthFor, [ACTIONS_COLUMN_WIDTH]);
-  });
-
+  readonly gridTemplate = computed(() => this.columnTrackLayout().gridTemplate);
   /**
    * A Title column this narrow (a capped tablet sheet, or one dragged in by hand) cannot spare the
    * card key its ~11ch: with the touch-visible open button beside it, the key left a word or two of
    * title. The key yields there for this view only; the viewer's key preference is untouched, and
    * the stacked phone layout still shows it in full on its own line.
    */
-  readonly compactTitle = computed(() => this.columnTrackWidths().widthFor(TITLE_COLUMN_ID) < COMPACT_TITLE_WIDTH);
+  readonly compactTitle = computed(() => this.columnTrackLayout().compactTitle);
 
   readonly groupingContext = computed(() => ({
     lists: this.lists(),
@@ -666,6 +487,7 @@ export class BoardTableViewComponent implements OnDestroy {
     const ids = this.filteredCardIds();
     return ids ? this.cards().filter((card) => ids.has(card.id)) : this.cards();
   });
+
   readonly resolvedFilterValue = computed<FilterValue>(() => this.filterBarValue() ?? ({
     labelIds: [],
     memberIds: [],
@@ -744,13 +566,6 @@ export class BoardTableViewComponent implements OnDestroy {
   }
 
   /**
-   * Every card on the sheet once, in the order the groups render them.
-   *
-   * Deduplicated because a multi-value dimension repeats a card in each bucket it belongs to, and
-   * every consumer of this list — the count, the aggregates, shift-range selection, select-all —
-   * means "the distinct cards in this view", not "the rows drawn".
-   */
-  /**
    * The widest key among the visible cards, rendered invisibly inside every key cell so all keys
    * occupy the same slot and the titles after them line up. Keys are proportional text, so the
    * slot is measured by the browser in the real font rather than estimated from a character count.
@@ -763,6 +578,13 @@ export class BoardTableViewComponent implements OnDestroy {
     return widest;
   });
 
+  /**
+   * Every card on the sheet once, in the order the groups render them.
+   *
+   * Deduplicated because a multi-value dimension repeats a card in each bucket it belongs to, and
+   * every consumer of this list — the count, the aggregates, shift-range selection, select-all —
+   * means "the distinct cards in this view", not "the rows drawn".
+   */
   readonly rows = computed<AnyCard[]>(() => {
     const seen = new Set<string>();
     const rows: AnyCard[] = [];
@@ -817,11 +639,13 @@ export class BoardTableViewComponent implements OnDestroy {
     const rankOf = (listId: string) => rank.get(listId) ?? Number.MAX_SAFE_INTEGER;
     return sorted.sort((a, b) => rankOf(a.listId) - rankOf(b.listId) || Number(a.position) - Number(b.position));
   }
+
   readonly targetList = computed(() => {
     const selected = this.filterBarValue()?.listIds ?? [];
     if (selected.length === 1) return this.listById().get(selected[0]!) ?? null;
     return this.sortedLists()[0] ?? null;
   });
+
   private readonly sourceBoardById = computed(() => new Map(this.sourceBoards().map((board) => [board.id, board])));
 
   /**
@@ -838,19 +662,49 @@ export class BoardTableViewComponent implements OnDestroy {
     return this.sortedLists().filter((list) => list.workspaceId === workspaceId);
   }
 
+  private readonly defaultStatusGroups = computed<PickerGroup[]>(() => [{
+    id: "lists",
+    options: this.sortedLists().map((list) => ({
+      id: list.id,
+      label: list.name,
+      icon: list.icon || "list",
+      color: list.color,
+    })),
+  }]);
+
+  private readonly statusGroupsByWorkspace = computed(() => {
+    const grouped = new Map<string, PickerGroup[]>();
+    if (!this.crossBoard()) return grouped;
+    const listsByWorkspace = new Map<string, AnyList[]>();
+    for (const list of this.sortedLists()) {
+      const bucket = listsByWorkspace.get(list.workspaceId);
+      if (bucket) bucket.push(list);
+      else listsByWorkspace.set(list.workspaceId, [list]);
+    }
+    for (const [workspaceId, lists] of listsByWorkspace) {
+      grouped.set(workspaceId, [{
+        id: "lists",
+        options: lists.map((list) => ({
+          id: list.id,
+          label: list.name,
+          icon: list.icon || "list",
+          color: list.color,
+        })),
+      }]);
+    }
+    return grouped;
+  });
+
   // One ungrouped run of options, matching every other list picker in the app. Emitting a group per
   // list gave each one a heading identical to its own single option, so the popover read as every
   // status printed twice.
   statusGroupsFor(card: AnyCard): PickerGroup[] {
-    return [{
-      id: "lists",
-      options: this.listsForCard(card).map((list) => ({
-        id: list.id,
-        label: list.name,
-        icon: list.icon || "list",
-        color: list.color,
-      })),
-    }];
+    if (!this.crossBoard()) return this.defaultStatusGroups();
+    const workspaceId = this.sourceBoardById().get(card.boardId)?.workspaceId;
+    if (!workspaceId) return this.defaultStatusGroups();
+    // A workspace with no loaded lists offers none: lists from another workspace would only be
+    // rejected by the server.
+    return this.statusGroupsByWorkspace().get(workspaceId) ?? EMPTY_STATUS_GROUPS;
   }
 
   /**
@@ -953,6 +807,19 @@ export class BoardTableViewComponent implements OnDestroy {
   });
 
   constructor() {
+    this.editor.attach({
+      cards: () => this.cards(),
+      assigneesByCard: () => this.assigneesByCard(),
+      labelsByCard: () => this.labelsByCard(),
+      canEditCard: (card) => this.canEditCard(card),
+      canEditColumn: (card, col) => this.canEditColumn(card, col),
+      rowIsLocked: (cardId) => this.rowIsLocked(cardId),
+      consumedBySelection: (card, event) => this.consumedBySelection(card, event),
+      columnLabel: (col) => this.columnLabel(col),
+      customFieldForColumn: (col) => this.customFieldForColumn(col),
+      valueFor: (cardId, fieldId) => this.valueFor(cardId, fieldId),
+    });
+
     afterNextRender(() => this.rendered.set(true));
     effect(() => {
       const scope = this.prefScope();
@@ -989,9 +856,8 @@ export class BoardTableViewComponent implements OnDestroy {
     // is torn down and rebuilt, so the observer is attached from the query rather than once on init.
     effect(() => {
       const el = this.scrollEl()?.nativeElement;
-      if (el) untracked(() => this.observeScrollport(el));
+      if (el) untracked(() => this.layout.observeScrollport(el, () => this.visibleColumns()));
     });
-
     // A template `(scroll)` binding marks this component dirty on every scroll event, even when the
     // handler returns without growing the slice — and a dirty pass here re-runs the per-row bindings
     // for every rendered cell. Keep the hot path outside Angular's event wrapper, coalesce the
@@ -1097,6 +963,7 @@ export class BoardTableViewComponent implements OnDestroy {
    * value in it is (see `shortTextFieldIds`). The grid ignores this.
    */
   readonly pairedColumns = computed(() => {
+    const shortText = this.shortTextFieldIds();
     const isShort = (col: string | undefined) => {
       if (col === undefined) return false;
       const field = this.customFieldForColumn(col);
@@ -1104,13 +971,12 @@ export class BoardTableViewComponent implements OnDestroy {
       if (field?.type === "text") return shortText.has(field.id);
       return SHORT_BUILT_IN_COLUMNS.has(col) || field?.type === "number" || field?.type === "date" || field?.type === "checkbox" || field?.type === "user";
     };
-    const shortText = this.shortTextFieldIds();
     const paired = new Set<string>();
     const columns = this.visibleColumns();
     for (let i = 0; i < columns.length; i++) {
       if (isShort(columns[i]) && isShort(columns[i + 1])) {
-        paired.add(columns[i]);
-        paired.add(columns[++i]);
+        paired.add(columns[i]!);
+        paired.add(columns[++i]!);
       }
     }
     return paired;
@@ -1328,121 +1194,20 @@ export class BoardTableViewComponent implements OnDestroy {
     if (remaining <= GROW_NEAR_BOTTOM_PX) this.rowRenderCap.update((cap) => cap + ROW_CAP_PAGE);
   }
 
-  /**
-   * Watches the scrollport so the columns can re-spend the slack whenever the pane changes width —
-   * a window resize, the sidebar collapsing, the Up next dock opening beside a board.
-   *
-   * `clientWidth` deliberately, not the observer's `contentRect`: the border box reported there still
-   * counts a vertical scrollbar that the columns cannot lay out under, which on an overlay-scrollbar
-   * platform is nothing and on a classic one is ~15px of phantom slack that would make the sheet
-   * scroll horizontally by exactly that much.
-   */
-  observeScrollport(el: HTMLElement) {
-    this.scrollportWidth.set(el.clientWidth);
-    if (typeof ResizeObserver !== "undefined") {
-      this.scrollportObserver?.disconnect();
-      this.scrollportObserver = new ResizeObserver(() => {
-        this.scrollportWidth.set(el.clientWidth);
-        this.scheduleContentMeasurement();
-      });
-      this.scrollportObserver.observe(el);
-    }
-    if (typeof MutationObserver !== "undefined") {
-      this.contentObserver?.disconnect();
-      this.contentObserver = new MutationObserver(() => this.scheduleContentMeasurement());
-      // Async rows, filters and realtime updates can arrive after the initial scheduled measure. Watch
-      // structural/text changes only: observing the grid's style attributes would make the measured
-      // width write observe its own layout update and create a feedback loop.
-      this.contentObserver.observe(el, { subtree: true, childList: true, characterData: true });
-    }
-    this.scheduleContentMeasurement();
-  }
-
-  private scheduleContentMeasurement(): void {
-    if (this.contentMeasurementFrame !== null || typeof requestAnimationFrame === "undefined") return;
-    this.contentMeasurementFrame = requestAnimationFrame(() => {
-      this.contentMeasurementFrame = null;
-      const ids = [TITLE_COLUMN_ID, ...this.visibleColumns()];
-      const root = this.scrollEl()?.nativeElement;
-      if (!root) return;
-      const next = measuredColumnContentWidths(root, ids);
-      if (!columnWidthsEqual(this.measuredContentWidths(), next)) this.measuredContentWidths.set(next);
+  // ── Column resize & auto-fit (persist widths via table scope or hosted presentation) ──
+  startColumnResize(id: string, event: PointerEvent) {
+    this.layout.startColumnResize(id, event, this.columnWidths, (widths) => {
+      if (!this.emitHostedPresentation()) writeColumnWidths(this.prefScope(), widths);
     });
   }
 
-  /**
-   * Grab-and-drag the empty space to pan the grid sideways, the same gesture `k-board-canvas` gives
-   * the kanban background. Only the space outside the grid qualifies: inside a row the drag belongs
-   * to text selection and cell editing, and the header strip owns column resizing.
-   */
-  startBackgroundPan(el: HTMLElement, event: MouseEvent) {
-    if (event.button !== 0) return;
-    const target = event.target;
-    if (!(target instanceof Element) || target.closest(TABLE_PAN_STOP_SELECTOR)) return;
-    if (el.scrollWidth <= el.clientWidth) return;
-    this.endBackgroundPan();
-    this.backgroundPan = { el, startX: event.clientX, startScrollLeft: el.scrollLeft };
-    el.classList.add("is-panning");
-    window.addEventListener("mousemove", this.onPanMove);
-    window.addEventListener("mouseup", this.onPanEnd, { once: true });
-  }
-
-  startColumnResize(id: string, event: PointerEvent) {
-    if (event.button !== 0) return;
-    event.preventDefault();
-    event.stopPropagation();
-    this.endColumnResize();
-    const onMove = (moveEvent: PointerEvent) => {
-      const active = this.resizingColumn;
-      if (!active) return;
-      const next = {
-        ...this.columnWidths(),
-        [active.id]: this.clampColumn(active.id, active.startWidth + moveEvent.clientX - active.startX),
-      };
-      this.columnWidths.set(next);
-    };
-    const onUp = () => {
-      if (!this.emitHostedPresentation()) writeColumnWidths(this.prefScope(), this.columnWidths());
-      this.endColumnResize();
-    };
-    window.addEventListener("pointermove", onMove);
-    window.addEventListener("pointerup", onUp, { once: true });
-    window.addEventListener("pointercancel", onUp, { once: true });
-    this.resizingColumn = {
-      id,
-      startX: event.clientX,
-      startWidth: this.widthForColumn(id),
-      removeListeners: () => {
-        window.removeEventListener("pointermove", onMove);
-        window.removeEventListener("pointerup", onUp);
-        window.removeEventListener("pointercancel", onUp);
-      },
-    };
-    document.body.classList.add("is-table-column-resizing");
-  }
-
-  /**
-   * Excel's double-click-the-divider gesture: size the column to its widest value.
-   *
-   * Measured from the DOM rather than from the data because the rendered width is what actually has
-   * to fit — icons, avatar stacks, label chips and the title cell's checkbox gutter all count, and
-   * none of them are derivable from the string a cell holds. Only mounted rows are measured, so on a
-   * board past the render cap this fits what you can see, which is also what Excel does with a
-   * filtered sheet. The result still goes through `clampColumn`, so auto-fit can never produce a
-   * width the resize handle could not.
-   */
   autoFitColumn(id: string, event: MouseEvent) {
-    event.preventDefault();
-    event.stopPropagation();
-    const cells = this.hostEl.nativeElement.querySelectorAll<HTMLElement>(`[data-col="${cssEscape(id)}"]`);
-    let widest = 0;
-    for (const cell of cells) widest = Math.max(widest, measuredColumnContentWidth(cell));
-    if (!widest) return;
-    const next = { ...this.columnWidths(), [id]: this.clampColumn(id, Math.ceil(widest) + AUTO_FIT_SLACK) };
-    this.columnWidths.set(next);
-    if (!this.emitHostedPresentation()) writeColumnWidths(this.prefScope(), next);
+    this.layout.autoFitColumn(id, event, this.columnWidths, (widths) => {
+      if (!this.emitHostedPresentation()) writeColumnWidths(this.prefScope(), widths);
+    });
   }
 
+  // ── Cell values ───────────────────────────────────────────────────────────
   valueFor(cardId: string, fieldId: string): CardCustomFieldValue | undefined {
     return this.customFieldValuesByCardAndField().get(cardId)?.get(fieldId);
   }
@@ -1484,330 +1249,6 @@ export class BoardTableViewComponent implements OnDestroy {
     return !workspaceId || field.workspaceId === workspaceId;
   }
 
-  async beginEdit(card: AnyCard, col: string, value: string, event?: MouseEvent) {
-    if (event && this.consumedBySelection(card, event)) return;
-    if (!this.canEditColumn(card, col) || this.rowIsLocked(card.id)) return;
-    const groupKey = event?.target instanceof Element
-      ? event.target.closest<HTMLElement>(".tv-row")?.dataset["groupKey"] : undefined;
-    const current = this.editingCell();
-    if (current?.cardId === card.id && current.col === col && current.groupKey === groupKey) return;
-    const intent = ++this.editIntent;
-    if (current && !await this.commitEdit()) return;
-    if (this.destroyed || intent !== this.editIntent || !this.canEditColumn(card, col) || this.rowIsLocked(card.id)) return;
-    this.closePickers();
-    this.editOriginal = value;
-    this.editDraft.set(value);
-    this.editError.set(null);
-    this.editFailed.set(false);
-    this.editLabel.set(qualifiedName(this.columnLabel(col), card.title));
-    this.editingCell.set({ cardId: card.id, col, groupKey });
-  }
-
-  isEditing(cardId: string, col: string, groupKey?: string): boolean {
-    const cell = this.editingCell();
-    return cell?.cardId === cardId && cell.col === col && (cell.groupKey === undefined || cell.groupKey === groupKey);
-  }
-
-  updateEditDraft(value: string) {
-    this.editDraft.set(value);
-    this.editError.set(null);
-    this.editFailed.set(false);
-  }
-
-  commitEdit(): Promise<boolean> {
-    // Enter, blur and a following cell click can all commit the same draft. Share only the in-flight
-    // request: remembering successful values would suppress legitimate edits after a realtime change.
-    if (this.editSave) return this.editSave;
-    const cell = this.editingCell();
-    if (!cell) return Promise.resolve(true);
-    const draft = this.editDraft();
-    this.editFailed.set(false);
-    const card = this.cards().find((item) => item.id === cell.cardId);
-    if (!card || !this.canEditColumn(card, cell.col) || this.rowIsLocked(card.id)) {
-      this.editError.set($localize`:Inline table edit error:This cell is no longer editable. Your draft is kept; discard it to continue.`);
-      return Promise.resolve(false);
-    }
-    const field = this.customFieldForColumn(cell.col);
-    const normalized = cell.col === TITLE_COLUMN_ID || field?.type === "url" || field?.type === "number" ? draft.trim() : draft;
-    let error: string | null = null;
-    if (cell.col === TITLE_COLUMN_ID && (!normalized || normalized.length > CARD_TITLE_MAX_LENGTH)) {
-      error = normalized
-        ? $localize`:Validation message for a card title:Use 500 characters or fewer for the title.`
-        : $localize`:Validation message for an empty card title:Enter a title.`;
-    } else if (field?.type === "number" && normalized && !Number.isFinite(Number(normalized))) {
-      error = $localize`:Validation message for a number field:Enter a valid number.`;
-    } else if (field?.type === "url" && normalized && (normalized.length > CUSTOM_FIELD_URL_MAX_LENGTH || !URL.canParse(normalized))) {
-      error = $localize`:Validation message for a URL field:Enter a complete URL (for example, https://example.com), up to 2,000 characters.`;
-    } else if (field?.type === "text" && normalized.length > CUSTOM_FIELD_TEXT_MAX_LENGTH) {
-      error = $localize`:Validation message for a text field:Use 20,000 characters or fewer.`;
-    }
-    this.editError.set(error);
-    if (error) return Promise.resolve(false);
-    if (normalized === this.editOriginal) {
-      this.editingCell.set(null);
-      return Promise.resolve(true);
-    }
-    this.savingEdit.set(true);
-    this.editSave = (async () => {
-      try {
-        if (cell.col === TITLE_COLUMN_ID) {
-          const updated = await this.api.patch<AnyCard>(`/cards/${card.id}`, { title: normalized });
-          this.cardStore.updateCard(updated);
-        } else if (field?.type === "url") {
-          await this.saveUrlField(card, field, normalized);
-        } else if (field) {
-          await this.saveTextField(card, field, normalized);
-        }
-        this.editingCell.set(null);
-        return true;
-      } catch {
-        // Keep the editor and its draft intact. Realtime updates still flow into the card projection,
-        // while this local draft can be corrected, retried or explicitly discarded.
-        this.editFailed.set(true);
-        this.editError.set($localize`:Inline table edit error:Couldn’t save this edit. Your draft is kept. Try again.`);
-        return false;
-      } finally {
-        this.savingEdit.set(false);
-        this.editSave = null;
-      }
-    })();
-    return this.editSave;
-  }
-
-  onEditBlur(event: FocusEvent) {
-    // Clicking Discard must not retry the failed write on blur before its click can run.
-    if (event.relatedTarget instanceof Element && event.relatedTarget.closest(".tv-edit-feedback")) return;
-    void this.commitEdit();
-  }
-
-  cancelEdit() {
-    // Once sent, Escape cannot undo a request; offer discard only for an unsent or failed draft.
-    if (this.savingEdit()) return;
-    ++this.editIntent;
-    this.editingCell.set(null);
-    this.editDraft.set("");
-    this.editError.set(null);
-    this.editFailed.set(false);
-  }
-
-  async retryEdit(event: MouseEvent) {
-    const source = this.hostEl.nativeElement.querySelector<HTMLElement>(".tv-cell-input")?.closest<HTMLElement>(".tv-cell") ?? null;
-    const intent = ++this.editIntent;
-    if (await this.commitEdit() && intent === this.editIntent) this.focusCell(source, false, event.target);
-  }
-
-  discardEdit(event: MouseEvent) {
-    const source = this.hostEl.nativeElement.querySelector<HTMLElement>(".tv-cell-input")?.closest<HTMLElement>(".tv-cell") ?? null;
-    this.cancelEdit();
-    this.focusCell(source, false, event.target);
-  }
-
-  async onEditKeydown(event: KeyboardEvent) {
-    if (event.isComposing) return;
-    const source = event.target instanceof Element ? event.target.closest<HTMLElement>(".tv-cell") : null;
-    if (event.key === "Escape") {
-      event.preventDefault();
-      event.stopPropagation();
-      if (!this.savingEdit()) {
-        this.cancelEdit();
-        this.focusCell(source, false, event.target);
-      }
-      return;
-    }
-    if (event.key !== "Enter" && event.key !== "Tab") return;
-    event.stopPropagation();
-    const target = source ? this.adjacentCell(source, event.key === "Enter" ? "vertical" : "horizontal", event.shiftKey ? -1 : 1) : null;
-    // At the edge, native Tab leaves the table. Blur still saves, with failures retained in the
-    // feedback strip, so keyboard users never get trapped inside the sheet.
-    if (event.key === "Tab" && !target) return;
-    event.preventDefault();
-    const intent = ++this.editIntent;
-    if (await this.commitEdit() && intent === this.editIntent) this.focusCell(target ?? source, !!target, event.target);
-  }
-
-  onCellKeydown(event: KeyboardEvent) {
-    if (event.defaultPrevented || event.isComposing || event.altKey || event.ctrlKey || event.metaKey) return;
-    if (!(event.target instanceof HTMLElement) || !event.target.matches(".tv-cell-trigger, .tv-title-trigger")) return;
-    const source = event.target.closest<HTMLElement>(".tv-cell");
-    if (!source || this.openPicker()) return;
-    const vertical = event.key === "ArrowDown" || event.key === "ArrowUp";
-    const horizontal = event.key === "ArrowRight" || event.key === "ArrowLeft" || event.key === "Tab";
-    if (!vertical && !horizontal) return;
-    const direction = event.key === "ArrowUp" || event.key === "ArrowLeft" || (event.key === "Tab" && event.shiftKey) ? -1 : 1;
-    const target = this.adjacentCell(source, vertical ? "vertical" : "horizontal", direction);
-    if (!target) return;
-    event.preventDefault();
-    event.stopPropagation();
-    ++this.editIntent;
-    this.focusCell(target, false, event.target);
-  }
-
-  private adjacentCell(source: HTMLElement, axis: "horizontal" | "vertical", direction: number): HTMLElement | null {
-    // Navigate the mounted presentation, not rows(): grouping may repeat/reorder cards, collapsed
-    // runs have no cells, and the incremental render cap intentionally withholds later rows.
-    const cells = Array.from(this.hostEl.nativeElement.querySelectorAll<HTMLElement>(".tv-row .tv-cell"));
-    for (let index = cells.indexOf(source) + direction; index >= 0 && index < cells.length; index += direction) {
-      const cell = cells[index]!;
-      if (axis === "vertical" && cell.dataset["col"] !== source.dataset["col"]) continue;
-      if (cell.closest(".is-bulk-selected")) continue;
-      if (cell.querySelector(".tv-cell-trigger:not(:disabled), .tv-title-trigger:not(:disabled), .tv-cell-input")) return cell;
-    }
-    return null;
-  }
-
-  private focusCell(cell: HTMLElement | null, editText = false, origin?: EventTarget | null) {
-    const intent = this.editIntent;
-    // Let Angular replace the committed input before looking up the trigger. Checking intent and
-    // connectivity prevents a delayed response from stealing focus or targeting a removed group.
-    setTimeout(() => {
-      if (this.destroyed || intent !== this.editIntent || !cell?.isConnected || cell.closest(".is-bulk-selected")) return;
-      const trigger = cell.querySelector<HTMLButtonElement>(".tv-cell-trigger:not(:disabled), .tv-title-trigger:not(:disabled)");
-      if (!trigger) return;
-      const active = this.hostEl.nativeElement.ownerDocument.activeElement;
-      // The user can leave the sheet while a save is pending (for example to search). Native focus
-      // on that other control wins over the keyboard destination queued before the request.
-      if (origin && active !== origin && active !== document.body) return;
-      trigger.focus();
-      const col = cell.dataset["col"];
-      if (editText && (col === TITLE_COLUMN_ID || ["text", "number", "url"].includes(this.customFieldForColumn(col ?? "")?.type ?? ""))) trigger.click();
-    });
-  }
-
-  async openCellPicker(card: AnyCard, col: string, event: MouseEvent) {
-    if (this.consumedBySelection(card, event)) return;
-    event.stopPropagation();
-    if (!this.canEditColumn(card, col)) return;
-    const intent = ++this.editIntent;
-    if (this.editingCell() && !await this.commitEdit()) return;
-    if (this.destroyed || intent !== this.editIntent || !this.canEditColumn(card, col) || this.rowIsLocked(card.id)) return;
-    // Editors are mounted beside their cell trigger so the anchored directive can follow tv-scroll.
-    const current = this.openPicker();
-    this.openPicker.set(current?.cardId === card.id && current.col === col ? null : { cardId: card.id, col });
-  }
-
-  openLabelsCellPicker(card: AnyCard, col: string, event: MouseEvent) {
-    // The cell remains the edit trigger, so k-card-labels is deliberately presentational here (a
-    // focusable chip inside this button would be invalid nested interaction). Table labels always
-    // stay expanded, so a press anywhere in the cell has only one meaning: open the label picker.
-    void this.openCellPicker(card, col, event);
-  }
-
-  pickerIsOpen(cardId: string, col: string): boolean {
-    const picker = this.openPicker();
-    return picker?.cardId === cardId && picker.col === col;
-  }
-
-  closePickers() {
-    this.openPicker.set(null);
-  }
-
-  async setListForCard(card: AnyCard, listId: string) {
-    this.closePickers();
-    if (card.listId === listId) return;
-    // Ordering and grouping visibly jump on latency, so the store applies the move optimistically
-    // and then sends it. Replacement-array custom fields also settle through the store so rapid
-    // picker gestures build on the last acknowledged value while realtime delivery catches up.
-    await this.cardStore.moveCardToList(card.id, listId);
-  }
-
-  async toggleAssignee(card: AnyCard, userId: string) {
-    const current = (this.assigneesByCard().get(card.id) ?? []).map((member) => member.userId);
-    const next = current.includes(userId) ? current.filter((id) => id !== userId) : [...current, userId];
-    this.cardStore.setCardAssignees(card.id, next);
-    try {
-      await this.api.put(`/cards/${card.id}/assignees`, { userIds: next });
-    } catch (error) {
-      this.cardStore.setCardAssignees(card.id, current);
-      throw error;
-    }
-  }
-
-  async clearAssignees(card: AnyCard) {
-    const current = (this.assigneesByCard().get(card.id) ?? []).map((member) => member.userId);
-    this.cardStore.setCardAssignees(card.id, []);
-    try {
-      await this.api.put(`/cards/${card.id}/assignees`, { userIds: [] });
-      this.closePickers();
-    } catch (error) {
-      this.cardStore.setCardAssignees(card.id, current);
-      throw error;
-    }
-  }
-
-  /**
-   * Planned start, date-only. The picker caps it at the due date because the API rejects a later
-   * start; moving the due date before it clamps the start server-side instead.
-   */
-  async setStartDate(card: AnyCard, value: string) {
-    const updated = await this.api.patch<AnyCard>(`/cards/${card.id}`, { startDateLocalDate: value || null });
-    this.cardStore.updateCard(updated);
-    this.closePickers();
-  }
-
-  async setDueDate(card: AnyCard, value: string, slot: DueDateSlotSelection = "anyTime") {
-    const dueDateLocalDate = value || null;
-    const updated = await this.api.patch<AnyCard>(`/cards/${card.id}`, {
-      dueDateLocalDate,
-      dueDateSlot: dueDateLocalDate ? slot : null,
-    });
-    this.cardStore.updateCard(updated);
-    this.closePickers();
-  }
-
-  async toggleLabel(card: AnyCard, labelId: string) {
-    const current = (this.labelsByCard().get(card.id) ?? []).map((label) => label.id);
-    const next = current.includes(labelId) ? current.filter((id) => id !== labelId) : [...current, labelId];
-    this.cardStore.setCardLabels(card.id, next);
-    try {
-      await this.api.put(`/cards/${card.id}/labels`, { labelIds: next });
-    } catch (error) {
-      this.cardStore.setCardLabels(card.id, current);
-      throw error;
-    }
-  }
-
-  async setCheckboxField(card: AnyCard, field: AnyCustomField, event: MouseEvent) {
-    if (this.consumedBySelection(card, event)) return;
-    if (!this.canEditCard(card)) return;
-    const checked = !(this.valueFor(card.id, field.id)?.valueCheckbox ?? false);
-    await this.api.put(`/cards/${card.id}/custom-fields/${field.id}`, { valueCheckbox: checked });
-  }
-
-  async setDateField(card: AnyCard, field: AnyCustomField, value: string) {
-    this.closePickers();
-    if (!value) await this.api.delete(`/cards/${card.id}/custom-fields/${field.id}`);
-    else await this.api.put(`/cards/${card.id}/custom-fields/${field.id}`, { valueDate: value });
-  }
-
-  async toggleSelectOption(card: AnyCard, field: AnyCustomField, optionId: string) {
-    const current = this.optionIdsFor(card, field.id);
-    const allowMultiple = field.allowMultiple;
-    const next = allowMultiple
-      ? current.includes(optionId) ? current.filter((id) => id !== optionId) : [...current, optionId]
-      : current.includes(optionId) ? [] : [optionId];
-    await this.writeIds(card, field, "valueOptionIds", next);
-    if (!allowMultiple) this.closePickers();
-  }
-
-  async toggleUserValue(card: AnyCard, field: AnyCustomField, userId: string) {
-    const current = this.userIdsFor(card, field.id);
-    const allowMultiple = field.allowMultiple;
-    const next = allowMultiple
-      ? current.includes(userId) ? current.filter((id) => id !== userId) : [...current, userId]
-      : current.includes(userId) ? [] : [userId];
-    await this.writeIds(card, field, "valueUserIds", next);
-    if (!allowMultiple) this.closePickers();
-  }
-
-  async clearCustomField(card: AnyCard, field: AnyCustomField) {
-    this.closePickers();
-    if (field.type === "select" || field.type === "user") {
-      await this.writeIds(card, field, field.type === "select" ? "valueOptionIds" : "valueUserIds", []);
-      return;
-    }
-    await this.api.delete(`/cards/${card.id}/custom-fields/${field.id}`);
-  }
-
   optionsForField(field: AnyCustomField): WireCustomFieldOption[] {
     return "options" in field ? field.options : [];
   }
@@ -1828,28 +1269,53 @@ export class BoardTableViewComponent implements OnDestroy {
     return byField;
   });
 
-  optionIdsFor(card: AnyCard, fieldId: string): string[] {
-    return this.pendingCustomFieldIds.value(`${card.id}:${fieldId}`, this.valueFor(card.id, fieldId)?.valueOptionIds ?? []);
-  }
+  private readonly emptyLabels: AnyLabel[] = [];
+  private readonly emptyMembers: AnyMember[] = [];
+  private readonly emptyIds: string[] = [];
 
-  userIdsFor(card: AnyCard, fieldId: string): string[] {
-    return this.pendingCustomFieldIds.value(`${card.id}:${fieldId}`, this.valueFor(card.id, fieldId)?.valueUserIds ?? []);
-  }
+  private readonly assigneeIdsByCard = computed(() => {
+    const map = new Map<string, string[]>();
+    for (const [cardId, members] of this.assigneesByCard()) {
+      map.set(cardId, members.map((member) => member.userId));
+    }
+    return map;
+  });
+
+  private readonly labelIdsByCard = computed(() => {
+    const map = new Map<string, string[]>();
+    for (const [cardId, labels] of this.labelsByCard()) {
+      map.set(cardId, labels.map((label) => label.id));
+    }
+    return map;
+  });
+
+  private readonly assigneeNamesByCard = computed(() => {
+    const map = new Map<string, string>();
+    for (const [cardId, assignees] of this.assigneesByCard()) {
+      map.set(
+        cardId,
+        assignees.length === 1
+          ? assignees[0]!.displayName
+          : assignees.map((member) => member.displayName.split(" ")[0]).join(", "),
+      );
+    }
+    return map;
+  });
 
   labelsForCard(cardId: string): AnyLabel[] {
-    return this.labelsByCard().get(cardId) ?? [];
+    return this.labelsByCard().get(cardId) ?? this.emptyLabels;
   }
 
   assigneesForCard(cardId: string): AnyMember[] {
-    return this.assigneesByCard().get(cardId) ?? [];
+    return this.assigneesByCard().get(cardId) ?? this.emptyMembers;
   }
 
   assigneeIdsForCard(cardId: string): string[] {
-    return this.assigneesForCard(cardId).map((member) => member.userId);
+    return this.assigneeIdsByCard().get(cardId) ?? this.emptyIds;
   }
 
   labelIdsForCard(cardId: string): string[] {
-    return this.labelsForCard(cardId).map((label) => label.id);
+    return this.labelIdsByCard().get(cardId) ?? this.emptyIds;
   }
 
   listName(card: AnyCard): string {
@@ -1926,7 +1392,7 @@ export class BoardTableViewComponent implements OnDestroy {
       openCardDetailInNewTab(card.organisationKey, card.key);
       return;
     }
-    void this.beginEdit(card, TITLE_COLUMN_ID, card.title, event);
+    void this.editor.beginEdit(card, TITLE_COLUMN_ID, card.title, event);
   }
 
   onTitleAuxClick(card: AnyCard, event: MouseEvent) {
@@ -2006,9 +1472,9 @@ export class BoardTableViewComponent implements OnDestroy {
    * One pass per group, not one per binding.
    *
    * The header checkbox reads its group's state four times (checked, indeterminate, aria-label,
-   * tooltip) and `groupSomeRowsSelected` used to re-run the "all" scan first, so a group of N cards
-   * cost up to 8N membership probes per change-detection pass. A single tri-state per group makes it
-   * one pass, shared by every binding.
+   * tooltip) and `groupSomeRowsSelected` used to call `groupAllRowsSelected` on top of that — five
+   * passes over `group.cardIds` per group per change-detection cycle. Precomputing a map keyed by
+   * group key means selection changes pay once and every binding is a Map lookup.
    */
   private readonly groupSelectionStateByKey = computed(() => {
     const selected = this.bulkSelectedCardIds();
@@ -2033,7 +1499,6 @@ export class BoardTableViewComponent implements OnDestroy {
     return this.groupSelectionStateByKey().get(group.key) === "some";
   }
 
-  /** Select or remove a whole group without disturbing cards selected in other groups. */
   toggleGroupSelection(group: TableRunGroup, event: MouseEvent): void {
     event.stopPropagation();
     event.preventDefault();
@@ -2044,7 +1509,7 @@ export class BoardTableViewComponent implements OnDestroy {
     });
   }
 
-  // Touch needs a long press before a drag starts so a swipe still scrolls the sheet; mouse is
+  // Touch drags hold briefly before claiming the gesture so scrolling stays natural; mouse drags are
   // immediate. This is the same constant the kanban lanes use.
   protected readonly dragStartDelay = CARD_DRAG_START_DELAY;
 
@@ -2070,10 +1535,14 @@ export class BoardTableViewComponent implements OnDestroy {
   // avoids re-scanning every card when scrolling grows the render cap or a group is collapsed.
   private readonly groupData = computed(() => {
     const grouped = this.effectiveGroupBy() !== "none";
+    const columns = this.summarisedColumns();
+    const aggregateInputs = grouped && columns.length > 0 ? this.aggregateInputs() : null;
     return this.groups().map((group) => ({
       group,
       cardIds: group.cards.map((card) => card.id),
-      summaries: grouped ? this.summaryRowsFor(group.cards, group.key) : [],
+      summaries: grouped && aggregateInputs
+        ? computeSummaryRowsFor(group.cards, columns, group.key, aggregateInputs)
+        : [],
     }));
   });
 
@@ -2128,14 +1597,35 @@ export class BoardTableViewComponent implements OnDestroy {
 
   // ── Read-only columns ─────────────────────────────────────────────────────
   // Checklist counts ride along on the card, so no extra input or request is needed for the column.
+  private readonly checklistSummaryCache = new WeakMap<AnyCard, { done: number; total: number; progress: number }>();
+
   checklistSummary(card: AnyCard): { done: number; total: number; progress: number } {
+    const cached = this.checklistSummaryCache.get(card);
+    if (cached) return cached;
     const total = "checklistTotalCount" in card ? card.checklistTotalCount : 0;
     const done = "checklistDoneCount" in card ? card.checklistDoneCount : 0;
-    return { done, total, progress: total === 0 ? 0 : Math.round((done / total) * 100) };
+    const summary = { done, total, progress: total === 0 ? 0 : Math.round((done / total) * 100) };
+    this.checklistSummaryCache.set(card, summary);
+    return summary;
   }
 
+  private relativeTimeCacheBucket = -1;
+  private readonly relativeTimeCache = new Map<string, string>();
+
   relativeTime(value: Date | string | null | undefined): string {
-    return formatRelativeTime(value);
+    if (!value) return "";
+    const bucket = Math.floor(this.clock.now() / 60_000);
+    if (bucket !== this.relativeTimeCacheBucket) {
+      this.relativeTimeCacheBucket = bucket;
+      this.relativeTimeCache.clear();
+    }
+    const key = value instanceof Date ? String(value.getTime()) : value;
+    const cached = this.relativeTimeCache.get(key);
+    if (cached !== undefined) return cached;
+    const formatted = formatRelativeTime(value);
+    if (this.relativeTimeCache.size >= 2000) this.relativeTimeCache.clear();
+    this.relativeTimeCache.set(key, formatted);
+    return formatted;
   }
 
   /**
@@ -2202,11 +1692,10 @@ export class BoardTableViewComponent implements OnDestroy {
    * card with one assignee has the room for their full name, so it keeps it.
    */
   assigneeNames(cardId: string): string {
-    const assignees = this.assigneesForCard(cardId);
-    if (assignees.length === 1) return assignees[0]!.displayName;
-    return assignees.map((member) => member.displayName.split(" ")[0]).join(", ");
+    return this.assigneeNamesByCard().get(cardId) ?? "";
   }
 
+  // ── Row drag & drop ───────────────────────────────────────────────────────
   /**
    * List groups accept status moves under any sort. Only manual sort permits reordering
    * inside a group; derived sorts still determine where a moved card renders.
@@ -2387,7 +1876,7 @@ export class BoardTableViewComponent implements OnDestroy {
     if (event.shiftKey) {
       event.preventDefault();
       event.stopPropagation();
-      this.closePickers();
+      this.editor.closePickers();
       this.closeActionsMenu();
       // A shift-click's browser default is to extend the text selection, which would leave rows
       // highlighted as text underneath the row selection we are making.
@@ -2482,71 +1971,65 @@ export class BoardTableViewComponent implements OnDestroy {
     }
   }
 
+  // ── Export delegated to TableExportService ────────────────────────────────
   exportCsv() {
-    return this.runExport(() => {
-      this.moreOpen.set(false);
-      const columns = [TITLE_COLUMN_ID, ...this.visibleColumns()];
-      const rows = [
-        columns.map((column) => this.csvCell(this.exportColumnLabel(column))),
-        ...this.exportRows().map((card) => columns.map((column) => this.csvCell(this.exportCell(card, column)))),
-      ];
-      downloadTextFile(rows.map((row) => row.join(",")).join("\n"), "text/csv;charset=utf-8", this.exportFileName("csv"));
-    });
+    this.moreOpen.set(false);
+    return this.exporter.exportCsv(this.exportContext());
   }
 
-  /**
-   * The sheet as structured data: the same payload the workbook is built from, before any of it is
-   * laid out for Excel. That is the point of offering it — everything the view knows, in the shape a
-   * script can read, rather than a grid a script has to parse back out of.
-   */
   exportJson() {
-    return this.runExport(() => {
-      this.moreOpen.set(false);
-      const payload = this.buildExportPayload();
-      downloadTextFile(JSON.stringify(payload, null, 2), "application/json", this.exportFileName("json"));
-    });
+    this.moreOpen.set(false);
+    return this.exporter.exportJson(this.exportContext());
   }
 
-  /**
-   * The full workbook: a grouped Cards sheet, a tidy Summary sheet in the long form Excel
-   * PivotTables and SUMIFS expect, and a Report sheet whose totals are live formulas against Summary
-   * rather than baked numbers — laid out by whatever grouping, breakdown and columns the view was
-   * showing.
-   *
-   * Loaded on demand. write-excel-file is ~100kB and most sessions never export.
-   */
-  async exportExcel() {
-    return this.runExport(async () => {
-      this.moreOpen.set(false);
-      const payload = this.buildExportPayload();
-      const { default: writeXlsxFile } = await import("write-excel-file/browser");
-      const sheets = buildWorkbookExport(payload).sheets;
-      await writeXlsxFile(
-        sheets.map((sheet) => ({
-          data: styledSheetData(sheet),
-          sheet: sheet.name,
-          columns: sheet.columnWidths.map((width) => ({ width })),
-          // Every sheet puts its title block above a header row at row 4.
-          stickyRowsCount: 4,
-        })),
-      ).toFile(this.exportFileName("xlsx"));
-      this.gettingStarted.noteUsed("exportExcel");
-    });
+  exportExcel() {
+    this.moreOpen.set(false);
+    return this.exporter.exportExcel(this.exportContext());
   }
 
-  private async runExport(operation: () => void | Promise<void>) {
-    try {
-      await this.toasts.promise(operation, {
-        loading: $localize`Preparing export…`,
-        success: $localize`Export downloaded.`,
-        error: $localize`Couldn't export. Try again.`,
-        icon: "download",
-      });
-    } catch {
-      // The toast owns export failure feedback; do not leak a rejected UI event handler.
-    }
+  private exportContext(): TableExportContext {
+    return {
+      boardId: this.boardId(),
+      boardName: this.boardName(),
+      crossBoard: this.crossBoard(),
+      inProgressEnabled: this.inProgressEnabled(),
+      groupByLabel: this.groupByLabel(),
+      sortByLabel: this.sortByLabel(),
+      splitByLabel: this.splitByLabel(),
+      aggregateConfig: this.aggregateConfig(),
+      aggregateSplitBy: this.aggregateSplitBy(),
+      visibleColumns: this.visibleColumns(),
+      exportRows: this.exportRows(),
+      groups: this.groups(),
+      bulkSelectedCardIds: this.bulkSelectedCardIds(),
+      lists: this.lists(),
+      cardLabels: this.cardLabels(),
+      labelsByCard: this.labelsByCard(),
+      assigneesByCard: this.assigneesByCard(),
+      customFields: this.customFields(),
+      members: this.members(),
+      customFieldValuesByCardAndField: this.customFieldValuesByCardAndField(),
+      sourceBoards: this.sourceBoards(),
+      priorityRanksByCard: this.priorityRanksByCard(),
+      priorityRanksByGroup: this.priorityRanksByGroup(),
+      currentUserId: this.currentUserId(),
+      columnLabel: (id) => this.columnLabel(id),
+      customFieldForColumn: (id) => this.customFieldForColumn(id),
+      valueFor: (cardId, fieldId) => this.valueFor(cardId, fieldId),
+      displayValue: (card, field) => this.displayValue(card, field),
+      listName: (card) => this.listName(card),
+      boardFor: (card) => this.boardFor(card),
+      assigneesForCard: (cardId) => this.assigneesForCard(cardId),
+      labelsForCard: (cardId) => this.labelsForCard(cardId),
+      formattedStart: (card) => this.formattedStart(card),
+      formattedDue: (card) => this.formattedDue(card),
+      checklistSummary: (card) => this.checklistSummary(card),
+      progressEnabledFor: (card) => this.progressEnabledFor(card),
+      timeZoneFor: (card) => this.timeZoneFor(card),
+    };
   }
 
+  // ── Summaries & Aggregates ────────────────────────────────────────────────
   setAggregate(fieldId: string, metric: AggregateMetric | null) {
     const next = { ...this.aggregateConfig() };
     if (metric) next[fieldId] = [metric];
@@ -2566,22 +2049,30 @@ export class BoardTableViewComponent implements OnDestroy {
    * id. Null for columns that cannot be summarised.
    */
   aggregateKeyForColumn(column: string): string | null {
-    if (column === IN_PROGRESS_COLUMN_ID) return IN_PROGRESS_COLUMN_ID;
-    const field = this.customFieldForColumn(column);
-    return field?.type === "number" ? field.id : null;
+    return aggregateKeyForColumn(column, (id) => this.customFieldForColumn(id));
   }
 
-  /** The sticky footer's grand total for one summarised column, over the distinct cards in the view. */
-  private readonly aggregateValues = computed(() => {
-    const values = new Map<string, string>();
-    for (const [key, metrics] of Object.entries(this.aggregateConfig())) {
-      const metric = metrics?.[0];
-      if (!metric) continue;
-      const value = this.metricOver(this.rows(), key, metric);
-      values.set(key, value === null ? "—" : this.formatAggregateFor(key, value));
-    }
-    return values;
+  private readonly aggregateInputs = computed<TableAggregateInputs>(() => {
+    const config = this.aggregateConfig();
+    return {
+      aggregateConfig: config,
+      aggregateSplitBy: this.aggregateSplitBy(),
+      groupingContext: this.groupingContext(),
+      // Only subscribe to the shared minute clock when time in progress is actively being
+      // summarised; otherwise grouped tables without a time-in-progress summary would recompute
+      // their group data every minute for no reason.
+      now: config[IN_PROGRESS_COLUMN_ID]?.[0] ? this.clock.now() : 0,
+      customFieldForColumn: (id) => this.customFieldForColumn(id),
+      valueFor: (cardId, fieldId) => this.valueFor(cardId, fieldId),
+      progressEnabledFor: (card) => this.progressEnabledFor(card),
+      timeZoneFor: (card) => this.timeZoneFor(card),
+    };
   });
+
+  /** The sticky footer's grand total for one summarised column, over the distinct cards in the view. */
+  private readonly aggregateValues = computed(() =>
+    computeAggregateValues(this.rows(), this.aggregateInputs()),
+  );
 
   aggregateValue(key: string): string {
     return this.aggregateValues().get(key) ?? "";
@@ -2597,10 +2088,8 @@ export class BoardTableViewComponent implements OnDestroy {
   );
 
   readonly hasSummaries = computed(() => this.summarisedColumns().length > 0);
-
   /** Breakdown is meaningless until at least one visible column is being summarised. */
   readonly availableSplitByOptions = computed(() => this.hasSummaries() ? this.splitByOptions() : []);
-
   readonly splitActive = computed(() => this.aggregateSplitBy() !== "none");
 
   /**
@@ -2610,364 +2099,14 @@ export class BoardTableViewComponent implements OnDestroy {
    * would print the same number twice in the same column an inch apart.
    */
   readonly grandSummaries = computed<TableSummaryRow[]>(() =>
-    this.splitActive() ? this.summaryRowsFor(this.rows(), "grand", false) : [],
+    this.splitActive()
+      ? computeSummaryRowsFor(this.rows(), this.summarisedColumns(), "grand", this.aggregateInputs(), false)
+      : [],
   );
-
-  /**
-   * A summary block: one row per breakdown bucket, then the total for the whole set.
-   *
-   * Buckets come from the same `groupCards` the sheet's own grouping uses, so a bucket here is
-   * labelled and ordered exactly as it would be if you grouped by that dimension instead — the two
-   * controls stay legible against each other. A bucket holding no value in any summarised column is
-   * dropped rather than printed as a row of dashes.
-   */
-  private summaryRowsFor(cards: AnyCard[], keyPrefix: string, withTotal = true): TableSummaryRow[] {
-    const columns = this.summarisedColumns();
-    if (!columns.length || !cards.length) return [];
-    const rows: TableSummaryRow[] = [];
-    if (this.splitActive()) {
-      // "position" because bucket order comes from the dimension itself; the sort inside a bucket
-      // cannot change a sum.
-      for (const bucket of groupCards(cards, this.aggregateSplitBy(), "position", this.groupingContext())) {
-        const values = this.summaryValues(bucket.cards, columns);
-        if (Object.keys(values).length) rows.push({ key: `${keyPrefix}:${bucket.key}`, label: bucket.label, values });
-      }
-      // A breakdown that produced one bucket has already printed the total, under a more specific
-      // name. Sum or average, one bucket over the same cards is the same number either way.
-      if (rows.length === 1) return rows;
-    }
-    if (withTotal) {
-      const values = this.summaryValues(cards, columns);
-      if (Object.keys(values).length) rows.push({ key: `${keyPrefix}:total`, label: TABLE_TEXT.total, values });
-    }
-    return rows;
-  }
-
-  private summaryValues(cards: AnyCard[], columns: string[]): Record<string, string> {
-    const values: Record<string, string> = {};
-    for (const column of columns) {
-      const key = this.aggregateKeyForColumn(column);
-      const metric = key && this.aggregateFor(key);
-      if (!key || !metric) continue;
-      const value = this.metricOver(cards, key, metric);
-      if (value !== null) values[column] = this.formatAggregateFor(key, value);
-    }
-    return values;
-  }
-
-  /**
-   * Sum or average over the given cards, or null when none hold a value. For time in progress the
-   * value is each card's tracked total in ms (live, from the minute clock); cards with no tracked
-   * time hold no value, so an average is per card that was actually worked on.
-   */
-  private metricOver(cards: AnyCard[], key: string, metric: AggregateMetric): number | null {
-    const now = key === IN_PROGRESS_COLUMN_ID ? this.clock.now() : 0;
-    let sum = 0;
-    let count = 0;
-    for (const card of cards) {
-      let value: number;
-      if (key === IN_PROGRESS_COLUMN_ID) {
-        value = this.progressEnabledFor(card) && hasTimeInProgress(card) ? timeInProgressMs(card, now, this.timeZoneFor(card)) : Number.NaN;
-      } else {
-        const raw = this.valueFor(card.id, key)?.valueNumber;
-        value = raw === null || raw === undefined || raw === "" ? Number.NaN : Number(raw);
-      }
-      if (!Number.isFinite(value)) continue;
-      sum += value;
-      count += 1;
-    }
-    if (!count) return null;
-    return metric === "avg" ? sum / count : sum;
-  }
-
-  private formatAggregateFor(key: string, value: number): string {
-    return key === IN_PROGRESS_COLUMN_ID ? formatTrackedDuration(value) : formatAggregate(value);
-  }
 
   ngOnDestroy() {
     if (this.rowDragGroupKey !== null && this.cardDrag.sourceListId() === this.rowDragGroupKey) this.cardDrag.end();
-    this.destroyed = true;
-    this.endColumnResize();
-    this.endBackgroundPan();
     this.closeActionsMenu();
     this.watchComposeOutsideClicks(false);
-    this.scrollportObserver?.disconnect();
-    this.scrollportObserver = null;
-    this.contentObserver?.disconnect();
-    this.contentObserver = null;
-    if (this.contentMeasurementFrame !== null) cancelAnimationFrame(this.contentMeasurementFrame);
-    this.contentMeasurementFrame = null;
   }
-
-  private endBackgroundPan() {
-    if (!this.backgroundPan) return;
-    this.backgroundPan.el.classList.remove("is-panning");
-    this.backgroundPan = null;
-    window.removeEventListener("mousemove", this.onPanMove);
-    window.removeEventListener("mouseup", this.onPanEnd);
-  }
-
-  private widthForColumn(id: string): number {
-    const defaults: Record<string, number> = {
-      // The title cell also carries the card key as an inline prefix, so it needs more room than the
-      // title text alone would suggest before it starts ellipsing. 480 leaves a ~13-character key and
-      // still around 45 characters of title (most titles, whole) at the default type size, while a
-      // 1440px desktop keeps the default Labels column in view beside it; at 560 the title kept a
-      // few more characters but Labels was cut at the viewport edge. `titleWidthCap` shrinks it on
-      // narrower sheets.
-      title: 480,
-      // Wide enough for the icon plus a two-word list name ("Awaiting Feedback", "Planning /
-      // Review"): status is a scanning column and an ellipsed status is worth little.
-      status: 176,
-      // Fits two faces plus two first names ("Omar, Priya"), or one face and a full name.
-      assignees: 150,
-      // Dates render as a short day-month ("17 Nov"); these fit that plus the icon with room to spare.
-      start: 120,
-      due: 120,
-      // Sized by its header rather than its values ("45h"): the header label, icon and drag grip
-      // must fit without ellipsing, since a truncated header leaves the column unnamed.
-      inProgress: 160,
-      priority: 112,
-      // Two typical chips side by side ("Reporting", "Feature / Enhancement") without clipping either.
-      labels: 250,
-      checklist: 110,
-      created: 120,
-      updated: 120,
-    };
-    const pinned = this.columnWidths()[id];
-    if (pinned !== undefined) return this.clampColumn(id, pinned);
-    const base = defaults[id] ?? 180;
-    return this.clampColumn(id, id === TITLE_COLUMN_ID ? Math.min(base, this.titleWidthCap()) : base);
-  }
-
-  /**
-   * Title is the frozen column, so on a narrow sheet (a tablet, or a pane beside the sidebar) its
-   * default would cover most of the scrollport and leave only a sliver for the columns scrolling
-   * beside it. The default gives way to whichever is larger: a share of the sheet, which governs
-   * tablets, or the sheet less a fixed reserve for the other columns, which lets a desktop sheet
-   * reach the full default. The two meet smoothly, so the title never jumps as a pane is resized.
-   * A width the viewer set by hand is left alone, so a drag always takes. No cap before the first
-   * measurement.
-   */
-  private titleWidthCap(): number {
-    const sheet = this.scrollportWidth() - TABLE_RUN_INSET * 2 - ACTIONS_COLUMN_WIDTH;
-    if (sheet <= 0) return Number.POSITIVE_INFINITY;
-    return Math.round(Math.max(sheet * TITLE_MAX_SHEET_SHARE, sheet - TITLE_SHEET_RESERVE));
-  }
-
-  private exportCell(card: AnyCard, column: string): string {
-    switch (column) {
-      case TITLE_COLUMN_ID: return card.title;
-      case "priority": return this.priorityOrderForFlatExport(card.id);
-      case "status": return this.listName(card);
-      case "board": return this.boardFor(card)?.name ?? "";
-      case "assignees": return this.assigneesForCard(card.id).map((member) => member.displayName).join(", ");
-      case "start": return this.formattedStart(card);
-      case "due": return this.formattedDue(card);
-      case "labels": return this.labelsForCard(card.id).map((label) => label.name).join(", ");
-      case "checklist": {
-        const checklist = this.checklistSummary(card);
-        return checklist.total ? `${checklist.done}/${checklist.total}` : "";
-      }
-      // Absolute rather than the relative "3d ago" the cell renders, which is meaningless the moment
-      // the file is saved.
-      case "created": return isoTimestamp(card.createdAt);
-      case "updated": return isoTimestamp(card.updatedAt);
-      // Hours as of the export rather than the cell's "3d": a number the file can sum, labelled with
-      // its unit (see `exportColumnLabel`).
-      case IN_PROGRESS_COLUMN_ID: {
-        const now = this.clock.now();
-        return this.progressEnabledFor(card) && hasTimeInProgress(card) ? String(Math.round((timeInProgressMs(card, now, this.timeZoneFor(card)) / 3_600_000) * 100) / 100) : "";
-      }
-      default: {
-        const field = this.customFieldForColumn(column);
-        if (!field) return "";
-        // Dates stay YYYY-MM-DD in the file so a spreadsheet parses them in any locale.
-        if (field.type === "date") return this.valueFor(card.id, field.id)?.valueDate ?? "";
-        const value = this.displayValue(card, field);
-        return value === "—" ? "" : value;
-      }
-    }
-  }
-
-  /** Everything the exports share: the view's grouping, breakdown, columns, sort and export scope. */
-  private buildExportPayload() {
-    const selected = this.bulkSelectedCardIds();
-    const groups = selected.size
-      ? this.groups()
-        .map((group) => ({ ...group, cards: group.cards.filter((card) => selected.has(card.id)) }))
-        .filter((group) => group.cards.length > 0)
-      : this.groups();
-    return buildBoardExportPayload({
-      board: { id: this.boardId(), name: this.boardName() },
-      exportedAt: new Date().toISOString(),
-      groupBy: this.groupByLabel(),
-      sortBy: this.sortByLabel(),
-      columns: this.visibleColumns().map((id) => ({ id, label: this.exportColumnLabel(id) })),
-      aggregateConfig: Object.fromEntries(Object.entries(this.aggregateConfig()).filter(([key]) => key !== IN_PROGRESS_COLUMN_ID || this.inProgressEnabled())),
-      aggregateSplitBy: this.aggregateSplitBy(),
-      aggregateSplitLabel: this.splitByLabel(),
-      groups,
-      lists: this.lists(),
-      cardLabels: this.cardLabels(),
-      labelsByCard: this.labelsByCard(),
-      assigneesByCard: this.assigneesByCard(),
-      customFields: this.customFields(),
-      members: this.members(),
-      customFieldValuesByCardAndField: this.customFieldValuesByCardAndField(),
-      // Neither is a table column, so nothing in the export reads them.
-      commentCounts: new Map(),
-      attachmentCountByCard: new Map(),
-      // Null on a board, where every card belongs to the one board named in the metadata. A
-      // cross-board sheet resolves each row's own source instead, so the Board column exports the
-      // board the card is actually in rather than the sheet's name repeated down the sheet.
-      boardSummariesById: this.crossBoard()
-        ? new Map(this.sourceBoards().map((board) => [board.id, { id: board.id, name: board.name }]))
-        : null,
-      priorityRanksByCard: this.priorityRanksByCard(),
-      priorityRanksByGroup: this.priorityRanksByGroup(),
-      currentUserId: this.currentUserId(),
-      cardLinkBaseUrl: window.location.origin,
-      timeZoneForCard: (card) => this.timeZoneFor(card),
-      inProgressEnabledForCard: (card) => this.progressEnabledFor(card),
-    });
-  }
-
-  /** Exports carry time in progress in hours, so its header names the unit. */
-  private exportColumnLabel(id: string): string {
-    return id === IN_PROGRESS_COLUMN_ID ? IN_PROGRESS_EXPORT_LABEL : this.columnLabel(id);
-  }
-
-  private exportFileName(extension: "csv" | "xlsx" | "json"): string {
-    return `${sanitizeExportFileName(this.boardName())}-table-${timestampForFileName(new Date().toISOString())}.${extension}`;
-  }
-
-  private csvCell(value: string): string {
-    return `"${neutraliseSpreadsheetFormula(value).replaceAll('"', '""')}"`;
-  }
-
-  /**
-   * CSV is flat and has no group column, unlike the structured exports. Preserve a single personal
-   * rank directly; if the same card has different ranks in several people's queues, include each
-   * distinct order rather than silently choosing one person's value.
-   */
-  private priorityOrderForFlatExport(cardId: string): string {
-    const direct = this.priorityRanksByCard().get(cardId);
-    if (direct !== undefined) return String(direct);
-    const ranks = new Set<number>();
-    for (const byCard of this.priorityRanksByGroup().values()) {
-      const rank = byCard.get(cardId);
-      if (rank !== undefined) ranks.add(rank);
-    }
-    return [...ranks].sort((a, b) => a - b).join("; ");
-  }
-
-  private clampColumn(id: string, value: number): number {
-    return clampWidth(value, id === TITLE_COLUMN_ID ? { min: 180, max: 720 } : { min: 90, max: 520 });
-  }
-
-  private endColumnResize() {
-    this.resizingColumn?.removeListeners();
-    this.resizingColumn = null;
-    document.body.classList.remove("is-table-column-resizing");
-  }
-
-  private async saveTextField(card: AnyCard, field: AnyCustomField, value: string) {
-    const path = `/cards/${card.id}/custom-fields/${field.id}`;
-    if (value === "") await this.api.delete(path);
-    else if (field.type === "number") await this.api.put(path, { valueNumber: String(Number(value)) });
-    else await this.api.put(path, { valueText: value });
-  }
-
-  private async saveUrlField(card: AnyCard, field: AnyCustomField, value: string) {
-    const path = `/cards/${card.id}/custom-fields/${field.id}`;
-    if (!value) await this.api.delete(path);
-    else await this.api.put(path, { valueUrl: value });
-  }
-
-  private async writeIds(
-    card: AnyCard,
-    field: AnyCustomField,
-    key: "valueOptionIds" | "valueUserIds",
-    ids: string[],
-  ) {
-    await this.pendingCustomFieldIds.write(`${card.id}:${field.id}`, ids, async (next) => {
-      const path = `/cards/${card.id}/custom-fields/${field.id}`;
-      const settle = this.cardStore.captureCustomFieldWrite(card.id, field.id, card.boardId);
-      if (!next.length) {
-        await this.api.delete(path);
-        settle(null);
-      } else {
-        const value = await this.api.put<CardCustomFieldValue>(path, { [key]: next });
-        settle(value);
-      }
-    });
-  }
-}
-
-/** Absolute local timestamp for CSV, where a relative "3d ago" would rot the moment it is saved.
- *  A fixed machine format (not the interface language), so spreadsheets parse it in any locale. */
-function isoTimestamp(value: Date | string | null | undefined): string {
-  if (!value) return "";
-  const date = value instanceof Date ? value : new Date(value);
-  if (Number.isNaN(date.getTime())) return "";
-  const local = new Date(date.getTime() - date.getTimezoneOffset() * 60_000);
-  return local.toISOString().slice(0, 16).replace("T", " ");
-}
-
-/** Grouped and capped the same way in the footer, in every subtotal and in every breakdown row, so
- *  a number never reads as a different magnitude depending on which row it is printed in.
- *
- *  The formatter is hoisted because this is called once per aggregate cell per change-detection
- *  pass, and constructing an Intl.NumberFormat is far more expensive than the formatting itself. */
-const AGGREGATE_FORMAT = new Intl.NumberFormat(appLocale(), { maximumFractionDigits: 2 });
-
-/**
- * Text the template binds rather than writes inline: the half of a ternary, or a sentence around a
- * name. A static attribute is marked in the template with `i18n-<attr>` instead.
- */
-const TABLE_TEXT = {
-  total: $localize`:Summary row label - the total of a group:Total`,
-  title: $localize`:Table column header - card title:Title`,
-  saving: $localize`:Status while an inline table edit is saving:Saving…`,
-  clearBreakdown: $localize`:Button that removes the summary breakdown:Clear breakdown`,
-  resetGrouping: $localize`:Button that restores the default grouping:Reset grouping`,
-  expandAllGroups: $localize`:Button that expands every group in the table:Expand all groups`,
-  collapseAllGroups: $localize`:Button that collapses every group in the table:Collapse all groups`,
-  expandAll: $localize`:Tooltip - expand every group:Expand all`,
-  collapseAll: $localize`:Tooltip - collapse every group:Collapse all`,
-  clearSelection: $localize`:Checkbox that clears the row selection:Clear selection`,
-  selectAllTasks: $localize`:Checkbox that selects every row in the table:Select all tasks`,
-  selectAll: $localize`:Tooltip - select every row:Select all`,
-  selectGroup: $localize`:Tooltip - select every row in this group:Select group`,
-  deselectGroup: $localize`:Tooltip - deselect every row in this group:Deselect group`,
-  selectNamed: (name: string) => $localize`:Checkbox label - select a group or card by its name:Select ${name}:name:`,
-  deselectNamed: (name: string) => $localize`:Checkbox label - deselect a group by its name:Deselect ${name}:name:`,
-  expandNamed: (name: string) => $localize`:Button label - expand a group by its name:Expand ${name}:name:`,
-  collapseNamed: (name: string) => $localize`:Button label - collapse a group by its name:Collapse ${name}:name:`,
-  addCard: $localize`:Tooltip - add a card to this Up next group:Add card`,
-  noAddableCards: $localize`:Tooltip - no cards can be added to this Up next group:No assigned cards can be added`,
-  upNextRank: (rank: number) => $localize`:The card's position in the Up next queue:Up next #${rank}:rank:`,
-  openNamed: (name: string) => $localize`:Tooltip - open the named board:Open ${name}:name:`,
-  // Kanera has cards, not tasks: the same wording (and message) as the board's grouped columns. The
-  // placeholder repeats the button's accessible name so the control reads the same before and after
-  // it opens.
-  addCardTo: (list: string) => $localize`:Button on a grouped column; the group name (a person, label or value) follows:Add card to ${list}:group:`,
-  summarise: (field: string) => $localize`:Tooltip - choose a total or average for a number column:Summarise ${field}:field:`,
-  metric: {
-    sum: $localize`:Footer label - the column shows a sum:SUM`,
-    avg: $localize`:Footer label - the column shows an average:AVG`,
-  } satisfies Record<AggregateMetric, string>,
-};
-
-const NO_BREAKDOWN = $localize`:Breakdown option - totals are not split by a second dimension:No breakdown`;
-const UNKNOWN_VALUE = $localize`:Stand-in for a deleted option or a former member in a cell:Unknown`;
-
-/** "Workspace · Field" / "Column · Card title": a name qualified by what it belongs to. */
-function qualifiedName(context: string, name: string): string {
-  return $localize`:A name qualified by what it belongs to, e.g. a workspace and one of its fields:${context}:context: · ${name}:name:`;
-}
-
-function formatAggregate(value: number): string {
-  return AGGREGATE_FORMAT.format(value);
 }

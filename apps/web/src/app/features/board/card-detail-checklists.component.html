@@ -123,11 +123,13 @@
                   (keydown.escape)="vm.cancelChecklistItem()" autofocus />
                 } @else if (showItemMeta) {
                 <!-- Mini-card model: clicking the item opens its detail drawer (description + sub-checklists). Renaming lives in the item actions menu — a double-click can't coexist here because the first click already opens the drawer. Observers can open (read-only) too, so this is not gated on vm.canEdit. -->
-                <!-- Rows keep a single-line ellipsis (two clamped lines on phones and touch), so the tooltip carries the full text for titles too long to fit; the drawer is the only other place it can be read. The inner span carries the clamp so the button itself can stay a flex box that centres it in a 44px touch row. -->
-                <button type="button" class="checklist-item-text" [class.is-done]="item.completedAt" (click)="vm.openChecklistItemDetail(item)" [kTooltip]="item.text"><span class="checklist-item-label">{{ item.text }}</span></button>
+                <!-- Rows keep a single-line ellipsis (two clamped lines on phones and touch), so the tooltip carries the full text, shown only for titles cut short; the drawer is the only other place it can be read. The inner span carries the clamp so the button itself can stay a flex box that centres it in a 44px touch row. -->
+                <!-- An item with notes previews them on hover instead, title included, so the plain tooltip steps aside. -->
+                <button type="button" class="checklist-item-text" [class.is-done]="item.completedAt" (click)="vm.openChecklistItemDetail(item)" [kTooltip]="item.description?.trim() ? null : item.text" kTooltipTruncationTarget=".checklist-item-text, .checklist-item-label"
+                  (pointerenter)="startNotesPreview($event, item)" (pointermove)="trackNotesPreview($event)" (pointerleave)="hideNotesPreview()" (pointerdown)="hideNotesPreview()"><span class="checklist-item-label">{{ item.text }}</span></button>
                 } @else {
                 <!-- Sub-checklist items are terminal rows: they support text and completion only. -->
-                <span class="checklist-item-text is-static" [class.is-done]="item.completedAt" [kTooltip]="item.text"><span class="checklist-item-label">{{ item.text }}</span></span>
+                <span class="checklist-item-text is-static" [class.is-done]="item.completedAt" [kTooltip]="item.text" kTooltipTruncationTarget=".checklist-item-text, .checklist-item-label"><span class="checklist-item-label">{{ item.text }}</span></span>
                 }
                 @if (showItemMeta || vm.canEditRole()) {
                 <div class="checklist-item-actions">
@@ -135,7 +137,8 @@
                 columns. Notes and sub-items are persistent metadata, so they stay visible while empty
                 actions stay contextual. -->
                 @if (showItemMeta && item.description) {
-                <button type="button" class="ghost xs checklist-item-detail has-detail" (click)="vm.openChecklistItemDetail(item)" [kTooltip]="vm.labels.notes" aria-label="Open checklist item detail" i18n-aria-label>
+                <button type="button" class="ghost xs checklist-item-detail has-detail" (click)="vm.openChecklistItemDetail(item)" aria-label="Open checklist item detail" i18n-aria-label
+                  (pointerenter)="startNotesPreview($event, item)" (pointermove)="trackNotesPreview($event)" (pointerleave)="hideNotesPreview()" (pointerdown)="hideNotesPreview()">
                   <i aria-hidden="true" class="ti ti-align-left"></i>
                 </button>
                 }
@@ -347,3 +350,12 @@
         }
       </section>
 
+<ng-template #notesPreview>
+  @let vm = model();
+  @if (notesPreviewItem(); as item) {
+  <div class="checklist-notes-preview" role="tooltip">
+    <p class="checklist-notes-preview-title">{{ item.text }}</p>
+    <k-description-viewer [value]="item.description ?? ''" [compact]="true" [workspaceId]="vm.workspaceId()" [mentionMembers]="vm.members()" [handleImageClicks]="false" />
+  </div>
+  }
+</ng-template>

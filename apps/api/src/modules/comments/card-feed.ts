@@ -4,7 +4,7 @@ import { and, asc, desc, eq, getTableColumns, ne, or, sql, type SQL } from "driz
 import { union } from "drizzle-orm/pg-core";
 import { db } from "../../db.js";
 import { fetchReactionsByComment } from "../../lib/comment-reactions.js";
-import { signedAvatarUrl, withSignedDescriptionChange } from "../../lib/media-keys.js";
+import { signedAvatarUrl, withSignedDescriptionChange, type MediaTenants } from "../../lib/media-keys.js";
 import { cardFeedSortPriority, compareCardFeedItems, feedAfterCursor } from "../../lib/card-feed.js";
 import { commentAuthorColumns } from "../../lib/comment-rows.js";
 import { encodeCursor, mirrorIdsByCommentId, signedCommentRow, type CardFeedCursor } from "./comment-queries.js";
@@ -19,7 +19,7 @@ export async function loadCardFeedPage({
   card: typeof cards.$inferSelect;
   cursor: CardFeedCursor | null;
   limit: number;
-  clientId: string;
+  clientId: MediaTenants;
 }): Promise<dto.CardFeedPage> {
   const cardId = card.id;
   const commentConditions = [eq(comments.cardId, cardId)];

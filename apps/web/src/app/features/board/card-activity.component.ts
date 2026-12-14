@@ -6,7 +6,6 @@ import {
   ChangeDetectionStrategy,
   Component,
   DestroyRef,
-  HostListener,
   computed,
   effect,
   inject,
@@ -128,6 +127,7 @@ const NO = () => $localize`:Checkbox field value in card activity:No`;
 @Component({
   selector: "k-card-activity",
   standalone: true,
+  host: { "(document:keydown.escape)": "onEscape()" },
   imports: [AgentIconPipe, CdkTrapFocus, 
     AnchoredPanelDirective,
     AvatarComponent,
@@ -601,7 +601,6 @@ export class CardActivityComponent {
     void this.refreshFeedFromNetwork(this.cardId());
   }
 
-  @HostListener("document:keydown.escape")
   onEscape() {
     this.closeDescriptionDiff();
   }
@@ -714,9 +713,13 @@ export class CardActivityComponent {
   }
 
   private openComposerWithQuote(quote: string) {
-    if (this.addingComment()) {
+    const editor = this.newCommentEditor();
+    if (this.addingComment() && editor) {
       // Composer already open with a draft — prepend the quote, keep the draft.
-      this.newCommentEditor()?.prependMarkdown(quote);
+      editor.prependMarkdown(quote);
+    } else if (this.addingComment()) {
+      // The deferred editor is still loading and reads its value only when it starts.
+      this.newCommentInitialValue.update((value) => quote + value);
     } else {
       this.newCommentInitialValue.set(quote);
       this.addingComment.set(true);

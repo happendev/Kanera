@@ -10,12 +10,15 @@ When an AI agent works on a card, its card activity now shows the work run by ru
 - [AI agents] Card activity groups an agent's comments, changes and progress updates under each run
 - [AI agents] Reorder a whole board list in one call with the new `lists.reorder` MCP tool, CLI command, SDK method and API endpoint
 - [Team Cards] Reorder, add and remove cards in each person's Up next right in Team overview
+- [Cards] Hover a checklist item to preview its notes without opening it
 - [Cards] Convert a checklist item into its own card, placed right below the card it came from
 - [Boards] Star boards to pin them in a Starred section at the top of the sidebar, and drag them into your own order
 - [Security] Single sign-on with your organisation's OpenID Connect identity provider, such as Okta, Microsoft Entra ID or Google Workspace, for people at your verified email domains. On Kanera Cloud it's part of Pro
 
 ## Improvements
 
+- [AI agents] Google Antigravity and other MCP hosts that reject dots in tool names can enable every Kanera tool by connecting to `https://mcp.kanera.app/mcp?tool_names=underscore`
+- [Performance] Live board updates, notification badges, link previews, My Day, list moves and imports are faster
 - [Appearance] People without a profile photo get a new Kanera-designed avatar that reads well in every theme
 
 ## Bug fixes
@@ -23,3 +26,10 @@ When an AI agent works on a card, its card activity now shows the work run by ru
 - [Editor] Shift+Enter line breaks no longer leave stray backslashes after saving
 - [AI agents] Google Antigravity and other MCP hosts no longer lose their Kanera connection when the sign-in token refreshes
 - [Mobile] PDF attachments open in the preview on Android phones instead of showing a broken-file icon
+- [Boards] Leaving a board no longer stops live updates in My priorities and the sidebar until you reload
+- [Boards] Guests from another organisation now see images inside card descriptions and comments
+- [Cards] Failed card moves, duplicates and completions now show an error instead of silently snapping back
+- [Security] One mistyped two-factor code after a lockout expires no longer locks you out again
+- [CLI] `kanera` no longer sends your API key to the link passed to `notes.add_link --url`
+- [Security] Removing a member, suspending an organisation or disconnecting an AI agent now takes effect everywhere immediately
+- [AI agents] Creating a card with relations, or setting relations, no longer fails with a conflict when the agent passes an idempotency key

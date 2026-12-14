@@ -1,4 +1,5 @@
-import { createHmac, timingSafeEqual } from "node:crypto";
+import { createHmac } from "node:crypto";
+import { constantTimeEqual } from "./constant-time.js";
 import { env } from "../env.js";
 
 const DEFAULT_TTL_MS = 10 * 24 * 60 * 60 * 1000; // 10 days
@@ -46,7 +47,6 @@ export function verifyMediaToken(params: { clientId: string; key: string; t: str
   const kind = params.s === "share" ? "share" : "session";
   const expected = Buffer.from(signature(params.clientId, params.key, exp, kind), "base64url");
   const actual = Buffer.from(params.t, "base64url");
-  if (actual.length !== expected.length) return false;
   // Avoid leaking token correctness through byte-by-byte timing differences.
-  return timingSafeEqual(actual, expected);
+  return constantTimeEqual(actual, expected);
 }

@@ -1,15 +1,27 @@
-import { ChangeDetectionStrategy, Component, ViewChild, inject, signal } from "@angular/core";
-import type { ElementRef, OnDestroy } from "@angular/core";
+import { ChangeDetectionStrategy, Component, DestroyRef, computed, effect, inject, signal, viewChild } from "@angular/core";
+import type { ElementRef, OnDestroy, OnInit } from "@angular/core";
+import type { Locale } from "@kanera/shared/locales";
 import { ApiClient, ApiError } from "../../../core/api/api.client";
+import { extractErrorMessage } from "../../../core/api/api-error.util";
 import { AuthService } from "../../../core/auth/auth.service";
+import { UnsavedWorkService } from "../../../core/browser/unsaved-work.service";
 import { CookieConsentService } from "../../../core/consent/cookie-consent.service";
+import { appLocale, applyLocale } from "../../../core/i18n/locale";
+import { DensityService } from "../../../core/theme/density.service";
+import { ThemeService, type Accent, type Theme } from "../../../core/theme/theme.service";
 import { AutosaveStatusComponent } from "../../../shared/autosave-status.component";
+import { AutosaveTracker } from "../../../shared/autosave-tracker";
 import { AvatarComponent } from "../../../shared/avatar.component";
-import { AccountSettingsPage } from "../account-settings.page";
-
 import { LanguageMenuComponent } from "../../../shared/language-menu.component";
 import { ThemePickerComponent } from "../../../shared/theme-picker.component";
+import { ToastService } from "../../../shared/toast.service";
 import { TooltipDirective } from "../../../shared/tooltip.directive";
+import { AccountSettingsContext, extractAccountSettingsError } from "../account-settings.context";
+
+type AuthConfigResponse = {
+  emailVerificationEnabled: boolean;
+};
+
 @Component({
   selector: "k-account-settings-profile",
   standalone: true,
@@ -17,16 +29,40 @@ import { TooltipDirective } from "../../../shared/tooltip.directive";
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: "./profile.page.html",
 })
-export class AccountSettingsProfilePage implements OnDestroy {
+export class AccountSettingsProfilePage implements OnInit, OnDestroy {
   private readonly api = inject(ApiClient);
   private readonly auth = inject(AuthService);
+  private readonly toasts = inject(ToastService);
+  private readonly unsavedWork = inject(UnsavedWorkService);
   protected readonly consent = inject(CookieConsentService);
-  protected readonly settings = inject(AccountSettingsPage);
+  protected readonly ctx = inject(AccountSettingsContext);
+  readonly theme = inject(ThemeService);
+  // Theme-scoped, not the full vocabulary: the Blue/Green slot shows only the one this theme offers.
+  readonly accentOptions = this.theme.accentOptions;
+  /** Name of the selected accent, spelled out once beside the row of dots. */
+  readonly accentLabel = computed(() => this.accentOptions().find((option) => option.value === this.theme.accent())?.label ?? "");
+  readonly density = inject(DensityService);
 
-  @ViewChild("avatarCanvas") set avatarCanvas(canvas: ElementRef<HTMLCanvasElement> | undefined) {
-    this.canvas = canvas?.nativeElement ?? null;
-    if (this.canvas) requestAnimationFrame(() => this.drawAvatarCrop());
-  }
+  readonly displayName = signal("");
+  /** The display name saves on blur/Enter; the chip fed by this is the only confirmation. */
+  readonly nameAutosave = new AutosaveTracker(inject(DestroyRef));
+  readonly nameError = signal<string | null>(null);
+  // What this page is rendering in; the account value can only differ for a moment before reload.
+  readonly activeLocale = appLocale();
+  readonly localeSaving = signal(false);
+  readonly localeError = signal<string | null>(null);
+
+  readonly email = signal("");
+  readonly emailVerificationEnabled = signal(false);
+  readonly emailSaving = signal(false);
+  readonly emailError = signal<string | null>(null);
+  // Email changes are verified: "idle" shows the address field; after a code is sent we
+  // switch to "code" to collect it. The change only applies once the code is confirmed.
+  readonly emailStep = signal<"idle" | "code">("idle");
+  readonly emailCode = signal("");
+
+  private readonly unsavedSource = Symbol("account-settings-profile");
+  private readonly avatarCanvasEl = viewChild<ElementRef<HTMLCanvasElement>>("avatarCanvas");
 
   protected readonly avatarUploading = signal(false);
   protected readonly avatarError = signal<string | null>(null);
@@ -41,11 +77,145 @@ export class AccountSettingsProfilePage implements OnDestroy {
   private dragStart: { x: number; y: number; offsetX: number; offsetY: number } | null = null;
 
   constructor() {
-    this.settings.selectedTab.set("profile");
+    this.ctx.selectedTab.set("profile");
+    effect(() => {
+      this.canvas = this.avatarCanvasEl()?.nativeElement ?? null;
+      if (this.canvas) requestAnimationFrame(() => this.drawAvatarCrop());
+    });
+    effect((onCleanup) => {
+      const user = this.ctx.user();
+      const nameDirty = Boolean(user) && this.displayName().trim() !== "" && this.displayName().trim() !== user?.displayName;
+      this.unsavedWork.setDirty(this.unsavedSource, nameDirty);
+      onCleanup(() => this.unsavedWork.setDirty(this.unsavedSource, false));
+    });
   }
 
-  ngOnDestroy() {
+  ngOnInit(): void {
+    const u = this.ctx.user();
+    if (u) {
+      this.displayName.set(u.displayName);
+      this.email.set(u.email);
+    }
+    void this.loadAuthConfig();
+  }
+
+  ngOnDestroy(): void {
     this.cancelAvatarCrop();
+  }
+
+  private async loadAuthConfig(): Promise<void> {
+    try {
+      const config = await this.api.get<AuthConfigResponse>("/auth/config");
+      this.emailVerificationEnabled.set(config.emailVerificationEnabled);
+    } catch {
+      this.emailVerificationEnabled.set(false);
+    }
+  }
+
+  setAccent(accent: Accent): void {
+    this.theme.setAccent(accent);
+  }
+
+  setTheme(theme: Theme): void {
+    this.theme.setTheme(theme);
+  }
+
+  /** Runs on blur and Enter. An emptied field is restored rather than saved, since a blank name is invalid. */
+  async saveDisplayName(): Promise<void> {
+    const next = this.displayName().trim();
+    const current = this.ctx.user();
+    if (!current) return;
+    if (!next) {
+      this.displayName.set(current.displayName);
+      return;
+    }
+    if (next === current.displayName) return;
+    this.nameError.set(null);
+    try {
+      await this.nameAutosave.track(() => this.api.patch("/auth/me", { displayName: next }));
+      this.auth.updateUser((u) => ({ ...u, displayName: next }));
+    } catch (err) {
+      this.nameError.set(extractAccountSettingsError(err));
+    }
+  }
+
+  async setLocale(next: Locale): Promise<void> {
+    if (next === (this.ctx.user()?.locale ?? appLocale())) return;
+    this.localeSaving.set(true);
+    this.localeError.set(null);
+    try {
+      await this.api.patch("/auth/me", { locale: next });
+      this.auth.updateUser((user) => ({ ...user, locale: next }));
+      // Messages are resolved when the app first runs, so the new language needs a fresh load.
+      applyLocale(next);
+    } catch (err) {
+      this.localeError.set(extractAccountSettingsError(err));
+      this.localeSaving.set(false);
+    }
+  }
+
+  // Step 1: email a verification code to the new address. We never write the new email
+  // until the user proves they control it (step 2).
+  async requestEmailChange(): Promise<void> {
+    const next = this.email().trim();
+    const current = this.ctx.user();
+    if (!current || !next || next === current.email) return;
+    this.emailSaving.set(true);
+    this.emailError.set(null);
+    try {
+      if (!this.emailVerificationEnabled()) {
+        await this.api.post("/auth/me/email", { email: next });
+        this.auth.updateUser((u) => ({ ...u, email: next }));
+        this.toasts.success($localize`Email address updated.`);
+        return;
+      }
+      await this.api.post("/auth/me/email/request-verification", { email: next });
+      this.emailCode.set("");
+      this.emailStep.set("code");
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 409) {
+        this.emailError.set($localize`That email address is already registered.`);
+      } else {
+        this.emailError.set(extractAccountSettingsError(err));
+      }
+    } finally {
+      this.emailSaving.set(false);
+    }
+  }
+
+  // Step 2: confirm the code and apply the change.
+  async confirmEmailChange(): Promise<void> {
+    const next = this.email().trim();
+    const code = this.emailCode().trim();
+    if (!next || !/^\d{6}$/.test(code)) {
+      this.emailError.set($localize`Enter the 6-digit code from your email.`);
+      return;
+    }
+    this.emailSaving.set(true);
+    this.emailError.set(null);
+    try {
+      await this.api.post("/auth/me/email", { email: next, code });
+      this.auth.updateUser((u) => ({ ...u, email: next }));
+      this.emailStep.set("idle");
+      this.emailCode.set("");
+      this.toasts.success($localize`Email address updated.`);
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 409) {
+        this.emailError.set($localize`That email address is already registered.`);
+      } else {
+        this.emailError.set(extractAccountSettingsError(err));
+      }
+    } finally {
+      this.emailSaving.set(false);
+    }
+  }
+
+  cancelEmailChange(): void {
+    this.emailStep.set("idle");
+    this.emailCode.set("");
+    this.emailError.set(null);
+    // Reset the field back to the current address so an abandoned change doesn't linger.
+    this.email.set(this.ctx.user()?.email ?? "");
   }
 
   protected async selectAvatar(e: Event) {
@@ -187,17 +357,4 @@ export class AccountSettingsProfilePage implements OnDestroy {
     ctx.drawImage(this.avatarImage, (size - width) / 2 + this.avatarOffsetX(), (size - height) / 2 + this.avatarOffsetY(), width, height);
     ctx.restore();
   }
-}
-
-function extractErrorMessage(err: unknown): string {
-  if (err instanceof ApiError) {
-    const message = (err.body as { message?: unknown } | null)?.message;
-    if (message === "invalid verification code") return $localize`That verification code is incorrect. Try again.`;
-    if (message === "invalid password") return $localize`Your current password is incorrect.`;
-    if (message === "validation failed") return $localize`Check the highlighted details and try again.`;
-    if (typeof message === "string" && message.trim()) return message;
-    return $localize`Unable to update two-factor authentication. Try again.`;
-  }
-  if (err instanceof Error) return err.message;
-  return $localize`Something went wrong.`;
 }

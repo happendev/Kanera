@@ -4,6 +4,7 @@ import { drizzle } from "drizzle-orm/node-postgres";
 import pg from "pg";
 import { env } from "./env.js";
 import { dbQueryDuration, registerPoolStatsProvider } from "./lib/metrics.js";
+import { errorMessage } from "./lib/error-message.js";
 
 function assertSafeTestDatabase(databaseUrl: string): void {
   if (env.NODE_ENV !== "test") return;
@@ -46,15 +47,6 @@ function isUnknownFunction(value: unknown): value is (...args: unknown[]) => unk
   return typeof value === "function";
 }
 
-function errorMessage(error: unknown): string {
-  if (Error.isError(error)) return error.message;
-  if (typeof error === "string") return error;
-  try {
-    return JSON.stringify(error);
-  } catch {
-    return "Unknown error";
-  }
-}
 
 function slowQueryLogPayload(args: unknown[], durationMs: number, error?: unknown) {
   const firstArg = args[0];

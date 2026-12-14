@@ -1619,7 +1619,7 @@ export class GlobalWorkPage implements OnInit, OnDestroy {
   /**
    * Below the split point (global-work.page.scss, 900px) the panel is a bottom sheet over the page
    * rather than a sidebar beside it. The saved open/closed preference describes the sidebar: honoured
-   * here it re-opened a 60vh sheet over the cards on every phone visit, burying the page the person
+   * here it re-opened a 60dvh sheet over the cards on every phone visit, burying the page the person
    * navigated to. In sheet mode the panel is therefore session-only and starts closed, and toggling it
    * leaves the desktop preference alone.
    */

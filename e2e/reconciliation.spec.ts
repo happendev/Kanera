@@ -1,23 +1,13 @@
-import type { APIResponse, Locator, Page } from "@playwright/test";
+import { gate, json } from "./support/helpers";
+import type { Locator, Page } from "@playwright/test";
 import { webOrigin } from "./support/env";
 import { expect, test } from "./support/fixtures";
 import { SocketLink } from "./support/socket";
-import { cardTile, expectBoardLoaded, openCard } from "./support/ui";
+import { cardTile, expectBoardLoaded, openBoard, openCard } from "./support/ui";
 
 // Optimistic writes and their settlement must never undo state the viewer has since received. Each
 // test holds the viewer's own request at the browser boundary while a teammate's newer write lands
 // over realtime, then releases it and checks the view against the durable API.
-
-function gate() {
-  let release!: () => void;
-  const promise = new Promise<void>((resolve) => { release = resolve; });
-  return { promise, release };
-}
-
-async function json<T>(response: APIResponse): Promise<T> {
-  expect(response.ok(), await response.text()).toBe(true);
-  return response.json() as Promise<T>;
-}
 
 function tableRow(page: Page, cardId: string): Locator {
   return page.locator(`k-board-table-view .tv-row[data-card-id="${cardId}"]`);
@@ -73,7 +63,7 @@ for (const surface of ["board", "global work"] as const) {
   // Global Work reaches the same optimistic move path as the board; its plain rollback case would
   // repeat the board's, so it keeps only the races against a teammate's newer move.
   for (const outcome of surface === "board" ? OUTCOMES : OUTCOMES.filter((candidate) => candidate.teammateMoves)) {
-    test(`on the ${surface}, ${outcome.name}`, async ({ page, testWorkspace, signIn, apiAs, runtimeGuard, uniqueName }, testInfo) => {
+    test(`on the ${surface}, ${outcome.name}`, async ({ page, testWorkspace, signIn, apiAs, uniqueName }, testInfo) => {
       const api = await apiAs("amelia");
       const teammate = await apiAs("marcus");
       const me = await json<{ id?: string; user?: { id: string } }>(await api.get("/api/me"));
@@ -116,11 +106,9 @@ for (const surface of ["board", "global work"] as const) {
       const server = await json<{ card: { listId: string } }>(await api.get(`/api/cards/${card.id}/detail`));
       expect(server.card.listId).toBe(testWorkspace.lists.get(outcome.settlesIn));
       if (outcome.request === "fails") {
-        // A rejected move reaches the page as an unhandled rejection; expect exactly that one here,
-        // so any other runtime problem still fails the test.
-        const rejected = runtimeGuard.problems.filter((problem) => problem.includes("ApiError: api 409"));
-        expect(rejected).toHaveLength(1);
-        runtimeGuard.problems.splice(runtimeGuard.problems.indexOf(rejected[0]!), 1);
+        // The rejected move is reported to the user with the server's reason; it must not escape as
+        // an unhandled rejection (runtimeGuard fails the test on any page error).
+        await expect(page.locator('.toast[data-variant="error"]').filter({ hasText: "Move rejected" })).toBeVisible();
       }
       await page.screenshot({ path: testInfo.outputPath(`${surface.replace(" ", "-")}-${outcome.request.replace(" ", "-")}${outcome.teammateMoves ? "" : "-alone"}.png`) });
     });
@@ -160,6 +148,65 @@ test("a disconnected board and Global Work converge on a public API edit after r
     await work.screenshot({ path: testInfo.outputPath("global-work-reconnected.png") });
   } finally {
     await publicApi.dispose();
-    expect((await api.delete(`/api/me/api-keys/${key.id}`)).ok()).toBe(true);
+    expect.soft((await api.delete(`/api/me/api-keys/${key.id}`)).ok()).toBe(true);
   }
+});
+
+test("agent badges, My Cards and Team Cards recover updates missed during one outage", async ({ page, context, signIn, apiAs, testWorkspace, uniqueName }) => {
+  const link = await SocketLink.install(context);
+  const api = await apiAs("amelia");
+  const title = uniqueName("Agent recovery");
+  const created = await api.post(`/api/boards/${testWorkspace.boardId}/lists/${testWorkspace.lists.get("Backlog")!}/cards`, { data: { title } });
+  expect(created.ok()).toBeTruthy();
+  const card = await created.json() as { id: string };
+  await signIn(page, "amelia");
+  await openBoard(page, testWorkspace.boardName);
+  const badge = cardTile(page, title).locator(".card-agent-run");
+  await expect(badge).toHaveCount(0);
+  const started = await api.post(`/api/cards/${card.id}/agent-runs`, { data: { title: "Working" } });
+  expect(started.ok()).toBeTruthy();
+  const run = await started.json() as { id: string };
+  await expect(badge).toBeVisible();
+  const blocked = await api.patch(`/api/agent-runs/${run.id}`, { data: { status: "blocked" } });
+  expect(blocked.ok()).toBeTruthy();
+  await expect(badge).toHaveClass(/is-blocked/);
+  // Cut all three open views together so recovery only waits for one reconnect watchdog.
+  const lenses = [];
+  for (const lens of ["my", "team"] as const) {
+    // Team Cards excludes the viewer; use a real teammate assignment for that lens.
+    const assigneeApi = await apiAs(lens === "team" ? "priya" : "amelia");
+    const assigneeResponse = await assigneeApi.get("/api/me");
+    expect(assigneeResponse.ok()).toBe(true);
+    const assignee = await assigneeResponse.json() as { id: string };
+    const title = uniqueName(`Foreground ${lens} work`);
+    const created = await api.post(`/api/boards/${testWorkspace.boardId}/lists/${testWorkspace.lists.get("Backlog")!}/cards`, {
+      data: { title, assigneeIds: [assignee.id] },
+    });
+    expect(created.ok()).toBe(true);
+    const card = await created.json() as { id: string };
+    const work = await context.newPage();
+    await work.goto(`/${lens}-cards`);
+    const cardTitle = (value: string) => work.getByText(value, { exact: true }).first();
+    await expect(cardTitle(title)).toBeVisible();
+    // A live edit proves the realtime subscription is up before it is cut.
+    const liveTitle = `${title} live`;
+    expect((await api.patch(`/api/cards/${card.id}`, { data: { title: liveTitle } })).ok()).toBe(true);
+    await expect(cardTitle(liveTitle)).toBeVisible();
+
+    lenses.push({ card, cardTitle, title, liveTitle });
+  }
+  await link.cut();
+  await expect.poll(() => link.refusedAttempts).toBeGreaterThan(0);
+  const ended = await api.patch(`/api/agent-runs/${run.id}`, { data: { status: "succeeded" } });
+  expect(ended.ok()).toBeTruthy();
+  for (const view of lenses) {
+    const changed = await api.patch(`/api/cards/${view.card.id}`, { data: { title: `${view.title} recovered` } });
+    expect(changed.ok()).toBe(true);
+  }
+  await page.waitForTimeout(1_000);
+  await expect(badge).toBeVisible();
+  for (const view of lenses) await expect(view.cardTitle(view.liveTitle)).toBeVisible();
+  link.restore();
+  await expect(badge).toHaveCount(0, { timeout: 30_000 });
+  for (const view of lenses) await expect(view.cardTitle(`${view.title} recovered`)).toBeVisible({ timeout: 30_000 });
 });

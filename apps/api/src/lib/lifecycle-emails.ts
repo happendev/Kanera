@@ -18,7 +18,8 @@ import {
 } from "@kanera/shared/schema";
 import { and, eq, isNull, sql, type SQL } from "drizzle-orm";
 import type { FastifyBaseLogger } from "fastify";
-import { createHmac, timingSafeEqual } from "node:crypto";
+import { createHmac } from "node:crypto";
+import { constantTimeEqual } from "./constant-time.js";
 import { db } from "../db.js";
 import { env } from "../env.js";
 import type { LifecycleEmailParams } from "./email-templates/index.js";
@@ -343,7 +344,7 @@ export function verifyLifecycleUnsubscribeToken(token: string): string | null {
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(userId)) return null;
   const expected = Buffer.from(unsubscribeSignature(userId));
   const actual = Buffer.from(signature);
-  if (expected.length !== actual.length || !timingSafeEqual(expected, actual)) return null;
+  if (!constantTimeEqual(expected, actual)) return null;
   return userId;
 }
 

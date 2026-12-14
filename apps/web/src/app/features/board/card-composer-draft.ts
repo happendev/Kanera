@@ -1,5 +1,6 @@
 import { sessionStorageBlocked } from "../../core/browser/session-storage";
 import { STORAGE_KEYS } from "../../core/browser/browser-contracts";
+import { stringArray } from "../../shared/parse.util";
 import { hasMarkdownContent } from "@kanera/shared/markdown-content";
 import type { DueDateSlot } from "./due-date.util";
 
@@ -154,10 +155,6 @@ function coerceDraft(value: unknown): CardComposerDraft | null {
     savedAt: typeof obj["savedAt"] === "number" ? obj["savedAt"] : 0,
   };
   return draft;
-}
-
-function stringArray(value: unknown): string[] {
-  return Array.isArray(value) ? value.filter((entry): entry is string => typeof entry === "string") : [];
 }
 
 function isSlot(value: unknown): value is DueDateSlot {

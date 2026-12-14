@@ -43,18 +43,7 @@ type HistoryFeedPage = {
 void test("GET /cards/:id/comments paginates with a descending cursor", async () => {
   const app = await buildIntegrationServer();
 
-  const signup = await app.inject({
-    method: "POST",
-    url: "/auth/signup",
-    payload: {
-      orgName: "Acme",
-      email: "owner@example.com",
-      password: "Abc12345",
-      displayName: "Owner",
-    },
-  });
-  assert.equal(signup.statusCode, 200);
-  const { accessToken, user } = signup.json();
+  const { accessToken, user } = await signupOwner(app, { orgName: "Acme", email: "owner@example.com" });
 
   const workspaceCreated = await app.inject({
     method: "POST",
@@ -405,18 +394,7 @@ void test("workspace API keys can update and delete their attributed comments", 
 void test("editing a comment updates the comment feed item without recording edit activity", async () => {
   const app = await buildIntegrationServer();
 
-  const signup = await app.inject({
-    method: "POST",
-    url: "/auth/signup",
-    payload: {
-      orgName: "Acme Comment Edit",
-      email: "owner-comment-edit@example.com",
-      password: "Abc12345",
-      displayName: "Owner",
-    },
-  });
-  assert.equal(signup.statusCode, 200);
-  const { accessToken, user } = signup.json();
+  const { accessToken, user } = await signupOwner(app, { orgName: "Acme Comment Edit", email: "owner-comment-edit@example.com" });
 
   const workspaceCreated = await app.inject({
     method: "POST",
@@ -617,18 +595,7 @@ void test("deleting a comment removes the notifications it produced", async () =
 void test("observers cannot react to comments", async () => {
   const app = await buildIntegrationServer();
 
-  const signup = await app.inject({
-    method: "POST",
-    url: "/auth/signup",
-    payload: {
-      orgName: "Acme",
-      email: "owner-reactions@example.com",
-      password: "Abc12345",
-      displayName: "Owner",
-    },
-  });
-  assert.equal(signup.statusCode, 200);
-  const { accessToken, user: owner } = signup.json();
+  const { accessToken, user: owner } = await signupOwner(app, { orgName: "Acme", email: "owner-reactions@example.com" });
 
   const workspaceCreated = await app.inject({
     method: "POST",
@@ -833,30 +800,8 @@ void test("opposite-order bulk comment batches on the same cards never deadlock"
 
 void test("card feeds sign cross-organisation guest avatars with the guest client", async () => {
   const app = await buildIntegrationServer();
-  const hostSignup = await app.inject({
-    method: "POST",
-    url: "/auth/signup",
-    payload: {
-      orgName: "Host organisation",
-      email: "host-cross-org-avatar@example.com",
-      password: "Abc12345",
-      displayName: "Host",
-    },
-  });
-  const guestSignup = await app.inject({
-    method: "POST",
-    url: "/auth/signup",
-    payload: {
-      orgName: "Guest organisation",
-      email: "guest-cross-org-avatar@example.com",
-      password: "Abc12345",
-      displayName: "Guest",
-    },
-  });
-  assert.equal(hostSignup.statusCode, 200);
-  assert.equal(guestSignup.statusCode, 200);
-  const host = hostSignup.json<{ accessToken: string; user: { id: string; clientId: string } }>();
-  const guest = guestSignup.json<{ user: { id: string; clientId: string } }>();
+  const host = await signupOwner(app, { orgName: "Host organisation", email: "host-cross-org-avatar@example.com", displayName: "Host" });
+  const guest = await signupOwner(app, { orgName: "Guest organisation", email: "guest-cross-org-avatar@example.com", displayName: "Guest" });
 
   const workspaceCreated = await app.inject({
     method: "POST",

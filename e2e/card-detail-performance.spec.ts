@@ -1,12 +1,8 @@
-import type { APIResponse, Locator, Page } from "@playwright/test";
+import { json } from "./support/helpers";
+import type { Locator, Page } from "@playwright/test";
 import { expect, test } from "./support/fixtures";
 import { openCard } from "./support/ui";
 import ports from "./ports.json";
-
-async function json<T>(response: APIResponse): Promise<T> {
-  expect(response.ok(), await response.text()).toBe(true);
-  return response.json() as Promise<T>;
-}
 
 async function dragItem(page: Page, source: Locator, target: Locator) {
   await source.scrollIntoViewIfNeeded();
@@ -98,11 +94,18 @@ test("first-open revision race hydrates the latest cross-process edit without re
     expect(edited.ok(), await edited.text()).toBe(true);
     await expect.poll(() => BigInt(eventRevision) > BigInt(responseRevision)).toBe(true);
     // Duplicate callers must keep the original journal, including this already-delivered edit.
-    await page.locator("k-card-detail").evaluate((element) => {
-      const component = (window as typeof window & { ng: { getComponent: (element: Element) => { retryDetail: () => void } } }).ng.getComponent(element);
+    // The Retry button that calls retryDetail() only renders after a failed load, so call it through
+    // Angular's dev-mode debugging API. That exists only because the e2e build is unoptimised
+    // (angular.json `e2e` configuration); fail plainly rather than with a TypeError if that changes.
+    const retried = await page.locator("k-card-detail").evaluate((element) => {
+      const ng = (window as typeof window & { ng?: { getComponent: (element: Element) => { retryDetail: () => void } } }).ng;
+      if (!ng) return false;
+      const component = ng.getComponent(element);
       component.retryDetail();
       component.retryDetail();
+      return true;
     });
+    expect(retried, "window.ng is missing: the e2e web build must keep Angular's dev-mode debugging API").toBe(true);
     release();
     const detail = await opening;
     await expect(detail.locator(".checklist-item-text")).toHaveText("After request");

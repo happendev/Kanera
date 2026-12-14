@@ -14,6 +14,7 @@ import type { Mailer } from "./mailer.js";
 import { clearNotificationsForCards, emitDeletedNotifications } from "./notifications.js";
 import { requestScheduleRecheckForCards } from "./schedule-events.js";
 import { toWireCard } from "./wire-card.js";
+import type { MediaTenants } from "./media-keys.js";
 
 type Card = typeof cards.$inferSelect;
 
@@ -126,7 +127,7 @@ export function archiveCards(opts: CardArchiveOptions): Promise<CardArchiveTrans
  */
 export async function emitCardArchiveTransition(
   { rows, deletedNotifications, handoffs, dependentEffects }: CardArchiveTransition,
-  opts: { clientId: string; mailer: Mailer; log: { warn(obj: object, msg: string): void } },
+  opts: { clientId: MediaTenants; mailer: Mailer; log: { warn(obj: object, msg: string): void } },
 ): Promise<WireCard[]> {
   emitDeletedNotifications(deletedNotifications);
   const wireCards: WireCard[] = [];

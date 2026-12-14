@@ -1458,7 +1458,7 @@
 
 .crop-modal {
   width: min(440px, 100%);
-  max-height: min(720px, calc(100vh - 40px));
+  max-height: min(720px, calc(100dvh - 40px));
   display: flex;
   flex-direction: column;
   gap: 18px;

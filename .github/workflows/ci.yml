@@ -12,9 +12,9 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  check:
+  lint:
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
 
@@ -25,6 +25,14 @@ jobs:
       - run: corepack enable
 
       - run: corepack prepare pnpm@11.23.0 --activate
+
+      - id: pnpm-store
+        run: echo "path=$(pnpm store path)" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/cache@v4
+        with:
+          path: ${{ steps.pnpm-store.outputs.path }}
+          key: pnpm-${{ runner.os }}-${{ runner.arch }}-node24-${{ hashFiles('pnpm-lock.yaml') }}
 
       - run: pnpm install --frozen-lockfile
 
@@ -39,6 +47,30 @@ jobs:
 
       - run: pnpm test:integrations
 
+  unit-tests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+
+      - run: corepack enable
+
+      - run: corepack prepare pnpm@11.23.0 --activate
+
+      - id: pnpm-store
+        run: echo "path=$(pnpm store path)" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/cache@v4
+        with:
+          path: ${{ steps.pnpm-store.outputs.path }}
+          key: pnpm-${{ runner.os }}-${{ runner.arch }}-node24-${{ hashFiles('pnpm-lock.yaml') }}
+
+      - run: pnpm install --frozen-lockfile
+
       - run: pnpm --filter @kanera/api test
 
       - run: pnpm --filter @kanera/web test
@@ -52,9 +84,83 @@ jobs:
 
       - run: pnpm test:sdk
 
+  web-bundle:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+
+      - run: corepack enable
+
+      - run: corepack prepare pnpm@11.23.0 --activate
+
+      - id: pnpm-store
+        run: echo "path=$(pnpm store path)" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/cache@v4
+        with:
+          path: ${{ steps.pnpm-store.outputs.path }}
+          key: pnpm-${{ runner.os }}-${{ runner.arch }}-node24-${{ hashFiles('pnpm-lock.yaml') }}
+
+      - run: pnpm install --frozen-lockfile
+
       # Production builds enforce gzip route/first-visit budgets, deferred-view boundaries and
       # offline packaging locally, in Docker and in CI.
       - run: pnpm bundle:web:check
+
+  # Keep the existing required check name stable while lint, unit tests, and bundle checks run in parallel.
+  check:
+    needs: [lint, unit-tests, web-bundle]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 1
+    steps:
+      - name: Require all check jobs to pass
+        env:
+          LINT_RESULT: ${{ needs.lint.result }}
+          UNIT_RESULT: ${{ needs.unit-tests.result }}
+          BUNDLE_RESULT: ${{ needs.web-bundle.result }}
+        run: |
+          if [[ "$LINT_RESULT" != "success" || "$UNIT_RESULT" != "success" || "$BUNDLE_RESULT" != "success" ]]; then
+            echo "Check jobs did not all pass: lint=$LINT_RESULT unit-tests=$UNIT_RESULT web-bundle=$BUNDLE_RESULT"
+            exit 1
+          fi
+
+  # API and MCP integration suites run against a real Postgres and Valkey (docker-compose.test.yml).
+  # They hold the only automated coverage of billing, tier limits, admin routes, rate limiting and
+  # concurrency races, so they gate every PR rather than running only on a developer's machine.
+  # Both scripts share one compose project, so they run one after the other in this job.
+  integration:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+
+      - run: corepack enable
+
+      - run: corepack prepare pnpm@11.23.0 --activate
+
+      - id: pnpm-store
+        run: echo "path=$(pnpm store path)" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/cache@v4
+        with:
+          path: ${{ steps.pnpm-store.outputs.path }}
+          key: pnpm-${{ runner.os }}-${{ runner.arch }}-node24-${{ hashFiles('pnpm-lock.yaml') }}
+
+      - run: pnpm install --frozen-lockfile
+
+      - run: pnpm test:api:integration
+
+      - run: pnpm test:mcp:integration
 
   e2e-shard:
     name: E2E ${{ matrix.label }}

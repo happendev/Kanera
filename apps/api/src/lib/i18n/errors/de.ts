@@ -23,6 +23,8 @@ export const de: ErrorCatalog = {
     "Die GitHub App ist bereits über die Bereitstellungsumgebung konfiguriert.",
   "GitHub App is configured through the deployment environment":
     "Die GitHub App wird über die Bereitstellungsumgebung konfiguriert.",
+  "GitHub App is shared with other organisations and can only be changed through the deployment environment":
+    "Die GitHub App wird von anderen Organisationen genutzt und kann nur über die Bereitstellungsumgebung geändert werden.",
   "GitHub App is not configured":
     "Die GitHub App ist nicht konfiguriert.",
   "GitHub App manifest could not be completed":
@@ -771,6 +773,8 @@ export const de: ErrorCatalog = {
     "Der Tag für erledigte Arbeit darf nicht in der Zukunft liegen.",
   "work-history cursor does not match this query":
     "Der Cursor für den Arbeitsverlauf passt nicht zu dieser Abfrage.",
+  "workspace must be a standard workspace":
+    "Der Arbeitsbereich muss ein Standard-Arbeitsbereich sein.",
   "workspace name does not match":
     "Der Name des Arbeitsbereichs stimmt nicht überein.",
   "workspace not found":

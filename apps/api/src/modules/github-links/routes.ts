@@ -1,6 +1,6 @@
 import { dto } from "@kanera/shared";
 import { cardGitHubPulls, githubApp, githubAppInstallations } from "@kanera/shared/schema";
-import { desc, eq } from "drizzle-orm";
+import { desc, eq, ne } from "drizzle-orm";
 import type { FastifyInstance } from "fastify";
 import { randomUUID } from "node:crypto";
 import { db } from "../../db.js";
@@ -279,6 +279,26 @@ function shapeInstallation(row: typeof githubAppInstallations.$inferSelect): dto
   };
 }
 
+/**
+ * The manifest app is one row for the whole self-hosted deployment, and every organisation's
+ * installation belongs to it, yet any organisation admin can reach these routes. Once another
+ * organisation has connected an installation, one tenant's admin replacing or forgetting the app
+ * would break every other tenant's GitHub integration, or swap in an app they own on GitHub (an
+ * App's owner can mint tokens for all of its installations). So an organisation admin may set up
+ * the first app, and replace or forget it only while no other organisation depends on it. There is
+ * no deployment-administrator role on this API; an operator changes a shared app with the
+ * GITHUB_APP_* env vars, which always take precedence over this row.
+ */
+async function assertDeploymentAppNotSharedWithOthers(clientId: string): Promise<void> {
+  if (!await deploymentApp()) return;
+  const [other] = await db
+    .select({ id: githubAppInstallations.id })
+    .from(githubAppInstallations)
+    .where(ne(githubAppInstallations.clientId, clientId))
+    .limit(1);
+  if (other) throw forbidden("GitHub App is shared with other organisations and can only be changed through the deployment environment");
+}
+
 async function installationForClient(clientId: string) {
   const [row] = await db
     .select()
@@ -313,6 +333,8 @@ export async function githubLinkRoutes(app: FastifyInstance) {
       throw badRequest("GitHub App setup is managed by the hosted deployment");
     }
     const body = dto.createGitHubManifestBody.parse(req.body);
+    // Refuse before the person creates an App on GitHub that the completion step would reject.
+    await assertDeploymentAppNotSharedWithOthers(req.auth.cid);
     const state = `${req.auth.cid}:${randomUUID()}`;
     const settingsUrl = `${env.WEB_ORIGIN}/settings/org`;
     // Pull request webhooks link pull requests to the cards their branch, title or body names.
@@ -357,6 +379,7 @@ export async function githubLinkRoutes(app: FastifyInstance) {
     if (githubAppConfigured()) throw badRequest("GitHub App is already configured through the deployment environment");
     const body = dto.completeGitHubManifestBody.parse(req.body);
     if (body.state && !body.state.startsWith(`${req.auth.cid}:`)) throw badRequest("GitHub manifest state did not match this organisation");
+    await assertDeploymentAppNotSharedWithOthers(req.auth.cid);
 
     const converted = await convertGitHubManifest(body.code);
     if (!converted?.id || !converted.slug || !converted.pem) throw badRequest("GitHub App manifest could not be completed");
@@ -464,6 +487,7 @@ export async function githubLinkRoutes(app: FastifyInstance) {
       throw badRequest("GitHub App setup is managed by the hosted deployment");
     }
     if (githubAppConfigured()) throw badRequest("GitHub App is configured through the deployment environment");
+    await assertDeploymentAppNotSharedWithOthers(req.auth.cid);
     const [row] = await db.delete(githubApp).returning({ id: githubApp.id });
     if (!row) throw notFound("GitHub App not found");
     return reply.status(204).send();
@@ -474,24 +498,37 @@ export async function githubLinkRoutes(app: FastifyInstance) {
     const uniqueUrls = [...new Set(body.urls)].slice(0, MAX_URLS);
     const links: Record<string, dto.ResolvedGitHubLink> = {};
 
+    const parsedEntries = uniqueUrls
+      .map((raw) => ({ raw, parsed: parseGitHubUrl(raw) }))
+      .filter((entry): entry is { raw: string; parsed: NonNullable<ReturnType<typeof parseGitHubUrl>> } => entry.parsed !== null);
+
     let installation: typeof githubAppInstallations.$inferSelect | null = null;
-    let credentials: GitHubAppCredentials | null = null;
+    let installationToken: string | undefined;
     if (body.workspaceId) {
+      // Check access even when no URL parses as a GitHub link, so an inaccessible workspace is
+      // refused the same way whatever the batch contains.
       const access = await assertWorkspaceAccess(req.auth, body.workspaceId);
-      installation = await installationForClient(access.clientId);
-      credentials = (await loadDeploymentCredentials())?.credentials ?? null;
+      if (parsedEntries.length > 0) installation = await installationForClient(access.clientId);
+      const credentials = installation ? (await loadDeploymentCredentials())?.credentials ?? null : null;
+      if (installation && credentials && parsedEntries.some(({ parsed }) => repoCovered(installation!, parsed.owner, parsed.repo))) {
+        try {
+          installationToken = (await createInstallationAccessToken(installation.installationId, credentials)) ?? undefined;
+        } catch {
+          // GitHub unreachable or a bad app key must not fail the whole batch: covered links fall
+          // back to unauthenticated resolution below, as each link's failure did before.
+          installationToken = undefined;
+        }
+      }
     }
 
-    await Promise.all(uniqueUrls.map(async (raw) => {
-      const parsed = parseGitHubUrl(raw);
-      if (!parsed) return;
-
+    await Promise.all(parsedEntries.map(async ({ raw, parsed }) => {
       try {
-        let token: string | undefined;
-        if (installation && credentials && repoCovered(installation, parsed.owner, parsed.repo)) {
-          token = await createInstallationAccessToken(installation.installationId, credentials) ?? undefined;
-        }
-        const resolved = await resolveGitHubLink(parsed, token) ?? await resolveGitHubLink(parsed);
+        const covered = Boolean(installation && repoCovered(installation, parsed.owner, parsed.repo));
+        const token = covered ? installationToken : undefined;
+        // Keep the unauthenticated retry when a token was used: a cached token can be stale (app
+        // uninstalled, or the repository removed from its selection) and public repositories must
+        // still resolve then.
+        const resolved = await resolveGitHubLink(parsed, token) ?? (token ? await resolveGitHubLink(parsed) : null);
         if (resolved) links[raw] = resolved;
       } catch {
         // Do not reveal whether private, deleted, rate-limited, or malformed GitHub targets exist.

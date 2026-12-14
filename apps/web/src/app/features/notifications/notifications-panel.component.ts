@@ -1,7 +1,7 @@
 import { NgOptimizedImage } from "@angular/common";
 import { CdkTrapFocus } from "@angular/cdk/a11y";
 import type { ElementRef} from "@angular/core";
-import { ChangeDetectionStrategy, Component, DestroyRef, HostListener, computed, effect, inject, signal, viewChild, input } from "@angular/core";
+import { ChangeDetectionStrategy, Component, DestroyRef, computed, effect, inject, signal, viewChild, input } from "@angular/core";
 import { Router } from "@angular/router";
 import { summariseActivityChange } from "@kanera/shared/activity-summary";
 import { ACTIVITY_SUMMARY_MESSAGES } from "../../core/i18n/activity-summary.messages";
@@ -64,7 +64,10 @@ const UNKNOWN_USER = $localize`:Fallback name for a person who no longer exists:
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: "./notifications-panel.component.html",
   styleUrl: "./notifications-panel.component.scss",
-  host: { "[style.--bell-accent]": "workspaceAccentVar()" },
+  host: {
+    "[style.--bell-accent]": "workspaceAccentVar()",
+    "(document:keydown.escape)": "onEscape()",
+  },
 })
 export class NotificationsPanelComponent {
   private readonly api = inject(ApiClient);
@@ -351,7 +354,6 @@ export class NotificationsPanelComponent {
     }, 110);
   }
 
-  @HostListener("document:keydown.escape")
   onEscape(): void {
     if (this.open()) this.close();
   }

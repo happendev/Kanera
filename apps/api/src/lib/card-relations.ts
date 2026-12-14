@@ -10,7 +10,7 @@ import { currentOutboxActor } from "../realtime/outbox.js";
 import { emitToBoard } from "../realtime/emit.js";
 import { badRequest } from "./errors.js";
 import { emitInternalLinksChanged, readableCardIds } from "./internal-links.js";
-import { signedAvatarUrl } from "./media-keys.js";
+import { signedAvatarUrl, type MediaTenants } from "./media-keys.js";
 import { toWireCard } from "./wire-card.js";
 import { featureEnabledSql, loadWorkspaceFeatures, loadWorkspaceFeaturesMap } from "./workspace-features.js";
 
@@ -217,7 +217,7 @@ export async function relationCardAssignees(cardIds: readonly string[]): Promise
  * relation is added or removed and after a blocker opens or closes; the card row itself did not
  * change, so this is the only way tiles on that board learn the badge flipped. Run after commit.
  */
-export async function emitBlockedByCountChanged(cardIds: readonly string[], clientId: string): Promise<void> {
+export async function emitBlockedByCountChanged(cardIds: readonly string[], clientId: MediaTenants): Promise<void> {
   const unique = [...new Set(cardIds)];
   if (unique.length === 0) return;
   const [allRows, counts] = await Promise.all([
@@ -367,7 +367,7 @@ async function dependentCardIds(database: Tx, blockerIds: readonly string[]): Pr
  */
 export async function emitDependentsChanged(
   blockerIds: readonly string[],
-  clientId: string,
+  clientId: MediaTenants,
   dependentIds?: readonly string[],
 ): Promise<void> {
   if (blockerIds.length === 0 && !dependentIds?.length) return;

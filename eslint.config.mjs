@@ -199,6 +199,18 @@ export default tseslint.config(
     },
   },
   {
+    // apps/mcp/tsconfig.json excludes integration tests (they import the API's sources), so the
+    // project service finds no program for them; lint them through a dedicated one instead.
+    files: ['apps/mcp/src/**/*.itest.ts'],
+    languageOptions: {
+      parserOptions: {
+        projectService: false,
+        project: './apps/mcp/tsconfig.itest.json',
+        tsconfigRootDir: import.meta.dirname,
+      },
+    },
+  },
+  {
     files: ['apps/web/**/*.spec.ts', 'apps/web/**/*.test.ts'],
     languageOptions: {
       globals: {

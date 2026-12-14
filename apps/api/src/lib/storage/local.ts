@@ -1,6 +1,7 @@
 import { createReadStream } from "node:fs";
 import { mkdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { Readable } from "node:stream";
 import { fileURLToPath } from "node:url";
 import { env } from "../../env.js";
 import type { StorageProvider } from "./types.js";
@@ -55,6 +56,8 @@ export function createLocalStorage(clientId: string): StorageProvider {
       const start = range?.start ?? 0;
       // Clamp like S3 does: a range past the end must not advertise bytes the file does not have.
       const end = Math.min(range?.end ?? info.size - 1, info.size - 1);
+      // An empty file has no byte range to read; createReadStream rejects end < start.
+      if (end < start) return { body: Readable.from([]), contentLength: 0, totalLength: info.size };
       return {
         body: createReadStream(filePath, { start, end }),
         contentLength: Math.max(0, end - start + 1),

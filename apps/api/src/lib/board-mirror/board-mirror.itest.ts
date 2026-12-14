@@ -499,13 +499,7 @@ void test("mirror worker starts at now, links new in-scope cards, and snapshots 
 
 void test("initial cross-workspace sync maps destination members, labels, and fields by name", async () => {
   const app = await buildIntegrationServer();
-  const signup = await app.inject({
-    method: "POST",
-    url: "/auth/signup",
-    payload: { orgName: "Mirror Mapping Org", email: "mirror-mapping-owner@example.com", password: "Abc12345", displayName: "Owner" },
-  });
-  assert.equal(signup.statusCode, 200, signup.body);
-  const { accessToken, user } = signup.json<{ accessToken: string; user: { id: string; clientId: string } }>();
+  const { accessToken, user } = await signupOwner(app, { orgName: "Mirror Mapping Org", email: "mirror-mapping-owner@example.com" });
   const auth = { authorization: `Bearer ${accessToken}` };
 
   const sourceResponse = await app.inject({

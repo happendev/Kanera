@@ -1,25 +1,13 @@
-import type { APIRequestContext, APIResponse, Page } from "@playwright/test";
+import { json as result } from "./support/helpers";
 import { users } from "./support/env";
-import { expect, test } from "./support/scenario";
-import { boardIdOf, expectBoardLoaded, moveCardToBoard, openCard } from "./support/ui";
+import { expect, test } from "./support/fixtures";
+import { expectBoardLoaded, moveCardToBoard, openCard } from "./support/ui";
 
 type WireCard = { id: string; title: string; listId: string; position: string; completedAt: string | null };
 type WireCardDetail = {
   card: WireCard;
   checklists: { items: { id: string; text: string; description: string | null; assigneeId: string | null; completedAt: string | null }[] }[];
 };
-
-async function result<T>(response: APIResponse): Promise<T> {
-  expect(response.ok(), await response.text()).toBe(true);
-  return response.json() as Promise<T>;
-}
-
-async function workspace(page: Page, api: APIRequestContext) {
-  const boardId = await boardIdOf(page, "E2E primary board");
-  return result<{ board: { workspaceId: string }; lists: { id: string; name: string }[] }>(
-    await api.get(`/api/boards/${boardId}?includeCards=false`),
-  );
-}
 
 test("concurrent refreshes rotate one cookie only once and keep the browser signed in", async ({ page, signIn }, testInfo) => {
   await signIn(page, "amelia");
@@ -39,21 +27,20 @@ test("concurrent refreshes rotate one cookie only once and keep the browser sign
   await expect(page.locator("k-app-shell")).toBeVisible();
 });
 
-test("board transfers clear ineligible checklist-only assignees and retain eligible ones", async ({ page, signIn, apiAs, uniqueName }, testInfo) => {
+test("board transfers clear ineligible checklist-only assignees and retain eligible ones", async ({ testWorkspace, page, signIn, apiAs, uniqueName }, testInfo) => {
   await signIn(page, "amelia");
   const api = await apiAs("amelia");
-  const { board, lists } = await workspace(page, api);
   const sourceName = uniqueName("Assignment source");
   const targetName = uniqueName("Assignment target");
-  const source = await result<{ id: string }>(await api.post(`/api/workspaces/${board.workspaceId}/boards`, { data: { name: sourceName } }));
-  const target = await result<{ id: string }>(await api.post(`/api/workspaces/${board.workspaceId}/boards`, { data: { name: targetName } }));
-  await result(await api.post(`/api/workspaces/${board.workspaceId}/guests/invitations`, {
+  const source = await result<{ id: string }>(await api.post(`/api/workspaces/${testWorkspace.id}/boards`, { data: { name: sourceName } }));
+  const target = await result<{ id: string }>(await api.post(`/api/workspaces/${testWorkspace.id}/boards`, { data: { name: targetName } }));
+  await result(await api.post(`/api/workspaces/${testWorkspace.id}/guests/invitations`, {
     data: { boardId: source.id, email: users.maya.email, role: "editor" },
   }));
   const maya = await result<{ id: string }>(await (await apiAs("maya")).get("/api/me"));
   const amelia = await result<{ id: string }>(await api.get("/api/me"));
   const title = uniqueName("Checklist transfer");
-  const card = await result<WireCard>(await api.post(`/api/boards/${source.id}/lists/${lists[0]!.id}/cards`, { data: { title, assigneeIds: [] } }));
+  const card = await result<WireCard>(await api.post(`/api/boards/${source.id}/lists/${testWorkspace.lists.get("Backlog")}/cards`, { data: { title, assigneeIds: [] } }));
   await result(await api.post(`/api/cards/${card.id}/checklists`, { data: {
     title: "Ownership", items: [{ text: "Guest task", assigneeId: maya.id }, { text: "Owner task", assigneeId: amelia.id }],
   } }));
@@ -72,19 +59,18 @@ test("board transfers clear ineligible checklist-only assignees and retain eligi
   await expect(detail.locator(".checklist-item").filter({ hasText: "Owner task" }).locator(".checklist-item-assignee")).toBeVisible();
 });
 
-test("board transfers drop inaccessible watchers but preserve destination observers", async ({ page, signIn, apiAs, uniqueName }, testInfo) => {
+test("board transfers drop inaccessible watchers but preserve destination observers", async ({ testWorkspace, page, signIn, apiAs, uniqueName }, testInfo) => {
   await signIn(page, "amelia");
   const api = await apiAs("amelia");
   const guest = await apiAs("maya");
   const maya = await result<{ id: string }>(await guest.get("/api/me"));
   const amelia = await result<{ id: string }>(await api.get("/api/me"));
-  const { board, lists } = await workspace(page, api);
-  const createBoard = (name: string) => api.post(`/api/workspaces/${board.workspaceId}/boards`, { data: { name: uniqueName(name) } }).then(result<{ id: string }>);
+  const createBoard = (name: string) => api.post(`/api/workspaces/${testWorkspace.id}/boards`, { data: { name: uniqueName(name) } }).then(result<{ id: string }>);
   const source = await createBoard("Watch source");
   const privateBoard = await createBoard("Private target");
   const observerBoard = await createBoard("Observer target");
   for (const boardId of [source.id, observerBoard.id]) {
-    await result(await api.post(`/api/workspaces/${board.workspaceId}/guests/invitations`, {
+    await result(await api.post(`/api/workspaces/${testWorkspace.id}/guests/invitations`, {
       data: { boardId, email: users.maya.email, role: "observer" },
     }));
   }
@@ -93,7 +79,7 @@ test("board transfers drop inaccessible watchers but preserve destination observ
   // lose visibility on an unassigned card, even though their destination board membership remains.
   for (const [target, retained, restricted] of [[privateBoard, false, false], [observerBoard, true, false], [observerBoard, false, true]] as const) {
     if (restricted) await result(await api.patch(`/api/boards/${observerBoard.id}/members/${maya.id}`, { data: { role: "observer", assignedItemsOnly: true } }));
-    const card = await result<WireCard>(await api.post(`/api/boards/${source.id}/lists/${lists[0]!.id}/cards`, { data: { title: uniqueName("Watched transfer"), assigneeIds: [] } }));
+    const card = await result<WireCard>(await api.post(`/api/boards/${source.id}/lists/${testWorkspace.lists.get("Backlog")}/cards`, { data: { title: uniqueName("Watched transfer"), assigneeIds: [] } }));
     expect((await guest.put(`/api/cards/${card.id}/watch`)).status()).toBe(200);
     expect((await api.put(`/api/cards/${card.id}/watch`)).status()).toBe(200);
     await result(await api.post(`/api/cards/${card.id}/move-to-board`, { data: { boardId: target.id } }));
@@ -105,16 +91,15 @@ test("board transfers drop inaccessible watchers but preserve destination observ
   await testInfo.attach("transferred-watchers.json", { body: JSON.stringify(evidence, null, 2), contentType: "application/json" });
 });
 
-test("bulk and cross-board moves return the final card after list automations", async ({ page, signIn, apiAs, uniqueName }, testInfo) => {
+test("bulk and cross-board moves return the final card after list automations", async ({ testWorkspace, page, signIn, apiAs, uniqueName }, testInfo) => {
   await signIn(page, "amelia");
   const api = await apiAs("amelia");
-  const { board, lists } = await workspace(page, api);
   const sourceName = uniqueName("Automation source");
-  const source = await result<{ id: string }>(await api.post(`/api/workspaces/${board.workspaceId}/boards`, { data: { name: sourceName } }));
-  const target = await result<{ id: string }>(await api.post(`/api/workspaces/${board.workspaceId}/boards`, { data: { name: uniqueName("Automation target") } }));
-  const trigger = await result<{ id: string; name: string }>(await api.post(`/api/workspaces/${board.workspaceId}/lists`, { data: { name: uniqueName("Automation trigger") } }));
-  const destination = await result<{ id: string; name: string }>(await api.post(`/api/workspaces/${board.workspaceId}/lists`, { data: { name: uniqueName("Automation destination") } }));
-  await result(await api.post(`/api/workspaces/${board.workspaceId}/automations`, { data: {
+  const source = await result<{ id: string }>(await api.post(`/api/workspaces/${testWorkspace.id}/boards`, { data: { name: sourceName } }));
+  const target = await result<{ id: string }>(await api.post(`/api/workspaces/${testWorkspace.id}/boards`, { data: { name: uniqueName("Automation target") } }));
+  const trigger = await result<{ id: string; name: string }>(await api.post(`/api/workspaces/${testWorkspace.id}/lists`, { data: { name: uniqueName("Automation trigger") } }));
+  const destination = await result<{ id: string; name: string }>(await api.post(`/api/workspaces/${testWorkspace.id}/lists`, { data: { name: uniqueName("Automation destination") } }));
+  await result(await api.post(`/api/workspaces/${testWorkspace.id}/automations`, { data: {
     enabled: true, triggerType: "card_enters_list", triggerListId: trigger.id, applyOnCreate: false,
     actions: [
       { type: "post_comment", config: { template: "Before move: {{list.name}}" } },
@@ -123,7 +108,7 @@ test("bulk and cross-board moves return the final card after list automations", 
       { type: "post_comment", config: { template: "After move: {{list.name}}" } },
     ],
   } }));
-  const create = (title: string) => api.post(`/api/boards/${source.id}/lists/${lists[0]!.id}/cards`, { data: { title } }).then(result<WireCard>);
+  const create = (title: string) => api.post(`/api/boards/${source.id}/lists/${testWorkspace.lists.get("Backlog")}/cards`, { data: { title } }).then(result<WireCard>);
   const bulkCard = await create(uniqueName("Bulk automation"));
   const transferredCard = await create(uniqueName("Transfer automation"));
   await page.goto(`/b/${source.id}`);
@@ -147,13 +132,12 @@ test("bulk and cross-board moves return the final card after list automations", 
   }
 });
 
-test("deleting a workspace list removes its cards from the open board table", async ({ page, signIn, apiAs, uniqueName }) => {
+test("deleting a workspace list removes its cards from the open board table", async ({ testWorkspace, page, signIn, apiAs, uniqueName }) => {
   await signIn(page, "amelia");
   const api = await apiAs("amelia");
-  const { board } = await workspace(page, api);
   const name = uniqueName("Deleted list board");
-  const source = await result<{ id: string }>(await api.post(`/api/workspaces/${board.workspaceId}/boards`, { data: { name } }));
-  const list = await result<{ id: string }>(await api.post(`/api/workspaces/${board.workspaceId}/lists`, { data: { name: uniqueName("Deleted list") } }));
+  const source = await result<{ id: string }>(await api.post(`/api/workspaces/${testWorkspace.id}/boards`, { data: { name } }));
+  const list = await result<{ id: string }>(await api.post(`/api/workspaces/${testWorkspace.id}/lists`, { data: { name: uniqueName("Deleted list") } }));
   const title = uniqueName("Deleted list card");
   const card = await result<WireCard>(await api.post(`/api/boards/${source.id}/lists/${list.id}/cards`, { data: { title } }));
   await page.goto(`/b/${source.id}`);
@@ -169,13 +153,12 @@ test("deleting a workspace list removes its cards from the open board table", as
   await expect(row).toHaveCount(0);
 });
 
-test("concurrent checklist edits preserve changes to different fields", async ({ page, signIn, apiAs, uniqueName }, testInfo) => {
+test("concurrent checklist edits preserve changes to different fields", async ({ testWorkspace, page, signIn, apiAs, uniqueName }, testInfo) => {
   await signIn(page, "amelia");
   const api = await apiAs("amelia");
-  const { lists } = await workspace(page, api);
-  const boardId = await boardIdOf(page, "E2E primary board");
+  const boardId = testWorkspace.boardId;
   const title = uniqueName("Concurrent checklist");
-  const card = await result<WireCard>(await api.post(`/api/boards/${boardId}/lists/${lists[0]!.id}/cards`, { data: { title } }));
+  const card = await result<WireCard>(await api.post(`/api/boards/${boardId}/lists/${testWorkspace.lists.get("Backlog")}/cards`, { data: { title } }));
   await result(await api.post(`/api/cards/${card.id}/checklists`, { data: { title: "Concurrent edits", items: [{ text: "Original" }] } }));
   const before = await result<WireCardDetail>(await api.get(`/api/cards/${card.id}/detail`));
   const itemId = before.checklists[0]!.items[0]!.id;
@@ -188,19 +171,18 @@ test("concurrent checklist edits preserve changes to different fields", async ({
   expect(after.checklists[0]!.items[0]!.completedAt).not.toBeNull();
 });
 
-test("agent runs respect assigned-only visibility and the card's current board", async ({ page, signIn, apiAs, uniqueName }, testInfo) => {
+test("agent runs respect assigned-only visibility and the card's current board", async ({ testWorkspace, page, signIn, apiAs, uniqueName }, testInfo) => {
   await signIn(page, "amelia");
   const api = await apiAs("amelia");
   const guest = await apiAs("maya");
   const maya = await result<{ id: string }>(await guest.get("/api/me"));
-  const { board, lists } = await workspace(page, api);
-  const source = await result<{ id: string }>(await api.post(`/api/workspaces/${board.workspaceId}/boards`, { data: { name: uniqueName("Run source") } }));
-  const target = await result<{ id: string }>(await api.post(`/api/workspaces/${board.workspaceId}/boards`, { data: { name: uniqueName("Run target") } }));
-  await result(await api.post(`/api/workspaces/${board.workspaceId}/guests/invitations`, {
+  const source = await result<{ id: string }>(await api.post(`/api/workspaces/${testWorkspace.id}/boards`, { data: { name: uniqueName("Run source") } }));
+  const target = await result<{ id: string }>(await api.post(`/api/workspaces/${testWorkspace.id}/boards`, { data: { name: uniqueName("Run target") } }));
+  await result(await api.post(`/api/workspaces/${testWorkspace.id}/guests/invitations`, {
     data: { boardId: source.id, email: users.maya.email, role: "editor", assignedItemsOnly: true },
   }));
-  const visible = await result<WireCard>(await api.post(`/api/boards/${source.id}/lists/${lists[0]!.id}/cards`, { data: { title: uniqueName("Visible run card"), assigneeIds: [maya.id] } }));
-  const hidden = await result<WireCard>(await api.post(`/api/boards/${source.id}/lists/${lists[0]!.id}/cards`, { data: { title: uniqueName("Hidden run card"), assigneeIds: [] } }));
+  const visible = await result<WireCard>(await api.post(`/api/boards/${source.id}/lists/${testWorkspace.lists.get("Backlog")}/cards`, { data: { title: uniqueName("Visible run card"), assigneeIds: [maya.id] } }));
+  const hidden = await result<WireCard>(await api.post(`/api/boards/${source.id}/lists/${testWorkspace.lists.get("Backlog")}/cards`, { data: { title: uniqueName("Hidden run card"), assigneeIds: [] } }));
   const visibleRun = await result<{ id: string }>(await api.post(`/api/cards/${visible.id}/agent-runs`, { data: { title: "Visible work" } }));
   await result(await api.post(`/api/cards/${hidden.id}/agent-runs`, { data: { title: "Confidential work", summary: "This card is not assigned to the guest" } }));
   const runs = await result<{ runs: { id: string }[] }>(await guest.get(`/api/boards/${source.id}/agent-runs`));

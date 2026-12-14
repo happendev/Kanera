@@ -5,7 +5,6 @@ import type {
 import {
   ChangeDetectionStrategy,
   Component,
-  HostListener,
   computed,
   effect,
   inject,
@@ -72,6 +71,11 @@ const SIZE_FORMAT_OPTIONS: Intl.NumberFormatOptions = { minimumFractionDigits: 1
   // Component-scoped so each open note has its own upload queue.
   providers: [AttachmentUploadQueue],
   changeDetection: ChangeDetectionStrategy.OnPush,
+  host: {
+    "(document:visibilitychange)": "onVisibilityChange()",
+    "(document:dragover)": "onDocumentAttachmentDragOver($event)",
+    "(document:drop)": "onDocumentAttachmentDrop($event)",
+  },
   template: `
     @if (note(); as n) {
       <div #shell class="ne-shell" [class.is-attachment-drag-active]="attachmentDragActive()" (paste)="onNotePaste($event)">
@@ -255,7 +259,7 @@ const SIZE_FORMAT_OPTIONS: Intl.NumberFormatOptions = { minimumFractionDigits: 1
                       @if (isImageMime(a.mimeType)) {
                         <button type="button" class="ne-attach-thumb is-image" (click)="openAttachmentImage(a.id, $event)" [kTooltip]="a.fileName">
                           @if (visibleMediaUrl(a.url); as thumb) {
-                          <img [src]="thumb" [alt]="a.fileName" />
+                          <img [src]="thumb" [alt]="a.fileName" loading="lazy" decoding="async" />
                           } @else {
                           <i aria-hidden="true" class="ti ti-photo"></i>
                           }
@@ -539,7 +543,6 @@ export class NoteEditorComponent implements OnDestroy {
     this.currentLockedId = null;
   }
 
-  @HostListener("document:visibilitychange")
   onVisibilityChange() {
     if (document.visibilityState === "hidden") {
       this.releaseCurrentLock();
@@ -1079,13 +1082,11 @@ export class NoteEditorComponent implements OnDestroy {
     await this.uploadAttachmentFiles(files);
   }
 
-  @HostListener("document:dragover", ["$event"])
   onDocumentAttachmentDragOver(event: DragEvent) {
     if (!this.canChangeAttachments()) return;
     this.onAttachmentDragOver(event);
   }
 
-  @HostListener("document:drop", ["$event"])
   async onDocumentAttachmentDrop(event: DragEvent) {
     if (!this.canChangeAttachments()) return;
     await this.onAttachmentDrop(event);

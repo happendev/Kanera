@@ -14,6 +14,7 @@ import { setCardInProgressTime } from "./card-in-progress-time.js";
 import { archiveCard, emitArchivedCard } from "./archive-card.js";
 import { setCardLabels } from "./card-labels.js";
 import { setCardAssignees } from "./card-assignees.js";
+import { boardMediaTenants } from "../../lib/media-keys.js";
 
 /**
  * Single-card field writes: title/description/dates, completion, in-progress time, archive, labels
@@ -27,7 +28,7 @@ export function cardUpdateRoutes(app: FastifyInstance) {
     const ctx = await assertBoardAccess(req.auth, boardId, "editor");
     const updates = await setListCardsCompletion({ auth: req.auth, ctx, boardId, listId, completed: body.completed });
     if (updates.length === 0) return { updated: 0 };
-    await emitCardCompletion(updates, { clientId: req.auth.cid, completed: body.completed, mailer: app.mailer, log: req.log });
+    await emitCardCompletion(updates, { clientId: boardMediaTenants(ctx.clientId, req.auth.cid), completed: body.completed, mailer: app.mailer, log: req.log });
     return { updated: updates.length };
   });
 
@@ -44,7 +45,7 @@ export function cardUpdateRoutes(app: FastifyInstance) {
     await assertWorkspaceAccess(req.auth, ctx.workspaceId, "admin");
     assertCardActive(current);
     const { card, activity } = await setCardInProgressTime({ auth: req.auth, card: current, ctx, seconds: body.seconds });
-    const wireCard = toWireCard(card, req.auth.cid);
+    const wireCard = toWireCard(card, boardMediaTenants(ctx.clientId, req.auth.cid));
     await emitToBoard(current.boardId, SERVER_EVENTS.CARD_UPDATED, { boardId: current.boardId, card: wireCard });
     await emitCardActivityFeedItem(current.boardId, id, activity, { notify: false });
     return wireCard;
@@ -58,7 +59,7 @@ export function cardUpdateRoutes(app: FastifyInstance) {
     // Setting a start needs the timeline; clearing one is always allowed (a due date moved before a
     // hidden start still drags it along, so the stored range stays valid for re-enabling).
     if (body.startDateLocalDate) await assertWorkspaceFeature(ctx.workspaceId, "timeline");
-    assertIntegrationEmbeddedMediaStoredLocally(body.description, req.auth.cid, req.auth.authKind);
+    assertIntegrationEmbeddedMediaStoredLocally(body.description, boardMediaTenants(ctx.clientId, req.auth.cid), req.auth.authKind);
     const result = await updateCard({ auth: req.auth, card: loaded, ctx, body });
     return emitUpdatedCard(result, { auth: req.auth, mailer: app.mailer });
   });
@@ -68,18 +69,19 @@ export function cardUpdateRoutes(app: FastifyInstance) {
     const body = dto.setCardCompletionBody.parse(req.body);
     const { card: current, ctx } = await loadEditableCard(req.auth, id);
     assertCardActive(current);
+    const media = boardMediaTenants(ctx.clientId, req.auth.cid);
     if (body.completed === Boolean(current.completedAt)) {
-      return toWireCard(current, req.auth.cid);
+      return toWireCard(current, media);
     }
     const { write, card } = await setCardCompletion({ auth: req.auth, card: current, ctx, completed: body.completed });
-    if (!write) return toWireCard(card, req.auth.cid);
-    await emitCardCompletion([write], { clientId: req.auth.cid, completed: body.completed, mailer: app.mailer, log: req.log });
+    if (!write) return toWireCard(card, media);
+    await emitCardCompletion([write], { clientId: media, completed: body.completed, mailer: app.mailer, log: req.log });
     if (body.completed) await evaluateWorkspaceAnalyticsMilestones({
       workspaceId: ctx.workspaceId,
       actorId: req.auth.sub,
       supportSession: req.auth.authKind === "support" || req.auth.authKind === "apiKey",
     });
-    return toWireCard(card, req.auth.cid);
+    return toWireCard(card, media);
   });
 
   app.patch("/cards/:id/archive", async (req) => {
@@ -87,10 +89,10 @@ export function cardUpdateRoutes(app: FastifyInstance) {
     const body = dto.setCardArchivedBody.parse(req.body);
     const { card, ctx } = await loadEditableCard(req.auth, id);
     if (body.archived === Boolean(card.archivedAt)) {
-      return toWireCard(card, req.auth.cid);
+      return toWireCard(card, boardMediaTenants(ctx.clientId, req.auth.cid));
     }
     const result = await archiveCard({ auth: req.auth, card, ctx, archived: body.archived });
-    return emitArchivedCard(result, { card, auth: req.auth, mailer: app.mailer, log: req.log });
+    return emitArchivedCard(result, { card, ctx, auth: req.auth, mailer: app.mailer, log: req.log });
   });
 
   app.put("/cards/:id/labels", async (req) => {

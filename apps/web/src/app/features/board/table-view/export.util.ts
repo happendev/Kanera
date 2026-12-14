@@ -559,7 +559,7 @@ function stringWidth(value: WorkbookCell | undefined): number {
   return String(value).length;
 }
 
-export function isWorkbookFormulaCell(value: WorkbookCell): value is WorkbookFormulaCell {
+function isWorkbookFormulaCell(value: WorkbookCell): value is WorkbookFormulaCell {
   return Boolean(value && typeof value === "object" && "type" in value && value.type === "Formula");
 }
 
@@ -913,7 +913,7 @@ function formatDateValue(value: string | Date | null | undefined): string | null
   return Number.isNaN(date.getTime()) ? value : date.toISOString();
 }
 
-function plainText(value: string | null): string | null {
+export function plainText(value: string | null): string | null {
   const text = value?.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim() ?? "";
   return text || null;
 }

@@ -67,7 +67,7 @@
               <i aria-hidden="true" class="ti ti-calendar-time"></i>
               <span class="due-badge-kind" i18n="Prefix on the card's start date badge, e.g. Start 12 Oct">Start</span>
               {{ vm.startDateText() }}
-              <span type="button" class="due-clear" (click)="vm.setStartDate(''); $event.stopPropagation()" kTooltip="Clear start date" i18n-kTooltip>
+              <span class="due-clear" (click)="vm.setStartDate(''); $event.stopPropagation()" kTooltip="Clear start date" i18n-kTooltip>
                 <i aria-hidden="true" class="ti ti-x"></i>
               </span>
             </button>
@@ -101,7 +101,7 @@
               <span class="due-badge-kind" i18n="Prefix on the card's due date badge when a start date is also shown, e.g. Due 16 Oct">Due</span>
               }
               {{ vm.dueDateText() }}
-              <span type="button" class="due-clear" (click)="vm.setDueDate(''); $event.stopPropagation()" kTooltip="Clear due date" i18n-kTooltip>
+              <span class="due-clear" (click)="vm.setDueDate(''); $event.stopPropagation()" kTooltip="Clear due date" i18n-kTooltip>
                 <i aria-hidden="true" class="ti ti-x"></i>
               </span>
             </button>

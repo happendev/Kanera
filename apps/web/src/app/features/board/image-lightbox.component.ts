@@ -2,7 +2,6 @@ import { DIALOG_DATA, DialogRef } from "@angular/cdk/dialog";
 import {
   ChangeDetectionStrategy,
   Component,
-  HostListener,
   computed,
   effect,
   inject,
@@ -50,6 +49,13 @@ class PreviewTooLargeError extends Error {}
   standalone: true,
   imports: [DescriptionViewerComponent, PdfCanvasViewerComponent, TooltipDirective],
   changeDetection: ChangeDetectionStrategy.OnPush,
+  host: {
+    "(document:keydown.=)": "onKeyZoomIn()",
+    "(document:keydown.-)": "onKeyZoomOut()",
+    "(document:keydown.0)": "onKeyReset()",
+    "(document:keydown.arrowleft)": "onKeyPrevious($event)",
+    "(document:keydown.arrowright)": "onKeyNext($event)",
+  },
   template: `
     <div class="lb-shell" (click)="close()">
       @if (hasMultiple()) {
@@ -280,7 +286,7 @@ class PreviewTooLargeError extends Error {}
     :host {
       display: block;
       width: 100vw;
-      height: 100vh;
+      height: 100dvh;
       box-sizing: border-box;
     }
 
@@ -495,7 +501,7 @@ class PreviewTooLargeError extends Error {}
 
     .lb-pdf {
       width: min(1200px, calc(100vw - 48px));
-      height: calc(100vh - 150px);
+      height: calc(100dvh - 150px);
       border: 0;
       border-radius: var(--radius-sm);
       background: #fff;
@@ -510,7 +516,7 @@ class PreviewTooLargeError extends Error {}
 
     .lb-markdown {
       width: min(960px, calc(100vw - 48px));
-      height: calc(100vh - 150px);
+      height: calc(100dvh - 150px);
       padding: clamp(24px, 5vw, 64px);
       box-sizing: border-box;
       overflow: auto;
@@ -1044,23 +1050,18 @@ export class ImageLightboxComponent implements OnDestroy {
     return Math.min(Math.max(value, min), max);
   }
 
-  @HostListener("document:keydown.=")
   onKeyZoomIn() { this.zoomIn(); }
 
-  @HostListener("document:keydown.-")
   onKeyZoomOut() { this.zoomOut(); }
 
-  @HostListener("document:keydown.0")
   onKeyReset() { this.resetZoom(); }
 
-  @HostListener("document:keydown.arrowleft", ["$event"])
   onKeyPrevious(event: Event) {
     if (!this.hasMultiple()) return;
     (event as KeyboardEvent).preventDefault();
     this.showPrevious();
   }
 
-  @HostListener("document:keydown.arrowright", ["$event"])
   onKeyNext(event: Event) {
     if (!this.hasMultiple()) return;
     (event as KeyboardEvent).preventDefault();

@@ -23,3 +23,9 @@ apps/web/dist
 *.tsbuildinfo
 *.log
 e2e/artifacts
+# Unit/integration tests and mutation-testing config never run inside an image.
+**/*.test.ts
+**/*.itest.ts
+**/stryker.config.mjs
+**/stryker.integration.config.mjs
+apps/*/stryker

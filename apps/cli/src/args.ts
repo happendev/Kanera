@@ -10,6 +10,12 @@ export interface ParsedArgs {
 
 const SHORT_FLAGS: Record<string, string> = { h: "help", v: "version", q: "quiet", j: "json" };
 
+/**
+ * Switches that never take a value. Without this, `kanera --json whoami` read "whoami" as the value
+ * of --json and lost the command. None of these names is a tool argument (see GLOBAL_FLAGS).
+ */
+const BOOLEAN_FLAGS = new Set(["help", "version", "json", "quiet", "yes", "force", "browser", "with-api-key"]);
+
 function isLongFlag(token: string): boolean {
   return token.startsWith("--") && token.length > 2;
 }
@@ -55,7 +61,7 @@ export function parseArgs(argv: string[]): ParsedArgs {
       const next = argv[i + 1];
       // A bare `--flag` is boolean; `--flag value` consumes the value. Only `--`-prefixed tokens
       // terminate a flag, so negative numbers and card keys survive as values.
-      if (next === undefined || isLongFlag(next) || next === "--") {
+      if (next === undefined || isLongFlag(next) || next === "--" || BOOLEAN_FLAGS.has(body)) {
         flags[body] = true;
         continue;
       }

@@ -105,7 +105,7 @@ interface ShortcutGroup {
       display: flex;
       flex-direction: column;
       width: min(920px, calc(100vw - 32px));
-      max-height: calc(100vh - 32px);
+      max-height: calc(100dvh - 32px);
       overflow: hidden;
       transform: translate(-50%, -50%);
       background: var(--surface);

@@ -8,8 +8,8 @@ import { env } from "../env.js";
 import { hashOpaqueToken } from "./tokens.js";
 import { buildIntegrationServer } from "../test/integration.js";
 import { claimAutomationExecution, getAutomationExecutionsRemaining } from "./tier-limits.js";
+import { signupOwner } from "../test/api-fixtures.js";
 
-type SignupResponse = { accessToken: string; user: { id: string; clientId: string } };
 type WorkspaceResponse = { id: string };
 type BoardResponse = { id: string };
 
@@ -17,13 +17,7 @@ type BoardResponse = { id: string };
 // to exercise free-tier limits must downgrade the client afterwards via setFreeTier.
 async function signupOrg(app: Awaited<ReturnType<typeof buildIntegrationServer>>, name: string) {
   const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, "-");
-  const res = await app.inject({
-    method: "POST",
-    url: "/auth/signup",
-    payload: { orgName: name, email: `owner-${slug}@example.com`, password: "Abc12345", displayName: "Owner" },
-  });
-  assert.equal(res.statusCode, 200);
-  return res.json<SignupResponse>();
+  return signupOwner(app, { orgName: name, email: `owner-${slug}@example.com` });
 }
 
 async function setBilling(clientId: string, plan: "free" | "paid", billingStatus: string) {
@@ -81,18 +75,7 @@ void test("hosted signup starts a trial and returns trial entitlements", async (
     try {
       const app = await buildIntegrationServer();
       const before = Date.now();
-      const signup = await app.inject({
-        method: "POST",
-        url: "/auth/signup",
-        payload: {
-          orgName: "Trial Signup Org",
-          email: "trial-signup@example.com",
-          password: "Abc12345",
-          displayName: "Trial Owner",
-        },
-      });
-      assert.equal(signup.statusCode, 200);
-      const body = signup.json<SignupResponse & { user: { entitlements: { tier: string; limited: boolean; trialEndsAt: string | null } } }>();
+      const body = await signupOwner(app, { orgName: "Trial Signup Org", email: "trial-signup@example.com", displayName: "Trial Owner" });
       const [client] = await db.select().from(clients).where(eq(clients.id, body.user.clientId)).limit(1);
       assert.equal(client?.plan, "paid");
       assert.equal(client?.billingStatus, "trialing");

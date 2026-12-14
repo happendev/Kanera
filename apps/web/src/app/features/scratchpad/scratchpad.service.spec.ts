@@ -6,35 +6,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiClient } from "../../core/api/api.client";
 import { AuthService } from "../../core/auth/auth.service";
 import { EditorDrafts } from "../../core/browser/editor-drafts";
-import type { AppSocket } from "../../core/realtime/socket.service";
+import { SocketStub } from "../../../test/socket-stub";
 import { SocketService } from "../../core/realtime/socket.service";
 import { ScratchpadService, type ScratchpadEditorBridge } from "./scratchpad.service";
 
 const USER_ID = "60000000-0000-4000-8000-000000000001";
 const NOTE_A = "70000000-0000-4000-8000-00000000000a";
 const NOTE_B = "70000000-0000-4000-8000-00000000000b";
-
-class SocketStub {
-  readonly on = vi.fn((event: string, handler: (...args: unknown[]) => void) => {
-    const handlers = this.handlers.get(event) ?? new Set<(...args: unknown[]) => void>();
-    handlers.add(handler);
-    this.handlers.set(event, handlers);
-    return this;
-  });
-  readonly off = vi.fn((event: string, handler: (...args: unknown[]) => void) => {
-    this.handlers.get(event)?.delete(handler);
-    return this;
-  });
-  private readonly handlers = new Map<string, Set<(...args: unknown[]) => void>>();
-
-  trigger(event: string, ...args: unknown[]) {
-    for (const handler of this.handlers.get(event) ?? []) handler(...args);
-  }
-
-  asSocket(): AppSocket {
-    return this as unknown as AppSocket;
-  }
-}
 
 /** A stand-in for the mounted TipTap editor, recording what the service asks it to do. */
 class EditorStub implements ScratchpadEditorBridge {

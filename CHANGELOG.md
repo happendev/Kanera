@@ -13,17 +13,42 @@ All notable changes to Kanera are documented here.
 
 - **Star your boards:** star the boards you use most with the star beside a board's name, or from a board's right-click menu in the sidebar. Starred boards get their own section at the top of the sidebar, above your workspaces, and you can drag them into the order you like. Stars are yours alone, follow you across your devices, and only show the boards you can open in the organisation you're in.
 - **Turn a checklist item into a card:** choose **Convert to card** from a checklist item's menu to give it a card of its own, placed directly below the card it came from in the same list. The new card takes the item's text, description, assignee and due date, and the item's nested checklists become the card's checklists. The item is removed from the original checklist.
+- **Kanera's MCP tools in Google Antigravity:** MCP hosts that only accept letters, digits, underscores and hyphens in tool names, such as Google Antigravity, can now enable every Kanera tool. Connect them to `https://mcp.kanera.app/mcp?tool_names=underscore` to get names like `cards_get` and `work_my_day` instead of `cards.get` and `work.my_day`. Other hosts keep the usual names.
+- **Preview checklist item notes on hover:** rest the mouse on a checklist item that has notes, or on its notes icon, to see the notes in a floating preview beside the pointer, without opening the item.
 
 ### Changed
 
 - **New look for people without a profile photo:** their generated avatar is now Kanera's own design, with brand-gradient colours, card-shaped characters and the odd smile. Everyone keeps a stable avatar of their own, and colours adjust to read well in every theme.
+- **Faster everyday work:** cards open sooner, because the text editor now loads in the background after the card appears; live board updates, notification badges, link previews, My Day, moving a whole list of cards and imports now need fewer database queries and requests. Notification badges load in one request and fall back to loading each count separately if that fails. MCP `work.my_day` is answered in one request instead of seven or eight. New database indexes speed up common lookups, and expired-data cleanup deletes in small batches.
+- Self-hosted: the worker's database pool is now exactly `WORKER_PG_POOL_MAX` (default `5`, minimum `2`), including its shared listener connection. Previously it used `max(2, budget - 2)`; the default now allows four concurrent worker queries instead of two, still within the documented connection budget.
 
 ### Fixed
 
+- Board, board group, label and custom field names in workspace settings and onboarding can now be renamed from the keyboard: Tab to the name and press Enter or Space.
 - **No more empty space under short comments:** blank lines typed before or after a comment trimmed.
 - Shift+Enter line breaks no longer leave stray `\` characters after saving. Older text with stray backslashes is repaired the next time it's saved.
 - MCP hosts that leave out the `resource` parameter when refreshing an OAuth token, such as Google Antigravity, no longer disconnect when the access token expires.
 - PDF attachments now open in the preview where the browser has no built-in PDF viewer and showed a broken-file icon.
+- Leaving a board no longer stops live updates in My priorities or the sidebar for that board until the page is reloaded.
+- Dragging a list, board, board group, label, custom field, select option, checklist template or automation between two neighbours that had been reordered many times no longer sometimes drops it one place too far. Moving a list also now saves its new position, any renumbering and its activity entry together.
+- Removing someone from an organisation, suspending an organisation or ending a support session now also takes effect for workspace notes in search, the board-sync source picker, and connections the person already had open.
+- Removing an AI agent connection now stops it at once, even if it was refreshing its sign-in at the same moment.
+- Deleting an attachment a board guest uploaded now removes the file and its inline images, instead of leaving them behind.
+- Board guests from another organisation now see the host's images inside card descriptions and comments, along with images they uploaded themselves.
+- Duplicating, completing, moving or copying a card now shows an error when it fails, instead of the card silently snapping back.
+- One mistyped two-factor code after a lockout has expired no longer locks the account again straight away.
+- Board guests are no longer asked to set up two-factor authentication because of an archived board or a suspended host organisation.
+- Failed push notifications now wait before retrying instead of using up every retry at once.
+- Deleting a list now also removes files that board guests attached to its cards.
+- Self-hosted: an organisation admin can no longer replace or remove a GitHub App that other organisations are already using.
+- Public API: requests signed in with a session are no longer counted twice against the per-address limit, and OAuth clients can authenticate with HTTP Basic when refreshing tokens or polling a device code.
+- Server logs from the admin and public API processes now redact passwords, password-reset links, refresh tokens and two-factor setup secrets the same way the app API already did.
+- MCP: `MCP_TRUST_PROXY` accepts the number of proxies in front of the server, so the client address used for rate limiting can't be forged.
+- Self-hosted behind Cloudflare and another proxy (such as Dokploy's Traefik): rate limits now use each visitor's own address instead of putting everyone who reaches the same Cloudflare edge into one shared limit. The Dokploy guide now recommends proxy counts (`API_TRUST_PROXY=2`, `PUBLIC_API_TRUST_PROXY=1`, `MCP_TRUST_PROXY=1`) instead of `true`.
+- CLI: `kanera notes.add_link --url <link>` no longer treats the link as the API address (which sent your API key to that host); `kanera cards.get MKT-42`, flags such as `kanera --json whoami`, `null` to clear a field, filtered `kanera commands` and `kanera doctor --json` all work as documented.
+- SDK: file uploads are never retried automatically (a retry could attach the file twice), `signal` and `timeoutMs` now also apply to card-key lookups, and error messages are no longer empty over HTTP/2.
+- AI agents creating a card with relations, or setting a card's relations, no longer fail with a conflict when they pass an `idempotencyKey`.
+- SDK: `automations.executions()` now pages with `limit`/`offset` and returns the runs as an array (plus a new `iterateExecutions()`); `workspaces.get()` returns labels as `cardLabels`; the `Automation` type describes the real trigger fields; `lists.moveCards()` and `lists.archiveCards()` accept `boardId`, and `moveCards` no longer offers `atTop`, which the API never honoured; `notes.deleteAttachment()`, which the public API never served, is removed. The OpenAPI document now names an attachment's size `byteSize`, as the API returns it.
 
 ## [1.12.0] - 2026-12-07
 

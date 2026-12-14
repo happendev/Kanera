@@ -146,8 +146,11 @@ export class KaneraHttpClient {
     if (organisationId) headers["x-kanera-organisation-id"] = organisationId;
 
     // A mutation is only retried when the caller supplied an idempotency key; without one, a retry
-    // after an ambiguous failure could create a second card or post a second comment.
-    const retryable = RETRYABLE_METHODS.has(method) || Boolean(options.idempotencyKey);
+    // after an ambiguous failure could create a second card or post a second comment. Multipart
+    // bodies are excluded even with a key: the API does not apply idempotency to file uploads, so a
+    // retried upload would attach the file twice. A fetch rejection cannot reliably say whether the
+    // body reached the server, so no failure of a multipart POST is treated as safe to repeat.
+    const retryable = RETRYABLE_METHODS.has(method) || (Boolean(options.idempotencyKey) && !isForm);
     const attempts = retryable ? this.maxRetries + 1 : 1;
     let lastError: unknown;
 
@@ -185,25 +188,25 @@ export class KaneraHttpClient {
         signal,
       });
     } catch (error) {
-      // The caller's own abort is not a Kanera failure and must surface as itself, so a caller
-      // cancelling a request never sees it reported as a timeout.
-      if (options.signal?.aborted) throw error;
-      const timedOut = timeout.aborted;
-      throw new KaneraConnectionError(
-        timedOut ? `Kanera did not respond within ${options.timeoutMs ?? this.timeoutMs}ms` : "could not reach Kanera",
-        error,
-        timedOut,
-      );
+      throw this.connectionError(error, timeout, options);
     }
 
-    const text = await response.text();
+    let text: string;
+    try {
+      // The body streams after the headers, under the same deadline and signal, so a stall or a
+      // dropped connection here is the same transport failure as one before the headers arrived.
+      text = await response.text();
+    } catch (error) {
+      throw this.connectionError(error, timeout, options);
+    }
     const payload = text === "" ? null : safeJson(text);
     if (!response.ok) {
       const problem = payload && typeof payload === "object" ? payload as { code?: string; message?: string } : {};
       throw new KaneraApiError(
         response.status,
-        problem.code ?? `HTTP_${response.status}`,
-        problem.message ?? response.statusText ?? "the Kanera request failed",
+        problem.code || `HTTP_${response.status}`,
+        // HTTP/2 has no reason phrase, so statusText is "" rather than absent there.
+        problem.message || response.statusText || "the Kanera request failed",
         {
           retryAfter: response.headers.get("retry-after"),
           body: payload,
@@ -214,6 +217,18 @@ export class KaneraHttpClient {
       );
     }
     return payload as T;
+  }
+
+  private connectionError(error: unknown, timeout: AbortSignal, options: RequestOptions): unknown {
+    // The caller's own abort is not a Kanera failure and must surface as itself, so a caller
+    // cancelling a request never sees it reported as a timeout.
+    if (options.signal?.aborted) return error;
+    const timedOut = timeout.aborted;
+    return new KaneraConnectionError(
+      timedOut ? `Kanera did not respond within ${options.timeoutMs ?? this.timeoutMs}ms` : "could not reach Kanera",
+      error,
+      timedOut,
+    );
   }
 
   private shouldRetry(error: unknown): boolean {

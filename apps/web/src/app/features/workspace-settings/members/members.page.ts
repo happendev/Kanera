@@ -4,18 +4,21 @@ import { AvatarComponent } from "../../../shared/avatar.component";
 import { DocsLinkComponent } from "../../../shared/docs-link.component";
 import { SearchFieldComponent } from "../../../shared/search-field.component";
 import { TooltipDirective } from "../../../shared/tooltip.directive";
-import { WorkspaceSettingsPage } from "../workspace-settings.page";
+import { WorkspaceSettingsContext } from "../workspace-settings.context";
+import { MembersSettingsService } from "./members-settings.service";
 
 @Component({
   selector: "k-workspace-settings-members",
   standalone: true,
   imports: [EmptyStateComponent, AvatarComponent, DocsLinkComponent, SearchFieldComponent, TooltipDirective],
   changeDetection: ChangeDetectionStrategy.OnPush,
+  providers: [MembersSettingsService],
   templateUrl: "./members.page.html",
   styleUrl: "./members.page.scss",
 })
 export class WorkspaceSettingsMembersPage {
-  protected readonly settings = inject(WorkspaceSettingsPage);
+  private readonly ctx = inject(WorkspaceSettingsContext);
+  readonly settings = inject(MembersSettingsService);
 
   protected readonly inheritedRoleHint = $localize`Inherited from organisation role`;
 
@@ -24,6 +27,6 @@ export class WorkspaceSettingsMembersPage {
   }
 
   constructor() {
-    this.settings.selectedTab.set("members");
+    this.ctx.selectedTab.set("members");
   }
 }

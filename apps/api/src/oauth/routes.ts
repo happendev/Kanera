@@ -12,7 +12,8 @@ import {
 } from "@kanera/shared/schema";
 import { and, eq, gt, isNull, lt, or } from "drizzle-orm";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
-import { createHash, createHmac, randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
+import { createHash, createHmac, randomBytes, randomUUID } from "node:crypto";
+import { constantTimeEqual } from "../lib/constant-time.js";
 import { z } from "zod";
 import type { AuthClaims } from "../auth/plugin.js";
 import { resolvePersonalCredentialOrganisation } from "../auth/personal-credential-context.js";
@@ -78,6 +79,10 @@ function mcpResource() {
 function canonicalResource(value: string) {
   const url = new URL(value);
   url.hash = "";
+  // `?tool_names=underscore` only changes how the MCP endpoint names its tools, for hosts such as
+  // Google Antigravity that reject dots. A host may send that address as its OAuth resource; it is
+  // the same protected resource, so it binds to the plain address the MCP bridge exchanges.
+  url.searchParams.delete("tool_names");
   if (url.pathname.length > 1) url.pathname = url.pathname.replace(/\/+$/u, "");
   return url.toString();
 }
@@ -130,10 +135,9 @@ function redirectDetails(value: string) {
   };
 }
 
-function safeEqual(left: string, right: string) {
-  const a = Buffer.from(left);
-  const b = Buffer.from(right);
-  return a.length === b.length && timingSafeEqual(a, b);
+/** Whether a request carries the shared secret only the Kanera MCP service holds. */
+export function isMcpServiceRequest(suppliedSecret: unknown): boolean {
+  return typeof suppliedSecret === "string" && constantTimeEqual(suppliedSecret, env.MCP_INTERNAL_SECRET);
 }
 
 function pkceChallenge(verifier: string) {
@@ -165,13 +169,25 @@ function parseBasicAuth(req: FastifyRequest) {
   }
 }
 
+/**
+ * The client a token-endpoint request speaks for. RFC 6749 §2.3.1 lets a confidential client send
+ * its id only in the HTTP Basic header (`client_secret_basic`), so every grant reads it from either
+ * place rather than requiring `client_id` in the body.
+ */
+function requestClientId(req: FastifyRequest, body: Record<string, string>) {
+  return body.client_id ?? parseBasicAuth(req)?.clientId;
+}
+
 async function authenticateConfidentialClient(req: FastifyRequest, body: Record<string, string>) {
   const basic = parseBasicAuth(req);
+  // Grants resolve the client from the body id first (requestClientId). A Basic header naming a
+  // different client would otherwise authenticate one client's secret for another client's grant.
+  if (basic && body.client_id && basic.clientId !== body.client_id) throw unauthorized("invalid client credentials");
   const clientId = basic?.clientId ?? body.client_id;
   const secret = basic?.clientSecret ?? body.client_secret;
   if (!clientId || !secret) throw unauthorized("client authentication required");
   const client = await activeClient(clientId);
-  if (!client.clientSecretHash || !safeEqual(client.clientSecretHash, hashOpaqueToken(secret))) throw unauthorized("invalid client credentials");
+  if (!client.clientSecretHash || !constantTimeEqual(client.clientSecretHash, hashOpaqueToken(secret))) throw unauthorized("invalid client credentials");
   return client;
 }
 
@@ -244,6 +260,7 @@ async function authenticateMcpToken(raw: string, resource: string): Promise<Auth
     userId: users.id,
     activeClientId: users.activeClientId,
     grantOrgClientId: oauthGrants.orgClientId,
+    grantLastUsedAt: oauthGrants.lastUsedAt,
     apiKeyName: workspaceApiKeys.name,
     apiKeyWorkspaceId: workspaceApiKeys.workspaceId,
     apiKeyClientId: workspaceApiKeys.clientId,
@@ -261,6 +278,8 @@ async function authenticateMcpToken(raw: string, resource: string): Promise<Auth
       eq(oauthTokens.tokenHash, hashOpaqueToken(raw)),
       eq(oauthTokens.resource, resource),
       or(isNull(oauthTokens.grantId), eq(oauthGrants.resource, resource)),
+      // A revoked connection stops at once, even for an access token that escaped token revocation.
+      or(isNull(oauthTokens.grantId), isNull(oauthGrants.revokedAt)),
       gt(oauthTokens.expiresAt, now),
       isNull(oauthTokens.revokedAt),
       isNull(oauthClients.revokedAt),
@@ -276,11 +295,13 @@ async function authenticateMcpToken(raw: string, resource: string): Promise<Auth
     : { preferredClientIds: [row.grantOrgClientId, row.activeClientId] });
   if (!organisation) return null;
   const lastUsedCutoff = new Date(Date.now() - 5 * 60_000);
-  await db.update(oauthClients).set({ lastUsedAt: now, updatedAt: now }).where(and(
-    eq(oauthClients.clientId, row.client.clientId),
-    or(isNull(oauthClients.lastUsedAt), lt(oauthClients.lastUsedAt, lastUsedCutoff)),
-  ));
-  if (row.token.grantId) {
+  if (!row.client.lastUsedAt || row.client.lastUsedAt < lastUsedCutoff) {
+    await db.update(oauthClients).set({ lastUsedAt: now, updatedAt: now }).where(and(
+      eq(oauthClients.clientId, row.client.clientId),
+      or(isNull(oauthClients.lastUsedAt), lt(oauthClients.lastUsedAt, lastUsedCutoff)),
+    ));
+  }
+  if (row.token.grantId && (!row.grantLastUsedAt || row.grantLastUsedAt < lastUsedCutoff)) {
     await db.update(oauthGrants).set({ lastUsedAt: now, updatedAt: now }).where(and(
       eq(oauthGrants.id, row.token.grantId),
       or(isNull(oauthGrants.lastUsedAt), lt(oauthGrants.lastUsedAt, lastUsedCutoff)),
@@ -358,7 +379,7 @@ function issueMcpDelegationToken(claims: AuthClaims, resource: string) {
 
 export function authenticateMcpDelegationToken(raw: string): AuthClaims | null {
   const match = /^kanera_delegate_([A-Za-z0-9_-]+)\.([A-Za-z0-9_-]+)$/u.exec(raw);
-  if (!match || !safeEqual(match[2]!, delegationSignature(match[1]!))) return null;
+  if (!match || !constantTimeEqual(match[2]!, delegationSignature(match[1]!))) return null;
   try {
     const payload = JSON.parse(Buffer.from(match[1]!, "base64url").toString("utf8")) as McpDelegationPayload;
     if (payload.audience !== "kanera-public-api" || payload.resource !== mcpResource() || payload.expiresAt <= Date.now()) return null;
@@ -395,8 +416,7 @@ export async function oauthPublicRoutes(app: FastifyInstance) {
   }));
 
   app.post("/oauth/mcp/delegate", async (req, reply) => {
-    const suppliedSecret = req.headers["x-kanera-mcp-secret"];
-    if (typeof suppliedSecret !== "string" || !safeEqual(suppliedSecret, env.MCP_INTERNAL_SECRET)) {
+    if (!isMcpServiceRequest(req.headers["x-kanera-mcp-secret"])) {
       throw unauthorized("invalid MCP service credential");
     }
     const body = z.object({
@@ -447,7 +467,7 @@ export async function oauthPublicRoutes(app: FastifyInstance) {
 
   app.post("/oauth/device/code", async (req, reply) => {
     const body = z.record(z.string(), z.string()).parse(req.body ?? {});
-    const clientId = body.client_id ?? parseBasicAuth(req)?.clientId;
+    const clientId = requestClientId(req, body);
     if (!clientId) return oauthError(reply, "invalid_client", "client_id is required");
     const client = await findActiveClient(clientId);
     if (!client) return oauthError(reply, "invalid_client", "unknown or revoked OAuth client");
@@ -518,8 +538,9 @@ export async function oauthPublicRoutes(app: FastifyInstance) {
       return oauthError(reply, "invalid_target", body.resource ? "unsupported OAuth resource" : "resource is required");
     }
     if (body.grant_type === DEVICE_GRANT_TYPE) {
-      if (!body.device_code || !body.client_id) return oauthError(reply, "invalid_request", "device_code and client_id are required");
-      const client = await findActiveClient(body.client_id);
+      const clientId = requestClientId(req, body);
+      if (!body.device_code || !clientId) return oauthError(reply, "invalid_request", "device_code and client_id are required");
+      const client = await findActiveClient(clientId);
       if (!client) return oauthError(reply, "invalid_client", "unknown or revoked OAuth client");
       if (client.kind !== "public" || !client.grantTypes.includes(DEVICE_GRANT_TYPE)) {
         return oauthError(reply, "unauthorized_client", "device authorization is not allowed for this client");
@@ -574,7 +595,7 @@ export async function oauthPublicRoutes(app: FastifyInstance) {
       return reply.send(result.tokens);
     }
     if (body.grant_type === "authorization_code") {
-      const client = await activeClient(body.client_id ?? parseBasicAuth(req)?.clientId ?? "");
+      const client = await activeClient(requestClientId(req, body) ?? "");
       // Only interactive (public) clients issue authorization codes; service clients use client_credentials.
       if (client.kind !== "public" || !client.grantTypes.includes("authorization_code")) throw unauthorized("authorization_code is not allowed for this client");
       if (!body.code || !body.redirect_uri || !body.code_verifier) throw badRequest("code, redirect_uri, and code_verifier are required");
@@ -588,7 +609,7 @@ export async function oauthPublicRoutes(app: FastifyInstance) {
           gt(oauthAuthorizationCodes.expiresAt, new Date()),
           isNull(oauthAuthorizationCodes.consumedAt),
         )).for("update").limit(1);
-        if (!code || code.redirectUri !== body.redirect_uri || !safeEqual(code.codeChallenge, pkceChallenge(body.code_verifier!))) {
+        if (!code || code.redirectUri !== body.redirect_uri || !constantTimeEqual(code.codeChallenge, pkceChallenge(body.code_verifier!))) {
           return { ok: false, error: "invalid authorization code" } as const;
         }
         if (code.resource !== resource) return { ok: false, error: "invalid_target" } as const;
@@ -618,7 +639,8 @@ export async function oauthPublicRoutes(app: FastifyInstance) {
       const [old] = await db.select().from(oauthTokens).where(and(eq(oauthTokens.kind, "refresh"), eq(oauthTokens.tokenHash, hashOpaqueToken(body.refresh_token)))).limit(1);
       if (!old) throw unauthorized("invalid refresh token");
       if (old.resource !== resource) return oauthError(reply, "invalid_target", "resource does not match the refresh token");
-      if (!body.client_id || body.client_id !== old.clientId) throw unauthorized("refresh token client mismatch");
+      const clientId = requestClientId(req, body);
+      if (!clientId || clientId !== old.clientId) throw unauthorized("refresh token client mismatch");
       const client = await activeClient(old.clientId);
       if (client.kind !== "public" || !client.grantTypes.includes("refresh_token")) throw unauthorized("refresh_token is not allowed for this client");
       if (client.clientSecretHash) await authenticateConfidentialClient(req, body);
@@ -626,6 +648,17 @@ export async function oauthPublicRoutes(app: FastifyInstance) {
       // waits for the lock, observes revocation, and invalidates the whole family as required by
       // OAuth 2.1 instead of minting a second live refresh token.
       const rotation = await db.transaction(async (tx) => {
+        // Lock the grant before the token, in the same order DELETE /me/oauth-connections/:id takes
+        // them. Revocation then either commits first (seen here and refused) or waits for this
+        // rotation and revokes the tokens it minted; it can no longer slip between the two.
+        if (old.grantId) {
+          const [grant] = await tx.select({ revokedAt: oauthGrants.revokedAt }).from(oauthGrants)
+            .where(eq(oauthGrants.id, old.grantId)).for("update").limit(1);
+          if (!grant || grant.revokedAt) return { ok: false } as const;
+        }
+        const [owner] = await tx.select({ id: users.id }).from(users)
+          .where(and(eq(users.id, old.userId!), isNull(users.deletedAt))).limit(1);
+        if (!owner) return { ok: false } as const;
         const [locked] = await tx.select().from(oauthTokens).where(eq(oauthTokens.id, old.id)).for("update").limit(1);
         if (!locked || locked.revokedAt || locked.expiresAt <= new Date()) {
           if (locked) await tx.update(oauthTokens).set({ revokedAt: new Date() }).where(eq(oauthTokens.familyId, locked.familyId));
@@ -838,10 +871,16 @@ export async function oauthUserRoutes(app: FastifyInstance) {
     // revoke its owner's agent connections.
     if (req.auth.authKind !== "user") throw forbidden();
     const { id } = dto.uuidParams("id").parse(req.params);
-    const [grant] = await db.update(oauthGrants).set({ revokedAt: new Date(), updatedAt: new Date() })
-      .where(and(eq(oauthGrants.id, id), eq(oauthGrants.userId, req.auth.sub), isNull(oauthGrants.revokedAt))).returning();
+    // One transaction: the grant UPDATE holds the row lock that refresh rotation also takes, so a
+    // concurrent refresh cannot mint tokens between revoking the grant and revoking its tokens.
+    const grant = await db.transaction(async (tx) => {
+      const now = new Date();
+      const [revoked] = await tx.update(oauthGrants).set({ revokedAt: now, updatedAt: now })
+        .where(and(eq(oauthGrants.id, id), eq(oauthGrants.userId, req.auth.sub), isNull(oauthGrants.revokedAt))).returning();
+      if (revoked) await tx.update(oauthTokens).set({ revokedAt: now }).where(eq(oauthTokens.grantId, revoked.id));
+      return revoked;
+    });
     if (!grant) throw notFound("OAuth connection not found");
-    await db.update(oauthTokens).set({ revokedAt: new Date() }).where(eq(oauthTokens.grantId, grant.id));
     return reply.status(204).send();
   });
 }

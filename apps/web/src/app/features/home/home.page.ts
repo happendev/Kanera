@@ -15,6 +15,7 @@ import { WorkspaceService } from "../../core/workspace/workspace.service";
 import { ActivityStripComponent, type ActivityStripSeries } from "../../shared/activity-strip.component";
 import { AgentConnectCardComponent } from "../../shared/agent-connect-card/agent-connect-card.component";
 import { BoardIconComponent } from "../../shared/board-icon.component";
+import { daysBetweenKeys as daysBetween } from "../../shared/day-key.util";
 import { mediaQuerySignal } from "../../shared/media-query.signal";
 import { PageHeaderComponent } from "../../shared/page-header.component";
 import { StatTileComponent } from "../../shared/stat-tile.component";
@@ -45,10 +46,6 @@ const TREND_DAYS_NARROW = 14;
 const NARROW_QUERY = "(max-width: 640px)";
 
 /** Whole days from one YYYY-MM-DD wall-clock date to another, compared as dates, never instants. */
-function daysBetween(from: string, to: string): number {
-  return Math.max(0, Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000));
-}
-
 type AccountStatusBanner = {
   kind: "free" | "trial" | "paid" | "pastDue" | "selfHosted";
   tone: "neutral" | "accent" | "success" | "danger";

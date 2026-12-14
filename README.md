@@ -360,6 +360,7 @@ pnpm test:api             # Run API unit and route tests
 pnpm test:cli             # Run CLI tests
 pnpm test:sdk             # Run SDK tests
 pnpm test:api:integration # Run API integration tests with isolated PostgreSQL
+pnpm test:replica-alert   # Check the Prometheus replica alert in Docker
 ```
 
 ### Architecture at a glance
@@ -376,7 +377,7 @@ pnpm test:api:integration # Run API integration tests with isolated PostgreSQL
 
 Kanera also supports MCP event subscriptions for card creation, updates, moves, and new comments, delivered through verified HTTPS callbacks. See [MCP events](apps/mcp/MCP_EVENTS.md) for filtering, subscription lifetimes, and deployment checks.
 
-Hosted MCP clients connect to `https://mcp.kanera.app/mcp`. See the [AI and MCP guide](https://www.kanera.app/docs/ai-mcp) for supported clients and setup instructions. For the command line, see [apps/cli/README.md](apps/cli/README.md).
+Hosted MCP clients connect to `https://mcp.kanera.app/mcp`. Hosts that reject dots in tool names, such as Google Antigravity, connect to `https://mcp.kanera.app/mcp?tool_names=underscore` instead and see `cards_get` rather than `cards.get`. See the [AI and MCP guide](https://www.kanera.app/docs/ai-mcp) for supported clients and setup instructions. For the command line, see [apps/cli/README.md](apps/cli/README.md).
 
 ## License
 

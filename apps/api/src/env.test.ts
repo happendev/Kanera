@@ -4,6 +4,7 @@ import { test } from "node:test";
 import "./test/setup.js";
 import { adminEnvironmentSchema, createAdminEnvironmentSchema } from "./admin-env.js";
 import { createMainApiEnvironmentSchema, mainApiEnvironmentSchema } from "./env.js";
+import { cookieDomainAttribute } from "./lib/cookie-domain.js";
 
 const base = {
   NODE_ENV: "test",
@@ -189,3 +190,10 @@ void test("production requires a secrets encryption key distinct from the JWT se
 function environmentResult(input: Record<string, unknown>) {
   return mainApiEnvironmentSchema.safeParse(input);
 }
+
+void test("cookieDomainAttribute omits local-only domains", () => {
+  assert.equal(cookieDomainAttribute("localhost"), undefined);
+  assert.equal(cookieDomainAttribute("api.localhost"), undefined);
+  assert.equal(cookieDomainAttribute("127.0.0.1"), undefined);
+  assert.equal(cookieDomainAttribute("[::1]"), undefined);
+});

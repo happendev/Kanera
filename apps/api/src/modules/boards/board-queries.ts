@@ -19,6 +19,7 @@ import { withSignedMedia } from "../../lib/media-keys.js";
 import { escapedSearchPattern } from "../../lib/search-pattern.js";
 import { hasBoardSyncEntitlement } from "../../lib/tier-limits.js";
 import type { BoardAccessContext } from "./route-support.js";
+import { historicalCardKeyMatch } from "../../lib/card-keys.js";
 
 type BoardMemberUser = {
   userId: string;
@@ -35,16 +36,7 @@ type BoardMemberUser = {
 };
 
 function completedCardSearchPredicate(query: string): SQL {
-  const keyMatch = /^([A-Za-z][A-Za-z0-9]{1,9})-([1-9][0-9]*)$/.exec(query.trim());
-  // Search text remains valid even when a key-like suffix exceeds the int4 card-number domain.
-  const keyNumber = keyMatch ? Number(keyMatch[2]) : 0;
-  const historicalKeyMatch = keyMatch && Number.isInteger(keyNumber) && keyNumber <= 2147483647
-    ? sql`(${cardSummaryView.number} = ${keyNumber} and exists (
-        select 1 from ${cardKeyPrefixReservations} completed_key_alias
-        where completed_key_alias.workspace_id = ${cardSummaryView.workspaceId}
-          and completed_key_alias.prefix = ${keyMatch[1]!.toUpperCase()}
-      ))`
-    : sql`false`;
+  const historicalKeyMatch = historicalCardKeyMatch(query, cardSummaryView);
   return sql`(
     lower(${cardSummaryView.title}) like ${escapedSearchPattern(query)} escape '\\'
     or lower(${cardSummaryView.key}) like ${escapedSearchPattern(query)} escape '\\'

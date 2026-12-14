@@ -3,7 +3,7 @@ import type { Routes, UrlMatcher, UrlSegment } from "@angular/router";
 import { authGuard, publicAuthGuard, resetPasswordGuard } from "./core/auth/auth.guard";
 import { onboardingGuard, standaloneBoardSettingsGuard, workspaceGuard, workspaceSettingsGuard } from "./core/auth/workspace.guard";
 import { unsavedWorkCanDeactivateGuard } from "./core/browser/unsaved-work.service";
-import { importNavigationCanActivateGuard, importNavigationCanDeactivateGuard } from "./features/import/import-navigation-guard.service";
+import { importNavigationCanDeactivateGuard } from "./features/import/import-navigation-guard.service";
 import { ToastService } from "./shared/toast.service";
 
 /**
@@ -34,17 +34,6 @@ const boardWithOptionalCard: UrlMatcher = (segments) => {
   }
   return null;
 };
-
-/** Settings tabs in display order; both the workspace and standalone-board settings pages mount them. */
-const WORKSPACE_SETTINGS_TABS = ["general", "boards", "lists", "fields", "templates", "automations", "labels", "members", "guests", "integrations", "api"] as const;
-
-/**
- * Every tab is a leaf child so the settings page can read the active tab from the URL; the import
- * guard keeps a running import from being abandoned by a tab change.
- */
-function settingsTabRoutes(tabs: readonly string[]): Routes {
-  return tabs.map((path) => ({ path, canActivate: [importNavigationCanActivateGuard], children: [] }));
-}
 
 export const routes: Routes = [
   {
@@ -163,11 +152,8 @@ export const routes: Routes = [
         canDeactivate: [importNavigationCanDeactivateGuard, unsavedWorkCanDeactivateGuard],
         loadComponent: () =>
           import("./features/workspace-settings/workspace-settings.page").then((m) => m.WorkspaceSettingsPage),
-        children: [
-          { path: "", pathMatch: "full", redirectTo: "general" },
-          ...settingsTabRoutes(WORKSPACE_SETTINGS_TABS),
-          { path: "import", children: [] },
-        ],
+        loadChildren: () =>
+          import("./features/workspace-settings/workspace-settings.routes").then((m) => m.WORKSPACE_SETTINGS_CHILD_ROUTES),
       },
       {
         path: "b/:boardId/settings",
@@ -177,14 +163,8 @@ export const routes: Routes = [
         canDeactivate: [importNavigationCanDeactivateGuard, unsavedWorkCanDeactivateGuard],
         loadComponent: () =>
           import("./features/workspace-settings/workspace-settings.page").then((m) => m.WorkspaceSettingsPage),
-        children: [
-          { path: "", pathMatch: "full", redirectTo: "general" },
-          // Standalone boards have no board list or member roster of their own.
-          { path: "boards", pathMatch: "full", redirectTo: "general" },
-          { path: "members", pathMatch: "full", redirectTo: "general" },
-          ...settingsTabRoutes(WORKSPACE_SETTINGS_TABS.filter((tab) => tab !== "boards" && tab !== "members")),
-          { path: "import", children: [] },
-        ],
+        loadChildren: () =>
+          import("./features/workspace-settings/workspace-settings.routes").then((m) => m.STANDALONE_BOARD_SETTINGS_CHILD_ROUTES),
       },
       {
         path: "settings",
@@ -193,21 +173,8 @@ export const routes: Routes = [
         canDeactivate: [unsavedWorkCanDeactivateGuard],
         loadComponent: () =>
           import("./features/account-settings/account-settings.page").then((m) => m.AccountSettingsPage),
-        children: [
-          { path: "", pathMatch: "full", redirectTo: "profile" },
-          { path: "profile", children: [] },
-          { path: "account-security", children: [] },
-          { path: "preferences", children: [] },
-          { path: "notifications", children: [] },
-          { path: "api-keys", children: [] },
-          { path: "users", children: [] },
-          { path: "org", children: [] },
-          { path: "security", children: [] },
-          { path: "integrations", children: [] },
-          { path: "storage", children: [] },
-          { path: "account", pathMatch: "full", redirectTo: "account-plan" },
-          { path: "account-plan", children: [] },
-        ],
+        loadChildren: () =>
+          import("./features/account-settings/account-settings.routes").then((m) => m.ACCOUNT_SETTINGS_CHILD_ROUTES),
       },
       {
         path: "w/:workspaceId/notes",

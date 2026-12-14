@@ -1,0 +1,17 @@
+{
+  // ESLint's type-aware program for integration tests. tsconfig.json excludes them because they
+  // import the API's sources and test harness, so use the API's lib and resolve its Fastify types.
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "lib": ["ES2022", "ESNext.Error"],
+    "paths": {
+      "@kanera/shared": ["packages/shared/src/index.ts"],
+      "@kanera/shared/colors": ["packages/shared/src/lib/colors.ts"],
+      "@kanera/shared/activity-summary": ["packages/shared/src/lib/activity-summary.ts"],
+      "@kanera/shared/*": ["packages/shared/src/*"],
+      "fastify": ["apps/api/node_modules/fastify/fastify.d.ts"]
+    }
+  },
+  "include": ["src/**/*.itest.ts"],
+  "exclude": []
+}

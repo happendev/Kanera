@@ -103,7 +103,9 @@ The browser should connect to the `web` service. The main `api` service should
 stay internal. Expose `public-api` only if you want the external integration API.
 Expose `mcp` only if you want remote MCP clients to connect to Kanera over HTTP.
 Its body-size, per-client rate, and HTTP timeout limits are configurable with the `MCP_*` settings
-in `.env.full.example`. Set `MCP_TRUST_PROXY=true` when it is routed through a trusted reverse proxy.
+in `.env.full.example`. Set `MCP_TRUST_PROXY` when it is routed through a trusted reverse proxy; it
+accepts the same values as `API_TRUST_PROXY` (below): prefer the number of proxies in front of it,
+since `true` is only safe when the outermost proxy replaces `X-Forwarded-For`.
 
 ## Replica count
 
@@ -153,11 +155,10 @@ passes these through, so set them in `.env` to override.
 runs against Postgres at once and is usually the first ceiling under write-heavy
 load. Keep the total comfortably below Postgres `max_connections`:
 
-The worker shares one PostgreSQL LISTEN connection across its three subscribers. Its effective
-pool ceiling is `max(2, WORKER_PG_POOL_MAX - 2)` in Compose: the default five-slot budget now uses
-at most three connections (one listener and two queries). This preserves the previous query
-concurrency while saving two idle listener sessions. The capacity formula below remains a
-conservative upper bound. When running the worker directly, the same adjustment uses `PG_POOL_MAX`.
+The worker's pool is exactly `WORKER_PG_POOL_MAX` (minimum `2`), whether it runs in Compose or
+directly. That budget includes the one PostgreSQL LISTEN connection its three subscribers share, so
+the default `5` allows one listener and up to four concurrent queries. `PG_POOL_MAX` does not apply
+to the worker.
 
 ```text
 (API_REPLICAS × PG_POOL_MAX) + (public-api replicas × PG_POOL_MAX) + WORKER_PG_POOL_MAX + maintenance margin
@@ -405,8 +406,10 @@ accept the same values.
 The public API has Valkey-backed rate limits for helper routes, API-key requests,
 and attachment uploads. Set `PUBLIC_API_TRUST_PROXY=true` only when the service
 is behind a trusted reverse proxy that sends the real client IP. When Cloudflare
-is the direct peer, Kanera uses `CF-Connecting-IP` for IP rate-limit buckets
-after verifying the peer is in Cloudflare's published IP ranges.
+is the direct peer, or the address your trusted proxies resolve is a Cloudflare
+edge (Cloudflare in front of Traefik or nginx), Kanera uses `CF-Connecting-IP`
+for IP rate-limit buckets after verifying that address is in Cloudflare's
+published IP ranges. This applies to every Kanera service, including MCP.
 
 Do not expose the `api` service directly. The `web` nginx container already
 forwards app API and Socket.IO traffic.
@@ -728,7 +731,7 @@ staff, demo, seed, test, and load-test organisations.
 | `POSTGRES_BIND_PORT` | no | Host port for the bundled Postgres service. Defaults to `5433`, mapped to container port `5432`. |
 | `WEB_BIND_PORT` | no | Loopback host port for the `web` container. Defaults to `4200`, mapped to container port `80`. Put HTTPS in front of it; it is never bound to external interfaces. |
 | `PG_POOL_MAX` | no | Max concurrent DB connections per API/public-api process. Defaults to `20` in Compose. Raise to `30`–`50` on a dedicated host. See Performance tuning. |
-| `WORKER_PG_POOL_MAX` | no | Worker connection budget, default `5` in Compose. Effective ceiling is `max(2, budget - 2)` after sharing LISTEN sessions; see Performance tuning. |
+| `WORKER_PG_POOL_MAX` | no | The worker's whole connection pool, including its shared LISTEN session. Default `5`, minimum `2`. See Performance tuning. |
 | `PG_CONNECTION_TIMEOUT_MS` | no | Wait for a free pooled connection before failing. Defaults to `5000`. |
 | `PG_STATEMENT_TIMEOUT_MS` | no | Postgres kills any query exceeding this. Defaults to `30000`. |
 | `MIGRATION_PG_STATEMENT_TIMEOUT_MS` | no | Statement timeout for the one-shot migrator only. Defaults to `0` (disabled) so schema/data reconciliation is not killed by the API query timeout. |

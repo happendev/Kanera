@@ -1,7 +1,7 @@
 import "../../test/setup.integration.js";
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { boards, cards, externalLinks, lists } from "@kanera/shared/schema";
+import { boards, cards, clientMembers, externalLinks, lists, workspaceMembers, workspaces } from "@kanera/shared/schema";
 import { eq } from "drizzle-orm";
 import { db } from "../../db.js";
 import { buildPublicApiServer } from "../../public-api-server.js";
@@ -226,4 +226,43 @@ void test("worker-owned mirror links cannot be deleted through the external-link
   });
   assert.equal(response.statusCode, 404, response.body);
   assert.equal((await db.select().from(externalLinks).where(eq(externalLinks.id, mirrorLink!.id))).length, 1);
+});
+
+void test("external-link reads need workspace-wide reach and hide mirror provenance", async () => {
+  const { app, accessToken, workspace, card } = await setupWorkspace();
+  const [mirrorLink] = await db.insert(externalLinks).values({
+    workspaceId: workspace.id,
+    provider: "mirror:00000000-0000-7000-8000-000000000001",
+    externalType: "card",
+    externalId: "source-card",
+    entityType: "card",
+    entityId: card.id,
+  }).returning();
+
+  const list = await app.inject({
+    method: "GET",
+    url: `/workspaces/${workspace.id}/external-links`,
+    headers: { authorization: `Bearer ${accessToken}` },
+  });
+  assert.equal(list.statusCode, 200, list.body);
+  assert.deepEqual(list.json(), []);
+  const single = await app.inject({
+    method: "GET",
+    url: `/workspaces/${workspace.id}/external-links/${mirrorLink!.id}`,
+    headers: { authorization: `Bearer ${accessToken}` },
+  });
+  assert.equal(single.statusCode, 404, single.body);
+
+  // A plain workspace member without board membership must not enumerate board entity links.
+  const { user: member } = await signupOwner(app, { orgName: "Other", email: "member@example.com", displayName: "Member" });
+  const owner = await db.select({ clientId: workspaces.clientId }).from(workspaces).where(eq(workspaces.id, workspace.id));
+  await db.insert(clientMembers).values({ clientId: owner[0]!.clientId, userId: member.id, clientRole: "member" });
+  await db.insert(workspaceMembers).values({ workspaceId: workspace.id, userId: member.id, role: "member" });
+  const memberToken = app.jwt.sign({ sub: member.id, cid: owner[0]!.clientId, role: "member" });
+  const forbidden = await app.inject({
+    method: "GET",
+    url: `/workspaces/${workspace.id}/external-links`,
+    headers: { authorization: `Bearer ${memberToken}` },
+  });
+  assert.equal(forbidden.statusCode, 403, forbidden.body);
 });

@@ -423,7 +423,7 @@
   }
 }
 
-// Below the page's sheet split (UP_NEXT_SHEET_QUERY) the panel is a bottom sheet of at most 60vh.
+// Below the page's sheet split (UP_NEXT_SHEET_QUERY) the panel is a bottom sheet of at most 60dvh.
 // Two scrollers sharing that height left the queue about one row tall, so here the whole sheet
 // scrolls as one list: queue, then Not queued, with the header pinned.
 @media (max-width: 900px) {

@@ -17,6 +17,7 @@ import { and, eq, inArray } from "drizzle-orm";
 import type { Tx } from "../db.js";
 import { recordActivity } from "./activity.js";
 import { clearNotificationsForRevokedAccess } from "./notifications.js";
+import { invalidateRestrictedBoardMembersCache } from "../realtime/broadcast.js";
 
 export type BoardParticipationCleanup = {
   removedBoardIds: string[];
@@ -74,6 +75,9 @@ export async function cleanupUserBoardParticipation(
     .delete(boardMembers)
     .where(and(eq(boardMembers.userId, params.userId), inArray(boardMembers.boardId, boardIds)))
     .returning({ boardId: boardMembers.boardId });
+  // Drop this process's cached assigned-items-only lists so the next card emit re-reads them; board
+  // events read membership fresh regardless (see broadcast.ts).
+  for (const { boardId } of removedMemberships) invalidateRestrictedBoardMembersCache(boardId);
   const boardCards = await tx
     .select({
       id: cards.id,

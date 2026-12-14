@@ -91,3 +91,27 @@ void test("agent feedback reports undelivered email, rejects bad input and caps 
     await publicApi.close();
   }
 });
+
+void test("agent feedback is refused when the organisation has turned AI agent access off", async () => {
+  const sent: InternalAgentFeedbackNotification[] = [];
+  const { publicApi, owner, post } = await setup(sent);
+  const app = await buildIntegrationServer();
+  try {
+    await inMode("hosted", async () => {
+      const key = await app.inject({ method: "POST", url: "/me/api-keys", headers: owner.auth, payload: { label: "Agent", scope: "write" } });
+      assert.equal(key.statusCode, 201, key.body);
+      const agent = { authorization: `Bearer ${key.json<{ secret: string }>().secret}` };
+      const policy = await app.inject({ method: "PATCH", url: "/clients/me", headers: owner.auth, payload: { mcpPolicy: "off" } });
+      assert.equal(policy.statusCode, 200, policy.body);
+
+      // Off means the organisation's members' agents are refused everywhere, reporting included.
+      const refused = await publicApi.inject({ method: "POST", url: "/api/v1/feedback", headers: agent, payload: report });
+      assert.equal(refused.statusCode, 403, refused.body);
+      // The person's own session is not an agent and keeps the route.
+      assert.equal((await post(report)).statusCode, 202);
+    });
+    assert.equal(sent.length, 1);
+  } finally {
+    await Promise.all([publicApi.close(), app.close()]);
+  }
+});

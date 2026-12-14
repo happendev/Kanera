@@ -6,7 +6,7 @@ import type { FastifyInstance } from "fastify";
 import { db } from "../../db.js";
 import { lockCardsForWrite } from "../../lib/card-write-lock.js";
 import { assertWorkspaceFeature } from "../../lib/workspace-features.js";
-import { assertBoardAccess, assertCardAccess, assignedCardVisibility } from "../../lib/access.js";
+import { assertBatchCardVisibility, assertBoardAccess, assertCardAccess, assignedCardVisibility } from "../../lib/access.js";
 import { emitActivityFeedItem, recordActivity } from "../../lib/activity.js";
 import { assertCardActive } from "../../lib/card-guards.js";
 import {
@@ -28,6 +28,7 @@ import { notifyDependencyHandoffs, recordBlockersCleared, notifyDependencyAdded 
 import { env } from "../../env.js";
 import { requestScheduleRecheckForCards } from "../../lib/schedule-events.js";
 import type { CardRelationDirection } from "@kanera/shared/card-relations";
+import { boardMediaTenants } from "../../lib/media-keys.js";
 
 function oppositeDirection(direction: CardRelationDirection): CardRelationDirection {
   if (direction === "blocks") return "blocked_by";
@@ -49,14 +50,29 @@ function oppositeDirection(direction: CardRelationDirection): CardRelationDirect
 export function cardRelationRoutes(app: FastifyInstance) {
   app.post("/cards/completion-warning", async (req): Promise<dto.CompletionWarningResponse> => {
     const body = dto.completionWarningBody.parse(req.body);
-    let selected;
+    let selected: Array<{ id: string; boardId: string; completedAt: Date | null; archivedAt: Date | null }>;
     if ("cardIds" in body) {
-      selected = await db.select().from(cards).where(inArray(cards.id, body.cardIds));
-      for (const card of selected) await assertCardAccess(req.auth, card, "editor");
+      selected = await db
+        .select({ id: cards.id, boardId: cards.boardId, completedAt: cards.completedAt, archivedAt: cards.archivedAt })
+        .from(cards)
+        .where(inArray(cards.id, body.cardIds));
+      const cardIdsByBoard = new Map<string, string[]>();
+      for (const card of selected) {
+        const list = cardIdsByBoard.get(card.boardId) ?? [];
+        list.push(card.id);
+        cardIdsByBoard.set(card.boardId, list);
+      }
+      for (const [boardId, boardCardIds] of cardIdsByBoard) {
+        const access = await assertBoardAccess(req.auth, boardId, "editor");
+        await assertBatchCardVisibility(req.auth, access, boardCardIds);
+      }
     } else {
       const access = await assertBoardAccess(req.auth, body.boardId, "editor");
-      selected = await db.select().from(cards).where(and(eq(cards.boardId, body.boardId), eq(cards.listId, body.listId),
-        isNull(cards.archivedAt), access.assignedItemsOnly ? assignedCardVisibility(req.auth.sub) : undefined));
+      selected = await db
+        .select({ id: cards.id, boardId: cards.boardId, completedAt: cards.completedAt, archivedAt: cards.archivedAt })
+        .from(cards)
+        .where(and(eq(cards.boardId, body.boardId), eq(cards.listId, body.listId),
+          isNull(cards.archivedAt), access.assignedItemsOnly ? assignedCardVisibility(req.auth.sub) : undefined));
     }
     const counts = await blockedByCounts(db, selected.filter((card) => !card.completedAt && !card.archivedAt).map((card) => card.id));
     return { blockedCardCount: counts.size };
@@ -146,7 +162,7 @@ export function cardRelationRoutes(app: FastifyInstance) {
         other: await record(other, card, oppositeDirection(body.direction)),
       };
       const effects = readyBefore
-        ? await runCardBlockedAutomations(tx, { cardIds: [stored.targetCardId], workspaceId: ctx.workspaceId, clientId: req.auth.cid, triggerActorId: req.auth.sub })
+        ? await runCardBlockedAutomations(tx, { cardIds: [stored.targetCardId], workspaceId: ctx.workspaceId, clientId: ctx.clientId, triggerActorId: req.auth.sub })
         : EMPTY_EFFECTS;
       // The card_blocked automations may have moved or completed either card; notifications and
       // the response describe the cards as committed, not as they were before the write.
@@ -173,7 +189,7 @@ export function cardRelationRoutes(app: FastifyInstance) {
       // relation is recorded without telling anyone they are blocked; reopening it later does not
       // re-announce either, matching the automations, which only fire on a real boundary. The same
       // goes for a card a card_blocked automation completed or archived in this very write.
-      if (stored.kind === "blocks") await emitBlockedByCountChanged([stored.targetCardId], req.auth.cid);
+      if (stored.kind === "blocks") await emitBlockedByCountChanged([stored.targetCardId], boardMediaTenants(ctx.clientId, req.auth.cid));
       if (stored.kind === "blocks" && !blocked.completedAt && !blocked.archivedAt) {
         // A failed notification must not turn a stored relation into an error response.
         await notifyDependencyAdded({
@@ -241,7 +257,8 @@ export function cardRelationRoutes(app: FastifyInstance) {
         payload: { relationId: relation.id, direction: relationDirectionFor(other.id, relation), otherCardId: card.id, otherCardKey: card.key },
       }) : null;
       const handoffs = await recordBlockersCleared(tx, { before, actorId: req.auth.sub });
-      const effects = await runCardUnblockedAutomations(tx, { handoffs, workspaceId: card.workspaceId, clientId: req.auth.cid, triggerActorId: req.auth.sub });
+      // Automation quota belongs to the board's organisation, not a cross-org guest's home org.
+      const effects = await runCardUnblockedAutomations(tx, { handoffs, workspaceId: card.workspaceId, clientId: ctx.clientId, triggerActorId: req.auth.sub });
       return { relation, otherCardId, activity, other, otherActivity, handoffs, effects };
     });
 
@@ -251,7 +268,7 @@ export function cardRelationRoutes(app: FastifyInstance) {
       .catch((err: unknown) => req.log.warn({ err }, "failed to send blockers-cleared notifications"));
     await emitAutomationEffects(removed.effects);
     await emitInternalLinksChanged({ cardIds: [card.id, removed.otherCardId], noteIds: [] });
-    if (removed.relation.kind === "blocks") await emitBlockedByCountChanged([removed.relation.targetCardId], req.auth.cid);
+    if (removed.relation.kind === "blocks") await emitBlockedByCountChanged([removed.relation.targetCardId], boardMediaTenants(ctx.clientId, req.auth.cid));
     return reply.code(204).send();
   });
 }

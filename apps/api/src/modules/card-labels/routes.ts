@@ -1,15 +1,16 @@
 import { dto } from "@kanera/shared";
 import { cardLabels } from "@kanera/shared/schema";
-import { desc, eq } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import type { FastifyInstance } from "fastify";
 import { db } from "../../db.js";
 import { assertWorkspaceAccess } from "../../lib/access.js";
 import { recordActivity } from "../../lib/activity.js";
 import { notFound } from "../../lib/errors.js";
 import { moveOrderedEntity } from "../../lib/move-ordered-entity.js";
-import { between, workspaceNeighbourPositions } from "../../lib/position.js";
+import { workspaceNeighbourPositions } from "../../lib/position.js";
 import { rebalanceCardLabels } from "../../lib/rebalance.js";
 import { emitToWorkspace } from "../../realtime/emit.js";
+import { nextWorkspacePosition } from "../../lib/workspace-position.js";
 
 // Reorder requests only need the anchor and its immediate neighbor. Keep this
 // as targeted indexed probes so large workspaces do not pay for a full label scan.
@@ -23,13 +24,7 @@ export async function cardLabelRoutes(app: FastifyInstance) {
     await assertWorkspaceAccess(req.auth, workspaceId, "admin");
     const body = dto.createCardLabelBody.parse(req.body);
 
-    const [last] = await db
-      .select({ position: cardLabels.position })
-      .from(cardLabels)
-      .where(eq(cardLabels.workspaceId, workspaceId))
-      .orderBy(desc(cardLabels.position))
-      .limit(1);
-    const { position } = between(last?.position ?? null, null);
+    const position = await nextWorkspacePosition(db, cardLabels, workspaceId);
 
     const [label] = await db
       .insert(cardLabels)

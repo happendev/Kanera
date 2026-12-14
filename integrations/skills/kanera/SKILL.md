@@ -78,6 +78,8 @@ question about how Kanera works.
 
 Choose the lookup that fits the request; these are conditional routes, not a setup sequence.
 
+This skill names tools in their canonical dotted form, such as `cards.get`. Some hosts list them differently: a server connected with `?tool_names=underscore` (for Google Antigravity) lists `cards_get`, and some hosts add their own prefix. Call the matching tool your host lists; the arguments and behaviour are the same.
+
 - For live project work, call `session.get` once when the current credential scope and canonical Kanera URL are unknown. Reuse that context within the conversation.
 - For an exact human card key or canonical card URL, call `cards.get` directly, or the focused card tool when only history or checklists are needed. Board discovery and documentation lookup are unnecessary for a resolved card request.
 - For names, phrases, notes, comments, or attachment filenames, use `search.content`. Never guess an ID. If a name resolves ambiguously, show the candidates and ask the user to choose before making changes.

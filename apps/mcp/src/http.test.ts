@@ -23,6 +23,21 @@ void test("MCP trusts CF-Connecting-IP only from a Cloudflare peer", () => {
   assert.equal(mcpClientIp(request("192.0.2.20"), true), "198.51.100.30");
 });
 
+void test("MCP with a trusted hop count ignores X-Forwarded-For entries the client wrote itself", () => {
+  const request = (forwardedFor: string | undefined) => ({
+    headers: forwardedFor === undefined ? {} : { "x-forwarded-for": forwardedFor },
+    socket: { remoteAddress: "10.0.0.2" },
+  }) as unknown as IncomingMessage;
+
+  // An appending proxy keeps whatever the client sent on the left; only its own entry counts.
+  assert.equal(mcpClientIp(request("203.0.113.66, 198.51.100.30"), 1), "198.51.100.30");
+  assert.equal(mcpClientIp(request("203.0.113.66, 198.51.100.30, 10.0.0.9"), 2), "198.51.100.30");
+  // Fewer entries than trusted hops: the furthest address there is, as Fastify resolves it.
+  assert.equal(mcpClientIp(request("198.51.100.30"), 2), "198.51.100.30");
+  assert.equal(mcpClientIp(request(undefined), 1), "10.0.0.2");
+  assert.equal(mcpClientIp(request("203.0.113.66, 198.51.100.30"), false), "10.0.0.2");
+});
+
 async function withHttpServer(
   callback: (baseUrl: string) => Promise<void>,
   options: Parameters<typeof createMcpHttpHandler>[0] = {},
@@ -170,8 +185,8 @@ void test("HTTP MCP endpoint lists Kanera Cloud-only tools only when the API rep
   assert.ok(address && typeof address !== "string");
   try {
     await withHttpServer(async (baseUrl) => {
-      const toolNames = async (token: string) => {
-        const response = await fetch(`${baseUrl}/mcp`, {
+      const toolNames = async (token: string, query = "") => {
+        const response = await fetch(`${baseUrl}/mcp${query}`, {
           method: "POST",
           headers: {
             authorization: `Bearer ${token}`,
@@ -191,6 +206,13 @@ void test("HTTP MCP endpoint lists Kanera Cloud-only tools only when the API rep
       assert.ok(selfHosted.includes("cards.update"));
       assert.ok(!selfHosted.includes("feedback.report"));
       assert.ok((await toolNames(`kanera_u_test_${"H".repeat(43)}`)).includes("feedback.report"));
+      // The URL flag for hosts that reject dotted tool names must reach the per-request server
+      // alongside the deployment verdict, and an unknown value must keep the canonical names.
+      const underscore = await toolNames(`kanera_u_test_${"H".repeat(43)}`, "?tool_names=underscore");
+      assert.ok(underscore.includes("feedback_report"));
+      assert.ok(underscore.every((name) => /^[A-Za-z0-9_-]+$/u.test(name)));
+      assert.ok(!(await toolNames(selfHostedToken, "?tool_names=underscore")).includes("feedback_report"));
+      assert.ok((await toolNames(selfHostedToken, "?tool_names=snake")).includes("cards.update"));
     }, { publicApiUrl: `http://127.0.0.1:${address.port}` });
   } finally {
     await new Promise<void>((resolve) => api.close(() => resolve()));

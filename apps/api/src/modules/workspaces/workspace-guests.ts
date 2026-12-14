@@ -28,6 +28,16 @@ interface GuestInvitationParams {
   body: CreateBoardInvitationBody;
 }
 
+/**
+ * A deleted account keeps its row and its (globally unique) email, so the lookup by email still
+ * finds it. It can neither be granted access nor sign up again with that address, so refuse rather
+ * than attach a board to a dead account or send an invite that can never be accepted.
+ * `users.email` is citext, so the lookup itself is already case-insensitive.
+ */
+function assertNotDeletedAccount(user: { deletedAt: Date | null } | undefined): void {
+  if (user?.deletedAt) throw notFound("user not found");
+}
+
 export async function previewGuestInvitationSeat({ workspaceId: id, clientId, boardId, body }: GuestInvitationParams) {
 
   const [boardRow] = await db
@@ -53,7 +63,7 @@ export async function previewGuestInvitationSeat({ workspaceId: id, clientId, bo
   if (pendingInvite) throw conflict("There is already a pending invite for this email and board.");
 
   const [existingUser] = await db
-    .select({ id: users.id, clientId: users.clientId, membershipClientId: clientMembers.clientId })
+    .select({ id: users.id, clientId: users.clientId, membershipClientId: clientMembers.clientId, deletedAt: users.deletedAt })
     .from(users)
     .leftJoin(clientMembers, and(
       eq(clientMembers.clientId, clientId),
@@ -63,6 +73,7 @@ export async function previewGuestInvitationSeat({ workspaceId: id, clientId, bo
     ))
     .where(eq(users.email, body.email))
     .limit(1);
+  assertNotDeletedAccount(existingUser);
   if (!existingUser) {
     const pendingGrantRows = await db
       .select({ boardId: boardInvitationGrants.boardId })
@@ -125,6 +136,7 @@ export async function inviteWorkspaceGuest({ auth, workspaceId: id, clientId, bo
       clientId: users.clientId,
       locale: users.locale,
       membershipClientId: clientMembers.clientId,
+      deletedAt: users.deletedAt,
     })
     .from(users)
     .leftJoin(clientMembers, and(
@@ -135,6 +147,7 @@ export async function inviteWorkspaceGuest({ auth, workspaceId: id, clientId, bo
     ))
     .where(eq(users.email, body.email))
     .limit(1);
+  assertNotDeletedAccount(existingUser);
 
   const [pendingInvite] = await db
     .select({ id: boardInvitations.id, expiresAt: boardInvitations.expiresAt, createdAt: boardInvitations.createdAt })

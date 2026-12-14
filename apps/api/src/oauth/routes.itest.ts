@@ -1,5 +1,5 @@
 import "../test/setup.integration.js";
-import { activityEvents, boards, cardAssignees, cards, clientMembers, clients, comments, lists, notifications, oauthTokens, workspaceMembers, workspaces } from "@kanera/shared/schema";
+import { activityEvents, boards, cardAssignees, cards, clientMembers, clients, comments, lists, notifications, oauthGrants, oauthTokens, workspaceMembers, workspaces } from "@kanera/shared/schema";
 import { eq } from "drizzle-orm";
 import assert from "node:assert/strict";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
@@ -9,6 +9,7 @@ import { db } from "../db.js";
 import { waitForNotificationFanoutForTests } from "../lib/notifications.js";
 import { hashOpaqueToken } from "../lib/tokens.js";
 import { buildIntegrationServer } from "../test/integration.js";
+import { signupOwner } from "../test/api-fixtures.js";
 
 const MCP_RESOURCE = "http://localhost:3002/mcp";
 
@@ -30,12 +31,7 @@ function form(values: Record<string, string>) {
 async function ownerFixture() {
   const app = await buildIntegrationServer();
   const suffix = randomUUID();
-  const signup = await app.inject({
-    method: "POST", url: "/auth/signup",
-    payload: { orgName: `Agent OAuth ${suffix}`, email: `agent-oauth-${suffix}@example.com`, password: "Abc12345", displayName: "Agent Owner" },
-  });
-  assert.equal(signup.statusCode, 200);
-  const auth = signup.json<{ accessToken: string; user: { id: string } }>();
+  const auth = await signupOwner(app, { orgName: `Agent OAuth ${suffix}`, email: `agent-oauth-${suffix}@example.com`, displayName: "Agent Owner" });
   const workspaceResponse = await app.inject({
     method: "POST", url: "/workspaces", headers: { authorization: `Bearer ${auth.accessToken}` }, payload: { name: "Agent workspace" },
   });
@@ -125,6 +121,14 @@ void test("OAuth authorization-code, refresh rotation, and service client flows"
       isLoopbackRedirect: false,
       resource: MCP_RESOURCE,
     });
+    // Hosts that reject dotted tool names connect to the MCP address with ?tool_names=underscore
+    // and may send it as the resource; it must bind to the plain resource the bridge exchanges.
+    // Any other query still names a different resource.
+    const flaggedContext = await fixture.app.inject({ method: "GET", url: `/oauth/authorize/context?${new URLSearchParams({ ...authorization, resource: `${MCP_RESOURCE}?tool_names=underscore` }).toString()}`, headers: { authorization: `Bearer ${fixture.accessToken}` } });
+    assert.equal(flaggedContext.statusCode, 200);
+    assert.equal(flaggedContext.json<{ resource: string }>().resource, MCP_RESOURCE);
+    const otherQuery = await fixture.app.inject({ method: "GET", url: `/oauth/authorize/context?${new URLSearchParams({ ...authorization, resource: `${MCP_RESOURCE}?tenant=other` }).toString()}`, headers: { authorization: `Bearer ${fixture.accessToken}` } });
+    assert.equal(otherQuery.statusCode, 400);
 
     const denied = await fixture.app.inject({
       method: "POST",
@@ -540,6 +544,61 @@ void test("OAuth device authorization supports polling, approval, replay protect
   }
 });
 
+// RFC 6749 §2.3.1: a client_secret_basic client sends its id only in the Authorization header, on
+// every grant it uses. Requiring `client_id` in the body broke device polling and refresh for it.
+void test("client_secret_basic clients poll the device grant and refresh with HTTP Basic alone", async () => {
+  const fixture = await ownerFixture();
+  const publicApi = await buildPublicApiServer({ logger: false, rateLimit: { enabled: false } });
+  const deviceGrant = "urn:ietf:params:oauth:grant-type:device_code";
+  const register = async () => {
+    const registered = await publicApi.inject({
+      method: "POST", url: "/oauth/register",
+      payload: { client_name: "Basic auth agent", grant_types: [deviceGrant, "refresh_token"], token_endpoint_auth_method: "client_secret_basic" },
+    });
+    assert.equal(registered.statusCode, 201, registered.body);
+    const client = registered.json<{ client_id: string; client_secret: string }>();
+    return { ...client, basic: `Basic ${Buffer.from(`${encodeURIComponent(client.client_id)}:${encodeURIComponent(client.client_secret)}`).toString("base64")}` };
+  };
+  const token = (authorization: string, values: Record<string, string>) => publicApi.inject({
+    method: "POST", url: "/oauth/token",
+    headers: { "content-type": "application/x-www-form-urlencoded", authorization },
+    payload: new URLSearchParams({ resource: MCP_RESOURCE, ...values }).toString(),
+  });
+  try {
+    const client = await register();
+    const issued = await publicApi.inject({
+      method: "POST", url: "/oauth/device/code",
+      headers: { authorization: client.basic },
+      payload: { scope: "kanera:read kanera:write offline_access", resource: MCP_RESOURCE },
+    });
+    assert.equal(issued.statusCode, 200, issued.body);
+    const request = issued.json<{ device_code: string; user_code: string }>();
+
+    const pending = await token(client.basic, { grant_type: deviceGrant, device_code: request.device_code });
+    assert.equal(pending.json<{ error: string }>().error, "authorization_pending", pending.body);
+    const approved = await fixture.app.inject({
+      method: "POST", url: "/oauth/device/consent",
+      headers: { authorization: `Bearer ${fixture.accessToken}` },
+      payload: { user_code: request.user_code, decision: "approve" },
+    });
+    assert.equal(approved.statusCode, 200, approved.body);
+    const exchanged = await token(client.basic, { grant_type: deviceGrant, device_code: request.device_code });
+    assert.equal(exchanged.statusCode, 200, exchanged.body);
+    const refreshToken = exchanged.json<{ refresh_token: string }>().refresh_token;
+
+    // Another client's valid credentials must not stand in for the client named in the body.
+    const other = await register();
+    const crossClient = await token(other.basic, { grant_type: "refresh_token", client_id: client.client_id, refresh_token: refreshToken });
+    assert.equal(crossClient.statusCode, 401, crossClient.body);
+
+    const refreshed = await token(client.basic, { grant_type: "refresh_token", refresh_token: refreshToken });
+    assert.equal(refreshed.statusCode, 200, refreshed.body);
+    assert.match(refreshed.json<{ refresh_token: string }>().refresh_token, /^kanera_refresh_/);
+  } finally {
+    await Promise.all([publicApi.close(), fixture.app.close()]);
+  }
+});
+
 async function registerPublicClient(publicApi: Awaited<ReturnType<typeof buildPublicApiServer>>, redirectUris: string[]) {
   const registered = await publicApi.inject({
     method: "POST", url: "/oauth/register",
@@ -668,16 +727,21 @@ void test("revoking a token or a connection ends the whole grant", async () => {
     // The user removing the connection in Settings.
     const second = await connect();
     const [grant] = await connections();
-    const stranger = await fixture.app.inject({
-      method: "POST", url: "/auth/signup", payload: { orgName: "Stranger", email: `stranger-${randomUUID()}@example.com`, password: "Abc12345", displayName: "Stranger" },
-    });
-    const strangerAuth = { authorization: `Bearer ${stranger.json<{ accessToken: string }>().accessToken}` };
+    const { auth: strangerAuth } = await signupOwner(fixture.app, { orgName: "Stranger", email: `stranger-${randomUUID()}@example.com`, displayName: "Stranger" });
     assert.equal((await fixture.app.inject({ method: "DELETE", url: `/me/oauth-connections/${grant!.id}`, headers: strangerAuth })).statusCode, 404, "only the owner can remove it");
     assert.equal((await delegation(second.access_token)).statusCode, 200);
     assert.equal((await fixture.app.inject({ method: "DELETE", url: `/me/oauth-connections/${grant!.id}`, headers: user })).statusCode, 204);
     assert.notEqual((await delegation(second.access_token)).statusCode, 200);
     assert.equal((await refresh(second.refresh_token)).statusCode, 401);
     assert.equal((await connections()).length, 0);
+
+    // A revoked grant is authoritative on its own: tokens that escaped token revocation (the window
+    // a concurrent refresh used to exploit) can neither authenticate nor refresh.
+    const third = await connect();
+    const [thirdGrant] = await connections();
+    await db.update(oauthGrants).set({ revokedAt: new Date() }).where(eq(oauthGrants.id, thirdGrant!.id));
+    assert.notEqual((await delegation(third.access_token)).statusCode, 200);
+    assert.equal((await refresh(third.refresh_token)).statusCode, 401);
   } finally {
     await Promise.all([publicApi.close(), fixture.app.close()]);
   }

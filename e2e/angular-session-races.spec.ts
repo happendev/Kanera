@@ -1,4 +1,5 @@
-import type { APIResponse, Page, WebSocketRoute } from "@playwright/test";
+import { json as result } from "./support/helpers";
+import type { Page, WebSocketRoute } from "@playwright/test";
 import { TEST_PASSWORD, users, type TestUser } from "./support/env";
 import { expect, test } from "./support/fixtures";
 
@@ -6,11 +7,6 @@ function deferred() {
   let resolve!: () => void;
   const promise = new Promise<void>((done) => { resolve = done; });
   return { promise, resolve };
-}
-
-async function result<T>(response: APIResponse): Promise<T> {
-  expect(response.ok(), await response.text()).toBe(true);
-  return response.json() as Promise<T>;
 }
 
 async function logout(page: Page, user: TestUser) {

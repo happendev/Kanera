@@ -8,23 +8,12 @@ import { db, pool } from "../../db.js";
 import { env } from "../../env.js";
 import { buildPublicApiServer } from "../../public-api-server.js";
 import { buildIntegrationServer } from "../../test/integration.js";
-import { signupOwner } from "../../test/api-fixtures.js";
+import { signupOwner, textForm, svgForm } from "../../test/api-fixtures.js";
 
 async function setupWorkspace() {
   const app = await buildIntegrationServer();
 
-  const signup = await app.inject({
-    method: "POST",
-    url: "/auth/signup",
-    payload: {
-      orgName: "Acme Notes",
-      email: "owner-notes@example.com",
-      password: "Abc12345",
-      displayName: "Owner",
-    },
-  });
-  assert.equal(signup.statusCode, 200);
-  const { accessToken: ownerToken, user: owner } = signup.json();
+  const { accessToken: ownerToken, user: owner } = await signupOwner(app, { orgName: "Acme Notes", email: "owner-notes@example.com" });
 
   const workspaceCreated = await app.inject({
     method: "POST",
@@ -70,24 +59,6 @@ async function setupWorkspace() {
     workspace,
     note: createdNote.json(),
   };
-}
-
-function textForm(fileName: string, body: string) {
-  const form = new FormData();
-  form.append("file", new Blob([body], { type: "text/plain" }), fileName);
-  return form;
-}
-
-function svgForm(fileName: string) {
-  const form = new FormData();
-  form.append(
-    "file",
-    new Blob([
-      '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"><rect width="16" height="16" fill="red"/></svg>',
-    ], { type: "image/svg+xml" }),
-    fileName,
-  );
-  return form;
 }
 
 function mediaPath(url: string): string {
@@ -499,13 +470,7 @@ void test("cross-org board guests receive stored note attachment media URLs", as
   assert.equal(createdNote.statusCode, 201);
   const note = createdNote.json<{ id: string }>();
 
-  const guestSignup = await app.inject({
-    method: "POST",
-    url: "/auth/signup",
-    payload: { orgName: "External Notes", email: "board-note-guest@example.com", password: "Abc12345", displayName: "Guest" },
-  });
-  assert.equal(guestSignup.statusCode, 200);
-  const guest = guestSignup.json<{ accessToken: string; user: { id: string; clientId: string } }>();
+  const guest = await signupOwner(app, { orgName: "External Notes", email: "board-note-guest@example.com", displayName: "Guest" });
   assert.notEqual(guest.user.clientId, owner.clientId);
   await db.insert(boardMembers).values({ boardId: board.id, userId: guest.user.id, role: "editor" });
 
@@ -686,7 +651,7 @@ void test("saving a locked team note clears the holder lock", async () => {
 });
 
 void test("a read-scoped personal API key can read but not write notes", async () => {
-  // The fixture is untyped (setupWorkspace returns whatever signup.json() hands back), so narrow
+  // The workspace and note responses are untyped, so narrow
   // the fields this test uses to keep the unsafe-any lint warnings out of the new block.
   const { app, ownerToken, workspace, note } = await setupWorkspace() as {
     app: Awaited<ReturnType<typeof buildIntegrationServer>>;

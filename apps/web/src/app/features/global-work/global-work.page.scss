@@ -400,7 +400,7 @@
   // The fixed sheet floats over the page's tail: reserve its height below the content so the last
   // rows can still scroll up into view instead of being permanently covered.
   .work-page.has-up-next-dock {
-    padding-bottom: min(60vh, 480px);
+    padding-bottom: min(60dvh, 480px);
   }
 
   .up-next-dock {
@@ -415,7 +415,7 @@
     width: auto;
     height: auto;
     margin: 0;
-    max-height: min(60vh, 480px);
+    max-height: min(60dvh, 480px);
     // Keeps the footer's Add card clear of the iOS home indicator when installed as a PWA.
     padding-bottom: env(safe-area-inset-bottom);
     border: 1px solid var(--border-strong);

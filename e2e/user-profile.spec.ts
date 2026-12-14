@@ -1,7 +1,8 @@
+import { json } from "./support/helpers";
 import type { APIRequestContext, Page } from "@playwright/test";
 import { users } from "./support/env";
-import { expect, test } from "./support/scenario";
-import { boardIdOf, cardTile, createCard, openBoard, openCard, workspaceSettingsHref } from "./support/ui";
+import { expect, test } from "./support/fixtures";
+import { cardTile, createCard, openBoard, openCard } from "./support/ui";
 
 type Member = { userId: string; displayName: string; role: string };
 type Profile = {
@@ -13,13 +14,7 @@ type Profile = {
   recentCards: { title: string }[];
 };
 
-async function json<T>(response: Awaited<ReturnType<APIRequestContext["get"]>>): Promise<T> {
-  expect(response.ok(), await response.text()).toBe(true);
-  return (await response.json()) as T;
-}
-
-async function workspaceMembers(page: Page, api: APIRequestContext): Promise<{ workspaceId: string; members: Member[] }> {
-  const workspaceId = (await workspaceSettingsHref(page, "E2E primary board")).split("/")[2]!;
+async function workspaceMembers(workspaceId: string, api: APIRequestContext): Promise<{ workspaceId: string; members: Member[] }> {
   return { workspaceId, members: await json<Member[]>(await api.get(`/api/workspaces/${workspaceId}/members`)) };
 }
 
@@ -30,11 +25,11 @@ function memberId(members: Member[], name: string): string {
 }
 
 /**
- * Creates a card on E2E primary board, opens it, and returns its id. The id comes from the create
+ * Creates a card on the primary board, opens it, and returns its id. The id comes from the create
  * response: the detail route carries the human card key, which the card API does not accept.
  */
-async function createScenarioCard(page: Page, title: string): Promise<string> {
-  await openBoard(page, "E2E primary board");
+async function createScenarioCard(page: Page, boardName: string, title: string): Promise<string> {
+  await openBoard(page, boardName);
   const created = page.waitForResponse((response) =>
     response.request().method() === "POST" && /\/boards\/[^/]+\/lists\/[^/]+\/cards$/.test(new URL(response.url()).pathname) && response.ok(),
   );
@@ -44,15 +39,15 @@ async function createScenarioCard(page: Page, title: string): Promise<string> {
   return id;
 }
 
-test("a card-tile avatar opens the person's profile instead of the card, and View cards focuses Team Cards on them", async ({ page, signIn, apiAs, uniqueName }, testInfo) => {
+test("a card-tile avatar opens the person's profile instead of the card, and View cards focuses Team Cards on them", async ({ testWorkspace, page, signIn, apiAs, uniqueName }, testInfo) => {
   const title = uniqueName("E2E profile card");
   await signIn(page, "amelia");
-  const cardId = await createScenarioCard(page, title);
+  const cardId = await createScenarioCard(page, testWorkspace.boardName, title);
   await page.keyboard.press("Escape");
   await expect(page.getByRole("dialog", { name: `Card detail: ${title}` })).toHaveCount(0);
 
   const amelia = await apiAs("amelia");
-  const { workspaceId, members } = await workspaceMembers(page, amelia);
+  const { workspaceId, members } = await workspaceMembers(testWorkspace.id, amelia);
   const marcusId = memberId(members, users.marcus.name);
   const before = await json<Profile>(await amelia.get(`/api/users/${marcusId}/profile?workspaceId=${workspaceId}`));
   await json(await amelia.put(`/api/cards/${cardId}/assignees`, { data: { userIds: [marcusId] } }));
@@ -62,7 +57,7 @@ test("a card-tile avatar opens the person's profile instead of the card, and Vie
   const marcus = await apiAs("marcus");
   await json(await marcus.post(`/api/cards/${cardId}/comments`, { data: { body: "Picking this up today." } }));
   const doneTitle = uniqueName("E2E profile completed");
-  const doneId = await createScenarioCard(page, doneTitle);
+  const doneId = await createScenarioCard(page, testWorkspace.boardName, doneTitle);
   await page.keyboard.press("Escape");
   await json(await marcus.patch(`/api/cards/${doneId}/completion`, { data: { completed: true } }));
 
@@ -89,12 +84,12 @@ test("a card-tile avatar opens the person's profile instead of the card, and Vie
   await page.screenshot({ path: testInfo.outputPath("team-cards-focused.png") });
 });
 
-test("in card detail the assignee's profile opens and its Unassign action persists", async ({ page, signIn, apiAs, uniqueName }) => {
+test("in card detail the assignee's profile opens and its Unassign action persists", async ({ testWorkspace, page, signIn, apiAs, uniqueName }) => {
   const title = uniqueName("E2E profile unassign");
   await signIn(page, "amelia");
-  const cardId = await createScenarioCard(page, title);
+  const cardId = await createScenarioCard(page, testWorkspace.boardName, title);
   const amelia = await apiAs("amelia");
-  const { members } = await workspaceMembers(page, amelia);
+  const { members } = await workspaceMembers(testWorkspace.id, amelia);
   await json(await amelia.put(`/api/cards/${cardId}/assignees`, { data: { userIds: [memberId(members, users.marcus.name)] } }));
 
   const detail = page.getByRole("dialog", { name: `Card detail: ${title}` });
@@ -113,17 +108,17 @@ test("in card detail the assignee's profile opens and its Unassign action persis
   await expect(page.getByRole("dialog", { name: `Card detail: ${title}` }).getByRole("button", { name: `View profile of ${users.marcus.name}` })).toHaveCount(0);
 });
 
-test("profiles are scoped to shared work: a cross-organisation guest sees no email and none of the work they cannot open", async ({ page, signIn, apiAs, uniqueName }) => {
+test("profiles are scoped to shared work: a cross-organisation guest sees no email and none of the work they cannot open", async ({ testWorkspace, page, signIn, apiAs, uniqueName }) => {
+  const secondaryId = await testWorkspace.addBoard("E2E secondary board");
   await signIn(page, "amelia");
   const amelia = await apiAs("amelia");
   const maya = await apiAs("maya");
-  const { workspaceId, members } = await workspaceMembers(page, amelia);
+  const { workspaceId, members } = await workspaceMembers(testWorkspace.id, amelia);
   const ameliaId = memberId(members, users.amelia.name);
-  const platformId = await boardIdOf(page, "E2E primary board");
+  const platformId = testWorkspace.boardId;
   const profileOf = (api: APIRequestContext, userId: string) =>
     api.get(`/api/users/${userId}/profile?workspaceId=${workspaceId}`).then((response) => json<Profile>(response));
   // Keep one explicit shared board after revocation so the profile remains reachable.
-  const secondaryId = await boardIdOf(page, "E2E secondary board");
   await json(await amelia.post(`/api/workspaces/${workspaceId}/guests/invitations`, {
     data: { boardId: secondaryId, email: users.maya.email, role: "editor" },
   }));
@@ -144,7 +139,7 @@ test("profiles are scoped to shared work: a cross-organisation guest sees no ema
 
   // New work for Amelia on a board Maya cannot open: Amelia's own view counts it, Maya's must not.
   const hiddenTitle = uniqueName("E2E profile hidden work");
-  const hiddenCardId = await createScenarioCard(page, hiddenTitle);
+  const hiddenCardId = await createScenarioCard(page, testWorkspace.boardName, hiddenTitle);
   await json(await amelia.put(`/api/cards/${hiddenCardId}/assignees`, { data: { userIds: [ameliaId] } }));
   const selfAfter = await profileOf(amelia, ameliaId);
   const mayaAfter = await profileOf(maya, ameliaId);

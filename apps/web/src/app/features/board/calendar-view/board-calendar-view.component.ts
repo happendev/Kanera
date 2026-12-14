@@ -10,6 +10,8 @@ import { ToastService } from "../../../shared/toast.service";
 import { WorkspaceService } from "../../../core/workspace/workspace.service";
 import { AvatarComponent } from "../../../shared/avatar.component";
 import { CardKeyDisplayService } from "../../../shared/card-key-display.service";
+import { addDays } from "../../../shared/day-key.util";
+import { MinuteClockService } from "../../../shared/minute-clock.service";
 import { TooltipDirective } from "../../../shared/tooltip.directive";
 import { WEEKDAY_LABELS, startOfWeek, weekdayIndex } from "../../../shared/week-start";
 import { SegmentedComponent, type SegmentedOption } from "../../../shared/segmented.component";
@@ -129,6 +131,7 @@ export class BoardCalendarViewComponent {
   private readonly workspaces = inject(WorkspaceService);
   private readonly element = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly api = inject(ApiClient);
+  private readonly clock = inject(MinuteClockService);
   private readonly toasts = inject(ToastService);
   /**
    * Where a rescheduled card lands before its realtime echo, so the tile jumps to the new day on
@@ -504,13 +507,28 @@ export class BoardCalendarViewComponent {
     return this.selectedCardId() === cardId;
   }
 
+  // Keyed on the shared minute clock as well as the cards, so a tile turns overdue or due-soon as
+  // time passes rather than only when some card changes.
+  private readonly cardDueFlagsById = computed(() => {
+    const now = new Date(this.clock.now());
+    const map = new Map<string, { overdue: boolean; dueSoon: boolean }>();
+    for (const card of this.cards()) {
+      if (card.archivedAt || card.completedAt) continue;
+      map.set(card.id, {
+        overdue: isOverdue(card.dueDateLocalDate, card.dueDateSlot, card.dueDateTimezone, now),
+        dueSoon: isDueSoon(card.dueDateLocalDate, card.dueDateSlot, card.dueDateTimezone, now),
+      });
+    }
+    return map;
+  });
+
   isOverdue(card: AnyCard): boolean {
-    return !card.archivedAt && !card.completedAt && isOverdue(card.dueDateLocalDate, card.dueDateSlot, card.dueDateTimezone);
+    return this.cardDueFlagsById().get(card.id)?.overdue ?? false;
   }
 
   /** The board tile's amber state, on the tile's time chip: open work due within the next 24 hours. */
   isDueSoon(card: AnyCard): boolean {
-    return !card.archivedAt && !card.completedAt && isDueSoon(card.dueDateLocalDate, card.dueDateSlot, card.dueDateTimezone);
+    return this.cardDueFlagsById().get(card.id)?.dueSoon ?? false;
   }
 
   /** Tooltip for the tile's Blocked chip, or null when the card is not waiting on open work. */
@@ -640,10 +658,6 @@ function monthLabel(date: Date): string {
 /** Noon, so a local date key can never land on the previous day through a timezone offset. */
 function endOfWeek(date: Date): Date {
   return addDays(startOfWeek(date), 6);
-}
-
-function addDays(date: Date, days: number): Date {
-  return new Date(date.getFullYear(), date.getMonth(), date.getDate() + days);
 }
 
 function slotOrder(slot: DueDateSlot | null | undefined): number {

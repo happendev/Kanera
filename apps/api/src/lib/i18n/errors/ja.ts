@@ -23,6 +23,8 @@ export const ja: ErrorCatalog = {
     "GitHub Appはすでにデプロイ環境で設定されています。",
   "GitHub App is configured through the deployment environment":
     "GitHub Appはデプロイ環境で設定されます。",
+  "GitHub App is shared with other organisations and can only be changed through the deployment environment":
+    "GitHub Appは他の組織と共有されているため、デプロイ環境からのみ変更できます。",
   "GitHub App is not configured":
     "GitHub Appが設定されていません。",
   "GitHub App manifest could not be completed":
@@ -771,6 +773,8 @@ export const ja: ErrorCatalog = {
     "完了した作業の日付に未来の日は指定できません。",
   "work-history cursor does not match this query":
     "作業履歴のカーソルがこのクエリと一致しません。",
+  "workspace must be a standard workspace":
+    "ワークスペースは標準ワークスペースである必要があります。",
   "workspace name does not match":
     "ワークスペース名が一致しません。",
   "workspace not found":

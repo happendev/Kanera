@@ -172,12 +172,12 @@ export class Cards {
 
   /** Full card detail. `card` accepts a UUID, a key such as `MKT-42`, or a canonical card URL. */
   async get(card: string, options: CallOptions = {}): Promise<CardDetail> {
-    return this.ctx.http.get<CardDetail>(`/api/v1/cards/${await this.ctx.resolveCard(card)}/detail`, options);
+    return this.ctx.http.get<CardDetail>(`/api/v1/cards/${await this.ctx.resolveCard(card, options)}/detail`, options);
   }
 
   /** Resolve a key or URL to the UUID the other methods use, without fetching the card. */
-  resolveId(card: string): Promise<Uuid> {
-    return this.ctx.resolveCard(card);
+  resolveId(card: string, options: CallOptions = {}): Promise<Uuid> {
+    return this.ctx.resolveCard(card, options);
   }
 
   /** Look up a card by its human key within one organisation, avoiding the cross-org search. */
@@ -193,21 +193,21 @@ export class Cards {
   }
 
   async update(card: string, body: UpdateCardInput, options: CallOptions = {}): Promise<Card> {
-    return this.ctx.http.patch<Card>(`/api/v1/cards/${await this.ctx.resolveCard(card)}`, body, options);
+    return this.ctx.http.patch<Card>(`/api/v1/cards/${await this.ctx.resolveCard(card, options)}`, body, options);
   }
 
   async move(card: string, body: MoveCardInput, options: CallOptions = {}): Promise<Card> {
     const anchorBody = "item" in body.anchor
       ? body.anchor.side === "after" ? { afterItem: body.anchor.item } : { beforeItem: body.anchor.item }
       : body.anchor.side === "after" ? { afterCardId: body.anchor.id } : { beforeCardId: body.anchor.id };
-    return this.ctx.http.post<Card>(`/api/v1/cards/${await this.ctx.resolveCard(card)}/move`, {
+    return this.ctx.http.post<Card>(`/api/v1/cards/${await this.ctx.resolveCard(card, options)}/move`, {
       listId: body.listId,
       ...anchorBody,
     }, options);
   }
 
   async moveToBoard(card: string, body: { boardId: Uuid; listId?: Uuid }, options: CallOptions = {}): Promise<Card> {
-    return this.ctx.http.post<Card>(`/api/v1/cards/${await this.ctx.resolveCard(card)}/move-to-board`, body, options);
+    return this.ctx.http.post<Card>(`/api/v1/cards/${await this.ctx.resolveCard(card, options)}/move-to-board`, body, options);
   }
 
   async duplicate(
@@ -215,26 +215,26 @@ export class Cards {
     body: { boardId?: Uuid; listId?: Uuid; atTop?: boolean } = {},
     options: CallOptions = {},
   ): Promise<Card> {
-    return this.ctx.http.post<Card>(`/api/v1/cards/${await this.ctx.resolveCard(card)}/duplicate`, body, options);
+    return this.ctx.http.post<Card>(`/api/v1/cards/${await this.ctx.resolveCard(card, options)}/duplicate`, body, options);
   }
 
   /** Completion is separate from archiving: a completed card stays on the board. */
   async setCompletion(card: string, completed: boolean, options: CallOptions = {}): Promise<Card> {
-    return this.ctx.http.patch<Card>(`/api/v1/cards/${await this.ctx.resolveCard(card)}/completion`, { completed }, options);
+    return this.ctx.http.patch<Card>(`/api/v1/cards/${await this.ctx.resolveCard(card, options)}/completion`, { completed }, options);
   }
 
   async setArchived(card: string, archived: boolean, options: CallOptions = {}): Promise<Card> {
-    return this.ctx.http.patch<Card>(`/api/v1/cards/${await this.ctx.resolveCard(card)}/archive`, { archived }, options);
+    return this.ctx.http.patch<Card>(`/api/v1/cards/${await this.ctx.resolveCard(card, options)}/archive`, { archived }, options);
   }
 
   /** Replaces the whole set; pass the full list of label ids you want on the card. */
   async setLabels(card: string, labelIds: Uuid[], options: CallOptions = {}): Promise<void> {
-    return this.ctx.http.put<void>(`/api/v1/cards/${await this.ctx.resolveCard(card)}/labels`, { labelIds }, options);
+    return this.ctx.http.put<void>(`/api/v1/cards/${await this.ctx.resolveCard(card, options)}/labels`, { labelIds }, options);
   }
 
   /** Blocks, blocked-by and relates-to relations you can see, plus a count of hidden open blockers. */
   async listRelations(card: string, options: CallOptions = {}): Promise<CardRelations> {
-    return this.ctx.http.get<CardRelations>(`/api/v1/cards/${await this.ctx.resolveCard(card)}/relations`, options);
+    return this.ctx.http.get<CardRelations>(`/api/v1/cards/${await this.ctx.resolveCard(card, options)}/relations`, options);
   }
 
   /**
@@ -243,7 +243,7 @@ export class Cards {
    * would create a blocking cycle is rejected.
    */
   async addRelation(card: string, other: string, direction: CardRelationDirection, options: CallOptions = {}): Promise<CardRelation> {
-    const [cardId, targetCardId] = await Promise.all([this.ctx.resolveCard(card), this.ctx.resolveCard(other)]);
+    const [cardId, targetCardId] = await Promise.all([this.ctx.resolveCard(card, options), this.ctx.resolveCard(other, options)]);
     return this.ctx.http.post<CardRelation>(`/api/v1/cards/${cardId}/relations`, { targetCardId, direction }, options);
   }
 
@@ -255,45 +255,45 @@ export class Cards {
    */
   async dependencyGraph(scope: DependencyGraphScope, options: CallOptions = {}): Promise<DependencyGraph> {
     const body = "cards" in scope
-      ? { cardIds: await Promise.all(scope.cards.map((card) => this.ctx.resolveCard(card))) }
+      ? { cardIds: await Promise.all(scope.cards.map((card) => this.ctx.resolveCard(card, options))) }
       : scope;
     return this.ctx.http.post<DependencyGraph>("/api/v1/cards/dependency-graph", body, options);
   }
 
   /** Remove a relation by its id (from `listRelations` or `get(...).relations`). Either card may remove it. */
   async removeRelation(card: string, relationId: Uuid, options: CallOptions = {}): Promise<void> {
-    return this.ctx.http.delete<void>(`/api/v1/cards/${await this.ctx.resolveCard(card)}/relations/${relationId}`, options);
+    return this.ctx.http.delete<void>(`/api/v1/cards/${await this.ctx.resolveCard(card, options)}/relations/${relationId}`, options);
   }
 
   async setAssignees(card: string, userIds: Uuid[], options: CallOptions = {}): Promise<void> {
-    return this.ctx.http.put<void>(`/api/v1/cards/${await this.ctx.resolveCard(card)}/assignees`, { userIds }, options);
+    return this.ctx.http.put<void>(`/api/v1/cards/${await this.ctx.resolveCard(card, options)}/assignees`, { userIds }, options);
   }
 
   async setCustomField(card: string, fieldId: Uuid, value: CustomFieldValueInput, options: CallOptions = {}): Promise<void> {
-    return this.ctx.http.put<void>(`/api/v1/cards/${await this.ctx.resolveCard(card)}/custom-fields/${fieldId}`, value, options);
+    return this.ctx.http.put<void>(`/api/v1/cards/${await this.ctx.resolveCard(card, options)}/custom-fields/${fieldId}`, value, options);
   }
 
   async clearCustomField(card: string, fieldId: Uuid, options: CallOptions = {}): Promise<void> {
-    return this.ctx.http.delete<void>(`/api/v1/cards/${await this.ctx.resolveCard(card)}/custom-fields/${fieldId}`, options);
+    return this.ctx.http.delete<void>(`/api/v1/cards/${await this.ctx.resolveCard(card, options)}/custom-fields/${fieldId}`, options);
   }
 
   async setCover(card: string, attachmentId: Uuid | null, options: CallOptions = {}): Promise<Card> {
-    return this.ctx.http.patch<Card>(`/api/v1/cards/${await this.ctx.resolveCard(card)}/cover`, { attachmentId }, options);
+    return this.ctx.http.patch<Card>(`/api/v1/cards/${await this.ctx.resolveCard(card, options)}/cover`, { attachmentId }, options);
   }
 
   /** Whether you watch the card, and your reminder on it. Needs a personal key or OAuth connection. */
   async followState(card: string, options: CallOptions = {}): Promise<CardFollowState> {
-    return this.ctx.http.get<CardFollowState>(`/api/v1/cards/${await this.ctx.resolveCard(card)}/follow`, options);
+    return this.ctx.http.get<CardFollowState>(`/api/v1/cards/${await this.ctx.resolveCard(card, options)}/follow`, options);
   }
 
   /** Watch a card: its activity reaches your notification inbox. Idempotent. */
   async watch(card: string, options: CallOptions = {}): Promise<CardFollowState> {
-    return this.ctx.http.put<CardFollowState>(`/api/v1/cards/${await this.ctx.resolveCard(card)}/watch`, undefined, options);
+    return this.ctx.http.put<CardFollowState>(`/api/v1/cards/${await this.ctx.resolveCard(card, options)}/watch`, undefined, options);
   }
 
   /** Stop watching a card. Idempotent; your reminder on it is unaffected. */
   async unwatch(card: string, options: CallOptions = {}): Promise<CardFollowState> {
-    return this.ctx.http.delete<CardFollowState>(`/api/v1/cards/${await this.ctx.resolveCard(card)}/watch`, options);
+    return this.ctx.http.delete<CardFollowState>(`/api/v1/cards/${await this.ctx.resolveCard(card, options)}/watch`, options);
   }
 
   /**
@@ -302,12 +302,12 @@ export class Cards {
    */
   async setReminder(card: string, remindAt: Date | string, options: CallOptions = {}): Promise<CardFollowState> {
     const value = remindAt instanceof Date ? remindAt.toISOString() : remindAt;
-    return this.ctx.http.put<CardFollowState>(`/api/v1/cards/${await this.ctx.resolveCard(card)}/reminder`, { remindAt: value }, options);
+    return this.ctx.http.put<CardFollowState>(`/api/v1/cards/${await this.ctx.resolveCard(card, options)}/reminder`, { remindAt: value }, options);
   }
 
   /** Clear your reminder on a card, pending or fired. Idempotent. */
   async clearReminder(card: string, options: CallOptions = {}): Promise<CardFollowState> {
-    return this.ctx.http.delete<CardFollowState>(`/api/v1/cards/${await this.ctx.resolveCard(card)}/reminder`, options);
+    return this.ctx.http.delete<CardFollowState>(`/api/v1/cards/${await this.ctx.resolveCard(card, options)}/reminder`, options);
   }
 
   /**
@@ -332,7 +332,7 @@ export class Cards {
     options: { cursor?: string; limit?: number } & CallOptions = {},
   ): Promise<{ items: unknown[]; nextCursor: string | null }> {
     const { cursor, limit, ...call } = options;
-    return this.ctx.http.get(`/api/v1/cards/${await this.ctx.resolveCard(card)}/feed`, { ...call, query: { cursor, limit } });
+    return this.ctx.http.get(`/api/v1/cards/${await this.ctx.resolveCard(card, options)}/feed`, { ...call, query: { cursor, limit } });
   }
 
   iterateHistory(card: string, options: { limit?: number } & CallOptions = {}): PageIterator<unknown> {
@@ -348,7 +348,7 @@ export class Cards {
     cards: string[],
     options: CallOptions = {},
   ): Promise<{ cards: unknown[]; missingCardIds: Uuid[]; truncatedCardIds: Uuid[] }> {
-    const cardIds = await Promise.all(cards.map((card) => this.ctx.resolveCard(card)));
+    const cardIds = await Promise.all(cards.map((card) => this.ctx.resolveCard(card, options)));
     return this.ctx.http.post(`/api/v1/boards/${boardId}/cards/content/query`, { cardIds }, options);
   }
 }
@@ -357,7 +357,7 @@ export class CardAttachments {
   constructor(private readonly ctx: ResourceContext) {}
 
   async list(card: string, options: CallOptions = {}): Promise<Attachment[]> {
-    return this.ctx.http.get<Attachment[]>(`/api/v1/cards/${await this.ctx.resolveCard(card)}/attachments`, options);
+    return this.ctx.http.get<Attachment[]>(`/api/v1/cards/${await this.ctx.resolveCard(card, options)}/attachments`, options);
   }
 
   async add(
@@ -365,11 +365,11 @@ export class CardAttachments {
     file: Blob | { bytes: Uint8Array; fileName: string; contentType?: string },
     options: CallOptions = {},
   ): Promise<Attachment> {
-    return this.ctx.http.upload<Attachment>(`/api/v1/cards/${await this.ctx.resolveCard(card)}/attachments`, file, options);
+    return this.ctx.http.upload<Attachment>(`/api/v1/cards/${await this.ctx.resolveCard(card, options)}/attachments`, file, options);
   }
 
   async delete(card: string, attachmentId: Uuid, options: CallOptions = {}): Promise<void> {
-    return this.ctx.http.delete<void>(`/api/v1/cards/${await this.ctx.resolveCard(card)}/attachments/${attachmentId}`, options);
+    return this.ctx.http.delete<void>(`/api/v1/cards/${await this.ctx.resolveCard(card, options)}/attachments/${attachmentId}`, options);
   }
 }
 
@@ -378,25 +378,25 @@ export class Checklists {
 
   /** The card's checklists, flat; a sub-checklist names its owning item in `parentItemId`. */
   async list(card: string, query: { checklistId?: Uuid } = {}, options: CallOptions = {}): Promise<{ checklists: Checklist[] }> {
-    return this.ctx.http.get(`/api/v1/cards/${await this.ctx.resolveCard(card)}/checklists`, { ...options, query });
+    return this.ctx.http.get(`/api/v1/cards/${await this.ctx.resolveCard(card, options)}/checklists`, { ...options, query });
   }
 
   /** Create a checklist, optionally with its items and their sub-checklists, in one request. */
   async create(card: string, body: CreateChecklistInput, options: CallOptions = {}): Promise<CreatedChecklist> {
-    return this.ctx.http.post<CreatedChecklist>(`/api/v1/cards/${await this.ctx.resolveCard(card)}/checklists`, body, options);
+    return this.ctx.http.post<CreatedChecklist>(`/api/v1/cards/${await this.ctx.resolveCard(card, options)}/checklists`, body, options);
   }
 
   async update(card: string, checklistId: Uuid, body: { title: string }, options: CallOptions = {}): Promise<Checklist> {
-    return this.ctx.http.patch<Checklist>(`/api/v1/cards/${await this.ctx.resolveCard(card)}/checklists/${checklistId}`, body, options);
+    return this.ctx.http.patch<Checklist>(`/api/v1/cards/${await this.ctx.resolveCard(card, options)}/checklists/${checklistId}`, body, options);
   }
 
   async delete(card: string, checklistId: Uuid, options: CallOptions = {}): Promise<void> {
-    return this.ctx.http.delete<void>(`/api/v1/cards/${await this.ctx.resolveCard(card)}/checklists/${checklistId}`, options);
+    return this.ctx.http.delete<void>(`/api/v1/cards/${await this.ctx.resolveCard(card, options)}/checklists/${checklistId}`, options);
   }
 
   async move(card: string, checklistId: Uuid, anchor: PositionAnchor, options: CallOptions = {}): Promise<Checklist> {
     return this.ctx.http.post<Checklist>(
-      `/api/v1/cards/${await this.ctx.resolveCard(card)}/checklists/${checklistId}/move`,
+      `/api/v1/cards/${await this.ctx.resolveCard(card, options)}/checklists/${checklistId}/move`,
       anchor.side === "after" ? { afterChecklistId: anchor.id } : { beforeChecklistId: anchor.id },
       options,
     );
@@ -404,7 +404,7 @@ export class Checklists {
 
   async addItem(card: string, checklistId: Uuid, body: CreateChecklistItemInput, options: CallOptions = {}): Promise<CreatedChecklistItem> {
     return this.ctx.http.post<CreatedChecklistItem>(
-      `/api/v1/cards/${await this.ctx.resolveCard(card)}/checklists/${checklistId}/items`,
+      `/api/v1/cards/${await this.ctx.resolveCard(card, options)}/checklists/${checklistId}/items`,
       body,
       options,
     );
@@ -418,7 +418,7 @@ export class Checklists {
     options: CallOptions = {},
   ): Promise<ChecklistItem> {
     return this.ctx.http.patch<ChecklistItem>(
-      `/api/v1/cards/${await this.ctx.resolveCard(card)}/checklists/${checklistId}/items/${itemId}`,
+      `/api/v1/cards/${await this.ctx.resolveCard(card, options)}/checklists/${checklistId}/items/${itemId}`,
       body,
       options,
     );
@@ -426,7 +426,7 @@ export class Checklists {
 
   async deleteItem(card: string, checklistId: Uuid, itemId: Uuid, options: CallOptions = {}): Promise<void> {
     return this.ctx.http.delete<void>(
-      `/api/v1/cards/${await this.ctx.resolveCard(card)}/checklists/${checklistId}/items/${itemId}`,
+      `/api/v1/cards/${await this.ctx.resolveCard(card, options)}/checklists/${checklistId}/items/${itemId}`,
       options,
     );
   }
@@ -439,7 +439,7 @@ export class Checklists {
     options: CallOptions = {},
   ): Promise<ChecklistItem> {
     return this.ctx.http.post<ChecklistItem>(
-      `/api/v1/cards/${await this.ctx.resolveCard(card)}/checklists/${checklistId}/items/${itemId}/move`,
+      `/api/v1/cards/${await this.ctx.resolveCard(card, options)}/checklists/${checklistId}/items/${itemId}/move`,
       anchor.side === "after" ? { afterItemId: anchor.id } : { beforeItemId: anchor.id },
       options,
     );
@@ -454,7 +454,7 @@ export class Checklists {
     options: CallOptions = {},
   ): Promise<{ items: CreatedChecklistItem[] }> {
     return this.ctx.http.post(
-      `/api/v1/cards/${await this.ctx.resolveCard(card)}/checklists/${checklistId}/items/batch`,
+      `/api/v1/cards/${await this.ctx.resolveCard(card, options)}/checklists/${checklistId}/items/batch`,
       { items, ...anchor },
       options,
     );
@@ -462,11 +462,11 @@ export class Checklists {
 
   /** Update one item by id; the server derives its checklist and requires it to be on the card. */
   async updateItemById(card: string, itemId: Uuid, body: UpdateChecklistItemInput, options: CallOptions = {}): Promise<ChecklistItem> {
-    return this.ctx.http.patch<ChecklistItem>(`/api/v1/cards/${await this.ctx.resolveCard(card)}/checklist-items/${itemId}`, body, options);
+    return this.ctx.http.patch<ChecklistItem>(`/api/v1/cards/${await this.ctx.resolveCard(card, options)}/checklist-items/${itemId}`, body, options);
   }
 
   async deleteItemById(card: string, itemId: Uuid, options: CallOptions = {}): Promise<void> {
-    return this.ctx.http.delete<void>(`/api/v1/cards/${await this.ctx.resolveCard(card)}/checklist-items/${itemId}`, options);
+    return this.ctx.http.delete<void>(`/api/v1/cards/${await this.ctx.resolveCard(card, options)}/checklist-items/${itemId}`, options);
   }
 
   /**
@@ -474,7 +474,7 @@ export class Checklists {
    * addressed by id alone; results follow request order.
    */
   async updateItems(card: string, updates: ChecklistItemUpdate[], options: CallOptions = {}): Promise<{ items: ChecklistItem[] }> {
-    return this.ctx.http.patch(`/api/v1/cards/${await this.ctx.resolveCard(card)}/checklist-items`, { updates }, options);
+    return this.ctx.http.patch(`/api/v1/cards/${await this.ctx.resolveCard(card, options)}/checklist-items`, { updates }, options);
   }
 
   /** Set or clear the same assignee and/or due date on every item of one checklist. */
@@ -485,7 +485,7 @@ export class Checklists {
     options: CallOptions = {},
   ): Promise<{ items: ChecklistItem[] }> {
     return this.ctx.http.patch(
-      `/api/v1/cards/${await this.ctx.resolveCard(card)}/checklists/${checklistId}/items/bulk`,
+      `/api/v1/cards/${await this.ctx.resolveCard(card, options)}/checklists/${checklistId}/items/bulk`,
       body,
       options,
     );
@@ -499,8 +499,8 @@ export class Checklists {
 export class BulkCards {
   constructor(private readonly ctx: ResourceContext) {}
 
-  private async selection(cards: string[]): Promise<{ cardIds: Uuid[] }> {
-    return { cardIds: await Promise.all(cards.map((card) => this.ctx.resolveCard(card))) };
+  private async selection(cards: string[], options: CallOptions): Promise<{ cardIds: Uuid[] }> {
+    return { cardIds: await Promise.all(cards.map((card) => this.ctx.resolveCard(card, options))) };
   }
 
   /**
@@ -513,11 +513,11 @@ export class BulkCards {
 
   /** Archive only. The API takes `archived: true` and has no bulk unarchive. */
   async archive(boardId: Uuid, cards: string[], options: CallOptions = {}): Promise<BulkArchiveResult> {
-    return this.ctx.http.patch(`/api/v1/boards/${boardId}/cards/bulk/archive`, { ...await this.selection(cards), archived: true }, options);
+    return this.ctx.http.patch(`/api/v1/boards/${boardId}/cards/bulk/archive`, { ...await this.selection(cards, options), archived: true }, options);
   }
 
   async setCompletion(boardId: Uuid, cards: string[], completed: boolean, options: CallOptions = {}): Promise<BulkCardResult> {
-    return this.ctx.http.patch(`/api/v1/boards/${boardId}/cards/bulk/completion`, { ...await this.selection(cards), completed }, options);
+    return this.ctx.http.patch(`/api/v1/boards/${boardId}/cards/bulk/completion`, { ...await this.selection(cards, options), completed }, options);
   }
 
   async setDueDate(
@@ -526,7 +526,7 @@ export class BulkCards {
     body: { dueDateLocalDate: LocalDate | null; dueDateSlot?: DueDateSlot | null },
     options: CallOptions = {},
   ): Promise<BulkCardResult> {
-    return this.ctx.http.patch(`/api/v1/boards/${boardId}/cards/bulk/due-date`, { ...await this.selection(cards), ...body }, options);
+    return this.ctx.http.patch(`/api/v1/boards/${boardId}/cards/bulk/due-date`, { ...await this.selection(cards, options), ...body }, options);
   }
 
   /** One direction per call: the API takes a `mode` plus the ids, not separate add/remove lists. */
@@ -536,7 +536,7 @@ export class BulkCards {
     body: { mode: "add" | "remove"; labelIds: Uuid[] },
     options: CallOptions = {},
   ): Promise<BulkCardResult> {
-    return this.ctx.http.patch(`/api/v1/boards/${boardId}/cards/bulk/labels`, { ...await this.selection(cards), ...body }, options);
+    return this.ctx.http.patch(`/api/v1/boards/${boardId}/cards/bulk/labels`, { ...await this.selection(cards, options), ...body }, options);
   }
 
   async patchAssignees(
@@ -545,11 +545,11 @@ export class BulkCards {
     body: { mode: "add" | "remove"; userIds: Uuid[] },
     options: CallOptions = {},
   ): Promise<BulkCardResult> {
-    return this.ctx.http.patch(`/api/v1/boards/${boardId}/cards/bulk/assignees`, { ...await this.selection(cards), ...body }, options);
+    return this.ctx.http.patch(`/api/v1/boards/${boardId}/cards/bulk/assignees`, { ...await this.selection(cards, options), ...body }, options);
   }
 
   async move(boardId: Uuid, cards: string[], body: { listId: Uuid }, options: CallOptions = {}): Promise<BulkCardResult> {
-    return this.ctx.http.post(`/api/v1/boards/${boardId}/cards/bulk/move`, { ...await this.selection(cards), ...body }, options);
+    return this.ctx.http.post(`/api/v1/boards/${boardId}/cards/bulk/move`, { ...await this.selection(cards, options), ...body }, options);
   }
 
   async duplicate(
@@ -558,7 +558,7 @@ export class BulkCards {
     body: { boardId?: Uuid; listId?: Uuid } = {},
     options: CallOptions = {},
   ): Promise<BulkCardResult> {
-    return this.ctx.http.post(`/api/v1/boards/${boardId}/cards/bulk/duplicate`, { ...await this.selection(cards), ...body }, options);
+    return this.ctx.http.post(`/api/v1/boards/${boardId}/cards/bulk/duplicate`, { ...await this.selection(cards, options), ...body }, options);
   }
 
   /**
@@ -572,6 +572,6 @@ export class BulkCards {
     body: { fieldId: Uuid; mode: "setAll" | "fillEmpty" | "add" | "remove" | "clear" } & CustomFieldValueInput,
     options: CallOptions = {},
   ): Promise<BulkCardResult> {
-    return this.ctx.http.patch(`/api/v1/boards/${boardId}/cards/bulk/custom-fields`, { ...await this.selection(cards), ...body }, options);
+    return this.ctx.http.patch(`/api/v1/boards/${boardId}/cards/bulk/custom-fields`, { ...await this.selection(cards, options), ...body }, options);
   }
 }

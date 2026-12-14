@@ -3,7 +3,18 @@ import client from "@prometheus-io/client";
 import { env } from "./env.js";
 
 const registry = new client.Registry();
-client.collectDefaultMetrics({ register: registry });
+let defaultMetricsStarted = false;
+
+/**
+ * Starts Node default Prometheus collectors on demand for the long-lived HTTP MCP server.
+ * Kept out of module top-level so short-lived CLI processes that bundle `@kanera/mcp/server` do
+ * not allocate timers or default metric collectors on every invocation.
+ */
+export function initMcpMetrics(): void {
+  if (defaultMetricsStarted) return;
+  defaultMetricsStarted = true;
+  client.collectDefaultMetrics({ register: registry });
+}
 
 const httpDuration = new client.Histogram({
   name: "kanera_mcp_http_request_duration_seconds",

@@ -1,6 +1,6 @@
 # Browser E2E suite
 
-Run `pnpm test:e2e` from the repository root, or pass spec names after `--` to run a subset (`pnpm test:e2e -- guest-access reconnect`). Everything after `--` is forwarded to `playwright test`, so `-g "<title>"` and `--repeat-each 3` work too.
+Run `pnpm test:e2e` from the repository root, or pass spec names after `--` to run a subset (`pnpm test:e2e -- guest-access reconciliation`). Everything after `--` is forwarded to `playwright test`, so `-g "<title>"` and `--repeat-each 3` work too.
 
 The runner:
 
@@ -17,9 +17,13 @@ It never touches the development database. You need Docker and a Playwright Chro
 
 CI splits the suite into three duration-balanced shards on separate GitHub-hosted runners. Each shard
 starts its own freshly migrated Postgres, Valkey, API, worker, MCP server and web app.
-Tests remain sequential within that stack (`workers: 1`, `fullyParallel: false`): the per-test
-accounts reuse stable login aliases, so setup/teardown cannot overlap. Every test receives new
-user and organisation IDs, isolating global views, preferences, notifications and credentials.
+Within a stack, `KANERA_E2E_WORKERS` (default 2) workers run whole spec files side by side
+(`fullyParallel: false`, so a file's tests stay in order on one worker). Each worker's accounts use
+their own email domains (`userDomain` and `externalDomain` in `support/env.ts`, such as
+`w1.kanera.test`), because SSO matches whole domains and `sso.spec.ts` verifies its worker's domain.
+Use those exports, never a literal `@kanera.test`, for any address a spec creates. Set
+`KANERA_E2E_WORKERS=1` to run sequentially. Every test receives new user and organisation IDs,
+isolating global views, preferences, notifications and credentials.
 `support/shards.ts` assigns whole spec files, slowest first, to the lightest shard using the recorded
 file durations in `timings.json`. Files stay together and execute in Playwright's normal order.
 New specs are discovered automatically with an estimated weight; the timing file is not an allowlist.
@@ -55,7 +59,7 @@ Playwright's native `--shard=1/3` remains available for count-based partitioning
 with `KANERA_E2E_SHARD`, which would shard an already restricted file set and omit tests.
 
 All shards finish even if one fails, and upload separate `e2e-results-<index>-of-3` artifacts with
-traces, screenshots, service logs, reports and the command/environment in `REPRODUCE.txt`.
+failure traces and screenshots, service logs, reports and the command/environment in `REPRODUCE.txt`.
 The existing `e2e` CI check passes only when every shard passes, so branch protection can continue
 requiring that check. Sharding repeats stack setup on each runner, trading more runner minutes
 for a shorter wait; it does not skip tests or retry failures.
@@ -68,12 +72,16 @@ for a shorter wait; it does not skip tests or retry failures.
 
 ## Writing tests
 
-Import `test` and `expect` from `./support/fixtures`, not from `@playwright/test`. For scenarios
-requiring two boards in a shared workspace, import from `./support/scenario` instead: it opts into
-an empty `E2E primary board` and `E2E secondary board` before the test, using `testWorkspace`.
-Neither fixture creates cards, labels, custom fields, automations or guest grants. Create those
-explicitly through the API in the scenario that needs them; exercise the behaviour under test
-through the browser or integration transport.
+Import `test` and `expect` from `./support/fixtures`, not from `@playwright/test`.
+Request `testWorkspace` for one empty board. Call `await testWorkspace.addBoard(name)` before
+sign-in when a second board needs to appear in navigation. Both boards share the same lists.
+Use `workspaceOptions` to configure custom lists. The fixture creates no cards, labels, custom
+fields, automations or guest grants. Create those explicitly through the API and exercise the
+behaviour through the browser or integration transport.
+
+Import `createCardApi`, `json`, `gate` and `execE2eSql` from `./support/helpers`. Use `gate()`
+to pause a request until the test calls `release()`. Reserve SQL for test-owned state that
+the API cannot create or expose.
 
 | Fixture | Use it for |
 |---|---|
@@ -81,7 +89,8 @@ through the browser or integration transport.
 | `pageAs("marcus", { beforeSignIn })` | A second signed-in user in their own context, closed automatically. `beforeSignIn` installs routes, such as `SocketLink`, before the app loads. |
 | `apiAs("amelia")` | Authenticated app-API client for setup that is not the subject of the test. Paths start with `/api/`. Reused per user within the test; disposed afterward. Browser sessions still authenticate independently. |
 | `uniqueName("E2E card")` | Names that are unique per test and per repeat, so `--repeat-each` and shared titles never collide. |
-| `accounts` (automatic) | Fresh Amelia (owner), Marcus (admin), Priya (member), and Maya (external owner), with two organisations and empty home workspaces. Teardown removes these organisations and their identities, including work created outside `testWorkspace`. |
+| `accounts` (automatic) | Fresh Amelia (owner), Marcus (admin), Priya (member), and Maya (external owner), with two organisations and empty home workspaces. Teardown removes these organisations and their identities, including work created outside `testWorkspace`, plus any organisation passed to `accounts.removeWithTest(clientId)`. |
+| `signUp(page, name)` | Creates an account and organisation through the signup form, stops at onboarding and returns the email. Teardown removes that organisation, with everyone who joined it through an invite. |
 | `testWorkspace` | An empty workspace/board with Backlog, Wishlist, In Progress and Done, accessible to Amelia, Marcus and Priya. Includes `addBoard(name)`; teardown deletes the workspace even after an assertion failure. |
 | `runtimeGuard` (automatic) | Fails the test on an uncaught page error, a `console.error`, or any HTTP 5xx seen by any tracked page. |
 
@@ -92,9 +101,9 @@ through the browser or integration transport.
 
 Test identities are defined in `support/env.ts`, independently of demo accounts. All share the
 test-only password `Abc12345`. `apps/api/src/scripts/e2e-accounts.ts` provisions them directly in the
-fixed isolated database; it rejects other database destinations. Each test retains an `accounts.json`
-manifest for diagnosis. Empty home workspaces prevent ordinary logins from entering onboarding;
-signup tests still create their own accounts through the application.
+fixed isolated database; it rejects other database destinations. Empty home workspaces prevent ordinary logins from entering onboarding;
+signup tests still create their own accounts through the application, using `signUp` (or
+`accounts.removeWithTest` for an API signup) so those organisations do not outlive the test.
 
 - `amelia`: owner.
 - `marcus`: admin.
@@ -111,7 +120,7 @@ Rules that keep results trustworthy:
 - **Wait for data, not for a route.** Use `expectBoardLoaded(page, name)`: the board `h1` appears only once the board has loaded. `k-board` and the page header render before the access check, so a denied user passes a check on either of them.
 - **Own the state you change.** A test that revokes access, deletes something, or changes shared settings creates its own board, card, or field first. It must not depend on which spec ran before it.
 - **Unique names are not cleanup.** Use `testWorkspace` for ordinary board behavior; keep explicit `finally` cleanup for personal keys, reminders and webhook receivers. Remove webhook subscriptions before closing a local receiver. If historical state cannot be created through today's API, scope direct database setup to test-owned IDs in the fixed E2E Docker project; never depend on demo content to manufacture it.
-- **Prove the negative before relying on it.** If a test disconnects something, assert that the disconnection happened, as `reconnect.spec.ts` does with `refusedAttempts` and a bounded check that nothing arrived.
+- **Prove the negative before relying on it.** If a test disconnects something, assert that the disconnection happened, as `reconciliation.spec.ts` does with `refusedAttempts` and a bounded check that nothing arrived.
 - **Check a new assertion can fail.** When adding a check for a bug, run it once against the unfixed behaviour and confirm it fails.
 - **Mind the lane render cap.** A lane mounts only its first 15 cards (`INITIAL_RENDER_CAP` in `list.component.ts`). Tests that exercise crowded lanes must create that volume themselves; a later tile can be in state but not in an observing page's DOM. Assert late tiles with `expectCardTileMounted(page, title, listId?)`. Do not remove crowded-lane or pagination coverage when simplifying fixtures.
 - **Coverage map.** Update `COVERAGE.md` only when test coverage changes, with one short summary per spec. Keep run history and pass/fail results out of it.
@@ -123,7 +132,8 @@ Each run writes `e2e/artifacts/<UTC timestamp>-<pid>/`, and the newest 10 runs a
 - `REPRODUCE.txt`: the command, git revision, working-tree state, fixture and browser settings;
 - `worktree.patch` and `untracked.tar.gz`, when the tree was dirty;
 - `results.json` and an HTML report (`report/`);
-- per-test traces and screenshots (`test-results/`);
+- traces and screenshots for failed tests (`test-results/`); set `KANERA_E2E_TRACE=on` to record them for
+  passing tests too, for example when capturing evidence of a visible change;
 - logs for every service (`api`, `public-api`, `worker`, `mcp`, `web`) plus the migration, CLI build and Docker logs.
 
 Open a trace with `pnpm exec playwright show-trace <path>/trace.zip`.

@@ -35,10 +35,24 @@ export class UpgradePromptService {
   private readonly injector = inject(EnvironmentInjector);
   private readonly router = inject(Router);
   private openDialog: ComponentRef<UpgradePromptDialogComponent> | null = null;
+  /**
+   * Set while the billing quote loads. Without it a second blocked action in that window (a
+   * double-click) builds a second dialog; the first then no longer matches `openDialog`, so its
+   * close does nothing and its backdrop stays over the app.
+   */
+  private opening = false;
 
   async open(options: UpgradePromptOptions): Promise<void> {
-    if (this.openDialog || this.auth.entitlements()?.tier === "paid") return;
+    if (this.openDialog || this.opening || this.auth.entitlements()?.tier === "paid") return;
+    this.opening = true;
+    try {
+      await this.show(options);
+    } finally {
+      this.opening = false;
+    }
+  }
 
+  private async show(options: UpgradePromptOptions): Promise<void> {
     const canReviewPlan = this.auth.isOrgAdmin();
     const billing = canReviewPlan ? await this.api.get<BillingInfoResponse>("/billing/me").catch(() => null) : null;
     const analyticsContext = billing?.analyticsContext

@@ -4,7 +4,7 @@ import { ChecklistTemplateMultiSelectDropdownComponent } from "../checklist-temp
 import { TokenMultiSelectDropdownComponent } from "../token-multi-select-dropdown.component";
 import { TooltipDirective } from "../../../shared/tooltip.directive";
 import { UserMultiSelectDropdownComponent } from "../user-multi-select-dropdown.component";
-import { WorkspaceSettingsPage } from "../workspace-settings.page";
+import { AutomationsSettingsService } from "./automations-settings.service";
 
 /**
  * The configuration fields of one Do step.
@@ -318,7 +318,7 @@ import { WorkspaceSettingsPage } from "../workspace-settings.page";
   styleUrl: "./automation-action-fields.component.scss",
 })
 export class AutomationActionFieldsComponent {
-  protected readonly settings = inject(WorkspaceSettingsPage);
+  protected readonly settings = inject(AutomationsSettingsService);
 
   readonly automationId = input.required<string>();
   readonly index = input.required<number>();

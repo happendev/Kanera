@@ -5,7 +5,7 @@ import type {
   WorkDoneResponse,
   WorkDoneSummaryResponse,
 } from "@kanera/shared/dto";
-import { ACTIVITY_ACTION, activityEvents, cardChecklistItems, cardChecklists, cardKeyPrefixReservations, cardSummaryView, cards, users } from "@kanera/shared/schema";
+import { ACTIVITY_ACTION, activityEvents, cardChecklistItems, cardChecklists, cardSummaryView, cards, users } from "@kanera/shared/schema";
 import { and, eq, gte, inArray, isNull, lt, or, sql, type SQL, type SQLWrapper } from "drizzle-orm";
 import { db, type Tx } from "../db.js";
 import { toWireCardSummary } from "./card-summary.js";
@@ -15,6 +15,7 @@ import { signedAvatarUrl } from "./media-keys.js";
 import { wallClockParts } from "./date-time-formatter.js";
 import { escapedSearchPattern } from "./search-pattern.js";
 import { eqAnyUuid, neAllUuid } from "./sql-arrays.js";
+import { historicalCardKeyMatch } from "./card-keys.js";
 
 /**
  * Rejects a window that starts in the future or ends before it starts. There is no floor: any day a
@@ -100,16 +101,7 @@ export interface LoadWorkDoneOptions {
 
 /** Matches titles, current keys, and exact historical key aliases for every board history query. */
 function cardSearchPredicate(query: string): SQL {
-  const keyMatch = /^([A-Za-z][A-Za-z0-9]{1,9})-([1-9][0-9]*)$/.exec(query.trim());
-  // Search text remains valid even when a key-like suffix exceeds the int4 card-number domain.
-  const keyNumber = keyMatch ? Number(keyMatch[2]) : 0;
-  const historicalKeyMatch = keyMatch && Number.isInteger(keyNumber) && keyNumber <= 2147483647
-    ? sql`(${cards.number} = ${keyNumber} and exists (
-        select 1 from ${cardKeyPrefixReservations} work_done_key_alias
-        where work_done_key_alias.workspace_id = ${cards.workspaceId}
-          and work_done_key_alias.prefix = ${keyMatch[1]!.toUpperCase()}
-      ))`
-    : sql`false`;
+  const historicalKeyMatch = historicalCardKeyMatch(query, cards);
   return sql`(
     lower(${cards.title}) like ${escapedSearchPattern(query)} escape '\\'
     or lower(${cards.key}) like ${escapedSearchPattern(query)} escape '\\'

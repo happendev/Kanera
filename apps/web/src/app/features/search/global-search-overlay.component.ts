@@ -259,7 +259,7 @@ type FlatResult =
       box-shadow: 0 16px 48px rgba(0, 0, 0, 0.45);
       width: 100%;
       max-width: 560px;
-      max-height: 70vh;
+      max-height: 70dvh;
       display: flex;
       flex-direction: column;
       overflow: hidden;

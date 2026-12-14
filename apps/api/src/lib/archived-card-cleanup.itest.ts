@@ -7,25 +7,13 @@ import { db } from "../db.js";
 import { buildIntegrationServer } from "../test/integration.js";
 import { runArchivedCardCleanup } from "./archived-card-cleanup.js";
 import { getStorageForClient } from "./storage/index.js";
-import { signupOwner } from "../test/api-fixtures.js";
+import { signupOwner, svgForm } from "../test/api-fixtures.js";
 
 const log = {
   info() { },
   error() { },
   warn() { },
 } as never;
-
-function svgForm(fileName: string) {
-  const form = new FormData();
-  form.append(
-    "file",
-    new Blob([
-      '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"><rect width="16" height="16" fill="red"/></svg>',
-    ], { type: "image/svg+xml" }),
-    fileName,
-  );
-  return form;
-}
 
 test("archived card cleanup deletes the row, its attachment rows, and the storage files", async () => {
   const app = await buildIntegrationServer();

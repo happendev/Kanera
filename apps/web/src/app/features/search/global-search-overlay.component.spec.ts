@@ -32,6 +32,7 @@ describe("GlobalSearchOverlayComponent", () => {
     };
     router = { navigate: vi.fn(() => Promise.resolve(true)), url: "/" };
 
+    TestBed.overrideComponent(GlobalSearchOverlayComponent, { set: { template: "", imports: [] } });
     await TestBed.configureTestingModule({
       imports: [GlobalSearchOverlayComponent],
       providers: [

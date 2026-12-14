@@ -4,6 +4,7 @@ import { and, asc, eq, gt, inArray, lt, lte, sql } from "drizzle-orm";
 import type { FastifyBaseLogger } from "fastify";
 import type { AuthClaims } from "../auth/plugin.js";
 import { db } from "../db.js";
+import { deleteInBatchesByKey } from "./batch-delete.js";
 import { assertBoardAccess, assertCardAccess, assertWorkspaceAccess } from "./access.js";
 import { AppError, badRequest, forbidden } from "./errors.js";
 import { decryptSecret } from "./secrets.js";
@@ -403,6 +404,8 @@ async function recordOutcome(delivery: typeof mcpEventDeliveries.$inferSelect, s
 }
 export async function cleanupMcpEvents() {
   const cutoff = new Date(Date.now() - 14 * 24 * 60 * 60_000);
-  await db.delete(mcpEventDeliveries).where(and(inArray(mcpEventDeliveries.status, ["success", "failed"]), lt(mcpEventDeliveries.updatedAt, cutoff)));
-  await db.delete(mcpEventSubscriptions).where(lt(mcpEventSubscriptions.expiresAt, cutoff));
+  // Neither predicate has a supporting index (delivery's partial index covers only pending rows; the
+  // subscription expiry index leads with workspace_id), so walk the primary key in one pass.
+  await deleteInBatchesByKey(db, mcpEventDeliveries, mcpEventDeliveries.id, and(inArray(mcpEventDeliveries.status, ["success", "failed"]), lt(mcpEventDeliveries.updatedAt, cutoff)));
+  await deleteInBatchesByKey(db, mcpEventSubscriptions, mcpEventSubscriptions.id, lt(mcpEventSubscriptions.expiresAt, cutoff));
 }

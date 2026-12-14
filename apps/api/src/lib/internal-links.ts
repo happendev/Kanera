@@ -275,7 +275,7 @@ export async function emitInternalLinksChanged(fanout: LinkFanout): Promise<void
  * delete stored card↔note links while notes are off. Presentation paths check it instead, and the
  * links come back intact when notes are re-enabled.
  */
-export async function notesEnabledForWorkspace(workspaceId: string): Promise<boolean> {
+async function notesEnabledForWorkspace(workspaceId: string): Promise<boolean> {
   const [workspace] = await db.select({ notesEnabled: workspaces.notesEnabled }).from(workspaces).where(eq(workspaces.id, workspaceId)).limit(1);
   return workspace?.notesEnabled === true;
 }

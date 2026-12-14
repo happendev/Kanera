@@ -3,9 +3,55 @@ import { boardMembers, boards } from "@kanera/shared/schema";
 import { requestContext } from "@fastify/request-context";
 import { and, eq, sql } from "drizzle-orm";
 import { db } from "../db.js";
+import { ExpiringCache } from "../lib/expiring-cache.js";
+import { getRedis, subscribeToChannel } from "../redis.js";
 import { maybeGetIo } from "./io.js";
 import { logRealtimeEmit } from "./metrics.js";
 import { boardVisibleWorkspaceRoom } from "./rooms.js";
+
+// Short TTL cache avoids running a board_member query on every single board emit for the common
+// case (no assigned-items-only members). Invalidated on membership mutations and whenever a
+// restricted member joins a board via Socket.IO, in this process and, through the Valkey channel
+// below, in every other process that broadcasts. The short TTL only bounds a lost message.
+const RESTRICTED_MEMBERS_CACHE_TTL_MS = 3_000;
+const restrictedBoardMembersCache = new ExpiringCache<string[]>(10_000);
+
+// Process-to-process only: never a client event. Membership can change in any process (app replica,
+// public API, admin) while only Socket.IO-holding processes cache the list, so without this a member
+// just made assigned-items-only elsewhere would miss their card events until the TTL lapsed.
+const RESTRICTED_MEMBERS_INVALIDATE_CHANNEL = "kanera:restricted-board-members:invalidate";
+
+export function invalidateRestrictedBoardMembersCache(boardId: string): void {
+  restrictedBoardMembersCache.delete(boardId);
+  try {
+    // Best effort and never awaited by the mutation: a lost publish costs at most the TTL.
+    void getRedis().publish(RESTRICTED_MEMBERS_INVALIDATE_CHANNEL, boardId).catch(() => undefined);
+  } catch {
+    // Valkey is not initialised (isolated unit tests); the local delete above is all there is to do.
+  }
+}
+
+/** Called by processes that broadcast, so membership changes made elsewhere drop their cached list. */
+export function subscribeRestrictedBoardMembersInvalidation(): Promise<() => Promise<void>> {
+  return subscribeToChannel(RESTRICTED_MEMBERS_INVALIDATE_CHANNEL, (boardId) => {
+    restrictedBoardMembersCache.delete(boardId);
+  });
+}
+
+export function clearRestrictedBoardMembersCache(): void {
+  restrictedBoardMembersCache.clear();
+}
+
+async function getRestrictedBoardMembers(boardId: string, fresh = false): Promise<string[]> {
+  const cached = fresh ? undefined : restrictedBoardMembersCache.get(boardId);
+  if (cached !== undefined) return cached;
+  const rows = await db.select({ userId: boardMembers.userId })
+    .from(boardMembers)
+    .where(and(eq(boardMembers.boardId, boardId), eq(boardMembers.assignedItemsOnly, true)));
+  const memberIds = rows.map((row) => row.userId);
+  restrictedBoardMembersCache.set(boardId, memberIds, Date.now() + RESTRICTED_MEMBERS_CACHE_TTL_MS);
+  return memberIds;
+}
 
 function shouldUseOutboxOnly(): boolean {
   return requestContext.get("realtimeOutboxOnly") === true;
@@ -69,49 +115,134 @@ export function broadcastToBoard<E extends keyof ServerToClientEvents>(
   return true;
 }
 
+export function broadcastManyToBoard(
+  boardId: string,
+  events: { event: keyof ServerToClientEvents; payload: Parameters<ServerToClientEvents[keyof ServerToClientEvents]>[0] }[],
+): boolean {
+  if (events.length === 0) return false;
+  if (shouldUseOutboxOnly()) return false;
+  const io = maybeGetIo();
+  if (!io) return false;
+  const room = `board:${boardId}`;
+  const roomEmitter = io.to(room);
+  for (const { event, payload } of events) {
+    const startedAt = performance.now();
+    (roomEmitter.emit as (e: keyof ServerToClientEvents, a: unknown) => void)(event, payload);
+    logRealtimeEmit({
+      scope: "board",
+      targetId: boardId,
+      event,
+      payload,
+      durationMs: performance.now() - startedAt,
+      roomSize: () => io.sockets.adapter.rooms.get(room)?.size,
+    });
+  }
+  // Check restricted members once for the entire batch rather than firing N concurrent unawaited
+  // DB queries, and resolve card visibility across all distinct cards in a single SQL query.
+  void broadcastBatchToRestrictedBoardMembers(boardId, events).catch(() => undefined);
+  return true;
+}
+
+const VISIBILITY_CHANGED_EVENTS = new Set<string>([
+  "card:deleted",
+  "card:assignees:set",
+  "card:checklistItem:created",
+  "card:checklistItem:updated",
+  "card:checklistItem:deleted",
+]);
+
+async function broadcastBatchToRestrictedBoardMembers(
+  boardId: string,
+  events: { event: keyof ServerToClientEvents; payload: unknown }[],
+): Promise<void> {
+  const server = maybeGetIo();
+  if (!server) return;
+  // Card events are safe with a cached member list: the visibility query below re-joins
+  // board_member, so a just-removed member never matches. Board-level events (no card id) go to every
+  // listed member unfiltered, so they read membership fresh. A cached list could otherwise keep
+  // delivering them for up to the TTL after a removal made by another process or by workspace or
+  // organisation removal, breaking the rule that board access requires a board_members row.
+  const hasBoardLevelEvent = events.some(({ event, payload }) => {
+    const shaped = payload as { cardId?: string; card?: { id?: string } };
+    return !(shaped.cardId ?? shaped.card?.id) && !String(event).startsWith("card:");
+  });
+  let memberIds = await getRestrictedBoardMembers(boardId, hasBoardLevelEvent);
+  if (memberIds.length === 0) return;
+  // A visibility-changing event sends `card:visibility:revoked` to every listed member the card is
+  // not assigned to. A cached list can still name someone another process just promoted to full
+  // access or removed, and that revoke would drop a card they may now see, so re-read the list for
+  // these events. Boards with no restricted members never reach this second read.
+  if (!hasBoardLevelEvent && events.some(({ event }) => VISIBILITY_CHANGED_EVENTS.has(String(event)))) {
+    memberIds = await getRestrictedBoardMembers(boardId, true);
+    if (memberIds.length === 0) return;
+  }
+
+  const cardIds = new Set<string>();
+  for (const { payload } of events) {
+    const shaped = payload as { cardId?: string; card?: { id?: string } };
+    const cardId = shaped.cardId ?? shaped.card?.id;
+    if (cardId) cardIds.add(cardId);
+  }
+
+  const visibleByCard = new Map<string, Set<string>>();
+  if (cardIds.size > 0) {
+    const ids = [...cardIds];
+    const visibleRows = await db.execute<{ cardId: string; userId: string }>(sql`
+      select ca.card_id as "cardId", bm.user_id as "userId"
+      from board_member bm
+      inner join card_assignee ca on ca.user_id = bm.user_id
+      where bm.board_id = ${boardId}
+        and bm.assigned_items_only = true
+        and ca.card_id = any(${sql.param(ids)}::uuid[])
+      union
+      select cc.card_id as "cardId", bm.user_id as "userId"
+      from board_member bm
+      inner join card_checklist_item ci on ci.assignee_id = bm.user_id
+      inner join card_checklist cc on cc.id = ci.checklist_id
+      where bm.board_id = ${boardId}
+        and bm.assigned_items_only = true
+        and cc.card_id = any(${sql.param(ids)}::uuid[])
+    `);
+    for (const row of visibleRows.rows) {
+      let set = visibleByCard.get(row.cardId);
+      if (!set) {
+        set = new Set();
+        visibleByCard.set(row.cardId, set);
+      }
+      set.add(row.userId);
+    }
+  }
+
+  for (const { event, payload } of events) {
+    const shaped = payload as { cardId?: string; card?: { id?: string } };
+    const cardId = shaped.cardId ?? shaped.card?.id;
+    const emitToRestrictedUser = (userId: string) => {
+      (server.to(`user:${userId}`).emit as (name: keyof ServerToClientEvents, value: unknown) => void)(event, payload);
+    };
+    if (!cardId) {
+      if (String(event).startsWith("card:")) continue;
+      for (const userId of memberIds) emitToRestrictedUser(userId);
+      continue;
+    }
+    const visibleIds = visibleByCard.get(cardId);
+    const visibilityChanged = VISIBILITY_CHANGED_EVENTS.has(String(event));
+    for (const userId of memberIds) {
+      if (visibleIds?.has(userId)) {
+        emitToRestrictedUser(userId);
+        if (visibilityChanged) server.to(`user:${userId}`).emit("card:visibility:granted", { boardId, cardId });
+      } else if (visibilityChanged) {
+        server.to(`user:${userId}`).emit("card:visibility:revoked", { boardId, cardId });
+      }
+    }
+  }
+}
+
 async function broadcastToRestrictedBoardMembers<E extends keyof ServerToClientEvents>(
   boardId: string,
   event: E,
   payload: Parameters<ServerToClientEvents[E]>[0],
 ): Promise<void> {
-  const server = maybeGetIo();
-  if (!server) return;
-  const members = await db.select({ userId: boardMembers.userId })
-    .from(boardMembers)
-    .where(and(eq(boardMembers.boardId, boardId), eq(boardMembers.assignedItemsOnly, true)));
-  if (members.length === 0) return;
-  const shaped = payload as { cardId?: string; card?: { id?: string } };
-  const emitToRestrictedUser = (userId: string) => {
-    (server.to(`user:${userId}`).emit as (name: E, value: Parameters<ServerToClientEvents[E]>[0]) => void)(event, payload);
-  };
-  const cardId = shaped.cardId ?? shaped.card?.id;
-  if (!cardId) {
-    // Card rebalance payloads contain positions for the whole board. Restricted clients do not
-    // need that bulk event: the following card:moved event carries the visible card's final
-    // position, and suppressing the bulk payload avoids leaking hidden card ids.
-    if (String(event).startsWith("card:")) return;
-    for (const member of members) emitToRestrictedUser(member.userId);
-    return;
-  }
-  // Use the concrete event card id so PostgreSQL can use both assignment indexes.
-  const visibleRows = await db.execute<{ userId: string }>(sql`
-    select bm.user_id as "userId" from board_member bm
-    where bm.board_id = ${boardId} and bm.assigned_items_only = true and (
-      exists (select 1 from card_assignee ca where ca.card_id = ${cardId} and ca.user_id = bm.user_id)
-      or exists (select 1 from card_checklist_item ci inner join card_checklist cc on cc.id = ci.checklist_id
-        where cc.card_id = ${cardId} and ci.assignee_id = bm.user_id)
-    )
-  `);
-  const visibleIds = new Set(visibleRows.rows.map((row) => row.userId));
-  const visibilityChanged = event === "card:deleted" || event === "card:assignees:set" || event === "card:checklistItem:created" || event === "card:checklistItem:updated" || event === "card:checklistItem:deleted";
-  for (const member of members) {
-    if (visibleIds.has(member.userId)) {
-      emitToRestrictedUser(member.userId);
-      if (visibilityChanged) server.to(`user:${member.userId}`).emit("card:visibility:granted", { boardId, cardId });
-    } else if (visibilityChanged) {
-      server.to(`user:${member.userId}`).emit("card:visibility:revoked", { boardId, cardId });
-    }
-  }
+  return broadcastBatchToRestrictedBoardMembers(boardId, [{ event, payload }]);
 }
 
 export function broadcastToWorkspace<E extends keyof ServerToClientEvents>(

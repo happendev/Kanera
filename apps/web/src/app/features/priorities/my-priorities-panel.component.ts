@@ -1,5 +1,5 @@
 import { CdkTrapFocus } from "@angular/cdk/a11y";
-import { ChangeDetectionStrategy, Component, computed, effect, HostListener, inject, signal, input } from "@angular/core";
+import { ChangeDetectionStrategy, Component, computed, effect, inject, signal, input } from "@angular/core";
 import { Router, RouterLink } from "@angular/router";
 import { MyPrioritiesService } from "../../core/priorities/my-priorities.service";
 import { BodyScrollLockService } from "../../shared/body-scroll-lock.service";
@@ -29,6 +29,7 @@ const CLOSE_ANIMATION_MS = 110;
   standalone: true,
   imports: [CdkTrapFocus, EmptyStateComponent, PriorityQueueComponent, RouterLink, TooltipDirective],
   changeDetection: ChangeDetectionStrategy.OnPush,
+  host: { "(document:keydown.escape)": "onEscape()" },
   templateUrl: "./my-priorities-panel.component.html",
   styleUrl: "./my-priorities-panel.component.scss",
 })
@@ -191,7 +192,6 @@ export class MyPrioritiesPanelComponent {
     }, CLOSE_ANIMATION_MS);
   }
 
-  @HostListener("document:keydown.escape")
   onEscape(): void {
     if (this.open()) this.close();
   }

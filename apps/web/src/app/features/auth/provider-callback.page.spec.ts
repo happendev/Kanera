@@ -30,6 +30,7 @@ describe("ProviderCallbackPage", () => {
       },
     }), { status: 200, headers: { "Content-Type": "application/json" } })));
 
+    TestBed.overrideComponent(ProviderCallbackPage, { set: { template: "", imports: [] } });
     await TestBed.configureTestingModule({
       imports: [ProviderCallbackPage],
       providers: [
@@ -60,6 +61,7 @@ describe("ProviderCallbackPage analytics", () => {
 
   async function render(response: object, status = 200, inputs: Record<string, string> = { h: "handoff-1" }) {
     vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify(response), { status, headers: { "Content-Type": "application/json" } })));
+    TestBed.overrideComponent(ProviderCallbackPage, { set: { template: "", imports: [] } });
     await TestBed.configureTestingModule({
       imports: [ProviderCallbackPage],
       providers: [

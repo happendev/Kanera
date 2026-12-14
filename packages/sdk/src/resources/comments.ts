@@ -10,7 +10,7 @@ export class Comments {
     options: { cursor?: string; limit?: number } & CallOptions = {},
   ): Promise<{ items: Comment[]; nextCursor: string | null }> {
     const { cursor, limit, ...call } = options;
-    return this.ctx.http.get(`/api/v1/cards/${await this.ctx.resolveCard(card)}/comments`, { ...call, query: { cursor, limit } });
+    return this.ctx.http.get(`/api/v1/cards/${await this.ctx.resolveCard(card, options)}/comments`, { ...call, query: { cursor, limit } });
   }
 
   iterate(card: string, options: { limit?: number } & CallOptions = {}): PageIterator<Comment> {
@@ -26,7 +26,7 @@ export class Comments {
     body: { body: string; attachmentIds?: Uuid[] },
     options: CallOptions = {},
   ): Promise<Comment> {
-    return this.ctx.http.post<Comment>(`/api/v1/cards/${await this.ctx.resolveCard(card)}/comments`, body, options);
+    return this.ctx.http.post<Comment>(`/api/v1/cards/${await this.ctx.resolveCard(card, options)}/comments`, body, options);
   }
 
   /** Only the acting user's own comments may be edited. */

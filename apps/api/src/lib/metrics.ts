@@ -1,4 +1,4 @@
-import { timingSafeEqual } from "node:crypto";
+import { constantTimeEqual } from "./constant-time.js";
 import type { FastifyInstance } from "fastify";
 import client from "@prometheus-io/client";
 import { env } from "../env.js";
@@ -180,10 +180,7 @@ function authorizationMatches(provided: string | undefined): boolean {
   // public traffic, so network topology must never silently become the authentication mechanism.
   if (!expected) return false;
   if (!provided) return false;
-  const expectedBuf = Buffer.from(`Bearer ${expected}`);
-  const providedBuf = Buffer.from(provided);
-  if (expectedBuf.length !== providedBuf.length) return false;
-  return timingSafeEqual(expectedBuf, providedBuf);
+  return constantTimeEqual(`Bearer ${expected}`, provided);
 }
 
 // Shared across buildServer / buildWorkerServer / buildPublicApiServer so all three processes expose

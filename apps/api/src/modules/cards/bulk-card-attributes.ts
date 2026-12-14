@@ -30,6 +30,7 @@ import {
   type CardCompletionWrite,
   type CardLabelsWrite,
 } from "./route-support.js";
+import type { MediaTenants } from "../../lib/media-keys.js";
 
 type BoardAccessContext = Awaited<ReturnType<typeof assertBoardAccess>>;
 type Card = typeof cards.$inferSelect;
@@ -133,7 +134,7 @@ export async function setBulkCardDueDates({
 /** Post-commit fanout for `setBulkCardDueDates`: per card, due-date emails, then feed, then card. */
 export async function emitBulkCardDueDates(
   updates: readonly BulkDueDateWrite[],
-  opts: { boardId: string; auth: AuthClaims; mailer: Mailer },
+  opts: { boardId: string; auth: AuthClaims; mailer: Mailer; media: MediaTenants },
 ): Promise<void> {
   const { boardId, auth } = opts;
   for (const { previous, card, activity } of updates) {
@@ -157,7 +158,7 @@ export async function emitBulkCardDueDates(
       nextStart: card.startDateLocalDate,
     });
     await emitCardActivityFeedItem(boardId, card.id, activity);
-    await emitToBoard(boardId, SERVER_EVENTS.CARD_UPDATED, { boardId, card: toWireCard(card, auth.cid) });
+    await emitToBoard(boardId, SERVER_EVENTS.CARD_UPDATED, { boardId, card: toWireCard(card, opts.media) });
   }
 }
 

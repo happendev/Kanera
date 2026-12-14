@@ -33,16 +33,22 @@ export class SignedMediaRecoveryService {
     if (!(target instanceof HTMLImageElement)) return;
     const failed = target.currentSrc || target.src;
     if (!failed || !SIGNED_MEDIA_PATTERN.test(failed)) return;
-    // One-shot guard: a re-signed URL that still fails (e.g. the object is truly
-    // gone) must not loop forever firing `error` -> resign -> error.
-    if (target.dataset["mediaRetried"]) return;
-    target.dataset["mediaRetried"] = "1";
-    void this.resign(target, failed);
+    // One retry per media object, not per element: a re-signed URL that still fails (e.g. the
+    // object is truly gone) must not loop `error` -> resign -> error, but Angular recycles <img>
+    // elements across @for rows and rebinds, so a later, different object in the same element
+    // still gets its own retry. The path (without the token query) names the object.
+    const mediaPath = new URL(failed, this.doc.baseURI).pathname;
+    if (target.dataset["mediaRetried"] === mediaPath) return;
+    target.dataset["mediaRetried"] = mediaPath;
+    void this.resign(target, failed, target.src);
   };
 
-  private async resign(img: HTMLImageElement, failed: string): Promise<void> {
+  private async resign(img: HTMLImageElement, failed: string, src: string): Promise<void> {
     try {
       const { url } = await this.api.get<{ url: string }>(`/media/resign?u=${encodeURIComponent(failed)}`);
+      // While the request was in flight the element may have left the DOM or been rebound to other
+      // media; writing the recovered URL then would show the wrong image.
+      if (!img.isConnected || img.src !== src) return;
       // For NgOptimizedImage (`[ngSrc]`) elements this swaps the native `src` as a
       // one-shot recovery; the directive's mutation check logs a dev-only console
       // warning, but production is unaffected and the image loads.

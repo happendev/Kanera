@@ -8,7 +8,8 @@ import { TooltipDirective } from "../../../shared/tooltip.directive";
 import { BoardMenuCoordinator } from "../../board/board-menu-coordinator.service";
 import { CardLabelsComponent } from "../../board/card-labels.component";
 import { UserMultiSelectDropdownComponent } from "../user-multi-select-dropdown.component";
-import { WorkspaceSettingsPage } from "../workspace-settings.page";
+import { WorkspaceSettingsContext } from "../workspace-settings.context";
+import { AutomationsSettingsService } from "./automations-settings.service";
 import { AutomationActionFieldsComponent } from "./automation-action-fields.component";
 import { AutomationExamplesPopover } from "./automation-examples.popover";
 import { AutomationSelectDropdownComponent } from "./automation-select-dropdown.component";
@@ -106,13 +107,14 @@ const automationActionPickerGroups = [
   // deliberately not root-provided (it owns document listeners torn down in ngOnDestroy). Providing
   // it here — as home.page.ts does for the same reason — scopes it to this tab, and the parent's
   // @switch destroys this component on tab change, so the listeners go with it.
-  providers: [BoardMenuCoordinator],
+  providers: [BoardMenuCoordinator, AutomationsSettingsService],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: "./automations.page.html",
   styleUrl: "./automations.page.scss",
 })
 export class WorkspaceSettingsAutomationsPage {
-  protected readonly settings = inject(WorkspaceSettingsPage);
+  private readonly ctx = inject(WorkspaceSettingsContext);
+  readonly settings = inject(AutomationsSettingsService);
   protected readonly eventPickerGroups = computed(() => automationEventPickerGroups.map((group) => ({
     ...group,
     // Triggers for a planning feature this workspace has switched off could never fire.
@@ -159,7 +161,7 @@ export class WorkspaceSettingsAutomationsPage {
   }
 
   constructor() {
-    this.settings.selectedTab.set("automations");
+    this.ctx.selectedTab.set("automations");
   }
 
   protected toggleExamples(anchor: "toolbar" | "empty"): void {

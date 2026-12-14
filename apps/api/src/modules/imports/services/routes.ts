@@ -11,7 +11,7 @@ import { importText } from "../../../lib/i18n/messages/imports.js";
 import { requestLocale } from "../../../lib/i18n/request-locale.js";
 import { assertStorageSafeInput, storableText } from "../../../lib/input-text.js";
 import { getStorageForClient } from "../../../lib/storage/index.js";
-import { runKaneraBoardImport } from "../kanera-importer.js";
+import { cleanupPreparedKaneraBoardImport, prepareKaneraBoardImport, writePreparedKaneraBoardImport, type RunKaneraBoardImportArgs } from "../kanera-importer.js";
 import { publishCompletedImport } from "../route-helpers.js";
 import { resolveImportTargetBoard } from "../target-board.js";
 import { analyzeAzureDevOpsProject, azureDevOpsAttachmentFetcher, listAzureDevOpsProjects } from "./azure-devops.js";
@@ -189,30 +189,39 @@ export async function serviceImportRoutes(app: FastifyInstance): Promise<void> {
       .returning();
     if (!row?.source) throw conflict("import is not ready to commit");
 
-    let result: Awaited<ReturnType<typeof runKaneraBoardImport>>;
+    let result: Awaited<ReturnType<typeof writePreparedKaneraBoardImport>>;
     try {
       // The token is transient and is used only for private attachment downloads.
       const token = typeof req.headers["x-service-token"] === "string" ? req.headers["x-service-token"].trim() : "";
       const storage = await getStorageForClient(req.auth.cid);
+      const prepared = await prepareKaneraBoardImport({
+        locale: requestLocale(req),
+        source: row.source as RunKaneraBoardImportArgs["source"],
+        body,
+        workspaceId: row.workspaceId,
+        auth: req.auth,
+        targetBoardId,
+        storage,
+        sourceLabel: row.provider,
+        ...(token ? { fetchAttachment: attachmentFetcher(row.provider, token, row.source as Parameters<typeof clickUpAttachmentFetcher>[1]) } : {}),
+      });
       result = await db.transaction(async (tx) => {
-        const imported = await runKaneraBoardImport(tx, {
-          locale: requestLocale(req),
-          source: row.source as Parameters<typeof runKaneraBoardImport>[1]["source"],
-          body,
-          workspaceId: row.workspaceId,
-          auth: req.auth,
-          targetBoardId,
-          storage,
-          sourceLabel: row.provider,
-          ...(token ? { fetchAttachment: attachmentFetcher(row.provider, token, row.source as Parameters<typeof clickUpAttachmentFetcher>[1]) } : {}),
-        });
-        const unreadable = dto.serviceImportManifest.safeParse(row.manifest).data?.unreadableItems;
-        if (unreadable) imported.summary.warnings.push(importText(requestLocale(req), "unreadableItems", { count: unreadable }));
-        // A retry must see the completed session whenever the board or appended cards exist.
-        await tx.update(serviceImports)
-          .set({ status: "completed", result: imported.summary, error: null, updatedAt: new Date() })
-          .where(eq(serviceImports.id, importId));
-        return imported;
+        try {
+          const imported = await writePreparedKaneraBoardImport(tx, prepared);
+          const unreadable = dto.serviceImportManifest.safeParse(row.manifest).data?.unreadableItems;
+          if (unreadable) imported.summary.warnings.push(importText(requestLocale(req), "unreadableItems", { count: unreadable }));
+          // A retry must see the completed session whenever the board or appended cards exist.
+          await tx.update(serviceImports)
+            .set({ status: "completed", result: imported.summary, error: null, updatedAt: new Date() })
+            .where(eq(serviceImports.id, importId));
+          return imported;
+        } catch (txError) {
+          // Clean up only for failures inside the callback, which always roll back. An error
+          // from COMMIT itself is ambiguous (the board may be committed and point at these
+          // files), so the stored files are kept then rather than risk deleting live ones.
+          await cleanupPreparedKaneraBoardImport(prepared);
+          throw txError;
+        }
       });
     } catch (error) {
       const message = error instanceof Error ? error.message : "import failed";

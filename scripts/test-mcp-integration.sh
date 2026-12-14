@@ -22,6 +22,18 @@ else
   done
 fi
 
+# Both integration runners share the kanera-api-test compose project and tear it down on exit, so a
+# second concurrent run would drop the first one's database mid-suite. Serialize them on one lock.
+if command -v flock >/dev/null 2>&1; then
+  exec 9>"${TMPDIR:-/tmp}/kanera-api-test.lock"
+  if ! flock -n 9; then
+    echo "Waiting for another integration test run to finish..." >&2
+    flock 9
+  fi
+else
+  echo "flock not found; concurrent integration runs will collide" >&2
+fi
+
 docker compose -p kanera-api-test -f docker-compose.test.yml up -d --wait
 trap 'docker compose -p kanera-api-test -f docker-compose.test.yml down -v' EXIT
 

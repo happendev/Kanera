@@ -15,7 +15,7 @@ import {
 import { Router } from "@angular/router";
 import type { WireCard, WireCardDetail, WireList } from "@kanera/shared/events";
 import { cardBranchName, cardPath } from "@kanera/shared/card-links";
-import { ApiClient } from "../../core/api/api.client";
+import { ApiClient, apiErrorMessage } from "../../core/api/api.client";
 import { NotificationsService } from "../../core/notifications/notifications.service";
 import { ANCHORED_HOST_STYLES } from "../../shared/anchored-panel";
 import { AnchoredPanelDirective } from "../../shared/anchored-panel.directive";
@@ -511,6 +511,8 @@ export class CardActionsMenuPopover {
       await this.api.post(`/cards/${this.cardId()}/duplicate`, {});
       this.toasts.success($localize`Card duplicated.`, "copy");
       this.close.emit();
+    } catch (error) {
+      this.toasts.error(apiErrorMessage(error, $localize`:Toast when duplicating a card fails:Couldn't duplicate the card. Try again.`));
     } finally {
       this.duplicating.set(false);
     }
@@ -523,9 +525,14 @@ export class CardActionsMenuPopover {
     this.savingCompletion.set(true);
     try {
       if (!await this.completionWarning.allow(!this.completedAt(), { cardIds: [this.cardId()] })) return;
-      const card = await this.api.patch<WireCard>(`/cards/${this.cardId()}/completion`, {
-        completed: !this.completedAt(),
+      const completed = !this.completedAt();
+      const card = await this.api.patch<WireCard>(`/cards/${this.cardId()}/completion`, { completed }).catch((error: unknown) => {
+        this.toasts.error(apiErrorMessage(error, completed
+          ? $localize`:Toast when marking a card complete fails:Couldn't mark the card complete. Try again.`
+          : $localize`:Toast when marking a card incomplete fails:Couldn't mark the card incomplete. Try again.`));
+        return null;
       });
+      if (!card) return;
       this.state?.updateCard(card);
       this.close.emit();
     } finally {
@@ -548,14 +555,24 @@ export class CardActionsMenuPopover {
 
   async onCopyPick(target: BoardPickerPick) {
     this.copyOpen.set(false);
-    await this.api.post(`/cards/${this.cardId()}/duplicate`, { boardId: target.boardId, listId: target.listId });
+    try {
+      await this.api.post(`/cards/${this.cardId()}/duplicate`, { boardId: target.boardId, listId: target.listId });
       this.toasts.success($localize`Card copied to the selected board.`, "copy-plus");
+    } catch (error) {
+      this.toasts.error(apiErrorMessage(error, $localize`:Toast when copying a card to another board fails:Couldn't copy the card to that board. Try again.`));
+    }
     this.close.emit();
   }
 
   async onMovePick(target: BoardPickerPick) {
     this.moveOpen.set(false);
-    await this.api.post(`/cards/${this.cardId()}/move-to-board`, { boardId: target.boardId });
+    try {
+      await this.api.post(`/cards/${this.cardId()}/move-to-board`, { boardId: target.boardId });
+    } catch (error) {
+      this.toasts.error(apiErrorMessage(error, $localize`:Toast when moving a card to another board fails:Couldn't move the card to that board. Try again.`));
+      this.close.emit();
+      return;
+    }
     this.toasts.success($localize`Card moved to the selected board.`, "arrow-right");
     this.moved.emit();
     this.close.emit();

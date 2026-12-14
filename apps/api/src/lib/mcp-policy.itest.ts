@@ -7,6 +7,7 @@ import { db } from "../db.js";
 import { env } from "../env.js";
 import { buildPublicApiServer } from "../public-api-server.js";
 import { buildIntegrationServer, testUploadsDir } from "../test/integration.js";
+import { signupOwner } from "../test/api-fixtures.js";
 
 // Hosted mode needs a license token, so E2E runs self-hosted and cannot reach the organisation MCP
 // policy; these in-process tests are its only coverage. Failures they catch: a non-admin or an agent
@@ -15,7 +16,6 @@ import { buildIntegrationServer, testUploadsDir } from "../test/integration.js";
 // discoverable or readable; a board guest from another organisation bypassing the data owner's
 // policy; and a cap applied in one organisation sticking to the credential in another.
 
-type SignupResponse = { accessToken: string; user: { id: string; clientId: string } };
 type App = Awaited<ReturnType<typeof buildIntegrationServer>>;
 
 async function withHosted<T>(fn: () => Promise<T>): Promise<T> {
@@ -29,13 +29,7 @@ async function withHosted<T>(fn: () => Promise<T>): Promise<T> {
 }
 
 async function orgWithBoard(app: App, name: string) {
-  const signup = await app.inject({
-    method: "POST",
-    url: "/auth/signup",
-    payload: { orgName: name, email: `owner-${randomUUID()}@example.com`, password: "Abc12345", displayName: "Owner" },
-  });
-  assert.equal(signup.statusCode, 200, signup.body);
-  const { accessToken, user } = signup.json<SignupResponse>();
+  const { accessToken, user } = await signupOwner(app, { orgName: name, email: `owner-${randomUUID()}@example.com` });
   const workspace = await app.inject({ method: "POST", url: "/workspaces", headers: { authorization: `Bearer ${accessToken}` }, payload: { name: `${name} workspace` } });
   assert.equal(workspace.statusCode, 201, workspace.body);
   const workspaceId = workspace.json<{ id: string }>().id;
