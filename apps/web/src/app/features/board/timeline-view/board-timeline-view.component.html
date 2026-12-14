@@ -191,7 +191,7 @@
             class="tl-lane tl-card-lane"
             [class.is-placeable]="!row.bar && canEditCard(row.card)"
             [style.width.px]="chartWidth()"
-            (pointermove)="onLanePointerMove($event, row)"
+            [attr.data-card-id]="row.card.id"
             (pointerleave)="onLanePointerLeave(row)"
             (click)="placeCard($event, row); $event.stopPropagation()"
           >
@@ -220,7 +220,6 @@
               [attr.aria-label]="barLabel(row)"
               [kTooltip]="showsInlineTitle(row) ? null : barTooltip(row)"
               (pointerdown)="onBarPointerDown($event, row, 'move')"
-              (pointermove)="onBarPointerMove($event)"
               (pointerup)="onBarPointerUp($event, row)"
               (pointercancel)="onBarPointerCancel()"
               (click)="onBarClick($event, row)"

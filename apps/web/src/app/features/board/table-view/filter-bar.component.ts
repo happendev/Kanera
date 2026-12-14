@@ -587,7 +587,7 @@ function groupRows(rows: OptionRow[]): OptionSection[] {
       left: var(--ap-left, 0);
       z-index: var(--z-panel, 300);
       width: var(--ap-width, min(320px, calc(100vw - 32px)));
-      max-height: var(--ap-max-height, calc(100vh - 32px));
+      max-height: var(--ap-max-height, calc(100dvh - 32px));
       visibility: hidden;
       overflow-y: auto;
       display: flex;

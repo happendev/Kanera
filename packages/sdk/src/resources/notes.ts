@@ -88,8 +88,4 @@ export class Notes {
   ): Promise<Attachment> {
     return this.ctx.http.upload<Attachment>(`/api/v1/notes/${noteId}/attachments`, file, options);
   }
-
-  deleteAttachment(noteId: Uuid, attachmentId: Uuid, options: CallOptions = {}): Promise<void> {
-    return this.ctx.http.delete<void>(`/api/v1/notes/${noteId}/attachments/${attachmentId}`, options);
-  }
 }

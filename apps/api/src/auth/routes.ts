@@ -28,6 +28,7 @@ import { clientIpForRequest } from "../lib/client-ip.js";
 import { AppError, badRequest, conflict, forbidden, tooManyRequests, unauthorized } from "../lib/errors.js";
 import { assertOrgMemberLimit, assertSeatPoolAvailable } from "../lib/tier-limits.js";
 import { storageKeyFromMediaUrl, unsignedMediaUrl, withSignedMedia } from "../lib/media-keys.js";
+import { invalidateUserDisplayCache } from "../lib/user-display-cache.js";
 import { applyRateLimitHeaders, FixedWindowRateLimiter, type RateLimitPolicy } from "../lib/rate-limit.js";
 import { sendHostedBillingEmail } from "../lib/billing-emails.js";
 import { accountLocale, requestLocale } from "../lib/i18n/request-locale.js";
@@ -104,6 +105,7 @@ async function bootstrapOrganisationAfterFullDeletion(userId: string): Promise<{
 }
 
 async function emitProfileUpdated(userId: string, clientId: string, displayName: string, avatarUrl: string | null) {
+  invalidateUserDisplayCache(userId);
   const payload = { userId, displayName, avatarUrl };
   const memberWorkspaces = await db
     .select({ workspaceId: workspaceMembers.workspaceId, clientId: workspaces.clientId })
@@ -149,6 +151,7 @@ const REFRESH_FAILURE_WINDOW_MS = 60_000;
 const PASSWORD_RESET_RECIPIENT_LIMIT = 3;
 const PASSWORD_RESET_RECIPIENT_WINDOW_MS = 60 * 60_000;
 const TURNSTILE_SITEVERIFY_URL = "https://challenges.cloudflare.com/turnstile/v0/siteverify";
+const TURNSTILE_TIMEOUT_MS = 10_000;
 
 function normalizeTimezone(value: string | undefined): string {
   if (!value) return "UTC";
@@ -257,7 +260,12 @@ export async function authRoutes(app: FastifyInstance) {
       response: token,
       remoteip: clientIpForRequest(req),
     });
-    const response = await fetch(TURNSTILE_SITEVERIFY_URL, { method: "POST", body: form });
+    // Bounded so a slow Cloudflare response cannot pin signup and password-reset requests open.
+    const response = await fetch(TURNSTILE_SITEVERIFY_URL, { method: "POST", body: form, signal: AbortSignal.timeout(TURNSTILE_TIMEOUT_MS) })
+      .catch((err: unknown) => {
+        req.log.warn({ err }, "turnstile verification request failed");
+        throw badRequest("security challenge failed");
+      });
     if (!response.ok) {
       req.log.warn({ status: response.status }, "turnstile verification request failed");
       throw badRequest("security challenge failed");
@@ -565,7 +573,7 @@ export async function authRoutes(app: FastifyInstance) {
   // Organisation-enforced enrollment runs after password verification but before any access or refresh
   // token exists. The purpose-bound challenge is the only authority these three endpoints accept.
   app.post("/auth/mfa/required/enroll", { preHandler: authRateLimit("mfa-enroll") }, async (req) => {
-    const body = dto.adminMfaEnrollmentStartBody.parse(req.body);
+    const body = dto.mfaChallengeTokenBody.parse(req.body);
     const challenge = await userMfaChallenge(body.challengeToken, "enroll");
     const [user] = await db.select({ email: users.email }).from(users).where(eq(users.id, challenge.id)).limit(1);
     const active = await resolveActiveOrganisation(challenge.id, challenge.clientId);
@@ -575,7 +583,7 @@ export async function authRoutes(app: FastifyInstance) {
   });
 
   app.post("/auth/mfa/required/enroll/confirm", { preHandler: authRateLimit("mfa-enroll") }, async (req) => {
-    const body = dto.adminMfaEnrollmentConfirmBody.parse(req.body);
+    const body = dto.mfaChallengeBody.parse(req.body);
     const challenge = await userMfaChallenge(body.challengeToken, "enroll");
     const credential = await getMfaCredential(challenge);
     if (!credential || credential.enabledAt || !(await verifyMfaCode(credential, body.code, false))) throw unauthorized("invalid verification code");
@@ -585,7 +593,7 @@ export async function authRoutes(app: FastifyInstance) {
   });
 
   app.post("/auth/mfa/required/enroll/acknowledge", { preHandler: authRateLimit("mfa-enroll") }, async (req, reply) => {
-    const body = dto.adminMfaEnrollmentStartBody.parse(req.body);
+    const body = dto.mfaChallengeTokenBody.parse(req.body);
     const challenge = await userMfaChallenge(body.challengeToken, "enroll");
     const credential = await getMfaCredential(challenge);
     if (!credential?.enabledAt) throw unauthorized("enrollment incomplete");
@@ -614,7 +622,8 @@ export async function authRoutes(app: FastifyInstance) {
     return { secret: result.secret, otpauthUri: result.otpauthUri };
   });
 
-  app.post("/auth/mfa/enroll/confirm", { preHandler: app.authenticate }, async (req) => {
+  // Throttled like enrollment: confirming guesses a six-digit code against the pending secret.
+  app.post("/auth/mfa/enroll/confirm", { preHandler: [app.authenticate, authRateLimit("mfa")] }, async (req) => {
     const body = dto.mfaEnrollmentConfirmBody.parse(req.body);
     const credential = await getMfaCredential({ kind: "user", id: req.auth.sub });
     if (!credential || credential.enabledAt || !(await verifyMfaCode(credential, body.code, false))) throw badRequest("invalid verification code");
@@ -769,13 +778,20 @@ export async function authRoutes(app: FastifyInstance) {
     if (body.theme !== undefined) updates.theme = body.theme;
     if (body.accent !== undefined) updates.accent = body.accent;
     if (body.locale !== undefined) updates.locale = body.locale;
+    let homeClientId: string | null = null;
     if (Object.keys(updates).length > 0) {
-      await db
+      const [updated] = await db
         .update(users)
         .set({ ...updates, updatedAt: new Date() })
-        .where(eq(users.id, req.auth.sub));
+        .where(eq(users.id, req.auth.sub))
+        .returning({ homeClientId: users.clientId });
+      homeClientId = updated?.homeClientId ?? null;
     }
     const me = await meResponseFor(req.auth.sub, req.auth.cid);
+    // Collaborators render the name from their own copy of the user, like an avatar change.
+    if (body.displayName !== undefined && homeClientId) {
+      await emitProfileUpdated(req.auth.sub, homeClientId, me.displayName, me.avatarUrl);
+    }
     // Appearance is account-scoped, so the user's other devices have to follow the change rather
     // than wait for their next session load. User-scoped on purpose — see the event contract.
     if (body.theme !== undefined || body.accent !== undefined) {
@@ -915,7 +931,9 @@ export async function authRoutes(app: FastifyInstance) {
     return { ok: true };
   });
 
-  app.post("/auth/change-password", { preHandler: app.authenticate }, async (req) => {
+  // Throttled because a stolen session could otherwise guess the current password (or step-up
+  // code) here without limit, each guess costing an Argon2id verification.
+  app.post("/auth/change-password", { preHandler: [app.authenticate, authRateLimit("change-password")] }, async (req) => {
     const body = dto.changePasswordBody.parse(req.body);
     const [row] = await db
       .select({ id: users.id, passwordHash: users.passwordHash })
@@ -932,10 +950,13 @@ export async function authRoutes(app: FastifyInstance) {
       await assertStepUp(row.id, body);
     }
 
+    // Hash before the transaction: Argon2id is deliberately slow and must not hold a pooled
+    // connection and row locks while it runs.
+    const passwordHash = await hashPassword(body.newPassword);
     await db.transaction(async (tx) => {
       await tx
         .update(users)
-        .set({ passwordHash: await hashPassword(body.newPassword), updatedAt: new Date() })
+        .set({ passwordHash, updatedAt: new Date() })
         .where(eq(users.id, row.id));
       await tx.update(refreshTokens).set({ revokedAt: new Date() }).where(eq(refreshTokens.userId, row.id));
     });
@@ -983,24 +1004,30 @@ export async function authRoutes(app: FastifyInstance) {
   app.post("/auth/reset-password", { preHandler: authRateLimit("reset-password") }, async (req) => {
     const body = dto.resetPasswordBody.parse(req.body);
     const tokenHash = hashOpaqueToken(body.token);
+    const resetIsLive = and(
+      eq(passwordResetTokens.tokenHash, tokenHash),
+      isNull(passwordResetTokens.usedAt),
+      gt(passwordResetTokens.expiresAt, new Date()),
+    );
+
+    // Argon2id is deliberately slow, so it runs outside the transaction instead of holding a pooled
+    // connection and the token row lock. The cheap read first keeps a bad token from costing a hash;
+    // the conditional UPDATE below still decides which request consumes the token.
+    const [candidate] = await db.select({ id: passwordResetTokens.id }).from(passwordResetTokens).where(resetIsLive).limit(1);
+    if (!candidate) throw unauthorized("invalid reset token");
+    const passwordHash = await hashPassword(body.password);
 
     const userId = await db.transaction(async (tx) => {
       const [reset] = await tx
         .update(passwordResetTokens)
         .set({ usedAt: new Date() })
-        .where(
-          and(
-            eq(passwordResetTokens.tokenHash, tokenHash),
-            isNull(passwordResetTokens.usedAt),
-            gt(passwordResetTokens.expiresAt, new Date()),
-          ),
-        )
+        .where(resetIsLive)
         .returning();
       if (!reset) throw unauthorized("invalid reset token");
 
       await tx
         .update(users)
-        .set({ passwordHash: await hashPassword(body.password), updatedAt: new Date() })
+        .set({ passwordHash, updatedAt: new Date() })
         .where(eq(users.id, reset.userId));
       await tx.update(refreshTokens).set({ revokedAt: new Date() }).where(eq(refreshTokens.userId, reset.userId));
       return reset.userId;

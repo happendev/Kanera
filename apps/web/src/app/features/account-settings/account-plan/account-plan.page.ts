@@ -6,7 +6,8 @@ import { planUsageLevel, planUsagePercent, type PlanUsageLevel } from "@kanera/s
 import { ApiClient } from "../../../core/api/api.client";
 import { appLocale } from "../../../core/i18n/locale";
 import { formatDate } from "../../../shared/date-format";
-import { AccountSettingsPage } from "../account-settings.page";
+import { AccountSettingsContext } from "../account-settings.context";
+import { AccountPlanSettingsService } from "./account-plan-settings.service";
 
 const METER_LABELS: Record<PlanUsageMeterKey, { label: string; icon: string }> = {
   boards: { label: $localize`:Plan usage meter label:Boards`, icon: "layout-board" },
@@ -32,11 +33,13 @@ type MeterView = {
   selector: "k-account-settings-plan",
   standalone: true,
   imports: [RouterLink],
+  providers: [AccountPlanSettingsService],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: "./account-plan.page.html",
 })
 export class AccountSettingsPlanPage implements OnInit {
-  protected readonly settings = inject(AccountSettingsPage);
+  private readonly ctx = inject(AccountSettingsContext);
+  readonly settings = inject(AccountPlanSettingsService);
   private readonly api = inject(ApiClient);
   protected readonly trialEndLabel = computed(() => formatDate(this.settings.trialEndsAt(), "medium"));
   // The Free plan is always $0 in USD; only the number formatting follows the interface language.
@@ -78,11 +81,12 @@ export class AccountSettingsPlanPage implements OnInit {
   protected readonly seatsFull = computed(() => this.meters().some((meter) => meter.key === "seats" && meter.level === "limit"));
 
   constructor() {
-    this.settings.selectedTab.set("account-plan");
+    this.ctx.selectedTab.set("account-plan");
   }
 
   ngOnInit(): void {
     this.settings.trackPricingViewed();
+    void this.settings.handleSeatPaymentReturn();
     void this.loadPlanUsage();
   }
 

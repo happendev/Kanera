@@ -111,9 +111,16 @@ export function resolveClientIp(input: {
   fallbackIp: string;
 }) {
   const cfConnectingIp = normalizeIp(firstHeaderValue(input.headers["cf-connecting-ip"]));
-  // CF-Connecting-IP is only trustworthy when the immediate peer is Cloudflare;
-  // otherwise a client could spoof someone else's IP and dodge the rate bucket.
-  if (cfConnectingIp && parseIp(cfConnectingIp) && isCloudflarePeer(input.remoteAddress)) {
+  // CF-Connecting-IP is only trustworthy when the request came from Cloudflare; otherwise a client
+  // could spoof someone else's IP and dodge the rate bucket. Cloudflare is either the socket peer
+  // or, behind our own proxies (Cloudflare -> Traefik -> Node under Dokploy), the address those
+  // trusted proxies vouch for. Without the second case every visitor reaching one Cloudflare edge
+  // would share that edge's rate-limit bucket. It adds no trust of its own: a client who can forge
+  // the trusted-proxy result could already choose any address.
+  if (
+    cfConnectingIp && parseIp(cfConnectingIp)
+    && (isCloudflarePeer(input.remoteAddress) || isCloudflarePeer(input.fallbackIp))
+  ) {
     return cfConnectingIp;
   }
 

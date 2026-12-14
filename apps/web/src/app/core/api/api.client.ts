@@ -271,3 +271,12 @@ export class ApiError extends Error {
     super(`api ${status}`);
   }
 }
+
+/** The API's own message (already in the viewer's language), else the caller's fallback. */
+export function apiErrorMessage(error: unknown, fallback: string): string {
+  if (error instanceof ApiError) {
+    const message = (error.body as { message?: unknown } | null)?.message;
+    if (typeof message === "string" && message.trim()) return message;
+  }
+  return fallback;
+}

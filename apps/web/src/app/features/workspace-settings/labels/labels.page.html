@@ -13,7 +13,7 @@
           <input class="inline-name-input grow" [value]="settings.editingLabelName()" (input)="settings.editingLabelName.set($any($event.target).value)" [maxLength]="settings.labelNameMaxLength" (blur)="settings.saveLabelName(label.id)" (keydown.enter)="settings.saveLabelName(label.id)"
             (keydown.escape)="settings.cancelEditLabel()" autofocus />
           } @else {
-          <span (click)="settings.startEditLabel(label)" kTooltip="Click to rename" i18n-kTooltip class="grow" style="cursor:pointer">{{ label.name }}</span>
+          <span (click)="settings.startEditLabel(label)" role="button" tabindex="0" (keydown.enter)="settings.startEditLabel(label)" (keydown.space)="settings.startEditLabel(label); $event.preventDefault()" kTooltip="Click to rename" i18n-kTooltip class="grow" style="cursor:pointer">{{ label.name }}</span>
           }
           <div class="row-actions">
             <k-color-picker [value]="$any(label.color)" (valueChange)="settings.updateLabelColor(label.id, $event)" />

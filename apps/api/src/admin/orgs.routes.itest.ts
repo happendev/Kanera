@@ -3,7 +3,7 @@ import { insertTestUsers } from "../test/user-fixtures.js";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { and, eq } from "drizzle-orm";
-import { adminAuditLogs, boardMembers, boards, clientGuestSeats, clientMembers, clients, planActions, workspaces } from "@kanera/shared/schema";
+import { adminAuditLogs, automations, boardMembers, boards, clientGuestSeats, clientMembers, clients, directRealtimeOutbox, eventOutbox, planActions, workspaces } from "@kanera/shared/schema";
 import { db } from "../db.js";
 import { env } from "../env.js";
 import { buildAdminIntegrationServer, buildIntegrationServer } from "../test/integration.js";
@@ -173,6 +173,40 @@ void test("PATCH /admin/orgs/:id/plan restores resources recorded by a hosted do
   assert.equal(board!.archivedAt, null);
   assert.equal(member!.suspendedAt, null);
   assert.equal(await db.$count(planActions, eq(planActions.clientId, clientId)), 0);
+});
+
+void test("PATCH /admin/orgs/:id/plan publishes downgrade events only after the conversion commits", async () => {
+  const { clientId } = await signupOrg("Manual Downgrade Co", "manual-downgrade-owner@test.local");
+  await db.update(clients).set({ plan: "paid", billingStatus: "active" }).where(eq(clients.id, clientId));
+  const [workspace] = await db.insert(workspaces).values({ clientId, name: "Rules" }).returning();
+  const rules = [];
+  for (let i = 0; i <= env.HOSTED_FREE_MAX_ENABLED_AUTOMATIONS; i += 1) {
+    const [rule] = await db.insert(automations).values({ workspaceId: workspace!.id, enabled: true, position: String(i + 1), triggerType: "card_enters_list", createdAt: new Date(Date.UTC(2026, 0, 1 + i)) }).returning();
+    rules.push(rule!);
+  }
+  const disabledRule = rules.at(-1)!;
+
+  const adminApp = await buildAdminIntegrationServer();
+  await createAdmin("manual-downgrade-admin@test.local", "admin-password");
+  const { accessToken } = await loginAdmin(adminApp, "manual-downgrade-admin@test.local", "admin-password");
+  const previousMode = env.KANERA_DEPLOYMENT_MODE;
+  env.KANERA_DEPLOYMENT_MODE = "hosted";
+  try {
+    const response = await adminApp.inject({ method: "PATCH", url: `/admin/orgs/${clientId}/plan`, headers: adminAuthHeader(accessToken), payload: { plan: "free" } });
+    assert.equal(response.statusCode, 200, response.body);
+  } finally {
+    env.KANERA_DEPLOYMENT_MODE = previousMode;
+  }
+
+  // Published inside the open transaction, the event re-read the still-committed enabled rule.
+  const events = await db.select().from(eventOutbox).where(and(eq(eventOutbox.workspaceId, workspace!.id), eq(eventOutbox.eventType, "automation:updated")));
+  assert.equal(events.length, 1);
+  const payload = events[0]!.payload as { automation: { id: string; enabled: boolean } };
+  assert.equal(payload.automation.id, disabledRule.id);
+  assert.equal(payload.automation.enabled, false);
+  // Open sessions refresh /me and see the free plan's limits without reloading.
+  const announced = await db.select().from(directRealtimeOutbox).where(and(eq(directRealtimeOutbox.clientId, clientId), eq(directRealtimeOutbox.eventType, "client:entitlements:changed")));
+  assert.equal(announced.length, 1);
 });
 
 void test("DELETE /admin/orgs/:id is superadmin-only", async () => {

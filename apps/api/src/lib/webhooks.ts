@@ -22,6 +22,7 @@ import { env } from "../env.js";
 import { hasPaidPlanEntitlement } from "./entitlements.js";
 import { decryptSecret } from "./secrets.js";
 import { forEachConcurrent } from "./concurrent-delivery.js";
+import { deleteInBatches } from "./batch-delete.js";
 import { startSweepScheduler, type SweepScheduler } from "./sweep-scheduler.js";
 import { outboundHttpClient } from "./outbound-http.js";
 import { signWebhookPayload } from "./webhook-signing.js";
@@ -512,15 +513,12 @@ export async function cleanupWebhookDeliveries(log?: FastifyBaseLogger, now = ne
   const failedCutoff = new Date(now.getTime() - FAILED_RETENTION_MS);
   // Only terminal rows are eligible: queued and leased deliveries must survive cleanup so
   // delayed retries and crash recovery cannot silently lose customer events.
-  const deleted = await db
-    .delete(webhookDeliveries)
-    .where(or(
-      and(eq(webhookDeliveries.status, "success"), lt(webhookDeliveries.updatedAt, successCutoff)),
-      and(eq(webhookDeliveries.status, "failed"), lt(webhookDeliveries.updatedAt, failedCutoff)),
-    ))
-    .returning({ id: webhookDeliveries.id });
-  if (deleted.length > 0) log?.info({ deletedCount: deleted.length }, "purged old webhook delivery rows");
-  return deleted.length;
+  const deletedCount = await deleteInBatches(db, webhookDeliveries, webhookDeliveries.id, or(
+    and(eq(webhookDeliveries.status, "success"), lt(webhookDeliveries.updatedAt, successCutoff)),
+    and(eq(webhookDeliveries.status, "failed"), lt(webhookDeliveries.updatedAt, failedCutoff)),
+  ));
+  if (deletedCount > 0) log?.info({ deletedCount }, "purged old webhook delivery rows");
+  return deletedCount;
 }
 
 export function startWebhookDeliveryScheduler(options: { log?: FastifyBaseLogger; intervalMs?: number } = {}): SweepScheduler {

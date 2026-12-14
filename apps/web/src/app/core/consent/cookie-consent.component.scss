@@ -48,7 +48,7 @@ button.decision:hover:not(:disabled) { background: var(--surface-hover); }
 .consent-dialog {
   position: relative;
   width: min(560px, 100%);
-  max-height: calc(100vh - 32px);
+  max-height: calc(100dvh - 32px);
   overflow: auto;
   padding: 22px;
   border: 1px solid var(--border-strong);

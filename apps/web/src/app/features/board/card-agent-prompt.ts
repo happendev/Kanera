@@ -1,4 +1,5 @@
 import type { WireCardChecklist } from "@kanera/shared/events";
+import { byPosition } from "../../shared/position-sort";
 
 export interface CardAgentPromptInput {
   key: string;
@@ -47,8 +48,4 @@ export function buildCardAgentPrompt(input: CardAgentPromptInput): string {
   }
 
   return lines.join("\n");
-}
-
-function byPosition(a: { position: string }, b: { position: string }): number {
-  return Number(a.position) - Number(b.position);
 }

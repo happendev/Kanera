@@ -2,7 +2,7 @@ import type { ConnectedPosition, OverlayRef } from "@angular/cdk/overlay";
 import { Overlay } from "@angular/cdk/overlay";
 import { ComponentPortal } from "@angular/cdk/portal";
 import type { ComponentRef, OnDestroy } from "@angular/core";
-import { ChangeDetectionStrategy, Component, Directive, ElementRef, HostListener, effect, inject, input } from "@angular/core";
+import { ChangeDetectionStrategy, Component, Directive, ElementRef, effect, inject, input } from "@angular/core";
 import { TOUCH_ONLY_QUERY } from "../core/browser/input-modality";
 
 export type TooltipPosition = "top" | "right" | "bottom" | "left";
@@ -90,6 +90,13 @@ class TooltipContentComponent {
 @Directive({
   selector: "[kTooltip]",
   standalone: true,
+  host: {
+    "(mouseenter)": "onMouseEnter()",
+    "(mouseleave)": "onMouseLeave()",
+    "(focusin)": "onFocusIn()",
+    "(focusout)": "onFocusOut()",
+    "(click)": "onClick()",
+  },
 })
 export class TooltipDirective implements OnDestroy {
   private readonly overlay = inject(Overlay);
@@ -111,9 +118,11 @@ export class TooltipDirective implements OnDestroy {
   readonly kTooltipPosition = input<TooltipPosition>("top");
   readonly kTooltipDisabled = input(false);
   /**
-   * CSS selector for a descendant (or `:host` for the element itself) whose text may ellipse. When
-   * set, the tooltip shows only while that element is actually overflowing, so a full-name tooltip
-   * on every sidebar row costs nothing until a name is cut short.
+   * CSS selector for the element whose text may ellipse: a descendant, the host itself when it
+   * matches, or `:host`. When set, the tooltip shows only while a matching element is actually
+   * overflowing, so a full-name tooltip on every sidebar row costs nothing until a name is cut
+   * short. A selector list covers layouts that move the clamp between elements (a checklist row
+   * ellipses on its button with a mouse, but line-clamps its inner label on touch screens).
    */
   readonly kTooltipTruncationTarget = input<string | null>(null);
 
@@ -132,29 +141,24 @@ export class TooltipDirective implements OnDestroy {
     });
   }
 
-  @HostListener("mouseenter")
   onMouseEnter() {
     if (recentlyTouched() || touchOnly()) return;
     this.scheduleShow();
   }
 
-  @HostListener("mouseleave")
   onMouseLeave() {
     this.hide();
   }
 
-  @HostListener("focusin")
   onFocusIn() {
     if (recentlyTouched() || recentlyPressedWithMouse() || touchOnly()) return;
     this.show();
   }
 
-  @HostListener("focusout")
   onFocusOut() {
     this.hide();
   }
 
-  @HostListener("click")
   onClick() {
     this.hide();
   }
@@ -200,9 +204,13 @@ export class TooltipDirective implements OnDestroy {
     const selector = this.kTooltipTruncationTarget();
     if (!selector) return true;
     const host = this.elementRef.nativeElement;
-    const target = selector === ":host" ? host : host.querySelector<HTMLElement>(selector);
-    // A missing target means nothing can be cut short, so there is nothing the tooltip would add.
-    return !!target && target.scrollWidth > target.clientWidth + 1;
+    const targets = selector === ":host"
+      ? [host]
+      : [...(host.matches(selector) ? [host] : []), ...host.querySelectorAll<HTMLElement>(selector)];
+    // No target means nothing can be cut short, so there is nothing the tooltip would add. Height
+    // covers a multi-line clamp (-webkit-line-clamp), which cuts text off at the bottom rather than
+    // the side; a single-line ellipsis never overflows vertically.
+    return targets.some((target) => target.scrollWidth > target.clientWidth + 1 || target.scrollHeight > target.clientHeight + 1);
   }
 
   private show() {

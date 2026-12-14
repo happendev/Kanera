@@ -356,13 +356,18 @@
 </k-page-toolbar>
 }
 
+<!-- Rarely opened overlays load on first use rather than with the board. -->
 @if (mirrorCreateOpen()) {
 @if (state.board(); as board) {
+@defer (on immediate) {
 <k-mirror-create-dialog [sourceBoardId]="board.id" [sourceWorkspaceId]="board.workspaceId" [sourceLists]="state.visibleLists()" [mode]="mirrorCreateMode()" (created)="onMirrorCreated()" (dismissed)="mirrorCreateOpen.set(false)" />
 }
 }
+}
 @if (mirrorsDialogOpen()) {
+@defer (on immediate) {
 <k-board-mirrors-dialog [boardId]="boardId()" [refreshVersion]="mirrorRefreshVersion()" (mirrorCountChange)="mirrorCount.set($event)" (dismissed)="mirrorsDialogOpen.set(false)" />
+}
 }
 
 <k-toast [show]="!state.online() && !state.customFieldValuesComplete()" icon="cloud-off" message="Some custom fields are not cached. Their values and filters may be incomplete until you reconnect." i18n-message />
@@ -429,7 +434,7 @@
 <k-work-done-view scope="board" [boardId]="boardId()" [workspaceId]="state.board()?.workspaceId ?? null" [timeZonesByWorkspace]="workDoneTimeZones()" [lists]="state.visibleLists()" [selectedCardId]="openCardId()" [searchQuery]="searchQuery()" [filterLabelIds]="filterLabelIds()" [filterMemberIds]="filterMemberIds()" [filterListIds]="filterListIds()" [filterCfConditions]="filterCfConditions()" [eventTypeFilter]="workDoneEventType()" [layout]="workDoneLayout()" [refreshVersion]="workDoneRefreshVersion()" (cardOpened)="openCardDetail($event)" />
 }
 } @else {
-<k-board #listsEl [tooltip]="offlineTooltip()" (scrolled)="onListsScroll($event)" (backgroundClicked)="onListsBackgroundClick($event)" (cardDragStateChanged)="onCardDragStateChanged($event)" (edgeScrolledRight)="onEdgeScrolledRight()">
+<k-board #listsEl [tooltip]="offlineTooltip()" (backgroundClicked)="onListsBackgroundClick($event)" (cardDragStateChanged)="onCardDragStateChanged($event)" (edgeScrolledRight)="onEdgeScrolledRight()">
   @if (state.board() === null) {
   @for (_ of skeletonLists(); track $index) {
   <div class="skeleton-list">
@@ -488,8 +493,10 @@
 }
 
 @if (completedPanelOpen()) {
+@defer (on immediate) {
 <k-completed-cards-panel [boardId]="boardId()" [boardName]="state.board()?.name ?? null" [lists]="state.visibleLists()" [customFields]="state.customFields()" [cardLabels]="state.cardLabels()" [members]="state.members()" [canExport]="state.canEditRole()" (cardOpened)="onCompletedCardOpened($event)"
   (dismissed)="completedPanelOpen.set(false)" />
+}
 }
 
 @if (bulkMenuOpen()) {

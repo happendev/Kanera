@@ -429,7 +429,7 @@
 
 // The description editor renders unencapsulated, so reaching into its shell needs ::ng-deep (same
 // approach and reason as the card composer). Everywhere else that editor is a bordered field inside a
-// form; here it IS the page, so the panel is its frame: the border and the 60vh cap come off, and the
+// form; here it IS the page, so the panel is its frame: the border and the 60dvh cap come off, and the
 // writing area grows to fill the dock. Without the flex chain below, the editor stops at its 160px
 // minimum and leaves dead space that looks clickable but is not.
 .scratch-editor ::ng-deep {
@@ -444,7 +444,7 @@
   .de-host {
     flex: 1;
     min-height: 0;
-    // The default 60vh cap would leave the bottom of a tall dock unusable.
+    // The default 60dvh cap would leave the bottom of a tall dock unusable.
     max-height: none;
     // The text itself needs no correction — it is the gutter. The generous bottom padding is the
     // notepad's runway: clicking below the last line still lands in the document (see the ProseMirror

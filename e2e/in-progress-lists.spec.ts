@@ -1,3 +1,4 @@
+import { createCardApi } from "./support/helpers";
 import type { APIRequestContext, Locator, Page } from "@playwright/test";
 import { expect, test } from "./support/fixtures";
 import { expectBoardLoaded } from "./support/ui";
@@ -30,9 +31,7 @@ async function createWorkspace(api: APIRequestContext, name: string, boardName: 
 }
 
 async function createCard(api: APIRequestContext, ws: Workspace, list: string, title: string): Promise<string> {
-  const created = await api.post(`/api/boards/${ws.boardId}/lists/${ws.lists.get(list)}/cards`, { data: { title } });
-  expect(created.ok(), await created.text()).toBe(true);
-  return ((await created.json()) as { id: string }).id;
+  return (await createCardApi(api, ws.boardId, ws.lists.get(list)!, title)).id;
 }
 
 async function moveCard(api: APIRequestContext, ws: Workspace, cardId: string, list: string) {

@@ -9,7 +9,6 @@ import {
   cardChecklists,
   cardLabelAssignments,
   cardLabels,
-  cardSummaryView,
   cards,
   lists,
   users,
@@ -24,7 +23,8 @@ import { loadAccessibleBoards, type AccessibleBoard } from "../../lib/accessible
 import { loadAssignedChecklistItems } from "../../lib/assigned-checklist-items.js";
 import { eqAnyUuid } from "../../lib/sql-arrays.js";
 import { DUE_DATE_SLOT_RANK, type CardDueDateSlot } from "@kanera/shared/due-date-slots";
-import { cardAccessCondition, cardSummaryDueColumns, overdueChecklistItemSql, overdueSql, slotRankCaseSql } from "../../lib/card-due-sql.js";
+import { cardAccessCondition, cardDueColumns, overdueChecklistItemSql, overdueSql, slotRankCaseSql } from "../../lib/card-due-sql.js";
+import { hasOpenBlockerSql } from "../work/work-cards-query.js";
 import { addDays, isDueDateOverdue, localDateInTimezone } from "../../lib/due-date.js";
 import { activityCompletedPredicate, activityDayExpr } from "../../lib/work-done.js";
 import { getAutomationExecutionsRemaining } from "../../lib/tier-limits.js";
@@ -165,19 +165,18 @@ export async function loadHomeToday({ auth, query: rawQuery, log }: { auth: Auth
 
     const boardIds = accessibleBoards.map((board) => board.id);
     const boardsById = new Map(accessibleBoards.map((board) => [board.id, board]));
-    const overdue = overdueSql(cardSummaryDueColumns);
-    const cardAccess = cardAccessCondition(userId, accessibleBoards, cardSummaryDueColumns);
+    const overdue = overdueSql(cardDueColumns);
+    const cardAccess = cardAccessCondition(userId, accessibleBoards, cardDueColumns);
     const windowStart = trendWindowStartSql(timeZone);
 
     /**
-     * Active assigned cards, driven from `card_assignee`.
+     * Active assigned cards, driven from `card_assignee` directly against the base `card` table
+     * (never `card_summary_view`, whose lateral aggregates for comments/attachments/checklists/labels
+     * are unused by Home counts, horizon rows, or completion trends).
      *
-     * The drive order is load-bearing: `card_summary_view.assignee_ids` is produced by a lateral
-     * aggregate, so `$me = any(assignee_ids)` cannot use an index and Postgres would scan every
-     * card on every accessible board. Starting from `card_assignee` lets
-     * `card_assignees_user_card_idx (user_id, card_id)` bound the scan to the viewer's own rows
-     * before the view expands anything. This is the same drive order `/home/boards` uses, and it
-     * is why this endpoint needs no new index.
+     * The drive order is load-bearing: starting from `card_assignee` lets
+     * `card_assignees_user_card_idx (user_id, card_id)` bound the scan to the viewer's own rows before
+     * anything else joins. This is the same drive order `/home/boards` uses.
      *
      * `cardAccess` is technically redundant here — filtering to the viewer's own assignments is
      * strictly stronger than the assigned-items-only boundary — but it is kept as belt and braces:
@@ -187,60 +186,62 @@ export async function loadHomeToday({ auth, query: rawQuery, log }: { auth: Auth
     const activeAssignedCards = and(
       eq(cardAssignees.userId, userId),
       cardAccess,
-      isNull(cardSummaryDueColumns.archivedAt),
-      isNull(cardSummaryDueColumns.completedAt),
+      isNull(cards.archivedAt),
+      isNull(cards.completedAt),
       isNull(lists.archivedAt),
     );
 
     // A workspace with dependencies switched off has no blocked cards to count.
-    const blockedCountsSql = workspaceFeatureEnabledSql("dependencies", cardSummaryView.workspaceId);
+    const blockedCountsSql = workspaceFeatureEnabledSql("dependencies", cards.workspaceId);
+    const openBlockerSql = hasOpenBlockerSql(cards.id);
     const [cardCountRows, horizonCardRows, checklistItems, checklistCountRows, cardTrendRows] = await Promise.all([
       // Q1: every count in one pass of `count(*) filter`.
       db
         .select({
           assigned: sql<number>`count(*)::integer`,
           overdue: sql<number>`count(*) filter (where ${overdue})::integer`,
-          dueToday: sql<number>`count(*) filter (where not ${overdue} and ${cardSummaryDueColumns.dueDateLocalDate} = ${today})::integer`,
-          dueTomorrow: sql<number>`count(*) filter (where not ${overdue} and ${cardSummaryDueColumns.dueDateLocalDate} = ${tomorrow})::integer`,
-          dueLaterThisWeek: sql<number>`count(*) filter (where not ${overdue} and ${cardSummaryDueColumns.dueDateLocalDate} > ${tomorrow} and ${cardSummaryDueColumns.dueDateLocalDate} <= ${horizonEnd})::integer`,
-          // The view's open-blocker count, so home agrees with the board's Blocked filter. Overdue
-          // dates are all before the horizon, so the second count includes them.
-          blocked: sql<number>`count(*) filter (where ${cardSummaryView.blockedByCount} > 0 and ${blockedCountsSql})::integer`,
-          blockedDueWithin7Days: sql<number>`count(*) filter (where ${cardSummaryView.blockedByCount} > 0 and ${blockedCountsSql} and ${cardSummaryDueColumns.dueDateLocalDate} <= ${horizonEnd})::integer`,
+          dueToday: sql<number>`count(*) filter (where not ${overdue} and ${cards.dueDateLocalDate} = ${today})::integer`,
+          dueTomorrow: sql<number>`count(*) filter (where not ${overdue} and ${cards.dueDateLocalDate} = ${tomorrow})::integer`,
+          dueLaterThisWeek: sql<number>`count(*) filter (where not ${overdue} and ${cards.dueDateLocalDate} > ${tomorrow} and ${cards.dueDateLocalDate} <= ${horizonEnd})::integer`,
+          // The same open-blocker rule as the view's blocked_by_count, so home agrees with the board's
+          // Blocked filter, without the view's lateral fans. Overdue dates are all before the
+          // horizon, so the second count includes them.
+          blocked: sql<number>`count(*) filter (where ${openBlockerSql} and ${blockedCountsSql})::integer`,
+          blockedDueWithin7Days: sql<number>`count(*) filter (where ${openBlockerSql} and ${blockedCountsSql} and ${cards.dueDateLocalDate} <= ${horizonEnd})::integer`,
         })
         .from(cardAssignees)
-        .innerJoin(cardSummaryView, eq(cardSummaryView.id, cardAssignees.cardId))
-        .innerJoin(lists, eq(lists.id, cardSummaryView.listId))
+        .innerJoin(cards, eq(cards.id, cardAssignees.cardId))
+        .innerJoin(lists, eq(lists.id, cards.listId))
         .where(activeAssignedCards),
 
       // Q2: the card half of the agenda. Narrow projection on purpose — `toWireCardSummary` would
       // sign cover media and carry labels and custom-field values that a due list never renders.
       db
         .select({
-          id: cardSummaryView.id,
-          organisationKey: cardSummaryView.organisationKey,
-          cardKey: cardSummaryView.key,
-          title: cardSummaryView.title,
-          boardId: cardSummaryView.boardId,
-          listId: cardSummaryView.listId,
+          id: cards.id,
+          organisationKey: cards.organisationKey,
+          cardKey: cards.key,
+          title: cards.title,
+          boardId: cards.boardId,
+          listId: cards.listId,
           listName: lists.name,
-          dueDateLocalDate: cardSummaryView.dueDateLocalDate,
-          dueDateSlot: cardSummaryView.dueDateSlot,
-          dueDateTimezone: cardSummaryView.dueDateTimezone,
+          dueDateLocalDate: cards.dueDateLocalDate,
+          dueDateSlot: cards.dueDateSlot,
+          dueDateTimezone: cards.dueDateTimezone,
           // Reuse the same predicate that drove the counts so bucket assignment can never
           // re-derive overdue-ness slightly differently from the tile above it.
           isOverdue: sql<boolean>`${overdue}`,
         })
         .from(cardAssignees)
-        .innerJoin(cardSummaryView, eq(cardSummaryView.id, cardAssignees.cardId))
-        .innerJoin(lists, eq(lists.id, cardSummaryView.listId))
+        .innerJoin(cards, eq(cards.id, cardAssignees.cardId))
+        .innerJoin(lists, eq(lists.id, cards.listId))
         .where(and(
           activeAssignedCards,
           or(
             overdue,
             and(
-              gte(cardSummaryDueColumns.dueDateLocalDate, today),
-              lte(cardSummaryDueColumns.dueDateLocalDate, horizonEnd),
+              gte(cards.dueDateLocalDate, today),
+              lte(cards.dueDateLocalDate, horizonEnd),
             ),
           ),
         ))
@@ -249,9 +250,9 @@ export async function loadHomeToday({ auth, query: rawQuery, log }: { auth: Auth
         // since navigation order is not a column.
         .orderBy(
           sql`${overdue} desc`,
-          sql`${cardSummaryDueColumns.dueDateLocalDate} asc`,
-          sql`${slotRankCaseSql(cardSummaryDueColumns.dueDateSlot)} asc`,
-          sql`${cardSummaryView.id} asc`,
+          sql`${cards.dueDateLocalDate} asc`,
+          sql`${slotRankCaseSql(cards.dueDateSlot)} asc`,
+          sql`${cards.id} asc`,
         )
         .limit(HOME_HORIZON_LIMIT),
 
@@ -313,7 +314,7 @@ export async function loadHomeToday({ auth, query: rawQuery, log }: { auth: Auth
           count: sql<number>`count(*)::integer`,
         })
         .from(activityEvents)
-        .innerJoin(cardSummaryView, eq(cardSummaryView.id, activityEvents.entityId))
+        .innerJoin(cards, eq(cards.id, activityEvents.entityId))
         .where(and(
           eq(activityEvents.entityType, "card"),
           // My Cards history includes suppressed/coalesced rows and performs its own event
@@ -327,7 +328,7 @@ export async function loadHomeToday({ auth, query: rawQuery, log }: { auth: Auth
               eq(activityEvents.actorKind, "system"),
               sql`exists (
                 select 1 from card_assignee home_trend_assignee
-                where home_trend_assignee.card_id = ${cardSummaryView.id}
+                where home_trend_assignee.card_id = ${cards.id}
                   and home_trend_assignee.user_id = ${userId}
               )`,
             ),
@@ -336,7 +337,7 @@ export async function loadHomeToday({ auth, query: rawQuery, log }: { auth: Auth
           eqAnyUuid(activityEvents.boardId, boardIds),
           gte(activityEvents.createdAt, windowStart),
           // Historical completion credit ends when the card is archived, matching My Cards.
-          isNull(cardSummaryDueColumns.archivedAt),
+          isNull(cards.archivedAt),
           // Unlike Q1/Q2 this is NOT redundant: on a restricted board the viewer may have
           // completed a card they are no longer assigned to.
           cardAccess,

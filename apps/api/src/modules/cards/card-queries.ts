@@ -7,7 +7,7 @@ import { db } from "../../db.js";
 import { assignedCardVisibility, type assertBoardAccess, type assertCardAccess } from "../../lib/access.js";
 import { loadChecklistsForCard, loadChecklistsForCards } from "../../lib/checklist-rows.js";
 import { shapeAttachmentMedia } from "../../lib/attachment-media.js";
-import { signedAvatarUrl, signEmbeddedMediaUrls } from "../../lib/media-keys.js";
+import { signedAvatarUrl, signEmbeddedMediaUrls, boardMediaTenants } from "../../lib/media-keys.js";
 import { loadLinkedNotesForCard } from "../../lib/internal-links.js";
 import { toWireCard } from "../../lib/wire-card.js";
 import { attachmentRowBaseColumns } from "../../lib/attachment-rows.js";
@@ -99,7 +99,7 @@ export async function loadCardDetail({
   return {
     revision: String(card.detailRevision),
     // A start date is kept, unreported, while the workspace has the timeline switched off.
-    card: toWireCard(features.timeline ? card : { ...card, startDateLocalDate: null }, auth.cid),
+    card: toWireCard(features.timeline ? card : { ...card, startDateLocalDate: null }, boardMediaTenants(ctx.clientId, auth.cid)),
     customFieldValues,
     labelIds: labelAssignments.map((assignment) => assignment.labelId),
     assigneeIds: assignees.map((assignee) => assignee.userId),
@@ -201,9 +201,10 @@ export async function queryCardContent({
   const totalCountByCard = new Map<string, number>();
   const retainedCountByCard = new Map<string, number>();
   let retainedBodyBytes = 0;
+  const media = boardMediaTenants(ctx.clientId, auth.cid);
   for (const comment of commentRows) totalCountByCard.set(comment.cardId, comment.totalCount);
   for (const { totalCount: _totalCount, ...comment } of commentRows) {
-    const signedBody = signEmbeddedMediaUrls(comment.body, auth.cid) ?? comment.body;
+    const signedBody = signEmbeddedMediaUrls(comment.body, media) ?? comment.body;
     const bodyBytes = Buffer.byteLength(signedBody, "utf8");
     if (retainedBodyBytes + bodyBytes > CONTENT_QUERY_COMMENT_BODY_BUDGET_BYTES) continue;
     retainedBodyBytes += bodyBytes;
@@ -221,7 +222,7 @@ export async function queryCardContent({
   // an index, while comments and checklist content remain deterministically chronological.
   return {
     cards: selectedCards.map((card) => ({
-      card: toWireCard(card, auth.cid),
+      card: toWireCard(card, media),
       checklists: checklistsByCard.get(card.id) ?? [],
       comments: commentsByCard.get(card.id) ?? [],
     })),

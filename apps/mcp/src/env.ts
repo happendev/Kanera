@@ -17,9 +17,16 @@ const schema = z.object({
   PUBLIC_API_IP_RATE_LIMIT_PER_MINUTE: z.coerce.number().int().positive().default(60),
   PUBLIC_API_KEY_RATE_LIMIT_PER_MINUTE: z.coerce.number().int().positive().default(400),
   PUBLIC_API_RATE_LIMIT_WINDOW_MS: z.coerce.number().int().positive().default(60_000),
+  // Same values as the API's *_TRUST_PROXY settings: `true` trusts the whole X-Forwarded-For header
+  // (safe only when the outermost proxy replaces it), a number trusts that many proxy hops counted
+  // from the socket peer (safe when proxies append), anything else trusts none.
   MCP_TRUST_PROXY: z
-    .union([z.string(), z.boolean()])
-    .transform((value) => value === true || value === "true")
+    .union([z.string(), z.boolean(), z.number()])
+    .transform((value): boolean | number => {
+      if (value === true || value === "true") return true;
+      const hops = typeof value === "number" ? value : /^\d+$/u.test(String(value).trim()) ? Number(String(value).trim()) : 0;
+      return Number.isSafeInteger(hops) && hops > 0 && hops <= 16 ? hops : false;
+    })
     .default(false),
   MCP_REQUEST_TIMEOUT_MS: z.coerce.number().int().positive().default(30_000),
   MCP_HEADERS_TIMEOUT_MS: z.coerce.number().int().positive().default(10_000),

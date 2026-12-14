@@ -18,6 +18,7 @@ import { getOrgStorageUsage } from "../../lib/entitlements.js";
 import { getStorageForClient } from "../../lib/storage/index.js";
 import { buildIntegrationServer } from "../../test/integration.js";
 import { insertTestUsers } from "../../test/user-fixtures.js";
+import { signupOwner, textForm } from "../../test/api-fixtures.js";
 
 function auth(token: string) {
   return { authorization: `Bearer ${token}` };
@@ -34,19 +35,7 @@ function auth(token: string) {
 async function setup() {
   const app = await buildIntegrationServer();
 
-  const signup = await app.inject({
-    method: "POST",
-    url: "/auth/signup",
-    payload: {
-      orgName: "Acme Scratchpad",
-      email: "owner-scratchpad@example.com",
-      password: "Abc12345",
-      displayName: "Owner",
-    },
-  });
-  assert.equal(signup.statusCode, 200);
-  const { accessToken: ownerToken, user: owner } = signup
-    .json<{ accessToken: string; user: { id: string; clientId: string } }>();
+  const { accessToken: ownerToken, user: owner } = await signupOwner(app, { orgName: "Acme Scratchpad", email: "owner-scratchpad@example.com" });
 
   const [colleague] = await insertTestUsers(db, {
     clientId: owner.clientId,
@@ -83,12 +72,6 @@ async function listNotes(
   const response = await app.inject({ method: "GET", url: "/scratchpad/notes", headers: auth(token) });
   assert.equal(response.statusCode, 200);
   return response.json();
-}
-
-function textForm(fileName: string, body: string) {
-  const form = new FormData();
-  form.append("file", new Blob([body], { type: "text/plain" }), fileName);
-  return form;
 }
 
 async function directEvents(eventType: ServerEventName) {

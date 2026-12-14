@@ -24,7 +24,7 @@ export function cardCreateRoutes(app: FastifyInstance, options: { allowGlobalWor
     const { boardId, id: listId } = dto.uuidParams("boardId", "id").parse(req.params);
     const body = dto.createCardBody.parse(req.body);
     const prepared = await prepareCardCreate({ auth: req.auth, boardId, listId, body, allowGlobalWorkLayoutMoves: options.allowGlobalWorkLayoutMoves });
-    if (prepared.kind === "replayed") return reply.status(201).send(toWireCard(prepared.card, req.auth.cid));
+    if (prepared.kind === "replayed") return reply.status(201).send(toWireCard(prepared.card, prepared.media));
     const result = await createCard({ auth: req.auth, plan: prepared.plan });
     return reply.status(201).send(await emitCardCreate({ auth: req.auth, mailer: app.mailer, result }));
   });
@@ -55,7 +55,7 @@ export function cardCreateRoutes(app: FastifyInstance, options: { allowGlobalWor
 
     for (const source of targetCards) {
       const duplicated = await duplicateCardForBulk({ auth: req.auth, source, srcCtx: ctx, dstCtx, targetBoardId, listId: body.listId });
-      created.push(await emitCardDuplicate({ auth: req.auth, boardId: targetBoardId, duplicated }));
+      created.push(await emitCardDuplicate({ auth: req.auth, boardId: targetBoardId, boardClientId: dstCtx.clientId, duplicated }));
     }
 
     return reply.status(201).send({ duplicated: created.length, cards: created, skippedCardIds });
@@ -79,7 +79,7 @@ export function cardCreateRoutes(app: FastifyInstance, options: { allowGlobalWor
     const { targetListId, duplicated, rebalancedPositions } = await duplicateCard({ auth: req.auth, source, srcCtx, dstCtx, body });
 
     if (rebalancedPositions) await emitLaneRebalanced(targetBoardId, targetListId, rebalancedPositions);
-    const wireNewCard = await emitCardDuplicate({ auth: req.auth, boardId: targetBoardId, duplicated });
+    const wireNewCard = await emitCardDuplicate({ auth: req.auth, boardId: targetBoardId, boardClientId: dstCtx.clientId, duplicated });
 
     return reply.status(201).send(wireNewCard);
   });

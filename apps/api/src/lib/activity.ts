@@ -128,6 +128,44 @@ export async function recordActivity(tx: Tx, input: ActivityInput): Promise<Acti
   return activity!;
 }
 
+const ACTIVITY_INSERT_CHUNK_SIZE = 250;
+
+/**
+ * Chunked bulk insert counterpart to `recordActivity` for high-volume imports, avoiding hundreds
+ * of sequential per-card INSERT round trips inside a write transaction.
+ */
+export async function recordActivities(tx: Tx, inputs: ActivityInput[]): Promise<ActivityEvent[]> {
+  if (inputs.length === 0) return [];
+  const defaultAttribution = currentAttribution();
+  const inserted: ActivityEvent[] = [];
+  for (let offset = 0; offset < inputs.length; offset += ACTIVITY_INSERT_CHUNK_SIZE) {
+    const chunk = inputs.slice(offset, offset + ACTIVITY_INSERT_CHUNK_SIZE);
+    const rows = await tx.insert(activityEvents).values(chunk.map((input) => {
+      const attribution = input.actorKind === "system" ? SYSTEM_ATTRIBUTION : defaultAttribution;
+      return {
+        boardId: input.boardId,
+        clientId: input.clientId ?? null,
+        workspaceId: input.workspaceId,
+        actorId: input.actorId,
+        actorKind: attribution.actorKind,
+        apiKeyId: attribution.apiKeyId,
+        apiKeyName: attribution.apiKeyName,
+        supportSessionId: attribution.supportSessionId,
+        supportActorEmail: attribution.supportActorEmail,
+        agentGrantId: attribution.agentGrantId,
+        agentName: attribution.agentName,
+        entityType: input.entityType,
+        entityId: input.entityId,
+        action: input.action,
+        payload: input.payload ?? {},
+        feedVisible: input.feedVisible ?? true,
+      };
+    })).returning();
+    inserted.push(...rows);
+  }
+  return inserted;
+}
+
 export function toActivityFeedEvent(activity: ActivityEvent, actor: ActivityActor | null | undefined, clientId: string): ActivityFeedEvent {
   if (activity.actorKind === "system") {
     return {

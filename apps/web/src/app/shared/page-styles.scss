@@ -116,6 +116,12 @@
 // place. The section content is whatever the page renders after the strip, so it is addressed as
 // "everything that is not the header or the tabs" rather than by wrapping it in a new element.
 // 900px is deliberate: below it the column would take more than a quarter of the card.
+// Angular renders <router-outlet> as an empty element before the active tab component; keep it
+// out of layout flow so the routed tab stays the sole grid child in column 2.
+.settings-card > router-outlet {
+  display: none;
+}
+
 @media (min-width: 900px) {
   .settings-card {
     display: grid;
@@ -178,7 +184,7 @@
       }
     }
 
-    > :not(.settings-header):not(.settings-tabs) {
+    > :not(.settings-header):not(.settings-tabs):not(router-outlet) {
       grid-column: 2;
       min-width: 0;
     }

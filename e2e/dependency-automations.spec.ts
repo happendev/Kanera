@@ -1,24 +1,18 @@
+import { json } from "./support/helpers";
 import { randomUUID } from "node:crypto";
-import type { APIResponse } from "@playwright/test";
 import ports from "./ports.json";
-import { expect, test } from "./support/scenario";
-import { boardIdOf, expectBoardLoaded, expectCardTileMounted, openBoard, openCard } from "./support/ui";
-
-async function json<T>(response: APIResponse): Promise<T> {
-  expect(response.ok(), await response.text()).toBe(true);
-  return response.json() as Promise<T>;
-}
+import { expect, test } from "./support/fixtures";
+import { expectBoardLoaded, expectCardTileMounted, openBoard, openCard } from "./support/ui";
 
 // Real MCP -> public API -> outbox -> app API/worker -> browser. These checks catch a trigger
 // omitted from MCP schemas, repeated actions while already blocked, and missing cross-board fanout.
-test("MCP blocked and unblocked automations follow dependency boundaries live", async ({ page, signIn, apiAs, playwright, uniqueName }) => {
+test("MCP blocked and unblocked automations follow dependency boundaries live", async ({ testWorkspace, page, signIn, apiAs, playwright, uniqueName }) => {
+  const blockerBoardId = await testWorkspace.addBoard("E2E secondary board");
   await signIn(page, "amelia");
   const api = await apiAs("amelia");
-  const boardId = await boardIdOf(page, "E2E primary board");
-  const blockerBoardId = await boardIdOf(page, "E2E secondary board");
-  const meta = await (await api.get(`/api/boards/${boardId}?includeCards=false`)).json() as { board: { workspaceId: string }; lists: { id: string }[] };
-  const workspaceId = meta.board.workspaceId;
-  const listId = meta.lists[0]!.id;
+  const boardId = testWorkspace.boardId;
+  const workspaceId = testWorkspace.id;
+  const listId = testWorkspace.lists.get("Backlog")!;
   const response = await api.post(`/api/workspaces/${workspaceId}/api-keys`, { data: { name: uniqueName("Dep key").slice(0, 25), scope: "admin" } });
   expect(response.status(), await response.text()).toBe(201);
   const key = await response.json() as { id: string; secret: string };
@@ -55,7 +49,7 @@ test("MCP blocked and unblocked automations follow dependency boundaries live", 
 
     // Below 1400px card detail puts Activity behind a tab, which the checks below open.
     await page.setViewportSize({ width: 1280, height: 900 });
-    await openBoard(page, "E2E primary board");
+    await openBoard(page, testWorkspace.boardName);
     await expectCardTileMounted(page, title);
     const detail = await openCard(page, title);
     await detail.getByRole("button", { name: "Activity", exact: false }).click();
@@ -83,7 +77,7 @@ test("MCP blocked and unblocked automations follow dependency boundaries live", 
     await relation([first], true);
     await counts(3, 3);
     // A list-entry automation reopens the remaining blocker; dependency automations must chain.
-    const reopenListId = meta.lists[1]!.id;
+    const reopenListId = testWorkspace.lists.get("Wishlist")!;
     const reopenRule = await tool<{ id: string }>("automations.create", { workspaceId, enabled: true, triggerType: "card_enters_list", triggerListId: reopenListId, applyOnCreate: false, applyOnMove: true, actions: [{ type: "set_completion", config: { completed: false } }] });
     ruleIds.push(reopenRule.id);
     await tool("cards.move", { cardId: second, listId: reopenListId, anchor: { side: "before", id: null } });

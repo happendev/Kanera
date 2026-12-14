@@ -15,8 +15,13 @@ import { eqAnyUuid } from "../../lib/sql-arrays.js";
  * board is scheduled as the Timeline view shows it, so what the briefing says matches the chart.
  * Blockers are named only when they were loaded, which is only when the viewer can open them.
  */
-export async function scheduleAttention(auth: AuthClaims, limit: number, timeZone?: string): Promise<ScheduleAttentionResponse> {
-  const accessible = await loadAccessibleBoards(auth);
+export async function scheduleAttention(
+  auth: AuthClaims,
+  limit: number,
+  timeZone?: string,
+  preloadedAccessibleBoards?: Awaited<ReturnType<typeof loadAccessibleBoards>>,
+): Promise<ScheduleAttentionResponse> {
+  const accessible = preloadedAccessibleBoards ?? await loadAccessibleBoards(auth);
   const boardById = new Map(accessible.map((board) => [board.id, board]));
   if (accessible.length === 0) return { conflicts: [], critical: [], lateToStart: [], truncated: false };
   const assigned = await db.select({ id: cards.id, boardId: cards.boardId })

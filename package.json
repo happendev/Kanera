@@ -7,7 +7,7 @@
     "node": "^24.0.0"
   },
   "scripts": {
-    "predev": "pnpm i && node scripts/clear-dev-ports.mjs",
+    "predev": "node scripts/clear-dev-ports.mjs",
     "dev": "pnpm with:local-env concurrently -k -n api,worker,web -c blue,magenta,green \"pnpm --filter @kanera/api dev\" \"pnpm --filter @kanera/api dev:worker\" \"pnpm --filter @kanera/web start\"",
     "dev:mcp": "pnpm --filter @kanera/mcp dev",
     "cli": "pnpm --filter @kanera/cli dev --",
@@ -43,6 +43,7 @@
     "test:e2e": "bash scripts/test-e2e.sh",
     "test:mutation": "node scripts/mutation-test.mjs",
     "test:web:bundles": "playwright test --config benchmarks/web/bundle-loading.config.cjs",
+    "test:replica-alert": "node scripts/test-replica-alert.mjs",
     "test:analytics": "playwright test --config e2e/playwright.analytics.config.ts",
     "test:mcp:integration": "bash scripts/test-mcp-integration.sh",
     "test:api:integration": "bash scripts/test-api-integration.sh",
@@ -55,7 +56,7 @@
     "db:seed:hosted:local": "pnpm with:hosted-local-env pnpm db:seed",
     "db:seed:hosted-accounts": "pnpm with:hosted-local-env pnpm --filter @kanera/api db:seed:hosted-accounts",
     "perf:web:seed": "pnpm with:local-env pnpm --filter @kanera/api db:seed:web-performance",
-    "perf:web": "npx -y -p @playwright/test@1.65.2 sh -c 'NODE_PATH=\"$(dirname \"$(dirname \"$(command -v playwright)\")\")\" playwright test --config benchmarks/web/playwright.config.cjs'",
+    "perf:web": "playwright test --config benchmarks/web/playwright.config.cjs",
     "perf:api": "node benchmarks/api/load.mjs",
     "db:studio": "pnpm --filter @kanera/api db:studio",
     "email:preview": "pnpm --filter @kanera/api email:preview",

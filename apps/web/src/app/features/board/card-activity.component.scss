@@ -754,8 +754,8 @@ button.xs {
 
 .description-diff-modal {
   width: min(920px, 100%);
-  min-height: min(440px, calc(100vh - 40px));
-  max-height: min(760px, calc(100vh - 40px));
+  min-height: min(440px, calc(100dvh - 40px));
+  max-height: min(760px, calc(100dvh - 40px));
   display: flex;
   flex-direction: column;
   gap: 12px;
@@ -1042,8 +1042,8 @@ button.xs {
   }
 
   .description-diff-modal {
-    min-height: min(440px, calc(100vh - 20px));
-    max-height: calc(100vh - 20px);
+    min-height: min(440px, calc(100dvh - 20px));
+    max-height: calc(100dvh - 20px);
   }
 }
 

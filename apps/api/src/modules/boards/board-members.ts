@@ -11,6 +11,7 @@ import { enrichNotifications } from "../../lib/notifications.js";
 import { ensureGuestBoardCapacity, prunePaidGuestSeatIfBelowLimit } from "../../lib/paid-guest-seats.js";
 import { capturePremiumFeatureUsed } from "../../lib/product-analytics.js";
 import { assertGuestsAllowed, lockTenant } from "../../lib/tier-limits.js";
+import { invalidateRestrictedBoardMembersCache } from "../../realtime/broadcast.js";
 import { emitCardPriorityInvalidated, emitToBoard, emitToUser, emitToUserDurable, emitToWorkspace } from "../../realtime/emit.js";
 import { disconnectUserRealtimeSockets } from "../../realtime/io.js";
 import type { BoardAccessContext } from "./route-support.js";
@@ -129,6 +130,7 @@ export async function addBoardMember({
     return { member: row, hiddenWorkspaceMember };
   });
   if (!member) throw badRequest("user is already a board member");
+  invalidateRestrictedBoardMembersCache(id);
   return { user, member, hiddenWorkspaceMember };
 }
 
@@ -234,6 +236,7 @@ export async function updateBoardMember({
     action: "updated",
     payload: { userId, role: member!.role, prevRole: existing.role, assignedItemsOnly: member!.assignedItemsOnly, prevAssignedItemsOnly: existing.assignedItemsOnly },
   });
+  invalidateRestrictedBoardMembersCache(id);
   return { boardId: id, userId, existing, member: member! };
 }
 
@@ -350,6 +353,7 @@ export async function removeBoardMember({
       : [];
     return { ...participation, notificationIds, removedHiddenWorkspaceMember: removedHiddenWorkspaceMember.length > 0 };
   });
+  invalidateRestrictedBoardMembersCache(id);
   return { workspaceId: ctx.workspaceId, boardId: id, userId, cleanup };
 }
 

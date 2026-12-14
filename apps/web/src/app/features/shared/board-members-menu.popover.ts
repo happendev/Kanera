@@ -6,7 +6,8 @@ import type { ServerToClientEvents, WireBoardMemberUser } from "@kanera/shared/e
 import { icu } from "../../core/i18n/icu";
 import { appLocale } from "../../core/i18n/locale";
 import { UnsavedWorkService } from "../../core/browser/unsaved-work.service";
-import { ApiClient, ApiError } from "../../core/api/api.client";
+import { ApiClient } from "../../core/api/api.client";
+import { apiErrorBody, extractErrorMessage } from "../../core/api/api-error.util";
 import { AuthService } from "../../core/auth/auth.service";
 import { ToastService } from "../../shared/toast.service";
 import { SocketService, type AppSocket } from "../../core/realtime/socket.service";
@@ -87,12 +88,11 @@ class BoardMembersSnapshotCache {
 }
 
 function errorBody(error: unknown): { code?: string; limit?: string; current?: number; message?: string } | undefined {
-  return error instanceof ApiError ? error.body as { code?: string; limit?: string; current?: number; message?: string } | undefined : undefined;
+  return apiErrorBody<{ code?: string; limit?: string; current?: number; message?: string }>(error);
 }
 
 function errorMessage(error: unknown): string {
-  if (error instanceof ApiError) return errorBody(error)?.message ?? error.message;
-  return error instanceof Error ? error.message : $localize`Something went wrong.`;
+  return extractErrorMessage(error);
 }
 
 /** The hosted Free tier refuses invite creation once the team fills every seat (see assertOrgMemberLimit). */

@@ -3,13 +3,15 @@ import { ChangeDetectionStrategy, Component, inject, signal } from "@angular/cor
 import type { OnInit } from "@angular/core";
 import { API_KEY_NAME_MAX_LENGTH } from "@kanera/shared/dto/name-limits";
 import type { PersonalApiKeyScope } from "@kanera/shared/schema";
-import { ApiClient, ApiError } from "../../../core/api/api.client";
+import { ApiClient } from "../../../core/api/api.client";
+import { extractErrorMessage as extractApiError } from "../../../core/api/api-error.util";
+import { sortApiKeysByRecentUsage } from "../../../shared/api-key-sort.util";
 import { AuthService } from "../../../core/auth/auth.service";
 import { ConfirmService } from "../../../shared/confirm.service";
 import { AgentConnectCardComponent } from "../../../shared/agent-connect-card/agent-connect-card.component";
 import { DocsLinkComponent } from "../../../shared/docs-link.component";
 import { TooltipDirective } from "../../../shared/tooltip.directive";
-import { AccountSettingsPage } from "../account-settings.page";
+import { AccountSettingsContext } from "../account-settings.context";
 import { formatDateTime } from "../../../shared/date-format";
 import { copyToClipboard } from "../../../shared/clipboard";
 
@@ -41,16 +43,8 @@ interface OauthConnectionRow {
 
 const NEVER_USED = $localize`:Last-used date of a key that has never been used:Never`;
 
-function apiKeyUsageTime(value: string | Date | null): number {
-  if (!value) return Number.NEGATIVE_INFINITY;
-  const time = value instanceof Date ? value.getTime() : new Date(value).getTime();
-  return Number.isNaN(time) ? Number.NEGATIVE_INFINITY : time;
-}
-
 function sortPersonalApiKeys(keys: PersonalApiKeyRow[]): PersonalApiKeyRow[] {
-  return [...keys].sort((a, b) =>
-    apiKeyUsageTime(b.lastUsedAt) - apiKeyUsageTime(a.lastUsedAt)
-    || apiKeyUsageTime(b.createdAt) - apiKeyUsageTime(a.createdAt));
+  return sortApiKeysByRecentUsage(keys);
 }
 
 @Component({
@@ -65,7 +59,7 @@ export class AccountSettingsApiKeysPage implements OnInit {
   private readonly api = inject(ApiClient);
   private readonly auth = inject(AuthService);
   private readonly confirm = inject(ConfirmService);
-  protected readonly settings = inject(AccountSettingsPage);
+  protected readonly settings = inject(AccountSettingsContext);
 
   // Personal keys and agent connections exist on every plan. Limits follow the organisation that
   // owns each board; a Free organisation's lower limits are surfaced here so a throttled agent is not
@@ -79,7 +73,7 @@ export class AccountSettingsApiKeysPage implements OnInit {
   // Defaults to write so the create flow behaves exactly as before; read is the explicit opt-in
   // for credentials handed to unattended agents.
   protected readonly newPersonalKeyScope = signal<PersonalApiKeyScope>("write");
-  protected readonly revealedPersonalKeySecret = signal<string | null>(null);
+  protected readonly revealedPersonalKeySecret = this.settings.revealedPersonalKeySecret;
   protected readonly personalKeyError = signal<string | null>(null);
   protected readonly personalKeyBusy = signal(false);
   protected readonly apiKeyNameMaxLength = API_KEY_NAME_MAX_LENGTH;
@@ -156,11 +150,7 @@ export class AccountSettingsApiKeysPage implements OnInit {
 }
 
 function extractErrorMessage(err: unknown): string {
-  if (err instanceof ApiError) {
-    const message = (err.body as { message?: unknown } | null)?.message;
-    if (typeof message === "string" && message.trim()) return message;
-    return $localize`Unable to update personal API keys. Try again.`;
-  }
-  if (err instanceof Error) return err.message;
-  return $localize`Something went wrong.`;
+  return extractApiError(err, {
+    apiFallback: $localize`Unable to update personal API keys. Try again.`,
+  });
 }

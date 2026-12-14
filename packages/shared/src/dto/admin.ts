@@ -27,9 +27,7 @@ export const adminLoginBody = z.object({
 });
 export type AdminLoginBody = z.infer<typeof adminLoginBody>;
 
-export const adminMfaChallengeBody = z.object({ challengeToken: z.string().min(1), code: z.string().trim().min(6).max(32) });
-export const adminMfaEnrollmentStartBody = z.object({ challengeToken: z.string().min(1) });
-export const adminMfaEnrollmentConfirmBody = z.object({ challengeToken: z.string().min(1), code: z.string().trim().min(6).max(32) });
+// Admin MFA bodies reuse mfaChallengeBody / mfaChallengeTokenBody from ./auth.js.
 
 export const adminRoleEnum = z.enum(ADMIN_ROLES);
 

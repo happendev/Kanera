@@ -9,6 +9,8 @@ export const enUS: Partial<ErrorCatalog> = {
     "Billing cancellation could not be confirmed, so the organization was not deleted. Please try again.",
   "Board syncing requires Pro in both participating organisations.":
     "Board syncing requires Pro in both participating organizations.",
+  "GitHub App is shared with other organisations and can only be changed through the deployment environment":
+    "GitHub App is shared with other organizations and can only be changed through the deployment environment",
   "GitHub manifest state did not match this organisation":
     "GitHub manifest state did not match this organization",
   "MCP policy applies to hosted organisations only":

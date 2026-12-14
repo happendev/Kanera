@@ -1,0 +1,21 @@
+{
+  "$schema": "https://antigravity.google/schemas/v1/plugin.json",
+  "name": "kanera",
+  "displayName": "Kanera",
+  "version": "1.0.0",
+  "description": "Manage Kanera projects in Antigravity. Find assigned and overdue work, turn project briefs into cards and checklists, and report progress across boards.",
+  "author": {
+    "name": "Happen Software Limited",
+    "url": "https://www.happen.software"
+  },
+  "homepage": "https://www.kanera.app/docs/ai-mcp-antigravity",
+  "repository": "https://github.com/happendev/Kanera",
+  "license": "Elastic-2.0",
+  "logo": "assets/icon.png",
+  "keywords": ["kanera", "project-management", "kanban", "cards", "mcp"],
+  "suggestedPrompts": [
+    "Summarise recent changes across my Kanera projects and link to the relevant cards.",
+    "Find overdue Kanera cards assigned to me across all my projects.",
+    "Turn this project brief into Kanera cards with checklists, asking where to create them if needed."
+  ]
+}

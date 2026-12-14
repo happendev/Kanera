@@ -13,6 +13,7 @@ export interface Envelope {
     exitCode: number;
     retryable?: boolean;
     retryAfter?: string;
+    details?: unknown;
   };
 }
 

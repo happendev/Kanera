@@ -24,9 +24,9 @@ export class ImageLightboxService {
       backdropClass: "lb-cdk-backdrop",
       panelClass: "lb-cdk-panel",
       width: "100vw",
-      height: "100vh",
+      height: "100dvh",
       maxWidth: "100vw",
-      maxHeight: "100vh",
+      maxHeight: "100dvh",
       data,
     });
 

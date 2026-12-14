@@ -5,9 +5,37 @@ log() {
   printf '%s %s\n' "$(date -u '+%Y-%m-%dT%H:%M:%SZ')" "$*"
 }
 
+# The dump is staged here before upload. A container restart keeps its filesystem, so an interrupted
+# run must not leave a full (encrypted) dump behind: remove this run's directory on exit, and any
+# left by a run that was killed outright before it could clean up.
+TMP_PREFIX="${TMPDIR:-/tmp}/kanera-backup."
+tmp_dir=""
+
+remove_tmp_dir() {
+  if [ -n "$tmp_dir" ]; then
+    rm -rf "$tmp_dir"
+    tmp_dir=""
+  fi
+}
+
+rm -rf "$TMP_PREFIX"*
+trap remove_tmp_dir EXIT
+# This script is the container's PID 1, which ignores signals it has no handler for. `docker stop`
+# sends SIGINT (the postgres base image's STOPSIGNAL); handle TERM too for other supervisors. Exiting
+# runs the EXIT trap, so a stop cleans up instead of waiting out the grace period for SIGKILL.
+trap 'exit 143' TERM
+trap 'exit 130' INT
+
+# Bash defers traps until a foreground command returns, so sleep in the background and wait on it:
+# `wait` returns as soon as a signal arrives.
+interruptible_sleep() {
+  sleep "$1" &
+  wait "$!"
+}
+
 sleep_forever() {
   while :; do
-    sleep 86400
+    interruptible_sleep 86400
   done
 }
 
@@ -94,15 +122,17 @@ seconds_until_next_run() {
 }
 
 run_backup() {
+  tmp_dir="$(mktemp -d "${TMP_PREFIX}XXXXXX")"
+  status=0
+  backup_to "$tmp_dir" || status=$?
+  remove_tmp_dir
+  return "$status"
+}
+
+backup_to() {
   timestamp="$(date -u '+%Y-%m-%d-%H%M')"
   object_key="${DB_BACKUP_S3_PREFIX%/}/kanera-${timestamp}.sql.gz.gpg"
-  tmp_dir="$(mktemp -d)"
-  dump_path="$tmp_dir/kanera-${timestamp}.sql.gz.gpg"
-
-  cleanup() {
-    rm -rf "$tmp_dir"
-  }
-  trap cleanup RETURN
+  dump_path="$1/kanera-${timestamp}.sql.gz.gpg"
 
   log "starting full postgres backup: s3://${DB_BACKUP_S3_BUCKET}/${object_key}"
   # This is intentionally a full logical dump every run, not an incremental backup.
@@ -187,7 +217,7 @@ fi
 while :; do
   delay="$(seconds_until_next_run)"
   log "next full postgres backup in ${delay}s"
-  sleep "$delay"
+  interruptible_sleep "$delay"
   if ! run_backup; then
     log "full postgres backup failed"
   fi

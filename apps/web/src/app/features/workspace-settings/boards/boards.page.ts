@@ -8,18 +8,21 @@ import { ColorPickerComponent } from "../../../shared/color-picker.component";
 import { IconPickerComponent } from "../../../shared/icon-picker.component";
 import { BoardIconComponent } from "../../../shared/board-icon.component";
 import { BoardTileSummaryComponent } from "../../../shared/board-tile-summary.component";
-import { WorkspaceSettingsPage } from "../workspace-settings.page";
+import { WorkspaceSettingsContext } from "../workspace-settings.context";
+import { BoardsSettingsService } from "./boards-settings.service";
 
 @Component({
   selector: "k-workspace-settings-boards",
   standalone: true,
   imports: [EmptyStateComponent, BoardIconComponent, BoardMembersMenu, BoardTileSummaryComponent, CdkDrag, CdkDragHandle, CdkDropList, ColorPickerComponent, DocsLinkComponent, IconPickerComponent, TooltipDirective],
   changeDetection: ChangeDetectionStrategy.OnPush,
+  providers: [BoardsSettingsService],
   templateUrl: "./boards.page.html",
   styleUrl: "./boards.page.scss",
 })
 export class WorkspaceSettingsBoardsPage {
-  protected readonly settings = inject(WorkspaceSettingsPage);
+  private readonly ctx = inject(WorkspaceSettingsContext);
+  readonly settings = inject(BoardsSettingsService);
   protected readonly boardSections = computed(() => {
     const boards = this.settings.boardList();
     const boardsByGroup = new Map<string | null, typeof boards>();
@@ -40,6 +43,6 @@ export class WorkspaceSettingsBoardsPage {
   });
 
   constructor() {
-    this.settings.selectedTab.set("boards");
+    this.ctx.selectedTab.set("boards");
   }
 }

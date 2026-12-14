@@ -32,7 +32,7 @@
             <input class="inline-name-input grow" [value]="settings.editingFieldName()" (input)="settings.editingFieldName.set($any($event.target).value)" [maxLength]="settings.workspaceEntityNameMaxLength" (blur)="settings.saveFieldName(field.id)" (keydown.enter)="settings.saveFieldName(field.id)"
               (keydown.escape)="settings.cancelEditField()" autofocus />
             } @else {
-            <span (click)="settings.startEditField(field)" kTooltip="Click to rename" i18n-kTooltip class="grow" style="cursor:pointer">{{ field.name }}</span>
+            <span (click)="settings.startEditField(field)" role="button" tabindex="0" (keydown.enter)="settings.startEditField(field)" (keydown.space)="settings.startEditField(field); $event.preventDefault()" kTooltip="Click to rename" i18n-kTooltip class="grow" style="cursor:pointer">{{ field.name }}</span>
             }
             <span class="field-type-badge">{{ fieldTypeLabel(field.type) }}</span>
             @if ((field.type === 'select' || field.type === 'user') && field.allowMultiple) {

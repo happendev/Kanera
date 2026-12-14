@@ -56,12 +56,11 @@ async function readResource(apiKey: string, publicApiUrl: string, uri: string) {
 }
 
 function parseToolText<T>(result: CallToolResult): T {
-  if (result.structuredContent && "result" in result.structuredContent) return result.structuredContent.result as T;
-  if (result.structuredContent) {
-    const keys = Object.keys(result.structuredContent);
-    return (keys.length === 1 && "items" in result.structuredContent
-      ? result.structuredContent.items
-      : result.structuredContent) as T;
+  const structured = result.structuredContent as Record<string, unknown> | undefined;
+  if (structured && "result" in structured) return structured.result as T;
+  if (structured) {
+    const keys = Object.keys(structured);
+    return (keys.length === 1 && "items" in structured ? structured.items : structured) as T;
   }
   const item = result.content[0];
   assert.equal(item?.type, "text");

@@ -5,9 +5,8 @@
 // - packages/shared ignoreExportsUsedInFile: every DTO schema is exported as the public contract
 //   even when the package itself only consumes it in-file.
 // - ignoreDependencies: concurrently and pino-pretty are used from scripts/log transports by name;
-//   @fontsource-variable/inter is loaded via angular.json; @tiptap/extension-link is pulled in by the
-//   editor bundle; the CLI bundles the MCP server, which imports @kanera/shared at runtime; the MCP
-//   itest imports fastify types from the API's dependency graph.
+//   @fontsource-variable/inter is loaded via angular.json; the CLI bundles the MCP server, which imports
+//   @kanera/shared at runtime; the MCP itest imports fastify types from the API's dependency graph.
 {
   "$schema": "https://unpkg.com/knip@6/schema.json",
   "ignoreExportsUsedInFile": false,
@@ -65,8 +64,7 @@
         "scripts/*.mjs"
       ],
       "ignoreDependencies": [
-        "@fontsource-variable/inter",
-        "@tiptap/extension-link"
+        "@fontsource-variable/inter"
       ]
     },
     "apps/admin-web": {

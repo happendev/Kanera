@@ -3,9 +3,8 @@ import { boards, cardAttachments, cardChecklistItems, cardChecklists, cards, com
 import { and, desc, eq, notLike, type SQL } from "drizzle-orm";
 import type { FastifyInstance } from "fastify";
 import { db } from "../../db.js";
-import { assertWorkspaceAccess } from "../../lib/access.js";
 import { badRequest, notFound } from "../../lib/errors.js";
-import { assertExternalLinkWriteAccess, upsertExternalLink } from "../../lib/external-links.js";
+import { assertExternalLinkReadAccess, assertExternalLinkWriteAccess, upsertExternalLink } from "../../lib/external-links.js";
 
 async function assertEntityBelongsToWorkspace(
   workspaceId: string,
@@ -79,9 +78,11 @@ export async function externalLinkRoutes(app: FastifyInstance) {
   app.get("/workspaces/:id/external-links", async (req): Promise<dto.ExternalLinkRow[]> => {
     const { id: workspaceId } = dto.uuidParams("id").parse(req.params);
     const query = dto.listExternalLinksQuery.parse(req.query ?? {});
-    await assertWorkspaceAccess(req.auth, workspaceId);
+    await assertExternalLinkReadAccess(req.auth, workspaceId);
 
-    const conditions: SQL[] = [eq(externalLinks.workspaceId, workspaceId)];
+    // Mirror links are worker-owned provenance that can name cards on boards (and organisations)
+    // the caller cannot see. They stay hidden here exactly as the write routes refuse them.
+    const conditions: SQL[] = [eq(externalLinks.workspaceId, workspaceId), notLike(externalLinks.provider, "mirror:%")];
     if (query.provider !== undefined) conditions.push(eq(externalLinks.provider, query.provider));
     if (query.externalType !== undefined) conditions.push(eq(externalLinks.externalType, query.externalType));
     if (query.externalId !== undefined) conditions.push(eq(externalLinks.externalId, query.externalId));
@@ -98,11 +99,11 @@ export async function externalLinkRoutes(app: FastifyInstance) {
 
   app.get("/workspaces/:workspaceId/external-links/:linkId", async (req): Promise<dto.ExternalLinkRow> => {
     const { workspaceId, linkId } = dto.uuidParams("workspaceId", "linkId").parse(req.params);
-    await assertWorkspaceAccess(req.auth, workspaceId);
+    await assertExternalLinkReadAccess(req.auth, workspaceId);
     const [row] = await db
       .select()
       .from(externalLinks)
-      .where(and(eq(externalLinks.id, linkId), eq(externalLinks.workspaceId, workspaceId)))
+      .where(and(eq(externalLinks.id, linkId), eq(externalLinks.workspaceId, workspaceId), notLike(externalLinks.provider, "mirror:%")))
       .limit(1);
     if (!row) throw notFound("external link not found");
     return row;

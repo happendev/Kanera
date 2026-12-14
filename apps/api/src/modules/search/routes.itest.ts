@@ -7,6 +7,7 @@ import {
   boards,
   cardAttachments,
   cards,
+  clientMembers,
   clients,
   comments,
   lists,
@@ -14,7 +15,7 @@ import {
   workspaceMembers,
   workspaces,
 } from "@kanera/shared/schema";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { db } from "../../db.js";
@@ -129,6 +130,33 @@ void test("global search covers every workspace board and respects note ownershi
   const noteTitles = body.notes.map((n) => n.title).sort();
   // Team note is visible; another user's personal note is excluded.
   assert.deepEqual(noteTitles, ["Synergy team note"]);
+});
+
+void test("workspace notes stay hidden once the organisation membership or organisation is inactive", async () => {
+  const app = await buildIntegrationServer();
+  const { client, userA } = await seed();
+  const [otherOrg] = await db.insert(clients).values({ name: "Elsewhere" }).returning();
+  await db.insert(clientMembers).values({ clientId: otherOrg!.id, userId: userA.id, clientRole: "member" });
+  const noteTitles = async (cid: string) => {
+    const token = app.jwt.sign({ sub: userA.id, cid, role: "member" });
+    const res = await app.inject({ method: "GET", url: "/search?q=synergy&types=note", headers: { authorization: `Bearer ${token}` } });
+    assert.equal(res.statusCode, 200, res.body);
+    return res.json<WireSearchResults>().notes.map((n) => n.title);
+  };
+
+  assert.deepEqual(await noteTitles(client.id), ["Synergy team note"]);
+  // Another active organisation does not carry this organisation's workspace notes with it.
+  assert.deepEqual(await noteTitles(otherOrg!.id), []);
+
+  // A retained workspace_members row must not outlive the organisation membership.
+  await db.update(clientMembers).set({ removedAt: new Date() })
+    .where(and(eq(clientMembers.clientId, client.id), eq(clientMembers.userId, userA.id)));
+  assert.deepEqual(await noteTitles(otherOrg!.id), []);
+  await db.update(clientMembers).set({ removedAt: null })
+    .where(and(eq(clientMembers.clientId, client.id), eq(clientMembers.userId, userA.id)));
+
+  await db.update(clients).set({ suspendedAt: new Date() }).where(eq(clients.id, client.id));
+  assert.deepEqual(await noteTitles(otherOrg!.id), []);
 });
 
 void test("global search ranks current and historical keys and returns the current key", async () => {

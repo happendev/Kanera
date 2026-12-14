@@ -329,6 +329,16 @@ export interface NotificationFeedCounts {
   unread: number;
 }
 
+/** Combined notification badge/drawer counts returned in one round trip instead of six parallel requests. */
+export interface NotificationSummaryResponse {
+  unreadCount: number;
+  boardUnreadCounts: Array<{ boardId: string; count: number }>;
+  cardUnreadCounts: Array<{ cardId: string; count: number }>;
+  mentionCounts: NotificationFeedCounts;
+  agentCounts: NotificationFeedCounts;
+  orgUnreadCounts: Array<{ clientId: string; count: number }>;
+}
+
 export const emailUnsubscribeBody = z.object({
   token: z.string().min(1).max(512),
 });

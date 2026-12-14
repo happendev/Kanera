@@ -91,7 +91,7 @@ const STANDALONE_BOARDS = $localize`:Group label in a board picker:Standalone bo
   `,
   styles: [`
     .backdrop { position: fixed; inset: 0; z-index: var(--z-modal, 1000); display: flex; align-items: center; justify-content: center; padding: 16px; background: rgb(0 0 0 / 52%); }
-    .dialog { width: min(560px, 100%); max-height: min(760px, 90vh); overflow: auto; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; box-shadow: 0 20px 50px rgb(0 0 0 / 18%); padding: 20px; }
+    .dialog { width: min(560px, 100%); max-height: min(760px, 90dvh); overflow: auto; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; box-shadow: 0 20px 50px rgb(0 0 0 / 18%); padding: 20px; }
     header { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; margin-bottom: 20px; }
     h2 { margin: 0 0 4px; color: var(--text); font-size: 18px; }
     header p, .step-copy span { margin: 0; color: var(--text-muted); font-size: var(--text-base); }
@@ -125,7 +125,7 @@ const STANDALONE_BOARDS = $localize`:Group label in a board picker:Standalone bo
     footer { display: flex; align-items: center; justify-content: flex-end; gap: 8px; margin-top: 22px; }
     @media (max-width: 560px) {
       .backdrop { padding: 8px; }
-      .dialog { max-height: calc(100vh - 16px); }
+      .dialog { max-height: calc(100dvh - 16px); }
       .list-grid-heading { display: none; }
       .list-grid-heading, .list-row { grid-template-columns: 1fr; gap: 8px; }
     }

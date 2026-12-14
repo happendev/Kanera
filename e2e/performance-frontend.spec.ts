@@ -1,10 +1,6 @@
-import type { APIRequestContext, APIResponse, Route } from "@playwright/test";
+import { gate, json } from "./support/helpers";
+import type { APIRequestContext, Route } from "@playwright/test";
 import { expect, test } from "./support/fixtures";
-
-async function json<T>(response: APIResponse): Promise<T> {
-  expect(response.ok(), await response.text()).toBe(true);
-  return response.json() as Promise<T>;
-}
 
 async function fixture(api: APIRequestContext, name: string) {
   const workspace = await json<{ id: string; initialBoard: { id: string } }>(await api.post("/api/workspaces", {
@@ -14,12 +10,6 @@ async function fixture(api: APIRequestContext, name: string) {
   const board = await json<{ lists: { id: string }[] }>(await api.get(`/api/boards/${boardId}?includeCards=false`));
   const me = await json<{ id?: string; user?: { id: string } }>(await api.get("/api/me"));
   return { boardId, workspaceId: workspace.id, listId: board.lists[0]!.id, userId: me.user?.id ?? me.id! };
-}
-
-function gate() {
-  let release!: () => void;
-  const promise = new Promise<void>((resolve) => { release = resolve; });
-  return { promise, release };
 }
 
 test("Global Work queues events behind one background request and retains the latest edit", async ({ page, signIn, apiAs, uniqueName }, testInfo) => {

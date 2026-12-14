@@ -6,7 +6,7 @@ import type { FastifyInstance } from "fastify";
 import { db } from "../../db.js";
 import { assertBatchCardVisibility, assertBoardAccess, assertCardAccess } from "../../lib/access.js";
 import { badRequest, forbidden, notFound } from "../../lib/errors.js";
-import { stripSignedEmbeddedMediaUrls } from "../../lib/media-keys.js";
+import { stripSignedEmbeddedMediaUrls, boardMediaTenants } from "../../lib/media-keys.js";
 import { assertCardActive, assertIntegrationEmbeddedMediaStoredLocally } from "../../lib/card-guards.js";
 import { loadCardFeedPage } from "./card-feed.js";
 import { addCommentReaction, emitCommentReactionAdded, emitCommentReactionRemoved, removeCommentReaction } from "./comment-reactions.js";
@@ -27,9 +27,9 @@ export async function commentRoutes(app: FastifyInstance) {
     const [card] = await db.select().from(cards).where(eq(cards.id, cardId)).limit(1);
     if (!card) throw notFound();
     // The row is already in hand; passing it skips a redundant re-read of its board_id.
-    await assertCardAccess(req.auth, card);
+    const ctx = await assertCardAccess(req.auth, card);
 
-    const result = await loadCardFeedPage({ card, cursor, limit, clientId: req.auth.cid });
+    const result = await loadCardFeedPage({ card, cursor, limit, clientId: boardMediaTenants(ctx.clientId, req.auth.cid) });
     return conditionalCardResponse(req, reply, result);
   });
 
@@ -39,9 +39,9 @@ export async function commentRoutes(app: FastifyInstance) {
     const cursor = commentCursor(query.cursor);
     const [card] = await db.select().from(cards).where(eq(cards.id, cardId)).limit(1);
     if (!card) throw notFound();
-    await assertCardAccess(req.auth, card);
+    const ctx = await assertCardAccess(req.auth, card);
 
-    return listCardComments({ cardId, cursor, limit: query.limit, clientId: req.auth.cid });
+    return listCardComments({ cardId, cursor, limit: query.limit, clientId: boardMediaTenants(ctx.clientId, req.auth.cid) });
   });
 
   app.post("/cards/:id/comments", async (req, reply) => {
@@ -55,8 +55,9 @@ export async function commentRoutes(app: FastifyInstance) {
     assertCardActive(card);
     // Resource access rebases an identity-wide personal credential to this card's organisation.
     // Validate and strip media only afterwards so tenant-bound media keys use the resource owner.
-    assertIntegrationEmbeddedMediaStoredLocally(body.body, req.auth.cid, req.auth.authKind);
-    const commentBody = stripSignedEmbeddedMediaUrls(body.body, req.auth.cid) ?? body.body;
+    const media = boardMediaTenants(ctx.clientId, req.auth.cid);
+    assertIntegrationEmbeddedMediaStoredLocally(body.body, media, req.auth.authKind);
+    const commentBody = stripSignedEmbeddedMediaUrls(body.body, media) ?? body.body;
 
     const result = await createComment({ auth: req.auth, card, ctx, body, commentBody });
     await emitCommentCreated({ auth: req.auth, mailer: app.mailer, result });
@@ -82,9 +83,10 @@ export async function commentRoutes(app: FastifyInstance) {
     // Board editor access is asserted once above and every card is confirmed to be on that board,
     // so only the assigned-items-only rule is still per-card — one probe for the whole batch.
     await assertBatchCardVisibility(req.auth, boardAccess, cardIds);
+    const media = boardMediaTenants(boardAccess.clientId, req.auth.cid);
     const entries = body.comments.map((entry) => {
-      assertIntegrationEmbeddedMediaStoredLocally(entry.body, req.auth.cid, req.auth.authKind);
-      return { ...entry, body: stripSignedEmbeddedMediaUrls(entry.body, req.auth.cid) ?? entry.body };
+      assertIntegrationEmbeddedMediaStoredLocally(entry.body, media, req.auth.authKind);
+      return { ...entry, body: stripSignedEmbeddedMediaUrls(entry.body, media) ?? entry.body };
     });
 
     const result = await bulkCreateComments({ auth: req.auth, boardId, boardAccess, cardIds, entries });
@@ -103,12 +105,13 @@ export async function commentRoutes(app: FastifyInstance) {
 
     const [card] = await db.select().from(cards).where(eq(cards.id, current.cardId)).limit(1);
     if (!card) throw notFound();
-    await assertCardAccess(req.auth, card, "editor");
+    const ctx = await assertCardAccess(req.auth, card, "editor");
     assertCardActive(card);
-    assertIntegrationEmbeddedMediaStoredLocally(body.body, req.auth.cid, req.auth.authKind);
-    const commentBody = stripSignedEmbeddedMediaUrls(body.body, req.auth.cid) ?? body.body;
+    const media = boardMediaTenants(ctx.clientId, req.auth.cid);
+    assertIntegrationEmbeddedMediaStoredLocally(body.body, media, req.auth.authKind);
+    const commentBody = stripSignedEmbeddedMediaUrls(body.body, media) ?? body.body;
 
-    const result = await updateComment({ auth: req.auth, commentId: id, card, body, commentBody });
+    const result = await updateComment({ auth: req.auth, commentId: id, card, media, body, commentBody });
     await emitCommentUpdated(result);
     return result.commentRow;
   });

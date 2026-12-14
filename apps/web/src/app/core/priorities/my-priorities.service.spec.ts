@@ -7,34 +7,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CardDragCoordinator } from "../../features/board/card-drag-coordinator.service";
 import { ApiClient } from "../api/api.client";
 import { AuthService } from "../auth/auth.service";
-import type { AppSocket } from "../realtime/socket.service";
+import { SocketStub } from "../../../test/socket-stub";
 import { SocketService } from "../realtime/socket.service";
 import { MyPrioritiesService } from "./my-priorities.service";
 
 const VIEWER_ID = "60000000-0000-4000-8000-000000000001";
 const TEAMMATE_ID = "60000000-0000-4000-8000-000000000002";
-
-class SocketStub {
-  readonly on = vi.fn((event: string, handler: (...args: unknown[]) => void) => {
-    const handlers = this.handlers.get(event) ?? new Set<(...args: unknown[]) => void>();
-    handlers.add(handler);
-    this.handlers.set(event, handlers);
-    return this;
-  });
-  readonly off = vi.fn((event: string, handler: (...args: unknown[]) => void) => {
-    this.handlers.get(event)?.delete(handler);
-    return this;
-  });
-  private readonly handlers = new Map<string, Set<(...args: unknown[]) => void>>();
-
-  trigger(event: string, ...args: unknown[]) {
-    for (const handler of this.handlers.get(event) ?? []) handler(...args);
-  }
-
-  asSocket(): AppSocket {
-    return this as unknown as AppSocket;
-  }
-}
 
 function entry(id: string, rank: number, cardId = `card-${rank}`): WorkPriorityItem {
   return {

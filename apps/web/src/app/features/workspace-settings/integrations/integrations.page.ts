@@ -6,12 +6,13 @@ import { ChangeDetectionStrategy, Component, DestroyRef, computed, effect, injec
 import { UnsavedWorkService } from "../../../core/browser/unsaved-work.service";
 import { AutosaveStatusComponent } from "../../../shared/autosave-status.component";
 import { AutosaveTracker } from "../../../shared/autosave-tracker";
-import { ApiClient, ApiError } from "../../../core/api/api.client";
+import { ApiClient } from "../../../core/api/api.client";
+import { extractErrorMessage as extractApiError } from "../../../core/api/api-error.util";
 import { ConfirmService } from "../../../shared/confirm.service";
 import { DocsLinkComponent } from "../../../shared/docs-link.component";
 import { ToastService } from "../../../shared/toast.service";
 import { TooltipDirective } from "../../../shared/tooltip.directive";
-import { WorkspaceSettingsPage } from "../workspace-settings.page";
+import { WorkspaceSettingsContext } from "../workspace-settings.context";
 import { formatDateTime } from "../../../shared/date-format";
 
 type ChatProvider = "slack" | "discord" | "telegram" | "zulip";
@@ -39,13 +40,10 @@ interface TestDeliveryResponse {
 const DEFAULT_EVENTS: ChatEvent[] = ["card_created", "status_changed", "title_changed", "description_changed", "comment_created"];
 
 function extractErrorMessage(error: unknown): string {
-  if (error instanceof ApiError) {
-    const body = error.body as { message?: string; issues?: { message?: string }[] } | undefined;
-    return body?.issues?.map((issue) => issue.message).filter(Boolean).join("; ")
-      || body?.message
-      || $localize`Something went wrong. Please try again.`;
-  }
-  return error instanceof Error ? error.message : $localize`Something went wrong. Please try again.`;
+  return extractApiError(error, {
+    includeIssues: true,
+    fallback: $localize`Something went wrong. Please try again.`,
+  });
 }
 
 @Component({
@@ -57,7 +55,7 @@ function extractErrorMessage(error: unknown): string {
   styleUrl: "./integrations.page.scss",
 })
 export class WorkspaceSettingsIntegrationsPage implements OnInit {
-  protected readonly settings = inject(WorkspaceSettingsPage);
+  protected readonly settings = inject(WorkspaceSettingsContext);
   private readonly api = inject(ApiClient);
   private readonly confirm = inject(ConfirmService);
   private readonly toasts = inject(ToastService);

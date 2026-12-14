@@ -4,7 +4,8 @@ import { and, eq, inArray, isNull } from "drizzle-orm";
 import { db } from "../../db.js";
 import { lockCardsForWrite } from "../../lib/card-write-lock.js";
 import { badRequest, notFound } from "../../lib/errors.js";
-import { signedAvatarUrl, unsignedMediaUrl, withSignedMedia } from "../../lib/media-keys.js";
+import { signedAvatarUrl } from "../../lib/media-keys.js";
+import { shapeAttachmentMedia } from "../../lib/attachment-media.js";
 import { emitToBoard } from "../../realtime/emit.js";
 import { attachmentRowBaseColumns } from "../../lib/attachment-rows.js";
 
@@ -22,14 +23,13 @@ export function trimCommentBody(body: string): string {
 }
 
 export async function linkAttachmentsToComment(params: {
-  clientId: string;
   attachmentIds: string[];
   cardId: string;
   boardId: string;
   commentId: string;
   userId: string;
 }) {
-  const { clientId, attachmentIds, cardId, boardId, commentId, userId } = params;
+  const { attachmentIds, cardId, boardId, commentId, userId } = params;
   if (attachmentIds.length === 0) return;
   const updated = await db.transaction(async (tx) => {
     await lockCardsForWrite(tx, [cardId]);
@@ -59,12 +59,11 @@ export async function linkAttachmentsToComment(params: {
     await emitToBoard(boardId, "card:attachment:created", {
       boardId,
       cardId,
-      attachment: withSignedMedia(clientId, {
-        ...row,
+      // Sign from the stored URL: a cross-org guest's upload lives under the guest's organisation.
+      attachment: {
+        ...shapeAttachmentMedia(row),
         uploadedByAvatarUrl: signedAvatarUrl(uploadedByClientId, uploadedByAvatarUrl),
-        url: unsignedMediaUrl(clientId, row.fileKey)!,
-        thumbnailUrl: unsignedMediaUrl(clientId, row.thumbnailFileKey),
-      }),
+      },
     });
   }
 }

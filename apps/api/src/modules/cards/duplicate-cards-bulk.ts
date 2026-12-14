@@ -6,6 +6,7 @@ import type { assertBoardAccess, assertCardAccess } from "../../lib/access.js";
 import { positionForLaneInsert, rebalanceBoardLane } from "../../lib/board-lane.js";
 import { duplicateCardInto, emitDuplicatedCardIntoBoard, resolveDuplicateTargetList } from "./duplicate-card.js";
 import { topPositionForList } from "./route-support.js";
+import { boardMediaTenants } from "../../lib/media-keys.js";
 
 type BoardAccessContext = Awaited<ReturnType<typeof assertBoardAccess>>;
 type CardAccessContext = Awaited<ReturnType<typeof assertCardAccess>>;
@@ -99,15 +100,19 @@ export async function duplicateCardForBulk({
 export async function emitCardDuplicate({
   auth,
   boardId,
+  boardClientId,
   duplicated,
 }: {
   auth: AuthClaims;
   boardId: string;
+  /** The destination board's organisation. */
+  boardClientId: string;
   duplicated: DuplicatedCard;
 }): Promise<WireCard> {
   return emitDuplicatedCardIntoBoard({
     actor: auth,
     boardId,
+    media: boardMediaTenants(boardClientId, auth.cid),
     card: duplicated.newCard,
     activity: duplicated.activity,
     labelIds: duplicated.labelIds,

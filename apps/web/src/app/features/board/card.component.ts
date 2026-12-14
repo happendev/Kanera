@@ -1,5 +1,5 @@
 import { NgOptimizedImage } from "@angular/common";
-import { ChangeDetectionStrategy, Component, ElementRef, HostBinding, computed, effect, inject, input, output, signal } from "@angular/core";
+import { ChangeDetectionStrategy, Component, ElementRef, computed, effect, inject, input, output, signal } from "@angular/core";
 import type { OnChanges, OnDestroy, SimpleChanges } from "@angular/core";
 import type { WireBoardMemberUser, WireCard, WireCardDetail, WireCardChecklist, WireCardChecklistItem, WireCardSummary, WireCustomFieldOption } from "@kanera/shared/events";
 import type { Card, CardCustomFieldValue } from "@kanera/shared/schema";
@@ -61,6 +61,14 @@ const WIDE_BADGE_MIN_CHARS = 14;
   standalone: true,
   imports: [AgentIconPipe, CardActionsMenuPopover, CardLabelsComponent, NgOptimizedImage, AvatarComponent, BoardIconComponent, TooltipDirective, WatcherPopoverComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
+  host: {
+    "[class.is-selected]": "selected()",
+    "[class.is-bulk-selected]": "bulkSelected()",
+    "[class.no-complete-accent]": "hideCompletedAccent()",
+    "[class.is-completed-card]": "!!card().completedAt",
+    // Drives the tile-wide unread treatment (accent wash and ring, heavier title).
+    "[class.has-unread]": "hasUnreadNotifications()",
+  },
   templateUrl: "./card.component.html",
   styleUrl: "./card.component.scss",
 })
@@ -262,33 +270,6 @@ export class CardComponent implements OnChanges, OnDestroy {
 
   ngOnDestroy(): void {
     this.detachMotion?.();
-  }
-
-  @HostBinding("class.is-selected")
-  get isSelectedClass(): boolean {
-    return this.selected();
-  }
-
-  @HostBinding("class.is-bulk-selected")
-  get isBulkSelectedClass(): boolean {
-    return this.bulkSelected();
-  }
-
-  @HostBinding("class.no-complete-accent")
-  get noCompleteAccentClass(): boolean {
-    return this.hideCompletedAccent();
-  }
-
-  @HostBinding("class.is-completed-card")
-  get isCompletedCardClass(): boolean {
-    return Boolean(this.card().completedAt);
-  }
-
-  // Drives the tile-wide unread treatment (accent wash and ring, heavier title). The badge beside the title
-  // says how much is new; this says "something here is new" from across a full column.
-  @HostBinding("class.has-unread")
-  get hasUnreadClass(): boolean {
-    return this.hasUnreadNotifications();
   }
 
   private static readonly MAX_VISIBLE_ASSIGNEES = 3;
@@ -567,7 +548,7 @@ export class CardComponent implements OnChanges, OnDestroy {
     const value = this.valueFor(field.id);
     if (field.type === "date") return formatDate(value, "short") || value;
     if (field.type === "number" && value !== "" && Number.isFinite(Number(value))) {
-      return new Intl.NumberFormat(appLocale(), { maximumFractionDigits: 20 }).format(Number(value));
+      return cachedNumberFormat(appLocale()).format(Number(value));
     }
     return value;
   }
@@ -612,5 +593,15 @@ export class CardComponent implements OnChanges, OnDestroy {
   userCountFor(fieldId: string): number {
     return this.customFieldValuesByField().get(fieldId)?.valueUserIds?.length ?? 0;
   }
+}
 
+const cardNumberFormatCache = new Map<string, Intl.NumberFormat>();
+
+function cachedNumberFormat(locale: string): Intl.NumberFormat {
+  let formatter = cardNumberFormatCache.get(locale);
+  if (!formatter) {
+    formatter = new Intl.NumberFormat(locale, { maximumFractionDigits: 20 });
+    cardNumberFormatCache.set(locale, formatter);
+  }
+  return formatter;
 }

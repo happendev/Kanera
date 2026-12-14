@@ -11,11 +11,12 @@
     "start": "tsx src/http.ts",
     "stdio": "tsx src/stdio.ts",
     "build": "tsc -p tsconfig.json --noEmit",
-    "lint": "tsc -p tsconfig.json --noEmit && eslint src --ignore-pattern 'src/**/*.itest.ts'",
+    "lint": "tsc -p tsconfig.json --noEmit && eslint src",
     "test": "node --import tsx --test src/**/*.test.ts",
     "test:integration": "bash ../../scripts/test-mcp-integration.sh"
   },
   "dependencies": {
+    "@kanera/sdk": "workspace:*",
     "@kanera/shared": "workspace:*",
     "@modelcontextprotocol/node": "^2.1.2",
     "@modelcontextprotocol/server": "^2.5.0",

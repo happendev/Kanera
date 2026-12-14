@@ -1,22 +1,11 @@
+import { createCardApi, type CreatedCard } from "./support/helpers";
 import type { APIRequestContext, Page } from "@playwright/test";
-import { expect, test } from "./support/scenario";
-import { boardIdOf, openBoard } from "./support/ui";
+import { expect, test } from "./support/fixtures";
+import { openBoard } from "./support/ui";
 
 // The Dependencies view. The blocker lives on E2E secondary board and the chain is viewed from
-// E2E primary board, so the map can only learn about it by walking across boards, and a second
+// the primary board, so the map can only learn about it by walking across boards, and a second
 // member's open map can only change through realtime from boards it joined for the walk.
-
-type CreatedCard = { id: string; key: string; title: string; workspaceId: string };
-
-async function createCardOnBoard(page: Page, api: APIRequestContext, boardName: string, title: string): Promise<CreatedCard> {
-  const boardId = await boardIdOf(page, boardName);
-  const board = await api.get(`/api/boards/${boardId}?includeCards=false`);
-  const { lists } = (await board.json()) as { lists: { id: string; name: string }[] };
-  const backlog = lists.find((list) => list.name === "Backlog") ?? lists[0]!;
-  const created = await api.post(`/api/boards/${boardId}/lists/${backlog.id}/cards`, { data: { title, atTop: true } });
-  expect(created.ok(), await created.text()).toBe(true);
-  return (await created.json()) as CreatedCard;
-}
 
 async function block(api: APIRequestContext, blocker: CreatedCard, blocked: CreatedCard) {
   const response = await api.post(`/api/cards/${blocked.id}/relations`, { data: { targetCardId: blocker.id, direction: "blocked_by" } });
@@ -27,19 +16,21 @@ function mapTile(page: Page, title: string) {
   return page.locator("k-dependency-map .dm-tile").filter({ hasText: title });
 }
 
-test("the dependencies view maps a cross-board chain, updates live and opens cards", async ({ page, signIn, pageAs, apiAs, uniqueName }) => {
+test("the dependencies view maps a cross-board chain, updates live and opens cards", async ({ testWorkspace, page, signIn, pageAs, apiAs, uniqueName }) => {
+  const backlogId = testWorkspace.lists.get("Backlog")!;
+  const secondaryBoardId = await testWorkspace.addBoard("E2E secondary board");
   await signIn(page, "amelia");
-  await openBoard(page, "E2E primary board");
+  await openBoard(page, testWorkspace.boardName);
   const api = await apiAs("amelia");
-  const blocker = await createCardOnBoard(page, api, "E2E secondary board", uniqueName("E2E map upstream"));
-  const blocked = await createCardOnBoard(page, api, "E2E primary board", uniqueName("E2E map launch"));
+  const blocker = await createCardApi(api, secondaryBoardId, backlogId, uniqueName("E2E map upstream"), { atTop: true });
+  const blocked = await createCardApi(api, testWorkspace.boardId, backlogId, uniqueName("E2E map launch"), { atTop: true });
   const created: CreatedCard[] = [blocker, blocked];
 
   try {
     await block(api, blocker, blocked);
 
     const viewer = await pageAs("marcus");
-    await openBoard(viewer, "E2E primary board");
+    await openBoard(viewer, testWorkspace.boardName);
     await viewer.getByRole("button", { name: "Dependencies view", exact: true }).click();
     await expect(viewer).toHaveURL(/view=dependencies/);
 
@@ -50,7 +41,7 @@ test("the dependencies view maps a cross-board chain, updates live and opens car
     await expect(mapTile(viewer, blocked.title)).toHaveAttribute("aria-label", new RegExp(`Waiting on ${blocker.key}`));
 
     // A new dependent added elsewhere joins the chain on the open map without a reload.
-    const followUp = await createCardOnBoard(page, api, "E2E primary board", uniqueName("E2E map follow-up"));
+    const followUp = await createCardApi(api, testWorkspace.boardId, backlogId, uniqueName("E2E map follow-up"), { atTop: true });
     created.push(followUp);
     await block(api, blocked, followUp);
     await expect(mapTile(viewer, followUp.title)).toBeVisible();
@@ -70,15 +61,16 @@ test("the dependencies view maps a cross-board chain, updates live and opens car
   }
 });
 
-test("the dependencies map adds and removes dependencies in place, with critical path and timeline", async ({ page, signIn, pageAs, apiAs, uniqueName }) => {
+test("the dependencies map adds and removes dependencies in place, with critical path and timeline", async ({ testWorkspace, page, signIn, pageAs, apiAs, uniqueName }) => {
+  const backlogId = testWorkspace.lists.get("Backlog")!;
   await signIn(page, "amelia");
-  await openBoard(page, "E2E primary board");
+  await openBoard(page, testWorkspace.boardName);
   const api = await apiAs("amelia");
   // Two separate chains: first → middle, and other → last. Dragging first onto last joins them.
-  const first = await createCardOnBoard(page, api, "E2E primary board", uniqueName("E2E edit first"));
-  const middle = await createCardOnBoard(page, api, "E2E primary board", uniqueName("E2E edit middle"));
-  const other = await createCardOnBoard(page, api, "E2E primary board", uniqueName("E2E edit other"));
-  const last = await createCardOnBoard(page, api, "E2E primary board", uniqueName("E2E edit last"));
+  const first = await createCardApi(api, testWorkspace.boardId, backlogId, uniqueName("E2E edit first"), { atTop: true });
+  const middle = await createCardApi(api, testWorkspace.boardId, backlogId, uniqueName("E2E edit middle"), { atTop: true });
+  const other = await createCardApi(api, testWorkspace.boardId, backlogId, uniqueName("E2E edit other"), { atTop: true });
+  const last = await createCardApi(api, testWorkspace.boardId, backlogId, uniqueName("E2E edit last"), { atTop: true });
   const created = [first, middle, other, last];
 
   try {
@@ -87,7 +79,7 @@ test("the dependencies map adds and removes dependencies in place, with critical
 
     // A second member keeps the map open; every change below reaches it through realtime alone.
     const viewer = await pageAs("marcus");
-    await openBoard(viewer, "E2E primary board");
+    await openBoard(viewer, testWorkspace.boardName);
     await viewer.getByRole("button", { name: "Dependencies view", exact: true }).click();
     await expect(mapTile(viewer, last.title)).toBeVisible();
 

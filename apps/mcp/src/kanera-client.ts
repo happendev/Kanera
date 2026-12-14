@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { CARD_KEY_PATTERN, ORGANISATION_KEY_PATTERN } from "@kanera/sdk/card-reference-syntax";
 
 /**
  * Stable, non-reversible identity for a credential, used to scope per-process caches and telemetry
@@ -46,14 +47,12 @@ export interface KaneraClientOptions {
 }
 
 const UUID_SEGMENT = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu;
-const CARD_KEY_SEGMENT = /^[A-Z][A-Z0-9]{1,9}-[1-9][0-9]*$/iu;
-const ORGANISATION_KEY_SEGMENT = /^[A-F0-9]{16}$/iu;
 
 function upstreamRouteTemplate(pathname: string): string {
   return pathname.split("/").map((segment) => {
     if (UUID_SEGMENT.test(segment)) return ":id";
-    if (CARD_KEY_SEGMENT.test(segment)) return ":cardKey";
-    if (ORGANISATION_KEY_SEGMENT.test(segment)) return ":organisationKey";
+    if (CARD_KEY_PATTERN.test(segment)) return ":cardKey";
+    if (ORGANISATION_KEY_PATTERN.test(segment)) return ":organisationKey";
     return segment;
   }).join("/");
 }
@@ -63,15 +62,39 @@ function serverTimingAppMs(header: string | null): number | null {
   return match ? Number(match[1]) : null;
 }
 
+export interface KaneraSessionSummary {
+  userId: string;
+  timeZone?: string;
+  today?: string;
+  scope?: string | null;
+  deploymentMode?: string;
+}
+
 export class KaneraClient {
   private readonly baseUrl: URL;
   private readonly fetchImpl: typeof fetch;
   private phaseDepth = 0;
   private digest: string | null = null;
+  private mutationCount = 0;
+  private sessionPromise: Promise<KaneraSessionSummary> | null = null;
 
   constructor(private readonly options: KaneraClientOptions) {
     this.baseUrl = new URL(options.baseUrl);
     this.fetchImpl = options.fetchImpl ?? fetch;
+  }
+
+  /**
+   * Memoizes GET /api/v1/session for the lifetime of this single tool invocation so tools needing
+   * both timeZone and userId (e.g., relative dates + priorities) never hit /session twice.
+   */
+  getSession(): Promise<KaneraSessionSummary> {
+    if (!this.sessionPromise) {
+      this.sessionPromise = this.get<KaneraSessionSummary>("/api/v1/session").catch((err) => {
+        this.sessionPromise = null;
+        throw err;
+      });
+    }
+    return this.sessionPromise;
   }
 
   /**
@@ -232,8 +255,23 @@ export class KaneraClient {
       // activity from other API-key traffic. It grants no capability and is never trusted for auth.
       "x-kanera-client": "mcp",
       ...(json ? { "content-type": "application/json" } : {}),
-      ...(mutation && this.options.idempotencyKey ? { "idempotency-key": this.options.idempotencyKey } : {}),
+      ...(mutation ? this.idempotencyHeader() : {}),
     };
+  }
+
+  /**
+   * One tool call may issue several writes (a create plus its relations, set_relations' deletes and
+   * posts). The public API binds a key to one request, so reusing the tool's key on every write made
+   * the second one a 409. Each write gets its own key derived from the tool's key and its position:
+   * tools issue their writes sequentially, so a retry of the same call re-derives the same keys and
+   * every completed step replays. The first write keeps the bare key, so single-write tools and
+   * keys already stored by earlier calls are unchanged.
+   */
+  private idempotencyHeader(): Record<string, string> {
+    const base = this.options.idempotencyKey;
+    if (!base) return {};
+    const index = this.mutationCount++;
+    return { "idempotency-key": index === 0 ? base : `${base}.${index}` };
   }
 
   private signal(): AbortSignal {

@@ -18,6 +18,7 @@ import { db } from "../db.js";
 import { buildAdminIntegrationServer, buildIntegrationServer } from "../test/integration.js";
 import { adminAuthHeader, createAdmin, loginAdmin } from "../test/admin-fixtures.js";
 import { insertTestUsers } from "../test/user-fixtures.js";
+import { signupOwner } from "../test/api-fixtures.js";
 
 async function adminSession() {
   const app = await buildAdminIntegrationServer();
@@ -28,13 +29,7 @@ async function adminSession() {
 
 async function tenantWorkspace() {
   const tenantApp = await buildIntegrationServer();
-  const signup = await tenantApp.inject({
-    method: "POST",
-    url: "/auth/signup",
-    payload: { orgName: "Ops Queue Co", email: "ops-owner@test.local", password: "Abc12345", displayName: "Owner" },
-  });
-  assert.equal(signup.statusCode, 200);
-  const { user } = signup.json<{ user: { id: string; clientId: string } }>();
+  const { user } = await signupOwner(tenantApp, { orgName: "Ops Queue Co", email: "ops-owner@test.local" });
   const [workspace] = await db.insert(workspaces).values({ clientId: user.clientId, name: "Ops Workspace" }).returning({ id: workspaces.id });
   return { clientId: user.clientId, userId: user.id, workspaceId: workspace!.id };
 }

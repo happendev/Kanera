@@ -1,33 +1,37 @@
-import { createComponentFixture, type HtmlComponentFixture } from "../../../test/component-fixture";
-import { provideZonelessChangeDetection, signal } from "@angular/core";
+import { provideZonelessChangeDetection, signal, type ProviderToken } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
-import { ActivatedRoute, Router } from "@angular/router";
+import { By } from "@angular/platform-browser";
+import { provideRouter, Router, withComponentInputBinding } from "@angular/router";
+import { RouterTestingHarness } from "@angular/router/testing";
 import { AUTOMATION_LIMIT } from "@kanera/shared/automation-limits";
 import type { Board, BoardGroup, List, Workspace, WorkspaceMember } from "@kanera/shared/schema";
 import type { WireAutomation, WireCardLabel, WireCustomField } from "@kanera/shared/events";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiClient, ApiError } from "../../core/api/api.client";
 import { AuthService } from "../../core/auth/auth.service";
-import type { AppSocket } from "../../core/realtime/socket.service";
+import { SocketStub } from "../../../test/socket-stub";
 import { SocketService } from "../../core/realtime/socket.service";
 import { AppTitleService } from "../../core/title/app-title.service";
 import { WorkspaceService } from "../../core/workspace/workspace.service";
 import { ToastService } from "../../shared/toast.service";
 import { ConfirmService } from "../../shared/confirm.service";
 import { UpgradePromptService } from "../../shared/upgrade-prompt.service";
+import { WorkspaceSettingsAutomationsPage } from "./automations/automations.page";
+import { AutomationsSettingsService } from "./automations/automations-settings.service";
+import { WorkspaceSettingsBoardsPage } from "./boards/boards.page";
+import { BoardsSettingsService } from "./boards/boards-settings.service";
+import { WorkspaceSettingsGeneralPage } from "./general/general.page";
+import { GeneralSettingsService } from "./general/general-settings.service";
+import { WorkspaceSettingsGuestsPage } from "./guests/guests.page";
+import { GuestsSettingsService } from "./guests/guests-settings.service";
+import { WorkspaceSettingsListsPage } from "./lists/lists.page";
+import { ListsSettingsService } from "./lists/lists-settings.service";
+import { WorkspaceSettingsMembersPage } from "./members/members.page";
+import { MembersSettingsService } from "./members/members-settings.service";
+import { WorkspaceSettingsContext } from "./workspace-settings.context";
 import { WorkspaceSettingsPage } from "./workspace-settings.page";
-
-class SocketStub {
-  private readonly handlers = new Map<string, (...args: unknown[]) => void>();
-  readonly on = vi.fn((event: string, handler: (...args: unknown[]) => void) => { this.handlers.set(event, handler); return this; });
-  readonly off = vi.fn(() => this);
-
-  trigger(event: string, payload: unknown) { this.handlers.get(event)?.(payload); }
-
-  asSocket(): AppSocket {
-    return this as unknown as AppSocket;
-  }
-}
+import { STANDALONE_BOARD_SETTINGS_CHILD_ROUTES, WORKSPACE_SETTINGS_CHILD_ROUTES } from "./workspace-settings.routes";
+import type { WorkspaceSettingsTab } from "./workspace-settings.types";
 
 function workspace(overrides: Partial<Workspace & { role: string }> = {}): Workspace & { role: string } {
   return {
@@ -41,7 +45,8 @@ function workspace(overrides: Partial<Workspace & { role: string }> = {}): Works
     accentColor: null,
     completedCardsActiveDays: 35,
     inactiveCardsDays: 14,
-    inProgressAlertDays: 7, timeZone: "UTC",
+    inProgressAlertDays: 7,
+    timeZone: "UTC",
     boardLinkingEnabled: true,
     notesEnabled: true,
     dependenciesEnabled: true,
@@ -209,14 +214,15 @@ function customField(overrides: Partial<WireCustomField> = {}): WireCustomField 
 }
 
 describe("WorkspaceSettingsPage", () => {
-  let fixture: HtmlComponentFixture<WorkspaceSettingsPage>;
-  let activeSettingsRoute: string;
+  let harness: RouterTestingHarness;
 
   async function flushAsyncEffects() {
     await new Promise((resolve) => setTimeout(resolve, 0));
   }
 
   async function render(auth: {
+    renderTemplate?: boolean;
+    tab?: WorkspaceSettingsTab;
     standalone?: boolean;
     emptyStandaloneGroups?: boolean;
     maxEnabledAutomations?: number | null;
@@ -329,10 +335,23 @@ describe("WorkspaceSettingsPage", () => {
     };
     const upgradePromptOpen = vi.fn(async () => undefined);
 
+    if (!auth.renderTemplate) {
+      // Keep the outlet so child routes still provide their own settings services.
+      TestBed.overrideTemplate(WorkspaceSettingsPage, "<router-outlet />");
+      for (const component of [
+        WorkspaceSettingsGeneralPage, WorkspaceSettingsListsPage, WorkspaceSettingsBoardsPage,
+        WorkspaceSettingsAutomationsPage, WorkspaceSettingsGuestsPage, WorkspaceSettingsMembersPage,
+      ]) TestBed.overrideTemplate(component, "");
+    }
+
     await TestBed.configureTestingModule({
-      imports: [WorkspaceSettingsPage],
       providers: [
         provideZonelessChangeDetection(),
+        provideRouter([
+          { path: "", component: WorkspaceSettingsPage },
+          { path: "w/:workspaceId/settings", component: WorkspaceSettingsPage, children: WORKSPACE_SETTINGS_CHILD_ROUTES },
+          { path: "b/:boardId/settings", component: WorkspaceSettingsPage, children: STANDALONE_BOARD_SETTINGS_CHILD_ROUTES },
+        ], withComponentInputBinding()),
         { provide: ApiClient, useValue: api },
         { provide: AppTitleService, useValue: { set: vi.fn() } },
         {
@@ -359,39 +378,54 @@ describe("WorkspaceSettingsPage", () => {
             }),
           },
         },
-        {
-          provide: ActivatedRoute,
-          useValue: {
-            get firstChild() {
-              return { snapshot: { url: [{ path: activeSettingsRoute }] } };
-            },
-          },
-        },
-        { provide: Router, useValue: { navigate: vi.fn() } },
         { provide: UpgradePromptService, useValue: { open: upgradePromptOpen } },
         { provide: SocketService, useValue: { activeWorkspaceIds: signal(new Set<string>()), connect: vi.fn(() => socket.asSocket()), joinWorkspace: vi.fn(() => vi.fn()), displayedOnline: signal(true), reconnecting: signal(false), accessRefreshing: signal(false) } },
         { provide: WorkspaceService, useValue: { setActiveAccentColor: vi.fn(), updateAccentColor: vi.fn() } },
       ],
     }).compileComponents();
 
-    activeSettingsRoute = "boards";
-    fixture = createComponentFixture(WorkspaceSettingsPage);
-    if (auth.standalone) fixture.componentRef.setInput("boardId", "board-1");
-    else fixture.componentRef.setInput("workspaceId", "workspace-1");
-    fixture.detectChanges();
-    await fixture.whenStable();
+    const router = TestBed.inject(Router);
+    const navigateSpy = vi.spyOn(router, "navigate");
+    const initialTab = auth.tab ?? (auth.standalone ? "general" : "boards");
+    const base = auth.standalone ? "/b/board-1/settings" : "/w/workspace-1/settings";
+    harness = await RouterTestingHarness.create();
+    const page = await harness.navigateByUrl(`${base}/${initialTab}`, WorkspaceSettingsPage);
+    harness.detectChanges();
+    await harness.fixture.whenStable();
     await flushAsyncEffects();
-    fixture.componentInstance.selectedTab.set("boards");
-    fixture.detectChanges();
+    harness.detectChanges();
+
+    const pageDebug = harness.fixture.debugElement.query(By.directive(WorkspaceSettingsPage));
+    const ctx = pageDebug.injector.get(WorkspaceSettingsContext);
+
+    async function openTab(tab: WorkspaceSettingsTab) {
+      await harness.navigateByUrl(`${base}/${tab}`);
+      harness.detectChanges();
+      await harness.fixture.whenStable();
+      await flushAsyncEffects();
+      harness.detectChanges();
+    }
+
+    function tabService<T>(componentType: Parameters<typeof By.directive>[0], token: ProviderToken<T>): T {
+      const debug = harness.fixture.debugElement.query(By.directive(componentType));
+      return debug.injector.get(token);
+    }
 
     // Board counts load through a POST query during setup; mutation assertions below measure
     // only the action under test, after that initial read has settled.
     api.post.mockClear();
+    navigateSpy.mockClear();
 
     return {
+      page,
+      ctx,
       api,
       socket,
-      router: TestBed.inject(Router) as unknown as { navigate: ReturnType<typeof vi.fn> },
+      router,
+      navigateSpy,
+      openTab,
+      tabService,
+      root: () => harness.routeNativeElement as HTMLElement,
       group,
       loadedConfirmationMessage: () => loadedConfirmationMessage,
       confirm: TestBed.inject(ConfirmService) as unknown as {
@@ -411,11 +445,12 @@ describe("WorkspaceSettingsPage", () => {
   });
 
   it("saves a pending standalone title immediately on Enter without a later duplicate", async () => {
-    const { api } = await render({ standalone: true });
+    const { api, tabService } = await render({ standalone: true, tab: "general" });
+    const general = tabService(WorkspaceSettingsGeneralPage, GeneralSettingsService);
     vi.useFakeTimers();
 
-    fixture.componentInstance.updateWorkspaceName("Solo Roadmap renamed");
-    fixture.componentInstance.saveWorkspaceNameNow();
+    general.updateWorkspaceName("Solo Roadmap renamed");
+    general.saveWorkspaceNameNow();
 
     expect(api.patch).toHaveBeenCalledTimes(1);
     expect(api.patch).toHaveBeenCalledWith("/boards/board-1", { name: "Solo Roadmap renamed" });
@@ -424,9 +459,10 @@ describe("WorkspaceSettingsPage", () => {
   });
 
   it("confirms the exact board-link count before disabling and deleting links", async () => {
-    const { api, confirm } = await render({ boardLinkCount: 2 });
+    const { api, confirm, tabService } = await render({ tab: "general", boardLinkCount: 2 });
+    const general = tabService(WorkspaceSettingsGeneralPage, GeneralSettingsService);
 
-    await fixture.componentInstance.updateBoardLinkingEnabled(false);
+    await general.updateBoardLinkingEnabled(false);
 
     expect(api.get).toHaveBeenCalledWith("/workspaces/workspace-1/mirror-status");
     expect(confirm.open).toHaveBeenCalledWith({
@@ -436,14 +472,13 @@ describe("WorkspaceSettingsPage", () => {
       danger: true,
     });
     expect(api.patch).toHaveBeenCalledWith("/workspaces/workspace-1", { boardLinkingEnabled: false });
-    expect(fixture.componentInstance.workspace()?.boardLinkingEnabled).toBe(false);
+    expect(general.workspace()?.boardLinkingEnabled).toBe(false);
   });
 
   it("keeps board linking enabled when destructive confirmation is cancelled", async () => {
-    const { api } = await render({ boardLinkCount: 1, confirmResult: false });
-    fixture.componentInstance.selectedTab.set("general");
-    fixture.detectChanges();
-    const checkbox = (fixture.nativeElement as HTMLElement).querySelector<HTMLInputElement>('[aria-label="Enable board linking"]');
+    const { api, root, tabService } = await render({ renderTemplate: true, tab: "general", boardLinkCount: 1, confirmResult: false });
+    const general = tabService(WorkspaceSettingsGeneralPage, GeneralSettingsService);
+    const checkbox = root().querySelector<HTMLInputElement>('[aria-label="Enable board linking"]');
     expect(checkbox?.checked).toBe(true);
 
     checkbox?.click();
@@ -451,14 +486,15 @@ describe("WorkspaceSettingsPage", () => {
     await vi.waitFor(() => expect(checkbox?.checked).toBe(true));
 
     expect(api.patch).not.toHaveBeenCalled();
-    expect(fixture.componentInstance.workspace()?.boardLinkingEnabled).toBe(true);
-    expect(fixture.componentInstance.boardLinkingEnabledDraft()).toBe(true);
+    expect(general.workspace()?.boardLinkingEnabled).toBe(true);
+    expect(general.boardLinkingEnabledDraft()).toBe(true);
   });
 
   it("asks for confirmation before deleting a workspace from the danger zone", async () => {
-    const { api, confirm } = await render({ confirmResult: false });
+    const { api, confirm, tabService } = await render({ tab: "general", confirmResult: false });
+    const general = tabService(WorkspaceSettingsGeneralPage, GeneralSettingsService);
 
-    await fixture.componentInstance.deleteWorkspace();
+    await general.deleteWorkspace();
 
     expect(confirm.open).toHaveBeenCalledWith({
       title: 'Delete workspace "Delivery"?',
@@ -470,36 +506,37 @@ describe("WorkspaceSettingsPage", () => {
   });
 
   it("hides a deleted list at once, names the card count in the undo toast, and deletes only after it", async () => {
-    const { api, confirm } = await render({ deletionImpactCount: 2 });
-    const component = fixture.componentInstance;
+    const { api, confirm, ctx, tabService } = await render({ tab: "lists", deletionImpactCount: 2 });
+    const lists = tabService(WorkspaceSettingsListsPage, ListsSettingsService);
     const list = workspaceList();
-    component.lists.set([list]);
+    ctx.lists.set([list]);
     const toasts = TestBed.inject(ToastService);
 
-    await component.archiveList("list-1");
+    await lists.archiveList("list-1");
 
     expect(api.get).toHaveBeenCalledWith("/lists/list-1/deletion-impact");
     expect(confirm.openAfterLoading).not.toHaveBeenCalled();
-    expect(component.lists()).toEqual([]);
+    expect(ctx.lists()).toEqual([]);
     expect(api.delete).not.toHaveBeenCalled();
     expect(toasts.messages().map((toast) => toast.message)).toEqual(['List "Inbox" and 2 cards deleted.']);
 
     // Undo restores the row without a request; letting the toast go commits the DELETE.
     toasts.messages()[0]!.action!.run();
     await Promise.resolve();
-    expect(component.lists()).toEqual([list]);
+    expect(ctx.lists()).toEqual([list]);
     expect(api.delete).not.toHaveBeenCalled();
 
-    await component.archiveList("list-1");
+    await lists.archiveList("list-1");
     toasts.flushPending();
     await Promise.resolve();
     expect(api.delete).toHaveBeenCalledWith("/lists/list-1");
   });
 
   it("uses singular card wording and does not delete a cancelled board", async () => {
-    const { api, confirm, loadedConfirmationMessage } = await render({ confirmResult: false, deletionImpactCount: 1 });
+    const { api, confirm, loadedConfirmationMessage, tabService } = await render({ tab: "boards", confirmResult: false, deletionImpactCount: 1 });
+    const boards = tabService(WorkspaceSettingsBoardsPage, BoardsSettingsService);
 
-    await fixture.componentInstance.deleteBoard("board-1");
+    await boards.deleteBoard("board-1");
 
     expect(api.get).toHaveBeenCalledWith("/boards/board-1/deletion-impact");
     expect(confirm.openAfterLoading).toHaveBeenCalledWith({
@@ -511,12 +548,13 @@ describe("WorkspaceSettingsPage", () => {
   });
 
   it("ignores repeated delete clicks while the card count is loading", async () => {
-    const { api, confirm } = await render();
+    const { api, confirm, tabService } = await render({ tab: "boards" });
+    const boards = tabService(WorkspaceSettingsBoardsPage, BoardsSettingsService);
     let resolveImpact!: (impact: { cardCount: number }) => void;
     api.get.mockImplementationOnce(() => new Promise((resolve) => { resolveImpact = resolve; }));
 
-    const firstDelete = fixture.componentInstance.deleteBoard("board-1");
-    const repeatedDelete = fixture.componentInstance.deleteBoard("board-1");
+    const firstDelete = boards.deleteBoard("board-1");
+    const repeatedDelete = boards.deleteBoard("board-1");
 
     expect(confirm.openAfterLoading).toHaveBeenCalledTimes(1);
     expect(api.get.mock.calls.filter(([path]) => path === "/boards/board-1/deletion-impact")).toHaveLength(1);
@@ -527,13 +565,14 @@ describe("WorkspaceSettingsPage", () => {
   });
 
   it("keeps the board form enabled but blocks an over-limit submission in the handler", async () => {
-    const { api, upgradePromptOpen } = await render({ maxBoards: 1 });
-    fixture.componentInstance.newBoardName.set("Blocked board");
-    fixture.detectChanges();
+    const { api, upgradePromptOpen, root, tabService } = await render({ renderTemplate: true, tab: "boards", maxBoards: 1 });
+    const boards = tabService(WorkspaceSettingsBoardsPage, BoardsSettingsService);
+    boards.newBoardName.set("Blocked board");
+    harness.detectChanges();
 
-    expect((fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>('button[aria-label="Add board"]')?.disabled).toBe(false);
+    expect(root().querySelector<HTMLButtonElement>('button[aria-label="Add board"]')?.disabled).toBe(false);
 
-    await fixture.componentInstance.createBoard(new Event("submit"));
+    await boards.createBoard(new Event("submit"));
 
     expect(api.post).not.toHaveBeenCalled();
     expect(upgradePromptOpen).toHaveBeenCalledWith({
@@ -546,7 +585,9 @@ describe("WorkspaceSettingsPage", () => {
   });
 
   it("disables custom webhook and chat destination activation on Free", async () => {
-    await render({
+    const { openTab, root } = await render({
+      renderTemplate: true,
+      tab: "api",
       webhooksAllowed: false,
       webhooks: [{
         id: "webhook-free",
@@ -574,58 +615,51 @@ describe("WorkspaceSettingsPage", () => {
       }],
     });
 
-    fixture.componentInstance.selectedTab.set("api");
-    fixture.detectChanges();
-    let root = fixture.nativeElement as HTMLElement;
-    expect(root.textContent).toContain("Webhooks aren't available on your plan");
-    expect(root.querySelector(".webhook-form")).toBeNull();
-    expect(root.querySelector<HTMLButtonElement>('[aria-label="Enable webhook"]')?.disabled).toBe(true);
+    expect(root().textContent).toContain("Webhooks aren't available on your plan");
+    expect(root().querySelector(".webhook-form")).toBeNull();
+    expect(root().querySelector<HTMLButtonElement>('[aria-label="Enable webhook"]')?.disabled).toBe(true);
 
-    fixture.componentInstance.selectedTab.set("integrations");
-    fixture.detectChanges();
-    await fixture.whenStable();
-    fixture.detectChanges();
-    root = fixture.nativeElement as HTMLElement;
-    expect(root.textContent).toContain("Chat destinations aren't available on your plan");
-    expect(root.querySelector(".chat-destination-form")).toBeNull();
-    expect(root.querySelector<HTMLButtonElement>('[aria-label="Enable destination"]')?.disabled).toBe(true);
-    expect(root.querySelector<HTMLButtonElement>('[aria-label="Send test"]')?.disabled).toBe(true);
+    await openTab("integrations");
+    expect(root().textContent).toContain("Chat destinations aren't available on your plan");
+    expect(root().querySelector(".chat-destination-form")).toBeNull();
+    expect(root().querySelector<HTMLButtonElement>('[aria-label="Enable destination"]')?.disabled).toBe(true);
+    expect(root().querySelector<HTMLButtonElement>('[aria-label="Send test"]')?.disabled).toBe(true);
   });
 
   it("allows a just-disabled automation to be enabled again when the enabled limit has headroom", async () => {
-    const { api } = await render({ maxEnabledAutomations: 1 });
-    const component = fixture.componentInstance;
+    const { api, ctx, tabService } = await render({ tab: "automations", maxEnabledAutomations: 1 });
+    const svc = tabService(WorkspaceSettingsAutomationsPage, AutomationsSettingsService);
     const enabled = automation({ id: "automation-1", enabled: true });
     const disabledA = automation({ id: "automation-2", enabled: false, position: "2000.0000000000" });
     const disabledB = automation({ id: "automation-3", enabled: false, position: "3000.0000000000" });
-    component.automations.set([enabled, disabledA, disabledB]);
+    ctx.automations.set([enabled, disabledA, disabledB]);
 
     api.patch.mockResolvedValueOnce({ ...enabled, enabled: false });
-    await component.toggleAutomationEnabled(enabled);
+    await svc.toggleAutomationEnabled(enabled);
 
-    const justDisabled = component.automations().find((item) => item.id === enabled.id)!;
+    const justDisabled = ctx.automations().find((item) => item.id === enabled.id)!;
     expect(justDisabled.enabled).toBe(false);
-    expect(component.canToggleAutomationEnabled(justDisabled)).toBe(true);
-    expect(component.canToggleAutomationEnabled(disabledA)).toBe(true);
-    expect(component.canToggleAutomationEnabled(disabledB)).toBe(true);
+    expect(svc.canToggleAutomationEnabled(justDisabled)).toBe(true);
+    expect(svc.canToggleAutomationEnabled(disabledA)).toBe(true);
+    expect(svc.canToggleAutomationEnabled(disabledB)).toBe(true);
   });
 
   it("surfaces a buy-more-seats error without retrying when the seat pool is full", async () => {
-    const { api, confirm } = await render();
-    const component = fixture.componentInstance;
-    component.guestBoards.set([{
+    const { api, confirm, ctx, tabService } = await render({ tab: "guests" });
+    const guests = tabService(WorkspaceSettingsGuestsPage, GuestsSettingsService);
+    ctx.guestBoards.set([{
       id: "board-2",
       name: "Client Delivery",
       icon: null,
       iconColor: null,
       position: "2000.0000000000",
     }]);
-    component.guestBoardId.set("board-2");
-    component.guestEmail.set("guest@example.com");
-    component.guestRole.set("editor");
+    guests.guestBoardId.set("board-2");
+    guests.guestEmail.set("guest@example.com");
+    guests.guestRole.set("editor");
     api.post.mockRejectedValueOnce(new ApiError(402, { code: "SEAT_LIMIT_REACHED", message: "All purchased seats are in use." }));
 
-    await component.inviteGuest(new Event("submit"));
+    await guests.inviteGuest(new Event("submit"));
 
     // Block-until-buy: no confirm dialog, no retry — the admin is told to buy more seats first.
     expect(confirm.open).not.toHaveBeenCalled();
@@ -636,16 +670,16 @@ describe("WorkspaceSettingsPage", () => {
       role: "editor",
       assignedItemsOnly: false,
     });
-    expect(component.guestError()).toContain("Buy more seats");
+    expect(guests.guestError()).toContain("Buy more seats");
   });
 
   it("updates existing guest rows when a paid external seat is added or removed", async () => {
-    const { api } = await render();
-    const component = fixture.componentInstance;
-    component.guestBoards.set([{ id: "board-2", name: "Delivery", icon: null, iconColor: null, position: "2000.0000000000" }]);
-    component.guestBoardId.set("board-2");
-    component.guestEmail.set("guest@example.com");
-    component.acceptedGuests.set([
+    const { api, ctx, tabService } = await render({ tab: "guests" });
+    const guests = tabService(WorkspaceSettingsGuestsPage, GuestsSettingsService);
+    ctx.guestBoards.set([{ id: "board-2", name: "Delivery", icon: null, iconColor: null, position: "2000.0000000000" }]);
+    guests.guestBoardId.set("board-2");
+    guests.guestEmail.set("guest@example.com");
+    ctx.acceptedGuests.set([
       {
         boardId: "board-1",
         boardName: "Roadmap",
@@ -676,32 +710,32 @@ describe("WorkspaceSettingsPage", () => {
       },
     });
 
-    await component.inviteGuest(new Event("submit"));
+    await guests.inviteGuest(new Event("submit"));
 
-    expect(component.acceptedGuests().filter((guest) => guest.userId === "guest-1").every((guest) => guest.paidGuestSeat)).toBe(true);
+    expect(ctx.acceptedGuests().filter((guest) => guest.userId === "guest-1").every((guest) => guest.paidGuestSeat)).toBe(true);
 
     api.delete.mockResolvedValueOnce({ paidGuestSeatRemoved: true });
-    await component.removeGuest("board-2", "guest-1");
+    await guests.removeGuest("board-2", "guest-1");
     // The removal is deferred behind an undo toast; the seat flag updates once the DELETE responds.
-    expect(component.acceptedGuests().map((guest) => guest.boardId)).toEqual(["board-1"]);
+    expect(ctx.acceptedGuests().map((guest) => guest.boardId)).toEqual(["board-1"]);
     TestBed.inject(ToastService).flushPending();
     await Promise.resolve();
     await Promise.resolve();
 
-    expect(component.acceptedGuests().map((guest) => guest.boardId)).toEqual(["board-1"]);
-    expect(component.acceptedGuests().filter((guest) => guest.userId === "guest-1").every((guest) => guest.paidGuestSeat === false)).toBe(true);
+    expect(ctx.acceptedGuests().map((guest) => guest.boardId)).toEqual(["board-1"]);
+    expect(ctx.acceptedGuests().filter((guest) => guest.userId === "guest-1").every((guest) => guest.paidGuestSeat === false)).toBe(true);
   });
 
   it("explains paid guest seat allocation before adding the guest", async () => {
-    const { api, confirm } = await render({ confirmResult: false });
-    const component = fixture.componentInstance;
-    component.guestBoards.set([{ id: "board-3", name: "Launch", icon: null, iconColor: null, position: "3000.0000000000" }]);
-    component.guestBoardId.set("board-3");
-    component.guestEmail.set("guest@example.com");
-    component.guestRole.set("editor");
+    const { api, confirm, ctx, tabService } = await render({ tab: "guests", confirmResult: false });
+    const guests = tabService(WorkspaceSettingsGuestsPage, GuestsSettingsService);
+    ctx.guestBoards.set([{ id: "board-3", name: "Launch", icon: null, iconColor: null, position: "3000.0000000000" }]);
+    guests.guestBoardId.set("board-3");
+    guests.guestEmail.set("guest@example.com");
+    guests.guestRole.set("editor");
     api.post.mockResolvedValueOnce({ paidGuestSeatRequired: true, paidGuestSeatActive: false });
 
-    await component.inviteGuest(new Event("submit"));
+    await guests.inviteGuest(new Event("submit"));
 
     expect(confirm.open).toHaveBeenCalledWith({
       title: "Use a paid seat for this guest?",
@@ -716,19 +750,19 @@ describe("WorkspaceSettingsPage", () => {
       role: "editor",
       assignedItemsOnly: false,
     });
-    expect(component.acceptedGuests()).toEqual([]);
+    expect(ctx.acceptedGuests()).toEqual([]);
   });
 
   it("shows an error instead of resetting when the email already has board access", async () => {
-    const { api } = await render();
-    const component = fixture.componentInstance;
-    component.guestBoards.set([{ id: "board-3", name: "Launch", icon: null, iconColor: null, position: "3000.0000000000" }]);
-    component.guestBoardId.set("board-3");
-    component.guestEmail.set("member@example.com");
-    component.guestRole.set("editor");
+    const { api, ctx, tabService } = await render({ tab: "guests" });
+    const guests = tabService(WorkspaceSettingsGuestsPage, GuestsSettingsService);
+    ctx.guestBoards.set([{ id: "board-3", name: "Launch", icon: null, iconColor: null, position: "3000.0000000000" }]);
+    guests.guestBoardId.set("board-3");
+    guests.guestEmail.set("member@example.com");
+    guests.guestRole.set("editor");
     api.post.mockRejectedValueOnce(new ApiError(409, { message: "This person already has access to this board." }));
 
-    await component.inviteGuest(new Event("submit"));
+    await guests.inviteGuest(new Event("submit"));
 
     expect(api.post).toHaveBeenCalledTimes(1);
     expect(api.post).toHaveBeenCalledWith("/workspaces/workspace-1/guests/seat-preview", {
@@ -737,13 +771,13 @@ describe("WorkspaceSettingsPage", () => {
       role: "editor",
       assignedItemsOnly: false,
     });
-    expect(component.guestError()).toBe("This person already has access to this board.");
-    expect(component.guestEmail()).toBe("member@example.com");
+    expect(guests.guestError()).toBe("This person already has access to this board.");
+    expect(guests.guestEmail()).toBe("member@example.com");
   });
 
   it("keeps legacy editor coercions distinct from execution defaults", async () => {
-    await render();
-    const component = fixture.componentInstance;
+    const { ctx, tabService } = await render({ tab: "automations" });
+    const svc = tabService(WorkspaceSettingsAutomationsPage, AutomationsSettingsService);
     const legacyActions = [
       { type: "add_labels", config: { labelId: "label-1" } },
       { type: "remove_labels", config: undefined, labelId: "label-2" },
@@ -753,9 +787,9 @@ describe("WorkspaceSettingsPage", () => {
       { type: "set_completion", config: { completed: "false" } },
       { type: "set_due_date", config: { offsetDays: "6", slot: "unknown" } },
     ].map((action, index) => ({ ...automation().actions[0], ...action, id: `legacy-${index}` })) as WireAutomation["actions"];
-    component.automations.set([automation({ actions: legacyActions })]);
+    ctx.automations.set([automation({ actions: legacyActions })]);
 
-    expect(component.automationDraftActions("automation-1")).toEqual([
+    expect(svc.automationDraftActions("automation-1")).toEqual([
       { type: "add_labels", config: { labelIds: ["label-1"] } },
       { type: "remove_labels", config: { labelIds: ["label-2"] } },
       { type: "add_assignees", config: { userIds: ["user-1"] } },
@@ -767,9 +801,9 @@ describe("WorkspaceSettingsPage", () => {
   });
 
   it("keeps unfinished automation actions as unsaved drafts", async () => {
-    const { api } = await render();
-    const component = fixture.componentInstance;
-    const automation = {
+    const { api, ctx, tabService } = await render({ tab: "automations" });
+    const svc = tabService(WorkspaceSettingsAutomationsPage, AutomationsSettingsService);
+    const rule = {
       id: "automation-1",
       workspaceId: "workspace-1",
       enabled: true,
@@ -801,52 +835,52 @@ describe("WorkspaceSettingsPage", () => {
       }],
       runStats: null,
     } satisfies WireAutomation;
-    component.automations.set([automation]);
-    component.toggleAutomationExpanded("automation-1");
+    ctx.automations.set([rule]);
+    svc.toggleAutomationExpanded("automation-1");
 
-    component.updateAutomationActionType("automation-1", 0, "add_labels");
+    svc.updateAutomationActionType("automation-1", 0, "add_labels");
     await flushAsyncEffects();
 
     expect(api.put).toHaveBeenCalledWith("/automations/automation-1/actions", { actions: [] });
-    const draft = component.automationDraftActions("automation-1")[0];
+    const draft = svc.automationDraftActions("automation-1")[0];
     expect(draft).toEqual({ type: "add_labels", config: { labelIds: [] } });
-    expect(component.automationActionSummary(draft!)).toBe("Add label (choose label)");
+    expect(svc.automationActionSummary(draft!)).toBe("Add label (choose label)");
 
-    (component as unknown as { replaceAutomation: (automation: WireAutomation) => void }).replaceAutomation({
-      ...automation,
+    ctx.applyAutomationUpdated({
+      ...rule,
       actions: [],
     });
 
-    expect(component.automationDraftActions("automation-1")[0]).toEqual({ type: "add_labels", config: { labelIds: [] } });
+    expect(svc.automationDraftActions("automation-1")[0]).toEqual({ type: "add_labels", config: { labelIds: [] } });
   });
 
   it("does not create more than thirty automations", async () => {
-    const { api } = await render();
-    const component = fixture.componentInstance;
-    component.lists.set([workspaceList()]);
-    component.automations.set(automations(AUTOMATION_LIMIT));
+    const { api, ctx, tabService } = await render({ tab: "automations" });
+    const svc = tabService(WorkspaceSettingsAutomationsPage, AutomationsSettingsService);
+    ctx.lists.set([workspaceList()]);
+    ctx.automations.set(automations(AUTOMATION_LIMIT));
     api.post.mockClear();
 
-    await component.addAutomation(new Event("submit"));
+    await svc.addAutomation(new Event("submit"));
 
     expect(api.post).not.toHaveBeenCalled();
   });
 
   it("matches example ingredients at word starts, not inside unrelated words", async () => {
-    await render();
-    const component = fixture.componentInstance;
+    const { ctx, tabService } = await render({ tab: "automations" });
+    const svc = tabService(WorkspaceSettingsAutomationsPage, AutomationsSettingsService);
     // Each name contains a hint as a substring but means something else: Delivery is not a "live"
     // list, Incomplete is not "complete", and Check-in is not a review step.
-    component.lists.set([
+    ctx.lists.set([
       workspaceList({ id: "list-1", name: "Inbox" }),
       workspaceList({ id: "list-2", name: "Check-in", position: "2000.0000000000" }),
       workspaceList({ id: "list-3", name: "Delivery", position: "3000.0000000000" }),
       workspaceList({ id: "list-4", name: "Incomplete", position: "4000.0000000000" }),
       workspaceList({ id: "list-5", name: "Archive", position: "5000.0000000000" }),
     ]);
-    component.labels.set([cardLabel({ id: "label-1", name: "Issue" })]);
+    ctx.labels.set([cardLabel({ id: "label-1", name: "Issue" })]);
 
-    const byId = new Map(component.automationRecipes().map((recipe) => [recipe.id, recipe]));
+    const byId = new Map(svc.automationRecipes().map((recipe) => [recipe.id, recipe]));
     // No done list by name, and no positional guess: the last list is as often Archive as Done.
     expect(byId.get("finish-cleanly")?.available).toBe(false);
     expect(byId.get("finish-cleanly")?.requirement).toBe("Needs a list named Done, Complete or similar.");
@@ -855,52 +889,52 @@ describe("WorkspaceSettingsPage", () => {
   });
 
   it("only moves ticked work to a done list when there is one way for work to end", async () => {
-    const { api } = await render();
-    const component = fixture.componentInstance;
-    component.lists.set([workspaceList({ id: "list-1", name: "To Do" }), workspaceList({ id: "list-2", name: "Done", position: "2000.0000000000" })]);
+    const { api, ctx, tabService } = await render({ tab: "automations" });
+    const svc = tabService(WorkspaceSettingsAutomationsPage, AutomationsSettingsService);
+    ctx.lists.set([workspaceList({ id: "list-1", name: "To Do" }), workspaceList({ id: "list-2", name: "Done", position: "2000.0000000000" })]);
     api.post.mockClear();
     api.post.mockResolvedValueOnce(automation({ id: "automation-new", enabled: false, triggerType: "card_marked_complete", triggerListId: null }));
 
-    await component.applyAutomationRecipe("complete-to-done");
+    await svc.applyAutomationRecipe("complete-to-done");
 
     expect(api.post).toHaveBeenCalledWith("/workspaces/workspace-1/automations", {
       triggerType: "card_marked_complete",
       actions: [{ type: "move_to_list", config: { listId: "list-2", placement: "top" } }],
     });
 
-    component.lists.update((lists) => [...lists, workspaceList({ id: "list-3", name: "Cancelled", position: "3000.0000000000" })]);
-    expect(component.automationRecipes().find((recipe) => recipe.id === "complete-to-done")?.available).toBe(false);
+    ctx.lists.update((lists) => [...lists, workspaceList({ id: "list-3", name: "Cancelled", position: "3000.0000000000" })]);
+    expect(svc.automationRecipes().find((recipe) => recipe.id === "complete-to-done")?.available).toBe(false);
   });
 
   it("sets a response target only when a request is created, never when it moves back", async () => {
-    const { api } = await render();
-    const component = fixture.componentInstance;
-    component.lists.set([workspaceList({ id: "list-1", name: "Support requests" })]);
+    const { api, ctx, tabService } = await render({ tab: "automations" });
+    const svc = tabService(WorkspaceSettingsAutomationsPage, AutomationsSettingsService);
+    ctx.lists.set([workspaceList({ id: "list-1", name: "Support requests" })]);
     api.post.mockClear();
     api.post.mockResolvedValueOnce(automation({ id: "automation-new", enabled: false, triggerListId: "list-1" }));
 
-    await component.applyAutomationRecipe("request-response-target");
+    await svc.applyAutomationRecipe("request-response-target");
 
     expect(api.post).toHaveBeenCalledWith("/workspaces/workspace-1/automations", expect.objectContaining({ triggerListId: "list-1", applyOnCreate: true, applyOnMove: false }));
   });
 
   it("hides examples whose trigger needs a planning feature the workspace has switched off", async () => {
-    await render();
-    const component = fixture.componentInstance;
-    component.lists.set([workspaceList({ id: "list-1", name: "Inbox", inProgress: true }), workspaceList({ id: "list-2", name: "Done", position: "2000.0000000000" })]);
-    const offered = () => component.automationRecipes().map((recipe) => recipe.id);
+    const { ctx, tabService } = await render({ tab: "automations" });
+    const svc = tabService(WorkspaceSettingsAutomationsPage, AutomationsSettingsService);
+    ctx.lists.set([workspaceList({ id: "list-1", name: "Inbox", inProgress: true }), workspaceList({ id: "list-2", name: "Done", position: "2000.0000000000" })]);
+    const offered = () => svc.automationRecipes().map((recipe) => recipe.id);
 
     expect(offered()).toEqual(expect.arrayContaining(["flag-long-running", "surface-on-start-date", "pick-up-unblocked", "catch-scheduling-conflicts"]));
 
     // Conflicts need both: without dependencies nothing chains, so nothing can conflict.
-    component.featureDrafts.set({ dependencies: false, timeline: true, inProgress: true });
+    ctx.featureDrafts.set({ dependencies: false, timeline: true, inProgress: true });
     expect(offered()).not.toContain("pick-up-unblocked");
     expect(offered()).not.toContain("catch-scheduling-conflicts");
     expect(offered()).toContain("surface-on-start-date");
 
     // The organisation's master switch wins over the workspace's own.
-    component.featureDrafts.set({ dependencies: true, timeline: true, inProgress: true });
-    component.organisationFeatures.set({ dependencies: true, timeline: false, inProgress: false });
+    ctx.featureDrafts.set({ dependencies: true, timeline: true, inProgress: true });
+    ctx.organisationFeatures.set({ dependencies: true, timeline: false, inProgress: false });
     expect(offered()).not.toContain("surface-on-start-date");
     expect(offered()).not.toContain("catch-scheduling-conflicts");
     expect(offered()).not.toContain("flag-long-running");
@@ -908,50 +942,50 @@ describe("WorkspaceSettingsPage", () => {
   });
 
   it("does not create a hidden example even when asked for it by id", async () => {
-    const { api } = await render();
-    const component = fixture.componentInstance;
-    component.lists.set([workspaceList({ id: "list-1", name: "Inbox" })]);
-    component.featureDrafts.set({ dependencies: false, timeline: true, inProgress: true });
+    const { api, ctx, tabService } = await render({ tab: "automations" });
+    const svc = tabService(WorkspaceSettingsAutomationsPage, AutomationsSettingsService);
+    ctx.lists.set([workspaceList({ id: "list-1", name: "Inbox" })]);
+    ctx.featureDrafts.set({ dependencies: false, timeline: true, inProgress: true });
     api.post.mockClear();
 
-    await component.applyAutomationRecipe("pick-up-unblocked");
+    await svc.applyAutomationRecipe("pick-up-unblocked");
 
     expect(api.post).not.toHaveBeenCalled();
   });
 
   it("finds the in-progress list by name once time in progress is switched off", async () => {
-    await render();
-    const component = fixture.componentInstance;
+    const { ctx, tabService } = await render({ tab: "automations" });
+    const svc = tabService(WorkspaceSettingsAutomationsPage, AutomationsSettingsService);
     // "Inbox" still carries the In progress marking from before the feature was switched off; the
     // admin can no longer see that marking, so the example must not act on it.
-    component.lists.set([
+    ctx.lists.set([
       workspaceList({ id: "list-1", name: "Inbox", inProgress: true }),
       workspaceList({ id: "list-2", name: "Doing", position: "2000.0000000000" }),
     ]);
-    component.featureDrafts.set({ dependencies: true, timeline: true, inProgress: false });
+    ctx.featureDrafts.set({ dependencies: true, timeline: true, inProgress: false });
 
-    const reopen = () => component.automationRecipes().find((recipe) => recipe.id === "reopen-on-return");
+    const reopen = () => svc.automationRecipes().find((recipe) => recipe.id === "reopen-on-return");
     expect(reopen()?.detail).toBe("When a card moves back into Doing, mark it incomplete.");
 
-    component.lists.set([workspaceList({ id: "list-1", name: "Inbox", inProgress: true })]);
+    ctx.lists.set([workspaceList({ id: "list-1", name: "Inbox", inProgress: true })]);
     expect(reopen()?.available).toBe(false);
     expect(reopen()?.requirement).toBe("Needs a list named In progress, Doing or similar.");
   });
 
   it("flushes a queued actions save when the settings page is destroyed", async () => {
-    const { api } = await render();
-    const component = fixture.componentInstance;
-    component.fields.set([customField()]);
-    component.automations.set([automation()]);
-    component.toggleAutomationExpanded("automation-1");
-    component.updateAutomationActionType("automation-1", 0, "populate_custom_field");
+    const { api, ctx, page, tabService } = await render({ tab: "automations" });
+    const svc = tabService(WorkspaceSettingsAutomationsPage, AutomationsSettingsService);
+    ctx.fields.set([customField()]);
+    ctx.automations.set([automation()]);
+    svc.toggleAutomationExpanded("automation-1");
+    svc.updateAutomationActionType("automation-1", 0, "populate_custom_field");
     await flushAsyncEffects();
     api.put.mockClear();
     vi.useFakeTimers();
 
-    component.updateAutomationPopulateText("automation-1", 0, "Ready to bill");
+    svc.updateAutomationPopulateText("automation-1", 0, "Ready to bill");
     // Navigating away mid-edit must not silently drop the pending write.
-    component.ngOnDestroy();
+    page.ngOnDestroy();
 
     expect(api.put).toHaveBeenCalledTimes(1);
     expect(api.put).toHaveBeenLastCalledWith("/automations/automation-1/actions", {
@@ -960,48 +994,48 @@ describe("WorkspaceSettingsPage", () => {
   });
 
   it("keeps at least one of Created or Moved on a list-entry rule", async () => {
-    const { api } = await render();
-    const component = fixture.componentInstance;
+    const { api, ctx, tabService } = await render({ tab: "automations" });
+    const svc = tabService(WorkspaceSettingsAutomationsPage, AutomationsSettingsService);
     const onlyCreate = automation({ applyOnCreate: true, applyOnMove: false });
-    component.automations.set([onlyCreate]);
+    ctx.automations.set([onlyCreate]);
     api.patch.mockClear();
 
     // Clearing the last scope would leave an "Enabled" rule that can never match a card.
-    expect(component.canToggleAutomationApply(onlyCreate, "applyOnCreate")).toBe(false);
-    expect(component.canToggleAutomationApply(onlyCreate, "applyOnMove")).toBe(true);
-    await component.toggleAutomationApply("automation-1", "applyOnCreate");
+    expect(svc.canToggleAutomationApply(onlyCreate, "applyOnCreate")).toBe(false);
+    expect(svc.canToggleAutomationApply(onlyCreate, "applyOnMove")).toBe(true);
+    await svc.toggleAutomationApply("automation-1", "applyOnCreate");
     expect(api.patch).not.toHaveBeenCalled();
 
     api.patch.mockResolvedValueOnce({ ...onlyCreate, applyOnMove: true });
-    await component.toggleAutomationApply("automation-1", "applyOnMove");
+    await svc.toggleAutomationApply("automation-1", "applyOnMove");
     expect(api.patch).toHaveBeenCalledWith("/automations/automation-1", { applyOnMove: true });
   });
 
   it("flags a rule as failing only when its most recent run failed", async () => {
-    await render();
-    const component = fixture.componentInstance;
+    const { tabService } = await render({ tab: "automations" });
+    const svc = tabService(WorkspaceSettingsAutomationsPage, AutomationsSettingsService);
     const failedAt = new Date("2026-05-22T09:00:00.000Z");
     const recoveredAt = new Date("2026-05-23T09:00:00.000Z");
 
     const failing = automation({
       runStats: automationRunStats({ failedRunCount: 1, lastFailedRunAt: failedAt, lastRunAt: failedAt, lastFailureMessage: "list not in workspace" }),
     });
-    expect(component.automationLastRunFailed(failing)).toBe(true);
-    expect(component.automationFailureMessage(failing)).toBe("list not in workspace");
+    expect(svc.automationLastRunFailed(failing)).toBe(true);
+    expect(svc.automationFailureMessage(failing)).toBe("list not in workspace");
 
     // lastRunAt is stamped on every outcome, so a later success moves it past lastFailedRunAt.
     const recovered = automation({
       runStats: automationRunStats({ failedRunCount: 1, lastFailedRunAt: failedAt, lastEffectfulRunAt: recoveredAt, lastRunAt: recoveredAt, lastFailureMessage: "list not in workspace" }),
     });
-    expect(component.automationLastRunFailed(recovered)).toBe(false);
-    expect(component.automationFailureMessage(recovered)).toBeNull();
+    expect(svc.automationLastRunFailed(recovered)).toBe(false);
+    expect(svc.automationFailureMessage(recovered)).toBeNull();
   });
 
   it("duplicates a rule with its trigger and complete actions, disabled", async () => {
-    const { api } = await render();
-    const component = fixture.componentInstance;
-    component.lists.set([workspaceList()]);
-    component.labels.set([cardLabel()]);
+    const { api, ctx, tabService } = await render({ tab: "automations" });
+    const svc = tabService(WorkspaceSettingsAutomationsPage, AutomationsSettingsService);
+    ctx.lists.set([workspaceList()]);
+    ctx.labels.set([cardLabel()]);
     const source = automation({
       applyOnMove: false,
       actions: [{
@@ -1014,11 +1048,11 @@ describe("WorkspaceSettingsPage", () => {
         updatedAt: new Date("2026-05-21T00:00:00.000Z"),
       }],
     });
-    component.automations.set([source]);
+    ctx.automations.set([source]);
     api.post.mockClear();
     api.post.mockResolvedValueOnce(automation({ id: "automation-2", enabled: false, position: "500.0000000000" }));
 
-    await component.duplicateAutomation("automation-1");
+    await svc.duplicateAutomation("automation-1");
 
     // No `enabled` in the body: the create DTO defaults it to false so a copy cannot fire unreviewed.
     expect(api.post).toHaveBeenCalledWith("/workspaces/workspace-1/automations", {
@@ -1037,27 +1071,27 @@ describe("WorkspaceSettingsPage", () => {
       applyOnMove: false,
       actions: [{ type: "add_labels", config: { labelIds: ["label-1"] } }],
     });
-    expect(component.automations().map((item) => item.id)).toContain("automation-2");
+    expect(ctx.automations().map((item) => item.id)).toContain("automation-2");
   });
 
   it("treats organisation owners and admins as fixed workspace admins", async () => {
-    const { api } = await render();
-    const component = fixture.componentInstance;
+    const { api, ctx, tabService } = await render({ tab: "members" });
+    const members = tabService(WorkspaceSettingsMembersPage, MembersSettingsService);
     const inheritedAdmin = member({ userId: "org-admin", role: "admin", orgRole: "admin" });
-    component.members.set([inheritedAdmin]);
+    ctx.members.set([inheritedAdmin]);
     api.patch.mockClear();
     api.delete.mockClear();
 
-    expect(component.isInheritedWorkspaceAdmin(inheritedAdmin)).toBe(true);
-    await component.updateMemberRole(inheritedAdmin.userId, "member");
-    await component.removeMember(inheritedAdmin.userId);
+    expect(members.isInheritedWorkspaceAdmin(inheritedAdmin)).toBe(true);
+    await members.updateMemberRole(inheritedAdmin.userId, "member");
+    await members.removeMember(inheritedAdmin.userId);
 
     expect(api.patch).not.toHaveBeenCalled();
     expect(api.delete).not.toHaveBeenCalled();
   });
 
   it("navigates out when the current user loses workspace admin access", async () => {
-    const { api, socket, router } = await render();
+    const { api, socket, navigateSpy } = await render();
     api.get.mockResolvedValueOnce([member({ role: "member", orgRole: "member" })]);
 
     socket.trigger("workspace:member:updated", {
@@ -1065,7 +1099,62 @@ describe("WorkspaceSettingsPage", () => {
       member: { workspaceId: "workspace-1", userId: "user-1", role: "member", addedAt: new Date() },
     });
 
-    await vi.waitFor(() => expect(router.navigate).toHaveBeenCalledWith(["/"]));
+    await vi.waitFor(() => expect(navigateSpy).toHaveBeenCalledWith(["/"]));
+  });
+
+  it("flushes a pending workspace rename when leaving the settings page", async () => {
+    const { api, page, tabService } = await render({ tab: "general" });
+    const general = tabService(WorkspaceSettingsGeneralPage, GeneralSettingsService);
+    api.patch.mockClear();
+    vi.useFakeTimers();
+
+    general.updateWorkspaceName("Renamed Workspace");
+    expect(api.patch).not.toHaveBeenCalled();
+
+    // Leaving before the 300ms debounce fires must still persist the rename.
+    page.ngOnDestroy();
+
+    expect(api.patch).toHaveBeenCalledWith("/workspaces/workspace-1", { name: "Renamed Workspace" });
+  });
+
+  it("loads a switched workspace once when a rename was still pending", async () => {
+    const { api, tabService } = await render({ tab: "general" });
+    const general = tabService(WorkspaceSettingsGeneralPage, GeneralSettingsService);
+    const workspaceOneGet = api.get.getMockImplementation()!;
+    api.get.mockImplementation((path: string) => workspaceOneGet(path.replace("workspace-2", "workspace-1")));
+    api.get.mockClear();
+
+    // The pending rename is flushed by the reset that runs inside the route effect. Its reads of the
+    // old workspace and draft name must not subscribe that effect, or the load below re-runs it.
+    general.updateWorkspaceName("Renamed Workspace");
+    await harness.navigateByUrl("/w/workspace-2/settings/general");
+    for (let i = 0; i < 3; i++) {
+      harness.detectChanges();
+      await harness.fixture.whenStable();
+      await flushAsyncEffects();
+    }
+
+    expect(api.patch).toHaveBeenCalledWith("/workspaces/workspace-1", { name: "Renamed Workspace" });
+    expect(api.get.mock.calls.filter(([path]) => path === "/workspaces/workspace-2")).toHaveLength(1);
+  });
+
+  it("ignores stale automation:updated echoes even when the Automations tab is not open", async () => {
+    const { ctx, socket } = await render({ tab: "general" });
+    const newer = automation({
+      id: "automation-1",
+      enabled: true,
+      updatedAt: new Date("2026-05-22T12:00:00.000Z"),
+    });
+    const stale = automation({
+      id: "automation-1",
+      enabled: false,
+      updatedAt: new Date("2026-05-21T12:00:00.000Z"),
+    });
+    ctx.automations.set([newer]);
+
+    socket.trigger("automation:updated", { workspaceId: "workspace-1", automation: stale });
+
+    expect(ctx.automations()[0]?.enabled).toBe(true);
   });
 
 });

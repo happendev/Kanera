@@ -1,11 +1,12 @@
 import { CdkTrapFocus } from "@angular/cdk/a11y";
-import { ChangeDetectionStrategy, Component, HostListener, input, signal } from "@angular/core";
+import { ChangeDetectionStrategy, Component, input, signal } from "@angular/core";
 import { Subject } from "rxjs";
 
 @Component({
   selector: "k-confirm-dialog",
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
+  host: { "(document:keydown.escape)": "onEscape()" },
   imports: [CdkTrapFocus],
   template: `
     <div class="backdrop" (click)="cancel()">
@@ -133,7 +134,6 @@ export class ConfirmDialogComponent {
     this.result.complete();
   }
 
-  @HostListener("document:keydown.escape")
   onEscape() {
     this.cancel();
   }

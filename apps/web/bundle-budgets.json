@@ -1,6 +1,6 @@
 {
   "bootstrapGzip": 300000,
-  "prefetchGzip": 1900000,
+  "prefetchGzip": 1950000,
   "translationGzip": 122880,
   "largestScriptRaw": 1000000,
   "coreIconFontRaw": 110000,
@@ -10,7 +10,7 @@
     "home": { "codeGzip": 500000, "firstVisitGzip": 680000 },
     "board": { "codeGzip": 580000, "firstVisitGzip": 760000 },
     "globalWork": { "codeGzip": 580000, "firstVisitGzip": 760000 },
-    "workspaceSettings": { "codeGzip": 570000, "firstVisitGzip": 750000 },
-    "accountSettings": { "codeGzip": 530000, "firstVisitGzip": 710000 }
+    "workspaceSettings": { "codeGzip": 430000, "firstVisitGzip": 610000 },
+    "accountSettings": { "codeGzip": 430000, "firstVisitGzip": 610000 }
   }
 }

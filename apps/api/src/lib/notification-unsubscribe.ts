@@ -1,4 +1,5 @@
-import { createHmac, timingSafeEqual } from "node:crypto";
+import { createHmac } from "node:crypto";
+import { constantTimeEqual } from "./constant-time.js";
 import { env } from "../env.js";
 
 /**
@@ -31,6 +32,6 @@ export function verifyNotificationUnsubscribeToken(token: string): string | null
   if (!email.includes("@")) return null;
   const expected = Buffer.from(signature(email));
   const actual = Buffer.from(sig);
-  if (expected.length !== actual.length || !timingSafeEqual(expected, actual)) return null;
+  if (!constantTimeEqual(expected, actual)) return null;
   return email;
 }

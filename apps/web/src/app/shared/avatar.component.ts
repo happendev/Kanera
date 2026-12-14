@@ -292,6 +292,17 @@ export class AvatarComponent {
   }
 }
 
+const relativeTimeFormatCache = new Map<string, Intl.RelativeTimeFormat>();
+
+function cachedRelativeTimeFormat(locale: string): Intl.RelativeTimeFormat {
+  let formatter = relativeTimeFormatCache.get(locale);
+  if (!formatter) {
+    formatter = new Intl.RelativeTimeFormat(locale, { numeric: "auto" });
+    relativeTimeFormatCache.set(locale, formatter);
+  }
+  return formatter;
+}
+
 export function formatLastOnline(value: string | Date | null | undefined, now: number): string | null {
   if (!value) return null;
   const date = value instanceof Date ? value : new Date(value);
@@ -308,7 +319,7 @@ export function formatLastOnline(value: string | Date | null | undefined, now: n
     { unit: "hour", seconds: 3_600 },
     { unit: "minute", seconds: 60 },
   ];
-  const formatter = new Intl.RelativeTimeFormat(appLocale(), { numeric: "auto" });
+  const formatter = cachedRelativeTimeFormat(appLocale());
   for (const { unit, seconds: unitSeconds } of units) {
     if (absSeconds >= unitSeconds) return formatter.format(Math.round(seconds / unitSeconds), unit);
   }

@@ -13,6 +13,7 @@ const result = await build({
   entryPoints: [new URL("../src/main.ts", import.meta.url).pathname],
   outfile: new URL("../dist/kanera.mjs", import.meta.url).pathname,
   bundle: true,
+  minify: true,
   format: "esm",
   platform: "node",
   target: "node22",

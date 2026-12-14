@@ -5,7 +5,8 @@ import type { CardRelationSummary, DependencyGraphEdge, ScheduleResponse } from 
 import { SERVER_EVENTS } from "@kanera/shared/events";
 import { barDurationDays, computeSchedule, dateKeyOf, dayNumber, endForMovedStart, plannedBar, type Schedule, type ScheduledCard } from "@kanera/shared/schedule";
 import { CachedViewService } from "../../../core/offline/cached-view.service";
-import { ApiClient, ApiError } from "../../../core/api/api.client";
+import { ApiClient } from "../../../core/api/api.client";
+import { extractApiOrFallback as apiMessage } from "../../../core/api/api-error.util";
 import { APP_DOM_EVENTS } from "../../../core/browser/browser-contracts";
 import { hasCoarsePointer } from "../../../core/browser/input-modality";
 import { icu } from "../../../core/i18n/icu";
@@ -530,6 +531,8 @@ export class BoardTimelineViewComponent implements OnInit {
     // board gets its own first scroll, later data changes leave the viewer where they were.
     // Wheel must be a non-passive listener to stop the page zooming, and the click guard must run
     // in the capture phase, ahead of the lane and bar handlers; template bindings can do neither.
+    // Pointer moves are delegated here too: a `(pointermove)` on every lane and bar re-checked the
+    // whole chart on each pixel of hover, even when nothing changed.
     effect((onCleanup) => {
       const element = this.scroller()?.nativeElement;
       if (!element) return;
@@ -538,7 +541,10 @@ export class BoardTimelineViewComponent implements OnInit {
       const scroll = () => this.onScroll();
       const wheel = (event: WheelEvent) => this.onWheel(event);
       const down = (event: PointerEvent) => this.onPanPointerDown(event);
-      const move = (event: PointerEvent) => this.onPanPointerMove(event);
+      const move = (event: PointerEvent) => {
+        this.onPanPointerMove(event);
+        this.onChartPointerMove(event);
+      };
       const up = (event: PointerEvent) => this.onPanPointerUp(event);
       const click = (event: MouseEvent) => this.onPanClick(event);
       element.addEventListener("scroll", scroll, { passive: true });
@@ -1183,7 +1189,7 @@ export class BoardTimelineViewComponent implements OnInit {
     this.drag.set({ cardId: row.card.id, mode, originX: event.clientX, bar: row.bar, dayDelta: 0, moved: false });
   }
 
-  onBarPointerMove(event: PointerEvent): void {
+  private onBarPointerMove(event: PointerEvent): void {
     const drag = this.drag();
     if (!drag) return;
     const dx = event.clientX - drag.originX;
@@ -1284,11 +1290,31 @@ export class BoardTimelineViewComponent implements OnInit {
 
   // ---- Placing unscheduled cards ----
 
-  onLanePointerMove(event: PointerEvent, row: TimelineCardRow): void {
+  private readonly cardRowById = computed(() => {
+    const byId = new Map<string, TimelineCardRow>();
+    for (const row of this.rows()) if (row.kind === "card") byId.set(row.card.id, row);
+    return byId;
+  });
+
+  /** One delegated listener for bar drags and the undated-row placement ghost. */
+  private onChartPointerMove(event: PointerEvent): void {
+    if (this.drag()) {
+      this.onBarPointerMove(event);
+      return;
+    }
+    const lane = (event.target as Element | null)?.closest<HTMLElement>(".tl-card-lane[data-card-id]");
+    const row = lane?.dataset["cardId"] ? this.cardRowById().get(lane.dataset["cardId"]) : undefined;
+    if (lane && row) this.onLanePointerMove(lane, event, row);
+  }
+
+  private onLanePointerMove(lane: HTMLElement, event: PointerEvent, row: TimelineCardRow): void {
     if (row.bar || !this.canEditCard(row.card)) return;
-    const lane = event.currentTarget as HTMLElement;
     const x = event.clientX - lane.getBoundingClientRect().left;
-    this.placementGhost.set({ cardId: row.card.id, day: dayAt(x, this.range(), this.pxPerDay()) });
+    const day = dayAt(x, this.range(), this.pxPerDay());
+    const ghost = this.placementGhost();
+    // Same row and day: a fresh object would still re-render the chart on every pixel.
+    if (ghost?.cardId === row.card.id && ghost.day === day) return;
+    this.placementGhost.set({ cardId: row.card.id, day });
   }
 
   onLanePointerLeave(row: TimelineCardRow): void {
@@ -1439,13 +1465,4 @@ export class BoardTimelineViewComponent implements OnInit {
   plannedBarOf(card: AnyCard): TimelineBar | null {
     return plannedBar(card);
   }
-}
-
-/** The API's own message (already in the viewer's language, e.g. a loop rejection), else a fallback. */
-function apiMessage(error: unknown, fallback: string): string {
-  if (error instanceof ApiError) {
-    const message = (error.body as { message?: unknown } | null)?.message;
-    if (typeof message === "string" && message.trim()) return message;
-  }
-  return fallback;
 }

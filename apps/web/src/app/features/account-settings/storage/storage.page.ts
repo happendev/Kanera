@@ -3,6 +3,7 @@ import { ChangeDetectionStrategy, Component, computed, effect, inject, signal, u
 import { RouterLink } from "@angular/router";
 import type {
   DeleteStorageFilesResponse,
+  PublicClientResponse,
   StorageCategoryKey,
   StorageFileKind,
   StorageFileRow,
@@ -10,6 +11,7 @@ import type {
   StorageFilesResponse,
   StorageOverviewResponse,
 } from "@kanera/shared/dto";
+import type { StorageConfig } from "@kanera/shared/schema";
 import { STORAGE_DELETE_MAX_FILES } from "@kanera/shared/dto/storage-limits";
 import { cardPath } from "@kanera/shared/card-links";
 import { ApiClient, ApiError } from "../../../core/api/api.client";
@@ -19,7 +21,7 @@ import { icu } from "../../../core/i18n/icu";
 import { formatDate } from "../../../shared/date-format";
 import { SegmentedComponent, type SegmentedOption } from "../../../shared/segmented.component";
 import { ToastService } from "../../../shared/toast.service";
-import { AccountSettingsPage } from "../account-settings.page";
+import { AccountSettingsContext, extractAccountSettingsError } from "../account-settings.context";
 
 const PAGE_SIZE = 50;
 const MB = 1024 * 1024;
@@ -80,12 +82,28 @@ const fileKey = (file: Pick<StorageFileRow, "kind" | "id">): FileKey => `${file.
   styleUrl: "./storage.page.scss",
 })
 export class AccountSettingsStoragePage implements OnInit {
-  protected readonly settings = inject(AccountSettingsPage);
+  protected readonly settings = inject(AccountSettingsContext);
   protected readonly savedKeyPlaceholder = $localize`:Placeholder for a saved S3 access key:Saved, leave blank to keep`;
   protected readonly savedSecretPlaceholder = $localize`:Placeholder for a saved S3 secret:•••••••• (saved, leave blank to keep)`;
   private readonly api = inject(ApiClient);
   private readonly confirm = inject(ConfirmService);
   private readonly toasts = inject(ToastService);
+
+  readonly storageKind = signal<"local" | "s3">("local");
+  readonly s3Region = signal("");
+  readonly s3Bucket = signal("");
+  readonly s3Endpoint = signal("");
+  readonly s3AccessKeyId = signal("");
+  readonly s3AccessKeyIsSaved = signal(false);
+  readonly s3SecretAccessKey = signal("");
+  readonly s3PublicUrlPrefix = signal("");
+  readonly s3SecretIsSaved = signal(false);
+  readonly storageSaving = signal(false);
+  readonly storageTesting = signal(false);
+  readonly storageError = signal<string | null>(null);
+  readonly storageTestError = signal<string | null>(null);
+  readonly storageBusy = computed(() => this.storageSaving() || this.storageTesting());
+  readonly storageFromEnv = computed(() => this.settings.client()?.storageConfigSource === "env");
 
   protected readonly sizeFilters = SIZE_FILTERS;
   protected readonly ageFilters = AGE_FILTERS;
@@ -163,6 +181,26 @@ export class AccountSettingsStoragePage implements OnInit {
 
   constructor() {
     this.settings.selectedTab.set("storage");
+    effect(() => {
+      const client = this.settings.client();
+      if (!client) return;
+      const sc = client.storageConfig;
+      if (sc.kind === "s3") {
+        this.storageKind.set("s3");
+        this.s3Region.set(sc.region);
+        this.s3Bucket.set(sc.bucket);
+        this.s3Endpoint.set(sc.endpoint ?? "");
+        this.s3AccessKeyId.set(sc.accessKeyId === "***" ? "" : sc.accessKeyId);
+        this.s3AccessKeyIsSaved.set(sc.accessKeyId === "***");
+        this.s3SecretAccessKey.set("");
+        this.s3SecretIsSaved.set(sc.secretAccessKey === "***");
+        this.s3PublicUrlPrefix.set(sc.publicUrlPrefix ?? "");
+      } else {
+        this.storageKind.set("local");
+        this.s3AccessKeyIsSaved.set(false);
+        this.s3SecretIsSaved.set(false);
+      }
+    });
     effect(() => {
       // Read every filter so any change reloads from the first page and clears a stale selection.
       const query = {
@@ -322,5 +360,78 @@ export class AccountSettingsStoragePage implements OnInit {
     } finally {
       if (request === this.filesRequest) this.filesLoading.set(false);
     }
+  }
+
+  async saveStorage(): Promise<void> {
+    if (!this.settings.isSelfHosted()) return;
+    const storageConfig = this.buildStorageConfig("settings");
+    if (!storageConfig) return;
+
+    this.storageError.set(null);
+    this.storageSaving.set(true);
+    try {
+      const updated = await this.api.patch<PublicClientResponse>("/clients/me", { storageConfig });
+      this.settings.applyClient(updated);
+      this.toasts.success($localize`Storage settings saved.`);
+    } catch (err) {
+      this.storageError.set(extractAccountSettingsError(err));
+    } finally {
+      this.storageSaving.set(false);
+    }
+  }
+
+  async testStorage(): Promise<void> {
+    if (!this.settings.isSelfHosted()) return;
+    const storageConfig = this.storageFromEnv() ? null : this.buildStorageConfig("test");
+    if (!this.storageFromEnv() && (!storageConfig || storageConfig.kind !== "s3")) return;
+
+    this.storageTestError.set(null);
+    this.storageTesting.set(true);
+    try {
+      await this.api.post("/clients/me/storage/test", storageConfig ? { storageConfig } : {});
+      this.toasts.success($localize`Storage test passed. Uploaded and deleted a 1KB test file.`);
+    } catch (err) {
+      this.storageTestError.set(extractAccountSettingsError(err));
+    } finally {
+      this.storageTesting.set(false);
+    }
+  }
+
+  private buildStorageConfig(errorTarget: "settings" | "test" = "settings"): StorageConfig | null {
+    if (this.storageKind() === "local") {
+      return { kind: "local" };
+    }
+
+    const region = this.s3Region().trim();
+    const bucket = this.s3Bucket().trim();
+    const accessKeyId = this.s3AccessKeyId().trim();
+    const typedSecret = this.s3SecretAccessKey();
+    const endpoint = this.s3Endpoint().trim();
+    const publicUrlPrefix = this.s3PublicUrlPrefix().trim();
+
+    if (!region || !bucket || (!accessKeyId && !this.s3AccessKeyIsSaved())) {
+      this.setStorageError(errorTarget, $localize`Region, bucket, and access key are required.`);
+      return null;
+    }
+
+    if (!typedSecret && !this.s3SecretIsSaved()) {
+      this.setStorageError(errorTarget, $localize`Secret access key is required.`);
+      return null;
+    }
+
+    return {
+      kind: "s3",
+      region,
+      bucket,
+      accessKeyId: accessKeyId || "***",
+      secretAccessKey: typedSecret || "***",
+      ...(endpoint ? { endpoint } : {}),
+      ...(publicUrlPrefix ? { publicUrlPrefix } : {}),
+    };
+  }
+
+  private setStorageError(target: "settings" | "test", message: string): void {
+    if (target === "test") this.storageTestError.set(message);
+    else this.storageError.set(message);
   }
 }

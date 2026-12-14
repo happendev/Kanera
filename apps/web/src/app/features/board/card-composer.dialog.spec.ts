@@ -22,7 +22,14 @@ describe("CardComposerDialogComponent", () => {
   };
   let fixture: ComponentFixture<CardComposerDialogComponent>;
 
-  async function create(inputs: Record<string, unknown> = {}) {
+  let configured: boolean;
+
+  async function create(inputs: Record<string, unknown> = {}, { renderTemplate = false } = {}) {
+    if (!configured) {
+      if (!renderTemplate) TestBed.overrideComponent(CardComposerDialogComponent, { set: { template: "", imports: [] } });
+      await TestBed.compileComponents();
+      configured = true;
+    }
     fixture = TestBed.createComponent(CardComposerDialogComponent);
     fixture.componentRef.setInput("boardId", "board-1");
     fixture.componentRef.setInput("lists", LISTS);
@@ -32,7 +39,8 @@ describe("CardComposerDialogComponent", () => {
     return fixture.componentInstance;
   }
 
-  beforeEach(async () => {
+  beforeEach(() => {
+    configured = false;
     localStorage.clear();
     api = {
       createCard: vi.fn(async () => ({ id: "card-1" })),
@@ -46,14 +54,13 @@ describe("CardComposerDialogComponent", () => {
       value: vi.fn(() => document.body),
     });
 
-    await TestBed.configureTestingModule({
-      imports: [CardComposerDialogComponent],
+    TestBed.configureTestingModule({
       providers: [
         provideZonelessChangeDetection(),
         { provide: ApiClient, useValue: api },
         { provide: NotificationsService, useValue: { watchCreatedCardLocally: vi.fn() } },
       ],
-    }).compileComponents();
+    });
   });
 
   it("discards every staged value when Cancel is pressed", async () => {
@@ -123,7 +130,7 @@ describe("CardComposerDialogComponent", () => {
     it("shows upload progress and keeps the modal open until the upload finishes", async () => {
       let finishUpload!: (value: unknown) => void;
       api.request.mockImplementation(() => new Promise((resolve) => { finishUpload = resolve; }));
-      const component = await create();
+      const component = await create({}, { renderTemplate: true });
       const dismissed = vi.fn();
       component.dismissed.subscribe(dismissed);
       component.setTitle("With a screenshot");

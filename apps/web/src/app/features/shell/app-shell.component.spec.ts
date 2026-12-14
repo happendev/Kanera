@@ -13,29 +13,12 @@ import type { AuthOrganisation } from "../../core/auth/auth.service";
 import { BrowserPushService } from "../../core/notifications/browser-push.service";
 import { NotificationsService } from "../../core/notifications/notifications.service";
 import { OfflineCacheService, type GuestHomeGroup, type HomeGroup, type HomeResponse } from "../../core/offline/offline-cache.service";
-import type { AppSocket } from "../../core/realtime/socket.service";
+import { SocketStub } from "../../../test/socket-stub";
 import { SocketService } from "../../core/realtime/socket.service";
 import { ThemeService } from "../../core/theme/theme.service";
 import { UpdatesService } from "../../core/updates/updates.service";
 import { WorkspaceService } from "../../core/workspace/workspace.service";
 import { AppShellComponent } from "./app-shell.component";
-
-class SocketStub {
-  readonly handlers = new Map<string, (...args: unknown[]) => void>();
-  readonly on = vi.fn((event: string, handler: (...args: unknown[]) => void) => {
-    this.handlers.set(event, handler);
-    return this;
-  });
-  readonly off = vi.fn(() => this);
-
-  emitServer(event: string, payload: unknown) {
-    this.handlers.get(event)?.(payload);
-  }
-
-  asSocket(): AppSocket {
-    return this as unknown as AppSocket;
-  }
-}
 
 function workspace(overrides: Partial<Workspace & { role: string }> = {}): Workspace & { role: string } {
   return {
@@ -131,6 +114,11 @@ function guestGroup(overrides: Partial<GuestHomeGroup> = {}): GuestHomeGroup {
 describe("AppShellComponent board search", () => {
   let fixture: HtmlComponentFixture<AppShellComponent>;
   let component: AppShellComponent;
+
+  function renderWithoutTemplate(...args: Parameters<typeof render>) {
+    TestBed.overrideComponent(AppShellComponent, { set: { template: "", imports: [] } });
+    return render(...args);
+  }
 
   async function render(
     response: HomeResponse = { groups: [group()], guestGroups: [], dueSoon: [], overdueChecklistItems: 0 },
@@ -377,7 +365,7 @@ describe("AppShellComponent board search", () => {
   it("settles a drop immediately, saves without reloading and rolls back a rejected move", async () => {
     const boards = [board(), board({ id: "board-2", position: "2000.0000000000" })];
     const home = group({ boards });
-    const { api } = await render({ groups: [home], guestGroups: [], dueSoon: [], overdueChecklistItems: 0 });
+    const { api } = await renderWithoutTemplate({ groups: [home], guestGroups: [], dueSoon: [], overdueChecklistItems: 0 });
     const homeReads = api.get.mock.calls.filter(([path]) => path === "/home/boards").length;
     const container = {};
     const event = { previousIndex: 1, currentIndex: 0, container, previousContainer: container } as CdkDragDrop<unknown>;
@@ -400,7 +388,7 @@ describe("AppShellComponent board search", () => {
   it("holds standalone order through partial rebalance echoes until the save reconciles all positions", async () => {
     const first = group({ workspace: workspace({ kind: "board" }), boards: [board({ name: "Alpha", position: "1000" })] });
     const second = group({ workspace: workspace({ kind: "board", id: "workspace-2" }), boards: [board({ id: "board-2", workspaceId: "workspace-2", name: "Beta", position: "1000" })] });
-    const { api, socket } = await render({ groups: [first, second], guestGroups: [], dueSoon: [], overdueChecklistItems: 0 }, { isOrgAdmin: true });
+    const { api, socket } = await renderWithoutTemplate({ groups: [first, second], guestGroups: [], dueSoon: [], overdueChecklistItems: 0 }, { isOrgAdmin: true });
     const container = {};
     const event = { previousIndex: 1, currentIndex: 0, container, previousContainer: container } as CdkDragDrop<unknown>;
     let finish!: (value: unknown) => void;
@@ -416,7 +404,7 @@ describe("AppShellComponent board search", () => {
   });
 
   it("restricts ordering to admins and disables ambiguous search results", async () => {
-    await render(undefined, { isOrgAdmin: false });
+    await renderWithoutTemplate(undefined, { isOrgAdmin: false });
     expect(component.canReorderBoards(workspace({ role: "member" }))).toBe(false);
     expect(component.canReorderBoards(workspace({ role: "admin" }))).toBe(true);
     expect(component.canReorderBoards()).toBe(false);
@@ -448,7 +436,14 @@ describe("AppShellComponent board search", () => {
     fixture.detectChanges();
 
     let resolveRefresh!: (response: HomeResponse) => void;
-    api.get.mockImplementationOnce(() => new Promise<HomeResponse>((resolve) => { resolveRefresh = resolve; }));
+    const defaultGet = api.get.getMockImplementation()!;
+    api.get.mockImplementation((path: string) => {
+      if (path === "/home/boards") {
+        api.get.mockImplementation(defaultGet);
+        return new Promise<HomeResponse>((resolve) => { resolveRefresh = resolve; });
+      }
+      return defaultGet(path);
+    });
     socket.emitServer("connect", undefined);
     fixture.detectChanges();
     expect(root.querySelector('a.board-link[href="/b/board-1"]')).toBe(link);
@@ -516,7 +511,7 @@ describe("AppShellComponent board search", () => {
   });
 
   it("keeps the old socket paused after a successful organisation switch", async () => {
-    const result = await render(undefined, { user: { activeClientId: "client-1" } });
+    const result = await renderWithoutTemplate(undefined, { user: { activeClientId: "client-1" } });
 
     await component.switchOrganisation("client-2");
 
@@ -674,7 +669,7 @@ describe("AppShellComponent board search", () => {
       dueSoon: [],
       overdueChecklistItems: 0,
     };
-    const { api, authUser, socket } = await render(initial, { user: { hasWorkspace: false } });
+    const { api, authUser, socket } = await renderWithoutTemplate(initial, { user: { hasWorkspace: false } });
     api.get.mockImplementation((path: string) => {
       if (path === "/home/boards") return Promise.resolve(refreshed);
       return Promise.resolve({ push: { enabled: false, registrationEnabled: false }, pushEnabled: false });
@@ -711,7 +706,7 @@ describe("AppShellComponent board search", () => {
   it("refreshes navigation and workspace controls when my workspace role changes", async () => {
     const initial = { groups: [group({ workspace: workspace({ role: "member" }), boards: [board({ id: "board-1" })] })], guestGroups: [], dueSoon: [], overdueChecklistItems: 0 };
     const promoted = { groups: [group({ workspace: workspace({ role: "admin" }) })], guestGroups: [], dueSoon: [], overdueChecklistItems: 0 };
-    const { api, socket } = await render(initial);
+    const { api, socket } = await renderWithoutTemplate(initial);
     api.get.mockResolvedValueOnce(promoted);
 
     socket.emitServer("workspace:member:updated", {
@@ -732,7 +727,7 @@ describe("AppShellComponent board search", () => {
       dueSoon: [],
       overdueChecklistItems: 0,
     };
-    const { api, socket, joinWorkspace } = await render(response);
+    const { api, socket, joinWorkspace } = await renderWithoutTemplate(response);
     api.get.mockResolvedValueOnce(response);
     joinWorkspace.mockClear();
 
@@ -796,7 +791,7 @@ describe("AppShellComponent board search", () => {
   });
 
   it("asks for browser push and enables the user preference when org push is enabled", async () => {
-    const { api, browserPush } = await render(
+    const { api, browserPush } = await renderWithoutTemplate(
       { groups: [group()], guestGroups: [], dueSoon: [], overdueChecklistItems: 0 },
       {
         notificationSettings: { push: { enabled: true, registrationEnabled: true }, pushEnabled: false },
@@ -810,7 +805,7 @@ describe("AppShellComponent board search", () => {
   });
 
   it("registers identity-wide browser push when the active organisation has delivery disabled", async () => {
-    const { api, browserPush } = await render(
+    const { api, browserPush } = await renderWithoutTemplate(
       { groups: [group()], guestGroups: [], dueSoon: [], overdueChecklistItems: 0 },
       {
         notificationSettings: { push: { enabled: false, registrationEnabled: true }, pushEnabled: false },

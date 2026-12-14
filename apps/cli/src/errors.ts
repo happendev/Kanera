@@ -21,6 +21,8 @@ export class CliError extends Error {
     message: string,
     readonly exitCode: ExitCode = EXIT.failed,
     readonly hint?: string,
+    /** Structured detail for --json and --quiet callers, who should not have to parse the message. */
+    readonly details?: unknown,
   ) {
     super(message);
     this.name = "CliError";
@@ -42,4 +44,24 @@ export function exitCodeForApiError(status: number, code?: string): ExitCode {
   if (status === 404 || code === "NOT_FOUND") return EXIT.notFound;
   if (status === 429 || code === "RATE_LIMITED") return EXIT.rateLimited;
   return EXIT.failed;
+}
+
+export class ApiFailure extends Error {
+  constructor(
+    readonly status: number,
+    readonly code: string,
+    message: string,
+    readonly retryAfter?: string,
+  ) {
+    super(message);
+    this.name = "ApiFailure";
+  }
+
+  get exitCode() {
+    return exitCodeForApiError(this.status, this.code);
+  }
+
+  get retryable() {
+    return this.status === 408 || this.status === 429 || (this.status >= 500 && this.status !== 501);
+  }
 }

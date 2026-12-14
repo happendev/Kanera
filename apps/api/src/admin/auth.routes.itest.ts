@@ -10,6 +10,7 @@ import { seedFirstAdmin } from "./bootstrap.js";
 import { ADMIN_REFRESH_REUSE_GRACE_MS } from "./jwt.js";
 import * as OTPAuth from "otpauth";
 import { hashOpaqueToken } from "../lib/tokens.js";
+import { signupOwner } from "../test/api-fixtures.js";
 
 const SILENT_LOG = { warn() {}, info() {} } as unknown as Parameters<typeof seedFirstAdmin>[0];
 
@@ -77,6 +78,18 @@ void test("POST /admin/auth/login locks an admin for five minutes after five fai
 
   const [admin] = await db.select({ failedLoginAttempts: adminUsers.failedLoginAttempts, lockedUntil: adminUsers.lockedUntil }).from(adminUsers).where(eq(adminUsers.email, "locked@test.local"));
   assert.equal(admin!.failedLoginAttempts, 0);
+  assert.equal(admin!.lockedUntil, null);
+});
+
+void test("POST /admin/auth/login starts a fresh failure window once a lock lapses", async () => {
+  const app = await buildAdminIntegrationServer();
+  await createAdmin("lapsed@test.local", "correct-password");
+  await db.update(adminUsers).set({ failedLoginAttempts: 5, lockedUntil: new Date(Date.now() - 1) }).where(eq(adminUsers.email, "lapsed@test.local"));
+
+  const typo = await app.inject({ method: "POST", url: "/admin/auth/login", remoteAddress: "198.51.100.13", payload: { email: "lapsed@test.local", password: "wrong-password" } });
+  assert.equal(typo.statusCode, 401);
+  const [admin] = await db.select({ failedLoginAttempts: adminUsers.failedLoginAttempts, lockedUntil: adminUsers.lockedUntil }).from(adminUsers).where(eq(adminUsers.email, "lapsed@test.local"));
+  assert.equal(admin!.failedLoginAttempts, 1);
   assert.equal(admin!.lockedUntil, null);
 });
 
@@ -235,13 +248,7 @@ void test("concurrent admin refreshes create only one usable successor", async (
 
 void test("adminAuthenticate rejects a tenant JWT (isolation)", async () => {
   const tenantApp = await buildIntegrationServer();
-  const signup = await tenantApp.inject({
-    method: "POST",
-    url: "/auth/signup",
-    payload: { orgName: "Iso Co", email: "iso-owner@test.local", password: "Abc12345", displayName: "Owner" },
-  });
-  assert.equal(signup.statusCode, 200);
-  const tenantToken = signup.json<{ accessToken: string }>().accessToken;
+  const { accessToken: tenantToken } = await signupOwner(tenantApp, { orgName: "Iso Co", email: "iso-owner@test.local" });
 
   const adminApp = await buildAdminIntegrationServer();
   const res = await adminApp.inject({ method: "GET", url: "/admin/orgs", headers: adminAuthHeader(tenantToken) });
@@ -263,4 +270,19 @@ void test("a disabled admin cannot use an already-issued access token", async ()
   // The per-request disabledAt check cuts access immediately, without waiting for the token to expire.
   const after = await app.inject({ method: "GET", url: "/admin/orgs", headers: adminAuthHeader(accessToken) });
   assert.equal(after.statusCode, 401);
+});
+
+void test("a demoted superadmin loses superadmin routes on an already-issued access token", async () => {
+  const app = await buildAdminIntegrationServer();
+  const adminId = await createAdmin("demoted@test.local", "correct-password", "superadmin");
+  const { accessToken } = await loginAdmin(app, "demoted@test.local", "correct-password");
+
+  const before = await app.inject({ method: "GET", url: "/admin/admins", headers: adminAuthHeader(accessToken) });
+  assert.equal(before.statusCode, 200, before.body);
+
+  await db.update(adminUsers).set({ role: "staff" }).where(eq(adminUsers.id, adminId));
+
+  // The per-request account check uses the live role, not the token's.
+  const after = await app.inject({ method: "GET", url: "/admin/admins", headers: adminAuthHeader(accessToken) });
+  assert.equal(after.statusCode, 403);
 });

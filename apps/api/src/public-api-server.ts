@@ -1,16 +1,10 @@
 import { registerInputTextValidation } from "./lib/input-text.js";
-import cookie from "@fastify/cookie";
-import cors from "@fastify/cors";
-import helmet from "@fastify/helmet";
 import multipart from "@fastify/multipart";
-import { fastifyRequestContext, requestContext } from "@fastify/request-context";
-import sensible from "@fastify/sensible";
+import { requestContext } from "@fastify/request-context";
 import swagger from "@fastify/swagger";
 import swaggerUi from "@fastify/swagger-ui";
 import scalarApiReference from "@scalar/fastify-api-reference";
 import type { FastifyReply, FastifyRequest, FastifyServerOptions } from "fastify";
-import Fastify from "fastify";
-import { randomUUID } from "node:crypto";
 import { mkdir } from "node:fs/promises";
 import type { OpenAPIV3 } from "openapi-types";
 import { clients, users } from "@kanera/shared/schema";
@@ -21,6 +15,7 @@ import { getPublicOpenApiDocument, publicWebhookEventTypes } from "./docs/public
 import { env } from "./env.js";
 import { productAnalytics } from "./lib/product-analytics.js";
 import { clientIpForRequest } from "./lib/client-ip.js";
+import { createBaseApiServer } from "./lib/base-server.js";
 import { registerErrorHandler } from "./lib/errors.js";
 import mailerPlugin from "./lib/mailer-plugin.js";
 import { publicApiRateLimitWaitDuration, registerMetrics } from "./lib/metrics.js";
@@ -30,7 +25,7 @@ import { localParts } from "./lib/due-date.js";
 import type { ApiRateTier } from "./lib/api-rate-limit.js";
 import { AppError } from "./lib/errors.js";
 import { applyRateLimitHeaders, FixedWindowRateLimiter, tightestRateLimit, type RateLimitPolicy, type RateLimitResult } from "./lib/rate-limit.js";
-import { helmetSecurityOptionsWithoutCsp, registerApiContentSecurityPolicy, registerSecurityHeaderFallbacks } from "./lib/security-headers.js";
+import { helmetSecurityOptionsWithoutCsp, registerApiContentSecurityPolicy } from "./lib/security-headers.js";
 import { resolveLocalUploadsRoot } from "./lib/storage/local.js";
 import type { SweepScheduler } from "./lib/sweep-scheduler.js";
 import { startWebhookDeliveryScheduler } from "./lib/webhooks.js";
@@ -63,23 +58,16 @@ import { searchRoutes } from "./modules/search/routes.js";
 import { separatorRoutes } from "./modules/separators/routes.js";
 import { workspaceRoutes } from "./modules/workspaces/routes.js";
 import { setRealtimeLogger } from "./realtime/metrics.js";
-import { oauthPublicRoutes } from "./oauth/routes.js";
+import { isMcpServiceRequest, oauthPublicRoutes } from "./oauth/routes.js";
 import { initRedis } from "./redis.js";
+import { closeEvictionIo, setupEvictionIo } from "./realtime/io.js";
 
 declare module "@fastify/request-context" {
   interface RequestContextData {
-    requestId: string;
-    requestStartedAt?: number;
-    clientId?: string;
-    userId?: string;
     workspaceId?: string;
     realtimeOutboxOnly?: boolean;
   }
 }
-
-const REQUEST_ID_HEADER = "x-request-id";
-const DEFAULT_BODY_LIMIT_BYTES = 1024 * 1024;
-const DEFAULT_LOG_LEVEL = env.NODE_ENV === "development" ? "debug" : "info";
 
 export interface PublicApiRateLimitOptions {
   enabled?: boolean;
@@ -167,91 +155,49 @@ export async function buildPublicApiServer(options: BuildPublicApiServerOptions 
     queueSize: options.rateLimit?.queueSize ?? env.PUBLIC_API_RATE_LIMIT_QUEUE_SIZE,
     queueMaxWaitMs: options.rateLimit?.queueMaxWaitMs ?? env.PUBLIC_API_RATE_LIMIT_QUEUE_MAX_WAIT_MS,
   };
-  const requestStartedAt = new WeakMap<object, number>();
   // Time a request spent in the per-second rate-limit queue: one Valkey round trip normally, up to the
   // rest of the second once the bucket is spent. It is part of the request's latency but not its work,
   // so it is reported beside handler time rather than hidden inside it: a burst on a Free
   // organisation otherwise reads as a slow route.
   const rateLimitWaitMs = new WeakMap<object, number>();
-  const app = Fastify({
-    bodyLimit: DEFAULT_BODY_LIMIT_BYTES,
+  // This process hosts the OAuth token endpoint and the MCP delegation exchange; the shared
+  // redaction list in base-server.ts covers their snake_case secrets and the MCP secret header.
+  const { app, requestStartedAt } = await createBaseApiServer({
+    logger: options.logger,
     trustProxy: env.PUBLIC_API_TRUST_PROXY,
-    logger: options.logger ?? {
-      level: DEFAULT_LOG_LEVEL,
-      ...(env.NODE_ENV === "development" ? { transport: { target: "pino-pretty" } } : {}),
-      redact: { paths: ["req.headers.authorization", "*.secret", "*.token"], censor: "[REDACTED]" },
-      mixin() {
-        const requestId = requestContext.get("requestId");
-        const clientId = requestContext.get("clientId");
-        const userId = requestContext.get("userId");
-        return {
-          ...(requestId ? { requestId } : {}),
-          ...(clientId ? { clientId } : {}),
-          ...(userId ? { userId } : {}),
-        };
-      },
+    slowRequestLogMs,
+    logContextKeys: ["requestId", "clientId", "userId"],
+    // The public API does not host Socket.IO. Reused app routes should persist realtime rows for
+    // the app/worker dispatcher instead of treating another in-process test server's io as inline delivery.
+    requestContextDefaults: () => ({ realtimeOutboxOnly: true }),
+    slowRequestFields: (req) => {
+      const waitedMs = rateLimitWaitMs.get(req);
+      return waitedMs ? { rateLimitWaitMs: Math.round(waitedMs) } : {};
     },
-    genReqId: () => randomUUID(),
-    requestIdHeader: REQUEST_ID_HEADER,
+    helmet: helmetSecurityOptionsWithoutCsp,
+    cors: {
+      origin: true,
+      credentials: false,
+      methods: ["GET", "HEAD", "PUT", "PATCH", "POST", "DELETE", "OPTIONS"],
+      exposedHeaders: ["ETag", "X-Card-Revision"],
+      maxAge: 600,
+    },
   });
   setRealtimeLogger(app.log);
 
   const rateLimiter = rateLimitOptions.enabled ? new FixedWindowRateLimiter() : null;
 
-  await app.register(fastifyRequestContext, {
-    defaultStoreValues: (req) => ({
-      requestId: req.id,
-      requestStartedAt: performance.now(),
-      // The public API does not host Socket.IO. Reused app routes should persist realtime rows for
-      // the app/worker dispatcher instead of treating another in-process test server's io as inline delivery.
-      realtimeOutboxOnly: true,
-    }),
-  });
   app.addHook("onSend", async (req, reply, payload) => {
-    reply.header(REQUEST_ID_HEADER, req.id);
     // Handler time as seen by this process. The MCP layer subtracts it from its own round-trip
     // measurement to separate API execution from network/proxy time when diagnosing agent latency.
-    const startedAt = requestStartedAt.get(req) ?? requestContext.get("requestStartedAt");
+    const startedAt = requestStartedAt();
     if (startedAt !== undefined) {
       const waited = rateLimitWaitMs.get(req);
       reply.header("Server-Timing", `app;dur=${(performance.now() - startedAt).toFixed(1)}${waited ? `, ratelimit;dur=${waited.toFixed(1)}` : ""}`);
     }
     return payload;
   });
-  app.addHook("onRequest", async (req) => {
-    requestStartedAt.set(req, performance.now());
-  });
-  app.addHook("onResponse", async (req, reply) => {
-    if (slowRequestLogMs === 0) return;
-    const startedAt = requestStartedAt.get(req) ?? requestContext.get("requestStartedAt");
-    requestStartedAt.delete(req);
-    if (startedAt === undefined) return;
-    const durationMs = performance.now() - startedAt;
-    if (durationMs < slowRequestLogMs) return;
-    const waitedMs = rateLimitWaitMs.get(req);
-    // Per-request forensic record (exact url + requestId), shipped to Loki by Alloy. Aggregate latency
-    // alerting lives in Grafana (p95 rule) — we deliberately do NOT also fire a per-request ops webhook.
-    req.log.warn({
-      durationMs: Math.round(durationMs),
-      method: req.method,
-      url: req.url,
-      statusCode: reply.statusCode,
-      ...(waitedMs ? { rateLimitWaitMs: Math.round(waitedMs) } : {}),
-    }, "slow request");
-  });
-
-  await app.register(helmet, helmetSecurityOptionsWithoutCsp);
-  registerSecurityHeaderFallbacks(app);
   registerApiContentSecurityPolicy(app);
-  await app.register(cors, {
-    origin: true,
-    credentials: false,
-    methods: ["GET", "HEAD", "PUT", "PATCH", "POST", "DELETE", "OPTIONS"],
-    exposedHeaders: ["ETag", "X-Card-Revision"],
-    maxAge: 600,
-  });
-  await app.register(cookie);
-  await app.register(sensible);
   await app.register(multipart, { limits: { fileSize: env.ATTACHMENT_MAX_BYTES, files: 1 } });
   await app.register(authPlugin);
   await app.register(mailerPlugin);
@@ -284,10 +230,17 @@ export async function buildPublicApiServer(options: BuildPublicApiServerOptions 
     return true;
   };
 
-  app.addHook("preHandler", async (req, reply) => {
+  // onRequest, not preHandler: unauthenticated routes such as PUT /uploads/:token accept large
+  // bodies, and the IP limit must refuse a flood before Fastify buffers any of them.
+  app.addHook("onRequest", async (req, reply) => {
     // Docs and discovery helpers are unauthenticated, so protect them by client IP.
     // /metrics is exempt: it is token-gated (not IP-gated) and scraped on a fixed interval by Prometheus.
     if (req.method === "OPTIONS" || req.url === "/health" || req.url === "/metrics" || req.url.startsWith("/api/v1/")) return;
+    // The MCP service calls the delegation endpoint once per OAuth MCP request, from one container
+    // IP for every user combined; an IP bucket there would throttle the whole platform. Only a
+    // caller proving the internal secret skips it; the minted delegation token is then metered per
+    // credential under /api/v1 like any other agent request.
+    if (req.url.startsWith("/oauth/mcp/delegate") && isMcpServiceRequest(req.headers["x-kanera-mcp-secret"])) return;
     if (await checkRateLimit(`ip:${clientIpForRequest(req)}`, { limit: rateLimitOptions.ipLimitPerMinute, windowMs: rateLimitOptions.windowMs }, reply)) return reply;
   });
 
@@ -318,6 +271,10 @@ export async function buildPublicApiServer(options: BuildPublicApiServerOptions 
 
   app.addHook("onClose", async () => productAnalytics.shutdown());
   app.addHook("onClose", async () => rateLimiter?.close());
+  // This process holds no sockets, yet support-session ends, plan changes and membership removals
+  // made here must still evict sockets held by the app processes (see realtime/io.ts).
+  app.addHook("onReady", setupEvictionIo);
+  app.addHook("onClose", closeEvictionIo);
   app.get("/health", async () => ({ ok: true, service: "public-api" }));
   // Token-gated inside registerMetrics: this server is the internet-facing one, so /metrics must not be
   // anonymously scrapeable. It is registered before the /api/v1 rate-limit scope so scrapes are not throttled.
@@ -381,10 +338,14 @@ export async function buildPublicApiServer(options: BuildPublicApiServerOptions 
       const apiKeyId = req.auth.apiKeyId;
       const isUpload = req.method === "POST"
         && /^\/api\/v1\/(?:cards|notes)\/[^/]+\/attachments(?:\?|$|\/)/.test(req.url);
-      // Session-JWT callers fall back to the IP bucket, which stays a plain fixed window.
+      // Session-JWT callers are metered by the IP bucket, a plain fixed window, which the pre-auth hook
+      // above has already charged for this request. Charging `ip:` again here would count every
+      // request twice and halve the IP limit. Uploads add their own lower per-IP budget on a
+      // separate key, so ordinary requests do not use it up.
       if (!apiKeyId) {
-        const policy = { limit: isUpload ? rateLimitOptions.uploadLimitPerMinute : rateLimitOptions.apiKeyLimitPerMinute, windowMs: rateLimitOptions.windowMs };
-        if (await checkRateLimit(`ip:${clientIpForRequest(req)}`, policy, reply)) return reply;
+        if (!isUpload) return;
+        const policy = { limit: rateLimitOptions.uploadLimitPerMinute, windowMs: rateLimitOptions.windowMs };
+        if (await checkRateLimit(`ipUpload:${clientIpForRequest(req)}`, policy, reply)) return reply;
         return;
       }
       if (!rateLimiter) return;
@@ -431,7 +392,6 @@ export async function buildPublicApiServer(options: BuildPublicApiServerOptions 
           await reserve(organisationBuckets(clientId, tier));
         },
       };
-      pendingMeters.set(req, meter);
       requestContext.set("apiOrganisationMeter", meter);
 
       const ceiling = meteredBuckets(`apiActor:${actor}`, paidLimits, { kind: "ceiling" }, rateLimitOptions.windowMs);
@@ -446,6 +406,9 @@ export async function buildPublicApiServer(options: BuildPublicApiServerOptions 
         meter.charged.add(meter.defaultClientId);
         await reserve([...ceiling, ...organisationBuckets(meter.defaultClientId, meter.defaultTier)]);
       }
+      // Registered only once the reservation succeeded: a request the ceiling refused never ran, so
+      // the onResponse safety net must not also charge it to the organisation's budget.
+      pendingMeters.set(req, meter);
     });
     api.addHook("onResponse", async (req) => {
       // Safety net for parameterised routes that never resolve an organisation (e.g. personal

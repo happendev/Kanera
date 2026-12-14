@@ -1,26 +1,9 @@
 import { provideZonelessChangeDetection, signal } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { SocketStub } from "../../../test/socket-stub";
 import { SocketService } from "./socket.service";
 import { PresenceService } from "./presence.service";
-
-type Handler = (payload: unknown) => void;
-
-class SocketStub {
-  readonly handlers = new Map<string, Handler>();
-  readonly on = vi.fn((event: string, handler: Handler) => {
-    this.handlers.set(event, handler);
-    return this;
-  });
-  readonly off = vi.fn((event: string, handler: Handler) => {
-    if (this.handlers.get(event) === handler) this.handlers.delete(event);
-    return this;
-  });
-
-  trigger(event: string, payload: unknown) {
-    this.handlers.get(event)?.(payload);
-  }
-}
 
 function setup() {
   const socket = new SocketStub();

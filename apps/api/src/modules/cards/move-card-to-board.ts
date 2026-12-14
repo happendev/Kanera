@@ -13,7 +13,7 @@ import { ensureBoardMembershipForUsers } from "../../lib/card-assignment.js";
 import { assertCardActive } from "../../lib/card-guards.js";
 import { blockedByCounts, emitRelationNeighboursChanged, lockWorkspaceRelations } from "../../lib/card-relations.js";
 import { badRequest, notFound } from "../../lib/errors.js";
-import { signedAvatarUrl } from "../../lib/media-keys.js";
+import { signedAvatarUrl, boardMediaTenants } from "../../lib/media-keys.js";
 import { emitRelocatedNotifications, relocateNotificationsForCard } from "../../lib/notifications.js";
 import { requestScheduleRecheckForBoards, requestScheduleRecheckForCards } from "../../lib/schedule-events.js";
 import { toWireCard } from "../../lib/wire-card.js";
@@ -76,7 +76,6 @@ export async function moveCardToBoard({
   body: dto.MoveCardToBoardBody;
 }) {
   const id = source.id;
-  const position = await topPositionForList(body.boardId, targetListId);
   const fromBoardId = source.boardId;
   const fromListId = source.listId;
   const prevPosition = source.position;
@@ -110,6 +109,11 @@ export async function moveCardToBoard({
     // Graph lock first: automations below may complete or reopen a blocker, and every write that
     // touches the dependency graph takes this lock before any row, so lock order never inverts.
     await lockWorkspaceRelations(tx, dstCtx.workspaceId);
+    // Then the target list row, like the single and bulk card moves, and only then read the lane
+    // head: read before the locks, a concurrent move to the top of the same list mints the same
+    // position and the two cards tie.
+    await tx.select({ id: lists.id }).from(lists).where(eq(lists.id, targetListId)).for("update").limit(1);
+    const position = await topPositionForList(body.boardId, targetListId, tx);
     const [updatedCard] = await tx
       .update(cards)
       .set({ boardId: body.boardId, listId: targetListId, position, updatedAt: new Date() })
@@ -191,6 +195,8 @@ export async function moveCardToBoard({
     fromBoardId,
     toBoardId: body.boardId,
     targetListId,
+    // Signs the card's embedded media for the destination board's organisation and the mover's.
+    media: boardMediaTenants(dstCtx.clientId, auth.cid),
     checklistAssignments,
     droppedAssigneeIds,
     updated,
@@ -208,13 +214,14 @@ type MoveCardToBoardResult = Awaited<ReturnType<typeof moveCardToBoard>>;
  * Post-commit fanout for `moveCardToBoard`: the source board sees a deletion, the destination
  * board an arrival followed by the card's checklist, label, assignee and attachment state.
  */
-export async function emitCardMovedToBoard({ auth, result }: { auth: AuthClaims; result: MoveCardToBoardResult }): Promise<void> {
+export async function emitCardMovedToBoard({ result }: { result: MoveCardToBoardResult }): Promise<void> {
   const {
     cardId: id,
     cardTitle,
     fromBoardId,
     toBoardId,
     targetListId,
+    media,
     checklistAssignments,
     droppedAssigneeIds,
     updated,
@@ -224,7 +231,7 @@ export async function emitCardMovedToBoard({ auth, result }: { auth: AuthClaims;
     automationEffects,
   } = result;
   await emitToBoard(fromBoardId, SERVER_EVENTS.CARD_DELETED, { boardId: fromBoardId, cardId: id });
-  const wireUpdated = toWireCard(updated!, auth.cid);
+  const wireUpdated = toWireCard(updated!, media);
   // The destination board has never seen this card, so the arrival carries its open-blocker
   // count; without it viewers there would show it unblocked until they reload.
   await emitToBoard(toBoardId, SERVER_EVENTS.CARD_CREATED, { boardId: toBoardId, card: wireUpdated, blockedByCount: (await blockedByCounts(db, [id])).get(id) ?? 0 });

@@ -4,7 +4,7 @@ import { InProgressHintService } from "./in-progress-hint.service";
 import type { CdkDragDrop, CdkDragMove} from "@angular/cdk/drag-drop";
 import { CdkDrag, CdkDragPreview, CdkDropList } from "@angular/cdk/drag-drop";
 import type { OnDestroy} from "@angular/core";
-import { ChangeDetectionStrategy, Component, ElementRef, HostBinding, computed, effect, inject, input, output, signal, untracked, viewChild } from "@angular/core";
+import { ChangeDetectionStrategy, Component, ElementRef, computed, effect, inject, input, output, signal, untracked, viewChild } from "@angular/core";
 import type { CardAttachmentRow, WireCard, WireCardSummary, WireList } from "@kanera/shared/events";
 import type { Card, CardCustomFieldValue, List } from "@kanera/shared/schema";
 import { ApiClient } from "../../core/api/api.client";
@@ -111,6 +111,11 @@ export interface BulkListSelectionPayload {
   standalone: true,
   imports: [CdkDropList, CdkDrag, CdkDragPreview, CloseCardChecklistsBeforeDragDirective, CardComponent, SeparatorComponent, AnchoredPanelDirective, MenuDirective, TooltipDirective, ViewportDropTargetDirective],
   changeDetection: ChangeDetectionStrategy.OnPush,
+  host: {
+    "[class.is-drop-target]": "receiving()",
+    "[class.is-drag-active]": "dragCoordinator.active()",
+    "[attr.data-list-id]": "list().id",
+  },
   templateUrl: "./list.component.html",
   styleUrl: "./list.component.scss",
 })
@@ -394,21 +399,6 @@ export class ListComponent implements OnDestroy {
   readonly receiving = signal(false);
   readonly draggingOut = signal(false);
   readonly cardDragging = signal(false);
-
-  @HostBinding("class.is-drop-target")
-  get isDropTarget() {
-    return this.receiving();
-  }
-
-  @HostBinding("class.is-drag-active")
-  get isDragActive() {
-    return this.dragCoordinator.active();
-  }
-
-  @HostBinding("attr.data-list-id")
-  get hostListId() {
-    return this.list().id;
-  }
 
   constructor() {
     effect((onCleanup) => {

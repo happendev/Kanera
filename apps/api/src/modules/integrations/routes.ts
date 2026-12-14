@@ -259,6 +259,8 @@ export async function integrationRoutes(app: FastifyInstance) {
   app.post("/workspaces/:id/api-keys", async (req, reply) => {
     const { id: workspaceId } = dto.uuidParams("id").parse(req.params);
     const { clientId } = await assertWorkspaceAccess(req.auth, workspaceId, "admin");
+    // Same rule as /me/api-keys: a support session must not mint a secret that outlives it.
+    if (req.auth.authKind !== "user") throw forbidden();
     await assertServiceAgentsAllowed(clientId);
     const body = dto.createWorkspaceApiKeyBody.parse(req.body);
     const secret = newApiKeySecret();
@@ -284,7 +286,6 @@ export async function integrationRoutes(app: FastifyInstance) {
       workspaceId,
       actorId: req.auth.sub,
       premiumFeature: "api",
-      supportSession: req.auth.authKind === "support",
     });
     return reply.status(201).send({ ...shapeApiKey(created!), secret });
   });
@@ -346,6 +347,8 @@ export async function integrationRoutes(app: FastifyInstance) {
   app.post("/workspaces/:id/agent-connections", async (req, reply) => {
     const { id: workspaceId } = dto.uuidParams("id").parse(req.params);
     const { clientId } = await assertWorkspaceAccess(req.auth, workspaceId, "admin");
+    // A service connection is a long-lived client secret: same rule as the workspace key route.
+    if (req.auth.authKind !== "user") throw forbidden();
     await assertServiceAgentsAllowed(clientId);
     const body = dto.createAgentConnectionBody.parse(req.body);
     const serviceClientId = newServiceClientId();

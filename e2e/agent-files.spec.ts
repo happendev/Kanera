@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 import { webOrigin } from "./support/env";
-import { expect, test } from "./support/scenario";
+import { expect, test } from "./support/fixtures";
 import { createCard, openBoard, openCard } from "./support/ui";
 
 // Deployed clients reach the public API through the web origin (nginx /public-api/ -> :3001).
@@ -40,7 +40,7 @@ test("an agent's quick capture reaches the owner's open scratchpad live as a tas
   }
 });
 
-test("a file PUT to an agent's upload link appears live in open card detail", async ({ page, signIn, apiAs, playwright, uniqueName }) => {
+test("a file PUT to an agent's upload link appears live in open card detail", async ({ testWorkspace, page, signIn, apiAs, playwright, uniqueName }) => {
   const title = uniqueName("E2E upload link card");
   const app = await apiAs("amelia");
   const minted = await app.post("/api/me/api-keys", { data: { label: uniqueName("E2E upload key"), scope: "write" } });
@@ -48,7 +48,7 @@ test("a file PUT to an agent's upload link appears live in open card detail", as
   const { secret } = await minted.json() as { secret: string };
 
   await signIn(page, "amelia");
-  await openBoard(page, "E2E primary board");
+  await openBoard(page, testWorkspace.boardName);
   const created = page.waitForResponse((response) => response.request().method() === "POST" && /\/lists\/[^/]+\/cards$/.test(new URL(response.url()).pathname) && response.ok());
   await createCard(page, title);
   const { id: cardId } = await (await created).json() as { id: string };

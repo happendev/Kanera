@@ -76,7 +76,7 @@ export async function deleteBoard({
     await clearNotificationsForScope(tx, { boardId: id });
     await tx.delete(boards).where(eq(boards.id, id));
     const handoffs = await recordBlockersCleared(tx, { before, actorId: auth.sub });
-    const effects = await runCardUnblockedAutomations(tx, { handoffs, workspaceId: ctx.workspaceId, clientId: auth.cid, triggerActorId: auth.sub });
+    const effects = await runCardUnblockedAutomations(tx, { handoffs, workspaceId: ctx.workspaceId, clientId: ctx.clientId, triggerActorId: auth.sub });
     return { handoffs, effects, survivingDependents, neighbours };
   });
   return { clientId: ctx.clientId, cid: auth.cid, handoffs, effects, survivingDependents, neighbours, noteFiles, externalMemberRows };

@@ -13,6 +13,7 @@ import { signupOwner } from "../../test/api-fixtures.js";
 import { insertTestUsers } from "../../test/user-fixtures.js";
 import { runInProgressAlertAutomationSweep } from "../../lib/automations.js";
 import { runInProgressAlertNotificationSweep } from "../../lib/in-progress-alerts.js";
+import { waitForNotificationFanoutForTests } from "../../lib/notifications.js";
 import { runKaneraBoardImport } from "../imports/kanera-importer.js";
 import { agentWorkQueryRoutes } from "../work/routes.js";
 import { parseKaneraBoardExport } from "../imports/kanera-parser.js";
@@ -752,15 +753,6 @@ void test("card watchers receive one durable alert until an admin lowers time be
   await db.insert(cardWatchers).values({ cardId: card.id, userId: watcher!.id });
   const alerts = async () => db.select().from(activityEvents)
     .where(and(eq(activityEvents.entityId, card.id), eq(activityEvents.action, "inProgress:tooLong")));
-  const watcherNotifications = async () => {
-    // Fan-out runs on a background queue after the activity is published; wait for it to land.
-    for (let attempt = 0; attempt < 50; attempt++) {
-      const rows = await db.select().from(notifications).where(and(eq(notifications.userId, watcher!.id), eq(notifications.cardId, card.id)));
-      if (rows.length > 0) return rows;
-      await new Promise((resolve) => setTimeout(resolve, 100));
-    }
-    return [];
-  };
 
   // Inside the alert window: nothing yet.
   await db.update(cards).set({ inProgressSince: new Date(Date.now() - DAY_MS) }).where(eq(cards.id, card.id));
@@ -776,7 +768,9 @@ void test("card watchers receive one durable alert until an admin lowers time be
   assert.ok(first);
   assert.equal(first.actorKind, "system");
   assert.deepEqual(first.payload, { inProgressSince: firstStart.toISOString(), alertDays: 2 });
-  const delivered = await watcherNotifications();
+  await waitForNotificationFanoutForTests();
+  const delivered = await db.select().from(notifications)
+    .where(and(eq(notifications.userId, watcher!.id), eq(notifications.cardId, card.id)));
   assert.equal(delivered.length, 1);
   assert.equal(delivered[0]!.activityId, first.id);
   assert.equal(delivered[0]!.reason, "watching");
@@ -812,6 +806,8 @@ void test("card watchers receive one durable alert until an admin lowers time be
   assert.equal((await alerts()).length, 2);
 
   // History retention must not rearm the durable claim.
+  // Let the rearmed alert finish notifying watchers before removing its activity row.
+  await waitForNotificationFanoutForTests();
   await db.delete(activityEvents).where(and(eq(activityEvents.entityId, card.id), eq(activityEvents.action, "inProgress:tooLong")));
   await runInProgressAlertNotificationSweep();
   assert.equal((await alerts()).length, 0);

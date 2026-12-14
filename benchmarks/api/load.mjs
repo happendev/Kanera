@@ -10,8 +10,7 @@
 //
 // Deliberately dependency-free (global fetch + a small worker pool) rather than autocannon: these
 // scenarios need an authenticated session, per-endpoint request bodies, and a card id discovered at
-// startup, none of which a single-URL CLI expresses well. It also keeps the lockfile untouched, the
-// same property the web harness gets from pinning Playwright through npx.
+// startup, none of which a single-URL CLI expresses well.
 
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";

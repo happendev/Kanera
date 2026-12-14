@@ -141,6 +141,14 @@ void test("custom field activity coalesces set and clear events", async () => {
 
   const [activity] = await db.select().from(activityEvents).where(eq(activityEvents.entityId, entityId));
   assert.ok(activity);
+  const avatarUrl = `/api/media/${f.actor.clientId}/avatars/ada.jpg`;
+  const feed = toActivityFeedEvent(activity, { displayName: "Ada", avatarUrl }, f.actor.clientId);
+  assert.equal(feed.actorName, "Ada");
+  assert.ok(feed.actorAvatarUrl);
+  const signed = new URL(feed.actorAvatarUrl);
+  assert.equal(signed.pathname, avatarUrl);
+  assert.ok(signed.searchParams.get("t"));
+  assert.ok(signed.searchParams.get("e"));
   assert.equal(activity.feedVisible, false);
   assert.equal(activity.coalescedCount, 2);
   assert.deepEqual(activity.payload, { fieldId, fieldName: "Priority", fieldType: "text", fromValue: null, toValue: null });
@@ -258,6 +266,9 @@ void test("recordActivity snapshots API key attribution from request context", a
     assert.equal(activity.actorKind, "apiKey");
     assert.equal(activity.apiKeyId, apiKey.id);
     assert.equal(activity.apiKeyName, "Zapier sync");
+    const feed = toActivityFeedEvent(activity, { displayName: "Ada", avatarUrl: "/api/media/avatars/ada.jpg" }, f.actor.clientId);
+    assert.equal(feed.actorName, "Zapier sync");
+    assert.equal(feed.actorAvatarUrl, null);
   });
 });
 

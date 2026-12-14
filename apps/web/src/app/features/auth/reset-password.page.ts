@@ -3,6 +3,7 @@ import { disabled, form, FormField, submit, validate } from "@angular/forms/sign
 import { Router, RouterLink } from "@angular/router";
 import { PublicAuthClient } from "../../core/auth/public-auth.client";
 import { LogoComponent } from "../../shared/logo.component";
+import { touchedFormError, validatePassword, validationError } from "./auth-form.util";
 import { LocaleSwitcherComponent } from "./locale-switcher.component";
 
 @Component({
@@ -55,25 +56,4 @@ export class ResetPasswordPage {
       }
     });
   }
-}
-
-function validatePassword(password: string, field: "password" | "confirm" = "password"): string | null {
-  if (field === "confirm") {
-    if (!password) return $localize`Confirm password is required.`;
-    if (password.length < 8) return $localize`Confirm password must be at least 8 characters.`;
-    if (password.length > 200) return $localize`Confirm password must be 200 characters or fewer.`;
-    return null;
-  }
-  if (!password) return $localize`Password is required.`;
-  if (password.length < 8) return $localize`Password must be at least 8 characters.`;
-  if (password.length > 200) return $localize`Password must be 200 characters or fewer.`;
-  return null;
-}
-
-function validationError(message: string | null) {
-  return message ? { kind: "validation", message } : undefined;
-}
-
-function touchedFormError(formTree: () => { touched(): boolean; errorSummary(): readonly { message?: string }[] }): string | null {
-  return formTree().touched() ? formTree().errorSummary()[0]?.message ?? null : null;
 }

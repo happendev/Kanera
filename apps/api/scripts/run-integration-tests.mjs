@@ -1,5 +1,6 @@
 import { spawn } from "node:child_process";
-import { glob } from "node:fs/promises";
+import { glob, readdir, rm } from "node:fs/promises";
+import path from "node:path";
 import process from "node:process";
 import pg from "pg";
 
@@ -42,6 +43,17 @@ let interruptedSignal;
 
 function quoteIdentifier(identifier) {
   return `"${identifier.replaceAll('"', '""')}"`;
+}
+
+// Workers keep local uploads under the repository's .tmp in directories suffixed with their worker id
+// (UPLOADS_DIR below and testUploadsDir()). The id embeds this run's PID, so nothing reuses them.
+async function removeWorkerUploads() {
+  const tmpRoot = path.resolve(import.meta.dirname, "../../../.tmp");
+  const suffixes = databases.map((_, index) => `-${runId}-${index + 1}`);
+  const entries = await readdir(tmpRoot).catch(() => []);
+  await Promise.all(entries
+    .filter((entry) => suffixes.some((suffix) => entry.endsWith(suffix)))
+    .map((entry) => rm(path.join(tmpRoot, entry), { recursive: true, force: true })));
 }
 
 async function dropDatabases() {
@@ -105,6 +117,7 @@ try {
 } finally {
   if (adminConnected) await dropDatabases();
   await admin.end().catch(() => undefined);
+  await removeWorkerUploads();
 }
 
 if (interruptedSignal) process.kill(process.pid, interruptedSignal);

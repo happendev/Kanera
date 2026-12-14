@@ -4,7 +4,7 @@ import { and, asc, desc, eq, gt, inArray, lt, or, sql, type SQL } from "drizzle-
 import { db } from "../../db.js";
 import { fetchReactionsByComment } from "../../lib/comment-reactions.js";
 import { badRequest, notFound } from "../../lib/errors.js";
-import { signedAvatarUrl, signEmbeddedMediaUrls } from "../../lib/media-keys.js";
+import { signedAvatarUrl, signEmbeddedMediaUrls, type MediaTenants } from "../../lib/media-keys.js";
 import { commentAuthorColumns } from "../../lib/comment-rows.js";
 
 type CommentCursor = { kind: "cardComments"; createdAt: string; id: string };
@@ -59,7 +59,7 @@ function commentAfterCursor(cursor: CommentCursor, createdAt = comments.createdA
   return or(lt(createdAt, at), and(eq(createdAt, at), gt(id, cursor.id)))!;
 }
 
-export async function selectCommentRow(commentId: string, clientId: string): Promise<dto.CommentRow> {
+export async function selectCommentRow(commentId: string, clientId: MediaTenants): Promise<dto.CommentRow> {
   const rows = await selectCommentRows([commentId], clientId);
   const comment = rows[0];
   if (!comment) throw notFound();
@@ -103,7 +103,7 @@ export async function mirrorIdsByCommentId(commentIds: string[]): Promise<Map<st
   return result;
 }
 
-export async function selectCommentRows(commentIds: string[], clientId: string): Promise<dto.CommentRow[]> {
+export async function selectCommentRows(commentIds: string[], clientId: MediaTenants): Promise<dto.CommentRow[]> {
   if (commentIds.length === 0) return [];
   const rows = await db
     .select({
@@ -137,7 +137,7 @@ export async function selectCommentRows(commentIds: string[], clientId: string):
 export function signedCommentRow(
   comment: Omit<dto.CommentRow, "reactions"> & { authorClientId: string },
   reactions: dto.CommentRow["reactions"],
-  clientId: string,
+  clientId: MediaTenants,
 ): dto.CommentRow {
   const { authorClientId, ...wireComment } = comment;
   return {
@@ -158,7 +158,7 @@ export async function listCardComments({
   cardId: string;
   cursor: CommentCursor | null;
   limit: number;
-  clientId: string;
+  clientId: MediaTenants;
 }): Promise<dto.CardCommentsPage> {
   const conditions = [eq(comments.cardId, cardId)];
   if (cursor) conditions.push(commentAfterCursor(cursor));

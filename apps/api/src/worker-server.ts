@@ -3,6 +3,7 @@ import { EMAIL_QUEUE_STATUS, emailQueue, PUSH_QUEUE_STATUS, pushQueue } from "@k
 import { sql } from "drizzle-orm";
 import { db, pool } from "./db.js";
 import { env } from "./env.js";
+import { defaultLoggerOptions } from "./lib/base-server.js";
 import { productAnalytics } from "./lib/product-analytics.js";
 import { startAgentRunStallScheduler } from "./lib/agent-runs.js";
 import { startArchivedCardCleanupScheduler } from "./lib/archived-card-cleanup.js";
@@ -33,24 +34,18 @@ import { startDirectRealtimeOutboxDispatcher, startRealtimeOutboxDispatcher } fr
 import { startPresenceReaper } from "./realtime/presence.js";
 import { broadcastPresenceToWorkspace } from "./realtime/broadcast.js";
 
-const DEFAULT_LOG_LEVEL = env.NODE_ENV === "development" ? "debug" : "info";
-
 export interface BuildWorkerServerOptions {
   logger?: FastifyServerOptions["logger"];
 }
 
 export async function buildWorkerServer(options: BuildWorkerServerOptions = {}) {
-  // Three permanent LISTEN clients previously occupied this pool; the shared listener needs one.
-  // Keep the old ordinary-query budget instead of turning the two saved sessions into parallel work.
-  // Two total slots are the minimum for one listener plus a query on unusually small custom pools.
-  pool.options.max = Math.max(2, env.PG_POOL_MAX - 2);
+  // The worker has its own connection budget: WORKER_PG_POOL_MAX caps everything this process holds,
+  // including the one shared LISTEN session, so it is the exact worker term in DEPLOY.md's capacity
+  // formula. PG_POOL_MAX sizes the request-serving processes and does not apply here.
+  pool.options.max = env.WORKER_PG_POOL_MAX;
   await initRedis();
   const app = Fastify({
-    logger: options.logger ?? {
-      level: DEFAULT_LOG_LEVEL,
-      ...(env.NODE_ENV === "development" ? { transport: { target: "pino-pretty" } } : {}),
-      redact: { paths: ["*.password", "*.secret", "*.token", "*.generatedWebhookSecret", "*.authorization"], censor: "[REDACTED]" },
-    },
+    logger: options.logger ?? defaultLoggerOptions(),
   });
   setRealtimeLogger(app.log);
 

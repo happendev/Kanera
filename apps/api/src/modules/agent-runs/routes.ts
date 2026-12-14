@@ -6,6 +6,7 @@ import type { FastifyInstance } from "fastify";
 import { db } from "../../db.js";
 import { assignedCardVisibility, assertBoardAccess, assertCardAccess } from "../../lib/access.js";
 import { recordAgentRunActivity, toWireAgentRun } from "../../lib/agent-runs.js";
+import { assertCardActive } from "../../lib/card-guards.js";
 import { conflict, notFound } from "../../lib/errors.js";
 import { emitToBoard } from "../../realtime/emit.js";
 
@@ -69,9 +70,12 @@ export async function agentRunRoutes(app: FastifyInstance) {
   app.post("/cards/:cardId/agent-runs", async (req, reply) => {
     const { cardId } = dto.uuidParams("cardId").parse(req.params);
     const body = dto.startAgentRunBody.parse(req.body);
-    const [card] = await db.select({ id: cards.id, boardId: cards.boardId }).from(cards).where(eq(cards.id, cardId)).limit(1);
+    const [card] = await db.select({ id: cards.id, boardId: cards.boardId, archivedAt: cards.archivedAt }).from(cards).where(eq(cards.id, cardId)).limit(1);
     if (!card) throw notFound("card not found");
     const ctx = await assertCardAccess(req.auth, card, "editor");
+    // Archived cards are read-only, so no new work starts on one. Updating or ending a run that was
+    // already live when its card was archived stays allowed, so the agent can still close it out.
+    assertCardActive(card);
     const identity = runAgentIdentity(req.auth);
     const [run] = await db.insert(agentRuns).values({
       workspaceId: ctx.workspaceId,

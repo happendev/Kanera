@@ -1,9 +1,10 @@
 import { dto } from "@kanera/shared";
 import type { ListNotificationsQuery, NotificationGroupCountsResponse, NotificationsPage } from "@kanera/shared/dto";
-import { activityEvents, boards, cardChecklistItems, cardKeyPrefixReservations, cards, lists, NOTIFICATION_REASON, notifications } from "@kanera/shared/schema";
+import { activityEvents, boards, cardChecklistItems, cards, lists, NOTIFICATION_REASON, notifications } from "@kanera/shared/schema";
 import { and, desc, eq, gte, ilike, inArray, isNotNull, isNull, lt, or, sql, type SQL } from "drizzle-orm";
 import { db } from "../../db.js";
 import { emitToUser } from "../../realtime/emit.js";
+import { historicalCardKeyMatch } from "../../lib/card-keys.js";
 import {
   countUnreadNotifications,
   enrichNotifications,
@@ -46,16 +47,7 @@ function notificationFeedConditions(
   if (query.mentionsOnly) conditions.push(eq(notifications.reason, NOTIFICATION_REASON.MENTIONED));
   if (query.q) {
     const pattern = notificationSearchPattern(query.q);
-    const keyMatch = /^([A-Za-z][A-Za-z0-9]{1,9})-([1-9][0-9]*)$/.exec(query.q.trim());
-    // Search text remains valid even when a key-like suffix exceeds the int4 card-number domain.
-    const keyNumber = keyMatch ? Number(keyMatch[2]) : 0;
-    const historicalKeyMatch = keyMatch && Number.isInteger(keyNumber) && keyNumber <= 2147483647
-      ? sql`(${cards.number} = ${keyNumber} and exists (
-          select 1 from ${cardKeyPrefixReservations} notification_key_alias
-          where notification_key_alias.workspace_id = ${cards.workspaceId}
-            and notification_key_alias.prefix = ${keyMatch[1]!.toUpperCase()}
-        ))`
-      : sql`false`;
+    const historicalKeyMatch = historicalCardKeyMatch(query.q, cards);
     // Search deliberately stays on work-item context. Actor names and comment
     // bodies are excluded so the drawer's search semantics remain predictable.
     conditions.push(or(

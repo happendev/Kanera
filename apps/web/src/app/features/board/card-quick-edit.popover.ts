@@ -7,12 +7,12 @@ import type {
 import {
   ChangeDetectionStrategy,
   Component,
-  ViewChild,
   computed,
   inject,
   input,
   output,
   signal,
+  viewChild,
 } from "@angular/core";
 import type { WireCard } from "@kanera/shared/events";
 import { ApiClient } from "../../core/api/api.client";
@@ -114,7 +114,7 @@ const SUPPORTS_FIELD_SIZING = typeof CSS !== "undefined" && CSS.supports("field-
     `
     .cqe-panel {
       width: 100%;
-      max-height: var(--ap-max-height, min(640px, calc(100vh - 16px)));
+      max-height: var(--ap-max-height, min(640px, calc(100dvh - 16px)));
       overflow-y: auto;
       padding: 10px;
       display: flex;
@@ -305,8 +305,7 @@ export class CardQuickEditPopover implements OnInit, AfterViewInit {
     });
   });
 
-  @ViewChild("titleInput")
-  private readonly titleInput?: ElementRef<HTMLTextAreaElement>;
+  private readonly titleInput = viewChild<ElementRef<HTMLTextAreaElement>>("titleInput");
 
   constructor() {
     // Opened from the card menu, by right-click or the card's actions button: the "Quick edit" step.
@@ -404,7 +403,7 @@ export class CardQuickEditPopover implements OnInit, AfterViewInit {
       : $localize`No due date`;
   }
 
-  private resizeTitleInput(input = this.titleInput?.nativeElement) {
+  private resizeTitleInput(input = this.titleInput()?.nativeElement) {
     if (!input) return;
     if (!SUPPORTS_FIELD_SIZING) {
       input.style.height = "auto";
