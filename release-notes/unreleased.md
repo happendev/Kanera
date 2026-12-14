@@ -27,6 +27,7 @@ When an AI agent works on a card, its card activity now shows the work run by ru
 
 ## Bug fixes
 
+- [Cards] Card activity now names both changes when a card is renamed and its description edited at once, instead of only the rename
 - [Notifications] Setting a due date that has already passed no longer sends you an overdue alert about it
 - [Editor] Shift+Enter line breaks no longer leave stray backslashes after saving
 - [AI agents] Google Antigravity and other MCP hosts no longer lose their Kanera connection when the sign-in token refreshes

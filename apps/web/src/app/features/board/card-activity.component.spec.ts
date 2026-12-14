@@ -743,4 +743,26 @@ describe("CardActivityComponent realtime regressions", () => {
     expect(fixture.nativeElement.querySelector(".reaction-add")).toBeNull();
   });
 
+  // One update can change several fields (an agent sets the title and the description in one
+  // call); the row must name each change, not only the first, and keep the single-field wording.
+  it("names every field one card update changed", async () => {
+    TestBed.overrideComponent(CardActivityComponent, { set: { template: "", imports: [] } });
+    await TestBed.compileComponents();
+    const component = createComponentFixture(CardActivityComponent).componentInstance;
+    const text = (payload: Record<string, unknown>, coalescedCount = 1) =>
+      component.activityText(createActivity({ payload, coalescedCount })).replace(/<[^>]+>/g, "");
+
+    expect(text({ title: "New name" })).toBe(" renamed this card to New name");
+    expect(text({ description: "Body" })).toBe(" updated the description");
+    expect(text({ description: "Body" }, 3)).toBe(" updated the description 3 times");
+    expect(text({ title: "New name", description: "Body" })).toBe(" renamed this card to New name and updated the description");
+    expect(text({ title: "New name", description: "Body", dueDateLocalDate: null }))
+      .toBe(" renamed this card to New name, updated the description and cleared the due date");
+    expect(text({ dueDateLocalDate: null })).toBe(" cleared the due date");
+    expect(text({ title: "New name", dueDateLocalDate: "2026-12-20" })).toMatch(/^ renamed this card to New name and set the due date to \S/);
+    expect(text({})).toBe(" updated this card");
+    // The already-built phrases keep their value markup when joined.
+    expect(component.activityText(createActivity({ payload: { title: "A & B", description: "x" } })))
+      .toContain('<span class="activity-value">A &amp; B</span> and updated');
+  });
 });
