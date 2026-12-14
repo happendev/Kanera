@@ -1,0 +1,475 @@
+@use "sass:math";
+
+// One loop drives everything. Every element's resting style is its finished state; the keyframes
+// below only say when and how it arrives. That keeps the layout fixed (nothing reflows, so the
+// dialog never changes height) and lets reduced motion show the finished picture by dropping
+// animation. Keyframes name the second each change happens through t(), so the beats read as a
+// script. No element uses animation-delay: anything staggered has its own keyframes, so nothing
+// can wrap late and flash its end state across the loop restart.
+//
+// Beats, in seconds of the 22s loop:
+//    0.0–1.5   the scene fades in; the two boards rise into place
+//    1.8–3.6   both mirrored lists light up and the one-way link draws between them, arrow last
+//    5.8–8.9   a bug card lands in the source list; its copy travels the link into the target
+//              queue, the team's own card steps down to make room, and the copy is marked linked
+//   10.6–14.3  a comment, then an attachment, appear on the source card and ride the link to the
+//              copy
+//   15.6–17.6  the target team assigns the copy; that change sets off back towards the source and
+//              stops at a ban mark beside the link's arrow: syncing is one-way
+//   20.9–22.0  the whole scene fades and starts over
+
+$length: 22;
+
+@function t($seconds) {
+  @return math.percentage(math.div($seconds, $length));
+}
+
+:host {
+  display: block;
+  width: 100%;
+}
+
+.bms {
+  --bms-loop: #{$length}s;
+  // Easing for things that travel between two resting places.
+  --bms-travel: cubic-bezier(.6, 0, .25, 1);
+
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+}
+
+// The dialog is at most 680px wide with 20px of padding, so the drawing tops out at its natural
+// 600 units; on a 375px phone it renders at a little over half size.
+.bms-svg {
+  display: block;
+  width: min(100%, 600px);
+  height: auto;
+  aspect-ratio: 600 / 218;
+  overflow: visible;
+  font-family: inherit;
+}
+
+%loop {
+  animation-duration: var(--bms-loop);
+  animation-iteration-count: infinite;
+  animation-fill-mode: both;
+  animation-timing-function: linear;
+}
+
+// Centre-origin transforms on SVG shapes.
+%self-origin {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+// A small badge or mark popping in on a spring.
+@mixin pop($name, $start) {
+  @keyframes #{$name} {
+    0%, #{t($start)} { opacity: 0; transform: scale(.3); animation-timing-function: var(--spring); }
+    #{t($start + .4)}, 100% { opacity: 1; transform: none; }
+  }
+}
+
+.bms-scene {
+  @extend %loop;
+  animation-name: bms-scene;
+}
+
+@keyframes bms-scene {
+  0% { opacity: 0; }
+  #{t(.5)}, 95% { opacity: 1; }
+  100% { opacity: 0; }
+}
+
+.bms-glyph {
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 2;
+}
+
+// ─── Boards ──────────────────────────────────────────────────────────────────
+
+.bms-board {
+  @extend %loop;
+}
+
+.bms-board-src { animation-name: bms-board-src; }
+.bms-board-tgt { animation-name: bms-board-tgt; }
+
+// Both boards are already at their finished spot; they only rise a few units as they fade in,
+// source first, so the opening frame is the two boards side by side with nothing missing.
+@keyframes bms-board-src {
+  0%, #{t(.2)} { opacity: 0; transform: translateY(8px); animation-timing-function: var(--ease-out); }
+  #{t(1)}, 100% { opacity: 1; transform: none; }
+}
+
+@keyframes bms-board-tgt {
+  0%, #{t(.45)} { opacity: 0; transform: translateY(8px); animation-timing-function: var(--ease-out); }
+  #{t(1.25)}, 100% { opacity: 1; transform: none; }
+}
+
+.bms-board-bg {
+  fill: var(--surface);
+  stroke: var(--border);
+  filter: drop-shadow(0 1px 3px rgb(0 0 0 / .08));
+}
+
+.bms-board-tile {
+  fill: color-mix(in srgb, var(--board-color) 18%, transparent);
+}
+
+.bms-board-glyph {
+  stroke: var(--board-color);
+}
+
+.bms-board-name {
+  fill: var(--text);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.bms-col-bg {
+  fill: color-mix(in srgb, var(--text) 5%, var(--surface));
+}
+
+// Stand-ins for list names and card titles: short bars, so the drawing needs no extra words.
+.bms-col-name {
+  fill: color-mix(in srgb, var(--text) 22%, var(--surface));
+}
+
+.bms-col-glyph {
+  stroke: var(--list-color);
+}
+
+.bms-card-bg {
+  fill: var(--surface);
+  stroke: var(--border);
+}
+
+// The bug card and its copy are the subject, so they sit a little higher than the rest.
+.bms-card-bg-rich {
+  filter: drop-shadow(0 1px 2px rgb(0 0 0 / .1));
+}
+
+.bms-line {
+  fill: color-mix(in srgb, var(--text) 18%, var(--surface));
+}
+
+.bms-line-soft {
+  fill: color-mix(in srgb, var(--text) 10%, var(--surface));
+}
+
+.bms-pill {
+  fill: var(--color-rose);
+}
+
+.bms-badge-glyph {
+  stroke: var(--text-muted);
+}
+
+// ─── Beat 1: the mirrored lists and the link ─────────────────────────────────
+
+.bms-lens {
+  fill: color-mix(in srgb, var(--accent) 6%, transparent);
+  stroke: var(--accent);
+  stroke-width: 1.5;
+  // Settled: still marks the linked lists, but quietly, so the cards read first.
+  opacity: .55;
+
+  @extend %loop;
+}
+
+.bms-lens-src { animation-name: bms-lens-src; }
+.bms-lens-tgt { animation-name: bms-lens-tgt; }
+
+@keyframes bms-lens-src {
+  0%, #{t(1.8)} { opacity: 0; }
+  #{t(2.3)}, #{t(5)} { opacity: 1; }
+  #{t(5.6)}, 100% { opacity: .55; }
+}
+
+@keyframes bms-lens-tgt {
+  0%, #{t(2.6)} { opacity: 0; }
+  #{t(3.1)}, #{t(5)} { opacity: 1; }
+  #{t(5.6)}, 100% { opacity: .55; }
+}
+
+.bms-link {
+  fill: none;
+  stroke: color-mix(in srgb, var(--accent) 60%, var(--border));
+  stroke-width: 2;
+  stroke-linecap: round;
+  // Gap twice the path: with a gap of 1, an undrawn line leaves a zero-length dash at its end
+  // that a round linecap paints as a dot.
+  stroke-dasharray: 1 2;
+
+  @extend %loop;
+  animation-name: bms-link;
+}
+
+// Draws from the source list towards the target list, between the two lens fades.
+@keyframes bms-link {
+  0%, #{t(2.2)} { stroke-dashoffset: 1; animation-timing-function: var(--bms-travel); }
+  #{t(3.2)}, 100% { stroke-dashoffset: 0; }
+}
+
+.bms-arrow {
+  fill: none;
+  stroke: color-mix(in srgb, var(--accent) 60%, var(--border));
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+
+  @extend %self-origin;
+  @extend %loop;
+  animation-name: bms-arrow;
+}
+
+@include pop(bms-arrow, 3.1);
+
+// ─── Beat 2: a card lands and its copy travels the link ──────────────────────
+
+.bms-src-card {
+  @extend %self-origin;
+  @extend %loop;
+  animation-name: bms-src-card;
+}
+
+@keyframes bms-src-card {
+  0%, #{t(5.8)} { opacity: 0; transform: translateY(-10px) scale(.96); animation-timing-function: var(--spring); }
+  #{t(6.3)}, 100% { opacity: 1; transform: none; }
+}
+
+// Drawn in the target queue; it starts on top of the source card (227 units left) and travels.
+.bms-copy {
+  @extend %loop;
+  animation-name: bms-copy;
+}
+
+@keyframes bms-copy {
+  0%, #{t(6.7)} { opacity: 0; transform: translateX(-227px); }
+  #{t(6.9)} { opacity: 1; transform: translateX(-227px); animation-timing-function: var(--bms-travel); }
+  #{t(8.2)}, 100% { opacity: 1; transform: none; }
+}
+
+// The team's own card holds the top slot until the copy arrives, then steps down one slot (52).
+.bms-own {
+  @extend %loop;
+  animation-name: bms-own;
+}
+
+@keyframes bms-own {
+  0%, #{t(7.4)} { transform: translateY(-52px); animation-timing-function: var(--ease-out); }
+  #{t(8)}, 100% { transform: none; }
+}
+
+.bms-ping {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 2;
+  opacity: 0;
+
+  @extend %self-origin;
+  @extend %loop;
+  animation-name: bms-ping;
+}
+
+@keyframes bms-ping {
+  0%, #{t(8.1)} { opacity: 0; transform: none; }
+  #{t(8.25)} { opacity: .9; transform: none; animation-timing-function: var(--ease-out); }
+  #{t(9)}, 100% { opacity: 0; transform: scale(1.12); }
+}
+
+.bms-copy-link-glyph {
+  stroke: var(--accent);
+}
+
+// The glyph keeps its placement transform; this wrapper carries the animated one.
+.bms-copy-link {
+  @extend %self-origin;
+  @extend %loop;
+  animation-name: bms-copy-link;
+}
+
+@include pop(bms-copy-link, 8.4);
+
+// ─── Beat 3: source changes follow the copy ──────────────────────────────────
+
+.bms-badge {
+  @extend %self-origin;
+  @extend %loop;
+}
+
+.bms-badge-comment-src { animation-name: bms-badge-comment-src; }
+.bms-badge-comment-copy { animation-name: bms-badge-comment-copy; }
+.bms-badge-attach-src { animation-name: bms-badge-attach-src; }
+.bms-badge-attach-copy { animation-name: bms-badge-attach-copy; }
+
+// Each badge lands on the copy as its pulse arrives (pulse start + 0.9s).
+@include pop(bms-badge-comment-src, 10.6);
+@include pop(bms-badge-comment-copy, 11.9);
+@include pop(bms-badge-attach-src, 12.6);
+@include pop(bms-badge-attach-copy, 13.9);
+
+.bms-pulse {
+  fill: var(--accent);
+  opacity: 0;
+  filter: drop-shadow(0 0 4px color-mix(in srgb, var(--accent) 70%, transparent));
+
+  @extend %loop;
+}
+
+.bms-pulse-comment { animation-name: bms-pulse-comment; }
+.bms-pulse-attach { animation-name: bms-pulse-attach; }
+
+// Pulses ride the forward lane, from the source board's edge (256) to the arrow (344).
+@mixin pulse($name, $start) {
+  @keyframes #{$name} {
+    0%, #{t($start)} { opacity: 0; transform: translate(256px, 100px); }
+    #{t($start + .1)} { opacity: 1; transform: translate(262px, 100px); animation-timing-function: var(--bms-travel); }
+    #{t($start + .8)} { opacity: 1; transform: translate(344px, 100px); }
+    #{t($start + .95)}, 100% { opacity: 0; transform: translate(344px, 100px); }
+  }
+}
+
+@include pulse(bms-pulse-comment, 11);
+@include pulse(bms-pulse-attach, 13);
+
+// ─── Beat 4: the copy's own edit stays put ───────────────────────────────────
+
+.bms-avatar {
+  @extend %self-origin;
+  @extend %loop;
+  animation-name: bms-avatar;
+}
+
+@include pop(bms-avatar, 15.6);
+
+.bms-avatar-bg {
+  fill: var(--color-violet);
+}
+
+.bms-avatar-glyph {
+  stroke: var(--surface);
+}
+
+// The reverse lane is dashed, so it can't also draw with stroke-dashoffset; it grows out of the
+// target board instead, as far as the ban mark.
+.bms-back {
+  fill: none;
+  stroke: color-mix(in srgb, var(--text) 30%, var(--surface));
+  stroke-width: 1.5;
+  stroke-dasharray: 2 4;
+  stroke-linecap: round;
+  transform-box: fill-box;
+  transform-origin: right center;
+
+  @extend %loop;
+  animation-name: bms-back;
+}
+
+@keyframes bms-back {
+  0%, #{t(16.4)} { opacity: 0; transform: scaleX(0); animation-timing-function: var(--ease-out); }
+  #{t(16.5)} { opacity: 1; }
+  #{t(17.2)}, 100% { opacity: 1; transform: none; }
+}
+
+// The edit heads back along the reverse lane and fades where the ban stops it.
+.bms-return {
+  fill: var(--color-violet);
+  opacity: 0;
+
+  @extend %loop;
+  animation-name: bms-return;
+}
+
+@keyframes bms-return {
+  0%, #{t(16.3)} { opacity: 0; transform: translate(346px, 118px); }
+  #{t(16.4)} { opacity: 1; transform: translate(344px, 118px); animation-timing-function: var(--ease-out); }
+  #{t(17.2)} { opacity: 1; transform: translate(312px, 118px); }
+  #{t(17.6)}, 100% { opacity: 0; transform: translate(312px, 118px); }
+}
+
+.bms-ban {
+  @extend %self-origin;
+  @extend %loop;
+  animation-name: bms-ban;
+}
+
+@include pop(bms-ban, 17.1);
+
+.bms-ban-bg {
+  fill: var(--surface);
+}
+
+.bms-ban-glyph {
+  stroke: var(--danger);
+}
+
+// ─── Captions ────────────────────────────────────────────────────────────────
+
+.bms-captions {
+  display: grid;
+  max-width: 460px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.bms-caption {
+  grid-area: 1 / 1;
+  color: var(--text);
+  font-size: var(--text-base);
+  font-weight: 500;
+  line-height: 1.5;
+  text-align: center;
+  opacity: 0;
+
+  @extend %loop;
+}
+
+// The finished picture's caption, for reduced motion.
+.bms-caption-3 {
+  opacity: 1;
+}
+
+@mixin caption($name, $in, $out) {
+  @keyframes #{$name} {
+    0%, #{t($in)} { opacity: 0; transform: translateY(4px); }
+    #{t($in + .3)}, #{t($out)} { opacity: 1; transform: none; }
+    #{t($out + .25)}, 100% { opacity: 0; transform: translateY(-4px); }
+  }
+}
+
+.bms-caption-0 { animation-name: bms-caption-0; }
+.bms-caption-1 { animation-name: bms-caption-1; }
+.bms-caption-2 { animation-name: bms-caption-2; }
+.bms-caption-3 { animation-name: bms-caption-3; }
+
+@include caption(bms-caption-0, .6, 5.1);
+@include caption(bms-caption-1, 5.35, 9.9);
+@include caption(bms-caption-2, 10.15, 14.9);
+
+// The last caption fades with the scene rather than handing over to another.
+@keyframes bms-caption-3 {
+  0%, #{t(15.15)} { opacity: 0; transform: translateY(4px); }
+  #{t(15.45)}, 94% { opacity: 1; transform: none; }
+  96%, 100% { opacity: 0; }
+}
+
+// On a phone the drawing renders at about half size, where the board names stop being legible;
+// the captions carry the words there.
+@media (max-width: 480px) {
+  .bms-board-name {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bms * {
+    animation: none !important;
+  }
+}

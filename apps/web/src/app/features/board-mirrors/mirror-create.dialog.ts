@@ -5,6 +5,7 @@ import type { MirrorTargetBoard } from "@kanera/shared/dto";
 import type { List } from "@kanera/shared/schema";
 import { ApiError } from "../../core/api/api.client";
 import { BoardMirrorsService } from "./board-mirrors.service";
+import { MirrorSceneComponent } from "./mirror-scene.component";
 
 // Group label for boards that are not in a workspace.
 const STANDALONE_BOARDS = $localize`:Group label in a board picker:Standalone boards`;
@@ -13,7 +14,7 @@ const STANDALONE_BOARDS = $localize`:Group label in a board picker:Standalone bo
   selector: "k-mirror-create-dialog",
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [CdkTrapFocus],
+  imports: [CdkTrapFocus, MirrorSceneComponent],
   template: `
     <div class="backdrop" (click)="dismissed.emit()">
       <section class="dialog" role="dialog" cdkTrapFocus [cdkTrapFocusAutoCapture]="true" aria-modal="true" [attr.aria-label]="dialogTitle()" (click)="$event.stopPropagation()">
@@ -24,6 +25,12 @@ const STANDALONE_BOARDS = $localize`:Group label in a board picker:Standalone bo
           </div>
           <button type="button" class="ghost icon" (click)="dismissed.emit()" aria-label="Close" i18n-aria-label="Button: close the dialog"><i aria-hidden="true" class="ti ti-x"></i></button>
         </header>
+        <!-- Every first mirror starts here (the manage dialog only opens once a board has one), so
+             this is where the explainer teaches the idea. It stays through loading so the dialog
+             doesn't jump, and gives way on the list-mapping step, which needs the room. -->
+        @if (step() === 1) {
+          <k-mirror-scene class="explainer" />
+        }
         <div class="direction-rule">
           <i aria-hidden="true" class="ti ti-arrow-right"></i>
           <div><strong i18n>One-way board mirror</strong><span>{{ directionCopy() }}</span></div>
@@ -95,6 +102,7 @@ const STANDALONE_BOARDS = $localize`:Group label in a board picker:Standalone bo
     header { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; margin-bottom: 20px; }
     h2 { margin: 0 0 4px; color: var(--text); font-size: 18px; }
     header p, .step-copy span { margin: 0; color: var(--text-muted); font-size: var(--text-base); }
+    .explainer { display: block; margin-bottom: 18px; }
     .direction-rule, .topology-error { display: flex; align-items: flex-start; gap: 10px; margin-bottom: 18px; padding: 11px 12px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface-2); }
     .direction-rule > i, .topology-error > i { flex: 0 0 auto; margin-top: 1px; font-size: 17px; }
     .direction-rule > i { color: var(--accent); }

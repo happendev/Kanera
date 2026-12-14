@@ -3214,6 +3214,7 @@
       "src/app/features/board/board.page.html",
       "src/app/features/board/work-done-view/work-done-report.ts",
       "src/app/features/dependencies/dependency-map.component.ts",
+      "src/app/features/dependencies/dependency-scene.component.ts",
       "src/app/features/home/home.page.html"
     ]
   },
@@ -4581,7 +4582,8 @@
       "src/app/features/notifications/notifications-panel.component.html",
       "src/app/features/notifications/notifications-panel.component.ts",
       "src/app/features/shell/app-shell.component.html",
-      "src/app/features/shell/app-shell.component.ts"
+      "src/app/features/shell/app-shell.component.ts",
+      "src/app/features/welcome/welcome-scene.component.html"
     ]
   },
   "8314475175186116953": "API Keys",
@@ -5781,6 +5783,7 @@
     "x-files": [
       "src/app/features/account-settings/notifications/notifications.page.html",
       "src/app/features/dependencies/dependency-map.component.ts",
+      "src/app/features/dependencies/dependency-scene.component.ts",
       "src/app/features/workspace-settings/integrations/integrations.page.html"
     ]
   },
@@ -7002,8 +7005,10 @@
       "src/app/features/onboarding/onboarding.page.html",
       "src/app/features/onboarding/workspace-model-scene.component.html",
       "src/app/features/share-target/share-target.page.html",
+      "src/app/features/welcome/welcome-scene.component.html",
       "src/app/features/workspace-settings/api/api.page.html",
       "src/app/features/workspace-settings/automations/automation-presentation.util.ts",
+      "src/app/features/workspace-settings/guests/guest-access-scene.component.html",
       "src/app/features/workspace-settings/workspace-settings.page.ts"
     ]
   },
@@ -7471,6 +7476,7 @@
       "src/app/features/workspace-settings/automations/automation-action-fields.component.ts",
       "src/app/features/workspace-settings/automations/automation-presentation.util.ts",
       "src/app/features/workspace-settings/automations/automations.page.html",
+      "src/app/features/workspace-settings/guests/guest-access-scene.component.html",
       "src/app/features/workspace-settings/members/members.page.html",
       "src/app/shared/user-profile/user-profile-popover.component.ts"
     ]
@@ -9296,6 +9302,43 @@
       "src/app/features/board-mirrors/mirror-create.dialog.ts"
     ]
   },
+  "4877836010777409909": "A mirror links a list on one board to a list on another board.",
+  "@4877836010777409909": {
+    "description": "Board mirror explainer animation caption, step 1 of 4",
+    "x-files": [
+      "src/app/features/board-mirrors/mirror-scene.component.ts"
+    ]
+  },
+  "6584225439904149822": "Cards created in or moved into that list are copied to the target board.",
+  "@6584225439904149822": {
+    "description": "Board mirror explainer animation caption, step 2 of 4",
+    "x-files": [
+      "src/app/features/board-mirrors/mirror-scene.component.ts"
+    ]
+  },
+  "6080887834557587881": "Comments, attachments, checklists and descriptions keep syncing to the copy.",
+  "@6080887834557587881": {
+    "description": "Board mirror explainer animation caption, step 3 of 4",
+    "x-files": [
+      "src/app/features/board-mirrors/mirror-scene.component.ts"
+    ]
+  },
+  "8915698978618064622": "Changes made on the copy never flow back to the source.",
+  "@8915698978618064622": {
+    "description": "Board mirror explainer animation caption, step 4 of 4",
+    "x-files": [
+      "src/app/features/board-mirrors/mirror-scene.component.ts"
+    ]
+  },
+  "7518038165835271883": "Client A",
+  "@7518038165835271883": {
+    "description": "Example board name in a diagram",
+    "x-files": [
+      "src/app/features/board-mirrors/mirror-scene.component.ts",
+      "src/app/features/onboarding/workspace-model-scene.component.ts",
+      "src/app/features/workspace-settings/guests/guest-access-scene.component.ts"
+    ]
+  },
   "7225188300874994693": "Sunrise",
   "@7225188300874994693": {
     "description": "Board background colour name",
@@ -9864,7 +9907,8 @@
       "src/app/features/board/board.page.html",
       "src/app/features/board/board.page.ts",
       "src/app/features/board/table-view/filter-bar.component.ts",
-      "src/app/features/global-work/global-work.page.ts"
+      "src/app/features/global-work/global-work.page.ts",
+      "src/app/features/welcome/welcome-scene.component.html"
     ]
   },
   "5789483813402164032": "Board watchers",
@@ -13692,6 +13736,7 @@
       "src/app/features/home/home.page.html",
       "src/app/features/priorities/my-priorities-panel.component.html",
       "src/app/features/priorities/my-priorities-panel.component.ts",
+      "src/app/features/priorities/up-next-scene.component.html",
       "src/app/features/shell/app-shell.component.ts"
     ]
   },
@@ -17473,8 +17518,8 @@
       "src/app/features/dependencies/dependency-map.component.html"
     ]
   },
-  "4380466659852007054": "When a card is blocked by another, its chain shows up here. Add one from a card's Dependencies section, or right-click a card and choose Dependencies.",
-  "@4380466659852007054": {
+  "9121463950550206398": "Add one from a card's Dependencies section, or right-click a card and choose Dependencies.",
+  "@9121463950550206398": {
     "x-files": [
       "src/app/features/dependencies/dependency-map.component.html"
     ]
@@ -17572,7 +17617,8 @@
   "@6423210280939340786": {
     "description": "Dependencies view summary - cards whose blockers are all done",
     "x-files": [
-      "src/app/features/dependencies/dependency-map.component.ts"
+      "src/app/features/dependencies/dependency-map.component.ts",
+      "src/app/features/dependencies/dependency-scene.component.ts"
     ]
   },
   "1096682603203864418": "Every blocker is done, so these can start",
@@ -17741,6 +17787,27 @@
     "description": "Dependencies view column heading - the order cards can be worked in",
     "x-files": [
       "src/app/features/dependencies/dependency-map.component.ts"
+    ]
+  },
+  "2002775019290089677": "Link cards that depend on each other.",
+  "@2002775019290089677": {
+    "description": "Dependencies view empty state animation caption, step 1 of 3",
+    "x-files": [
+      "src/app/features/dependencies/dependency-scene.component.ts"
+    ]
+  },
+  "1696817690836873131": "Blocked cards wait until the cards blocking them are done.",
+  "@1696817690836873131": {
+    "description": "Dependencies view empty state animation caption, step 2 of 3",
+    "x-files": [
+      "src/app/features/dependencies/dependency-scene.component.ts"
+    ]
+  },
+  "2366684250000333430": "Finish a card and the next one is ready to start.",
+  "@2366684250000333430": {
+    "description": "Dependencies view empty state animation caption, step 3 of 3",
+    "x-files": [
+      "src/app/features/dependencies/dependency-scene.component.ts"
     ]
   },
   "5986498242615699419": "Onboarding and account tips",
@@ -18054,7 +18121,8 @@
   "@5639970111104368806": {
     "description": "Display option",
     "x-files": [
-      "src/app/features/global-work/global-work.page.ts"
+      "src/app/features/global-work/global-work.page.ts",
+      "src/app/features/welcome/welcome-scene.component.html"
     ]
   },
   "2614607010577950577": "Overview",
@@ -23452,28 +23520,24 @@
   "@4817199149567479454": {
     "description": "Diagram label: setup shared by every board in a workspace",
     "x-files": [
-      "src/app/features/onboarding/workspace-model-scene.component.html"
+      "src/app/features/onboarding/workspace-model-scene.component.html",
+      "src/app/features/welcome/welcome-scene.component.html"
     ]
   },
   "3082229683210801181": "Client B",
   "@3082229683210801181": {
     "description": "Example board name in a diagram",
     "x-files": [
-      "src/app/features/onboarding/workspace-model-scene.component.ts"
-    ]
-  },
-  "7518038165835271883": "Client A",
-  "@7518038165835271883": {
-    "description": "Example board name in a diagram",
-    "x-files": [
-      "src/app/features/onboarding/workspace-model-scene.component.ts"
+      "src/app/features/onboarding/workspace-model-scene.component.ts",
+      "src/app/features/workspace-settings/guests/guest-access-scene.component.ts"
     ]
   },
   "6475452558001638601": "Client C",
   "@6475452558001638601": {
     "description": "Example board name in a diagram",
     "x-files": [
-      "src/app/features/onboarding/workspace-model-scene.component.ts"
+      "src/app/features/onboarding/workspace-model-scene.component.ts",
+      "src/app/features/workspace-settings/guests/guest-access-scene.component.ts"
     ]
   },
   "2349935927679209227": "A board on its own keeps its own lists, fields and labels.",
@@ -23555,20 +23619,8 @@
       "src/app/shared/priority-queue/priority-queue.component.html"
     ]
   },
-  "2424667880733993893": "Your personal queue for assigned cards. The first card is what you plan to work on next. Pick the cards you want to do first, in the order you want to do them.",
-  "@2424667880733993893": {
-    "x-files": [
-      "src/app/features/priorities/my-priorities-panel.component.html"
-    ]
-  },
   "8672224340987604222": "Nothing in Up next",
   "@8672224340987604222": {
-    "x-files": [
-      "src/app/features/priorities/my-priorities-panel.component.html"
-    ]
-  },
-  "560586867822098777": "Your personal queue for assigned cards. The first card is what you plan to work on next.",
-  "@560586867822098777": {
     "x-files": [
       "src/app/features/priorities/my-priorities-panel.component.html"
     ]
@@ -23578,6 +23630,34 @@
     "description": "Up next trigger button label with its queued card count",
     "x-files": [
       "src/app/features/priorities/my-priorities-panel.component.ts"
+    ]
+  },
+  "2959814693850381974": "Cards assigned to you are spread across your boards.",
+  "@2959814693850381974": {
+    "description": "Up next animation caption, step 1 of 4",
+    "x-files": [
+      "src/app/features/priorities/up-next-scene.component.ts"
+    ]
+  },
+  "6585072866710283473": "Up next lines them up in one personal queue, from any board.",
+  "@6585072866710283473": {
+    "description": "Up next animation caption, step 2 of 4; Up next is the personal queue's name",
+    "x-files": [
+      "src/app/features/priorities/up-next-scene.component.ts"
+    ]
+  },
+  "5326676159817992903": "Drag to set the order. The top card is what you work on next.",
+  "@5326676159817992903": {
+    "description": "Up next animation caption, step 3 of 4",
+    "x-files": [
+      "src/app/features/priorities/up-next-scene.component.ts"
+    ]
+  },
+  "8544964480985308639": "Complete it and the next card moves up.",
+  "@8544964480985308639": {
+    "description": "Up next animation caption, step 4 of 4",
+    "x-files": [
+      "src/app/features/priorities/up-next-scene.component.ts"
     ]
   },
   "4191044856746725604": "Resize scratchpad",
@@ -24074,6 +24154,7 @@
     "description": "Badge: this person is a guest from outside the organisation",
     "x-files": [
       "src/app/features/shared/board-members-menu.popover.ts",
+      "src/app/features/workspace-settings/guests/guest-access-scene.component.html",
       "src/app/features/workspace-settings/guests/guests.page.html",
       "src/app/shared/user-profile/user-profile-popover.component.ts"
     ]
@@ -25105,6 +25186,104 @@
   "@4543381201771084169": {
     "x-files": [
       "src/app/features/support/support-enter.page.ts"
+    ]
+  },
+  "7584859018946216699": "Skip intro",
+  "@7584859018946216699": {
+    "description": "Button: skip the welcome animation shown at first sign-in",
+    "x-files": [
+      "src/app/features/welcome/welcome-scene.component.html"
+    ]
+  },
+  "4669678225986452386": "Your work",
+  "@4669678225986452386": {
+    "description": "Diagram heading: one person's cards from every board",
+    "x-files": [
+      "src/app/features/welcome/welcome-scene.component.html"
+    ]
+  },
+  "4330035186161518993": "Welcome to Kanera, {$NAME}",
+  "@4330035186161518993": {
+    "description": "Heading of the welcome animation shown at first sign-in",
+    "x-files": [
+      "src/app/features/welcome/welcome-scene.component.html"
+    ]
+  },
+  "3867227694571184381": "Here’s a quick tour of how Kanera works.",
+  "@3867227694571184381": {
+    "description": "Welcome animation: line under the greeting",
+    "x-files": [
+      "src/app/features/welcome/welcome-scene.component.html"
+    ]
+  },
+  "711700460130955265": "Everything is ready. Let’s get started.",
+  "@711700460130955265": {
+    "description": "Welcome animation: closing line",
+    "x-files": [
+      "src/app/features/welcome/welcome-scene.component.html"
+    ]
+  },
+  "6373711316880539445": "Get started",
+  "@6373711316880539445": {
+    "description": "Button that closes the welcome animation and opens Kanera",
+    "x-files": [
+      "src/app/features/welcome/welcome-scene.component.html"
+    ]
+  },
+  "1225203534534338921": "Replay",
+  "@1225203534534338921": {
+    "description": "Button: play the welcome animation again",
+    "x-files": [
+      "src/app/features/welcome/welcome-scene.component.html"
+    ]
+  },
+  "279595441751059066": "Every project gets its own board. Move cards along as the work moves forward.",
+  "@279595441751059066": {
+    "description": "Welcome animation caption, step 1 of 7",
+    "x-files": [
+      "src/app/features/welcome/welcome-scene.component.html"
+    ]
+  },
+  "6981320963122868259": "Group boards into a workspace. They share one setup, so one change reaches every board.",
+  "@6981320963122868259": {
+    "description": "Welcome animation caption, step 2 of 7",
+    "x-files": [
+      "src/app/features/welcome/welcome-scene.component.html"
+    ]
+  },
+  "7433086126933172966": "See your cards from every board in one list, in the order you’ll do them.",
+  "@7433086126933172966": {
+    "description": "Welcome animation caption, step 3 of 7",
+    "x-files": [
+      "src/app/features/welcome/welcome-scene.component.html"
+    ]
+  },
+  "4721596887290228525": "Team overview shows who’s working on what, what’s overdue and what just got done.",
+  "@4721596887290228525": {
+    "description": "Welcome animation caption, step 4 of 7",
+    "x-files": [
+      "src/app/features/welcome/welcome-scene.component.html"
+    ]
+  },
+  "5447854695368804080": "Notifications keep track of what needs your attention: comments, mentions, moved cards, new assignments and due dates coming up.",
+  "@5447854695368804080": {
+    "description": "Welcome animation caption, step 5 of 7",
+    "x-files": [
+      "src/app/features/welcome/welcome-scene.component.html"
+    ]
+  },
+  "3676856361045921357": "Work done shows everything that got finished, by day, person or board.",
+  "@3676856361045921357": {
+    "description": "Welcome animation caption, step 6 of 7",
+    "x-files": [
+      "src/app/features/welcome/welcome-scene.component.html"
+    ]
+  },
+  "8447513360000801496": "Connect your AI agents. They pick up cards, post progress and finish work, and every view stays up to date.",
+  "@8447513360000801496": {
+    "description": "Welcome animation caption, step 7 of 7",
+    "x-files": [
+      "src/app/features/welcome/welcome-scene.component.html"
     ]
   },
   "2743389712295805876": "Delete \"{$apiKey}\"?",
@@ -26941,6 +27120,34 @@
       "src/app/features/workspace-settings/automations/automation-recipes.util.ts"
     ]
   },
+  "4414112448684791838": "Pick a trigger, such as a card entering a list.",
+  "@4414112448684791838": {
+    "description": "Automations explainer animation caption, step 1 of 4",
+    "x-files": [
+      "src/app/features/workspace-settings/automations/automation-scene.component.ts"
+    ]
+  },
+  "7882989903407152139": "Add the actions it should take, like a label, an assignee and a due date.",
+  "@7882989903407152139": {
+    "description": "Automations explainer animation caption, step 2 of 4",
+    "x-files": [
+      "src/app/features/workspace-settings/automations/automation-scene.component.ts"
+    ]
+  },
+  "3643191962050749590": "When a card enters the list, the automation applies its actions.",
+  "@3643191962050749590": {
+    "description": "Automations explainer animation caption, step 3 of 4",
+    "x-files": [
+      "src/app/features/workspace-settings/automations/automation-scene.component.ts"
+    ]
+  },
+  "3651194588234352204": "Kanera does the rest, every time.",
+  "@3651194588234352204": {
+    "description": "Automations explainer animation caption, step 4 of 4",
+    "x-files": [
+      "src/app/features/workspace-settings/automations/automation-scene.component.ts"
+    ]
+  },
   "5698046514233867599": "Choose",
   "@5698046514233867599": {
     "description": "Picker heading",
@@ -27467,12 +27674,6 @@
   },
   "3778852834779157687": "Automate repetitive work",
   "@3778852834779157687": {
-    "x-files": [
-      "src/app/features/workspace-settings/automations/automations.page.html"
-    ]
-  },
-  "56506634535016596": "Choose what starts the automation, then add up to {$LIMIT} actions. Kanera handles the routine work every time.",
-  "@56506634535016596": {
     "x-files": [
       "src/app/features/workspace-settings/automations/automations.page.html"
     ]
@@ -28967,6 +29168,34 @@
       "src/app/features/workspace-settings/general/general.page.ts"
     ]
   },
+  "8991003013115024565": "Invite a guest from another organisation to one board.",
+  "@8991003013115024565": {
+    "description": "Guest access animation caption, step 1 of 4",
+    "x-files": [
+      "src/app/features/workspace-settings/guests/guest-access-scene.component.ts"
+    ]
+  },
+  "169965826632327987": "They see that board and nothing else in your workspace.",
+  "@169965826632327987": {
+    "description": "Guest access animation caption, step 2 of 4",
+    "x-files": [
+      "src/app/features/workspace-settings/guests/guest-access-scene.component.ts"
+    ]
+  },
+  "9087793911934262124": "Teammates in the workspace also see only the boards they're members of.",
+  "@9087793911934262124": {
+    "description": "Guest access animation caption, step 3 of 4",
+    "x-files": [
+      "src/app/features/workspace-settings/guests/guest-access-scene.component.ts"
+    ]
+  },
+  "5118626589245541578": "Boards they aren't members of stay private.",
+  "@5118626589245541578": {
+    "description": "Guest access animation caption, step 4 of 4",
+    "x-files": [
+      "src/app/features/workspace-settings/guests/guest-access-scene.component.ts"
+    ]
+  },
   "1035798487211665612": "There is already a pending invite for this email and board.",
   "@1035798487211665612": {
     "x-files": [
@@ -29102,12 +29331,6 @@
   },
   "7012303552138144940": "No external board guests",
   "@7012303552138144940": {
-    "x-files": [
-      "src/app/features/workspace-settings/guests/guests.page.html"
-    ]
-  },
-  "3627912292716913950": "Guests are people from other organisations invited to specific boards.",
-  "@3627912292716913950": {
     "x-files": [
       "src/app/features/workspace-settings/guests/guests.page.html"
     ]

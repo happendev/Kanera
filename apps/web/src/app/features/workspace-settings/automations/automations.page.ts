@@ -12,6 +12,7 @@ import { WorkspaceSettingsContext } from "../workspace-settings.context";
 import { AutomationsSettingsService } from "./automations-settings.service";
 import { AutomationActionFieldsComponent } from "./automation-action-fields.component";
 import { AutomationExamplesPopover } from "./automation-examples.popover";
+import { AutomationSceneComponent } from "./automation-scene.component";
 import { AutomationSelectDropdownComponent } from "./automation-select-dropdown.component";
 
 const automationEventPickerGroups = [
@@ -102,7 +103,7 @@ const automationActionPickerGroups = [
 @Component({
   selector: "k-workspace-settings-automations",
   standalone: true,
-  imports: [AutomationActionFieldsComponent, AutomationExamplesPopover, AutomationSelectDropdownComponent, CardLabelsComponent, CdkDrag, CdkDragHandle, CdkDropList, DocsLinkComponent, TooltipDirective, UserMultiSelectDropdownComponent],
+  imports: [AutomationActionFieldsComponent, AutomationExamplesPopover, AutomationSceneComponent, AutomationSelectDropdownComponent, CardLabelsComponent, CdkDrag, CdkDragHandle, CdkDropList, DocsLinkComponent, TooltipDirective, UserMultiSelectDropdownComponent],
   // k-card-labels reads the shared compressed-labels preference from BoardMenuCoordinator, which is
   // deliberately not root-provided (it owns document listeners torn down in ngOnDestroy). Providing
   // it here — as home.page.ts does for the same reason — scopes it to this tab, and the parent's

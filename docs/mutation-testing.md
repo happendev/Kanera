@@ -20,7 +20,9 @@ pnpm test:mutation api --integration apps/api/src/modules/scratchpad \
 The first argument is the package: `api`, `web`, `mcp`, `cli` or `sdk`. Paths may start at the
 repo root or the package. `--since <ref>` mutates the package's source files that differ from that
 ref, including uncommitted and untracked ones. Options after the files go to `stryker run`, for
-example `--concurrency 4`, `--incremental` or `--logLevel debug`.
+example `--concurrency 4`, `--incremental` or `--logLevel debug`. Every package runs at most 6
+test processes at once (one fewer than the core count on smaller machines); `--concurrency`
+overrides that.
 
 Each run writes `<package>/reports/mutation/index.html` (open it in a browser) and `mutation.json`.
 Both are git-ignored. Sandboxes live in `.stryker-tmp/` at the repo root and are removed after a
@@ -93,7 +95,7 @@ however it exits. Slot _n_ uses database `kanera_test_mutation_n` and Valkey dat
 caps concurrency at 15. Each process's pool is limited to 5 connections to stay under Postgres's
 connection limit.
 
-Concurrency defaults to 6. Each test process boots the whole API, so running more at once slows
+Concurrency is capped at 6, as for every package. Each test process boots the whole API, so running more at once slows
 every run down, and a run that exceeds Stryker's timeout is reported as **Timeout**, which counts
 as killed. On a 16-core machine, 15 at once turned 36 surviving mutants into timeouts. If a report
 shows many timeouts, rerun with a lower `--concurrency` before trusting the score.

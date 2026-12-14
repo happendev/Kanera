@@ -169,6 +169,8 @@ export const authResponse = z.object({
     accent: z.enum(ACCENTS).nullable(),
     // Null on legacy accounts that never chose; the client then follows the browser language.
     locale: z.enum(LOCALES).nullable(),
+    // True until the account has dismissed the first-login welcome scene.
+    welcomePending: z.boolean(),
     orgName: z.string(),
     logoUrl: z.string().nullable(),
     deploymentMode: deploymentModeSchema,
@@ -212,6 +214,8 @@ export const updateMeBody = z.object({
   theme: z.enum(THEMES).optional(),
   accent: z.enum(ACCENTS).optional(),
   locale: z.enum(LOCALES).optional(),
+  // One-way: records that the first-login welcome scene was dismissed. There is no way to un-see it.
+  welcomed: z.literal(true).optional(),
 });
 export type UpdateMeBody = z.infer<typeof updateMeBody>;
 

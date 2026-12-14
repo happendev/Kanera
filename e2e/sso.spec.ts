@@ -4,6 +4,7 @@ import { totpCode } from "./support/totp";
 import ports from "./ports.json";
 import { contextDefaults, externalDomain, TEST_PASSWORD, userDomain, users } from "./support/env";
 import { expect, test } from "./support/fixtures";
+import { skipWelcome } from "./support/ui";
 
 // Organisation single sign-on (OIDC) end to end, against the stub IdP in support/oidc-stub.mjs. The
 // stub signs in whoever the sign-in page names as login_hint unless a test overrides the identity,
@@ -144,6 +145,7 @@ test("an admin sets up OIDC single sign-on, and members sign in, join and are he
     await expect(newcomer.getByText("You're joining")).toBeVisible();
     await newcomer.locator("#provider-name").fill("Sam Newcomer");
     await newcomer.getByRole("button", { name: "Create account" }).click();
+    await skipWelcome(newcomer);
     // A member of Amelia's organisation, not the owner of a new one.
     const shell = newcomer.locator("k-app-shell");
     await expect(shell).toBeVisible();

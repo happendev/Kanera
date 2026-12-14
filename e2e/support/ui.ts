@@ -10,6 +10,16 @@ export async function skipOnboardingInvite(page: Page) {
   await page.locator(".ob-footer").getByRole("button", { name: "Skip for now" }).click();
 }
 
+/**
+ * A brand-new account sees the welcome animation over whatever page it lands on first. Asserts it
+ * appeared, skips it, and waits for it to leave so the page underneath takes clicks again.
+ */
+export async function skipWelcome(page: Page) {
+  const welcome = page.locator("k-welcome-scene");
+  await welcome.getByRole("button", { name: "Skip intro" }).click();
+  await expect(welcome).toHaveCount(0);
+}
+
 /** The sidebar href (`/b/:id`) of a board the signed-in user can see. */
 export async function boardHref(page: Page, boardName: string): Promise<string> {
   const href = await page.locator("a.board-link").filter({ hasText: boardName }).first().getAttribute("href");

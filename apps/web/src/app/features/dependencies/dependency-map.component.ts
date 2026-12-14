@@ -42,6 +42,7 @@ import {
   type MapNode,
 } from "./dependency-map.layout";
 import { DependencyChainViewportDirective } from "./dependency-chain-viewport.directive";
+import { DependencySceneComponent } from "./dependency-scene.component";
 import { readDependencyPreference, updateDependencyPreference, type DependencyLayout } from "./dependency-layout";
 import { tileContent, tileFields, tileHeight, type TileContent, type TileDensity } from "./dependency-map.tile";
 
@@ -117,7 +118,7 @@ let nextInstanceId = 0;
 @Component({
   selector: "k-dependency-map",
   standalone: true,
-  imports: [DependencyChainViewportDirective, AvatarComponent, CardActionsMenuPopover, CardLabelsComponent, EmptyStateComponent, SegmentedComponent, TooltipDirective],
+  imports: [DependencyChainViewportDirective, DependencySceneComponent, AvatarComponent, CardActionsMenuPopover, CardLabelsComponent, EmptyStateComponent, SegmentedComponent, TooltipDirective],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: "./dependency-map.component.html",
   styleUrl: "./dependency-map.component.scss",

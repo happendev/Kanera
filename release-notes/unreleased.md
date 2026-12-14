@@ -7,6 +7,7 @@ When an AI agent works on a card, its card activity now shows the work run by ru
 
 ## New features
 
+- [Onboarding] A short animated tour greets you by name the first time you sign in, and once for existing accounts after this update
 - [AI agents] Install the Kanera plugin in Google Antigravity to get the Kanera skill and sign in with OAuth
 - [AI agents] Card activity groups an agent's comments, changes and progress updates under each run
 - [AI agents] Reorder a whole board list in one call with the new `lists.reorder` MCP tool, CLI command, SDK method and API endpoint

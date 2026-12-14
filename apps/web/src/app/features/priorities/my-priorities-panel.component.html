@@ -110,7 +110,11 @@
     } @else if (showEmptyWithWork()) {
       <!-- Assigned work but nothing sequenced: the one empty state worth teaching, since the queue
            is only useful once something is in it. -->
-      <k-empty-state class="drawer-empty" plain icon="list-numbers" title="Nothing in Up next yet" i18n-title text="Your personal queue for assigned cards. The first card is what you plan to work on next. Pick the cards you want to do first, in the order you want to do them." i18n-text>
+      <!-- The explainer plays above the copy only while the queue is empty (never over the loading or
+           error states): it shows what the queue is at the one moment that is news. Its captions say
+           what the queue is, so the empty state below keeps only its title and actions. -->
+      <k-up-next-scene class="drawer-scene" />
+      <k-empty-state class="drawer-empty" plain icon="" title="Nothing in Up next yet" i18n-title>
         <div class="state-actions">
           <!-- In this state the shared queue renders nothing but its "Add card" footer, which is exactly
                the affordance this state exists to offer. -->
@@ -129,7 +133,8 @@
         </div>
       </k-empty-state>
     } @else {
-      <k-empty-state class="drawer-empty" plain icon="list-numbers" title="Nothing in Up next" i18n-title text="Your personal queue for assigned cards. The first card is what you plan to work on next." i18n-text>
+      <k-up-next-scene class="drawer-scene" />
+      <k-empty-state class="drawer-empty" plain icon="" title="Nothing in Up next" i18n-title>
         <a class="empty-all-btn" routerLink="/my-cards" (click)="close()" i18n>Open My Cards</a>
       </k-empty-state>
     }

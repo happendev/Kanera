@@ -2,7 +2,7 @@ import { TEST_PASSWORD, userDomain, users, webOrigin, contextDefaults } from "./
 import { expect, test } from "./support/fixtures";
 import type { BrowserContext, Page } from "@playwright/test";
 import { totpCode } from "./support/totp";
-import { expectBoardLoaded, skipOnboardingInvite } from "./support/ui";
+import { expectBoardLoaded, skipOnboardingInvite, skipWelcome } from "./support/ui";
 
 // The only spec that signs in through the form; every other spec uses the API sign-in fixture.
 test("password sign-in survives reload through the refresh cookie and log out ends the session", async ({ page }) => {
@@ -261,6 +261,7 @@ test("joining an organisation that requires MFA through an invite withholds the 
 
     await completeEnrollment(newcomer);
     await newcomer.goto(`/b/${boardId}`);
+    await skipWelcome(newcomer);
     await expectBoardLoaded(newcomer, boardName);
     await newcomer.screenshot({ path: testInfo.outputPath("newcomer-board-after-enrollment.png") });
 
