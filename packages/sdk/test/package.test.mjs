@@ -54,10 +54,11 @@ void test("the packed SDK installs and runs without workspace or development dep
     assert.deepEqual(installedPackage.dependencies ?? {}, {});
     assert.equal(existsSync(join(installed, "dist", "index.js")), true);
     assert.equal(existsSync(join(installed, "dist", "index.d.ts")), true);
-    // The SDK is MIT (unlike the ELv2 repository) so integrators' license scanners pass it; npm
-    // includes a package-root LICENSE in the tarball automatically, ignoring the files allowlist.
-    assert.equal(installedPackage.license, "MIT");
-    assert.match(readFileSync(join(installed, "LICENSE"), "utf8"), /^MIT License/);
+    assert.equal(installedPackage.license, "Apache-2.0");
+    // npm includes LICENSE automatically, but NOTICE must be in the package files list.
+    for (const file of ["LICENSE", "NOTICE"]) {
+      assert.equal(readFileSync(join(installed, file), "utf8"), readFileSync(file, "utf8"));
+    }
     // Source must not ship: the exports map points at dist, and stray .ts files confuse bundlers.
     assert.equal(existsSync(join(installed, "src")), false);
 
