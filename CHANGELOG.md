@@ -25,6 +25,7 @@ All notable changes to Kanera are documented here.
 
 ### Fixed
 
+- **No overdue alert for a due date you just set in the past:** if you give a card a due date that has already passed, you no longer get an overdue notification, push or email about it. Everyone else watching the card or board, or assigned to it, is still told. A due date you set in the future still alerts you when it passes.
 - Board, board group, label and custom field names in workspace settings and onboarding can now be renamed from the keyboard: Tab to the name and press Enter or Space.
 - **No more empty space under short comments:** blank lines typed before or after a comment trimmed.
 - Shift+Enter line breaks no longer leave stray `\` characters after saving. Older text with stray backslashes is repaired the next time it's saved.
