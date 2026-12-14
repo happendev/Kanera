@@ -19,6 +19,7 @@ All notable changes to Kanera are documented here.
 
 ### Changed
 
+- **The SDK and CLI are now Apache 2.0:** `@kanera/sdk` (was MIT) and `@kanera/cli` (was ELv2), including the MCP code bundled into the CLI. The server and web app stay ELv2.
 - **Animated workspace explainer in onboarding:** the first step of setting up a workspace now plays a short looping animation instead of a static diagram. It starts with standalone boards that each keep their own lists, fields and labels and drift apart, then shows a workspace giving them one shared setup, one change reaching every board at once, and reporting across boards because they match. With reduced motion turned on, it shows the finished picture.
 - **New look for people without a profile photo:** their generated avatar is now Kanera's own design, with brand-gradient colours, card-shaped characters and the odd smile. Everyone keeps a stable avatar of their own, and colours adjust to read well in every theme.
 - **Faster everyday work:** cards open sooner, because the text editor now loads in the background after the card appears; live board updates, notification badges, link previews, My Day, moving a whole list of cards and imports now need fewer database queries and requests. Notification badges load in one request and fall back to loading each count separately if that fails. MCP `work.my_day` is answered in one request instead of seven or eight. New database indexes speed up common lookups, and expired-data cleanup deletes in small batches.

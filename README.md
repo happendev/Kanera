@@ -383,6 +383,6 @@ Hosted MCP clients connect to `https://mcp.kanera.app/mcp`. Install the [Kanera 
 
 Kanera is source available under the [Elastic License 2.0](LICENSE). You may inspect, modify, and self-host it for your own use, but may not provide Kanera to third parties as a hosted or managed service.
 
-The `@kanera/sdk` API client is the exception: it is [MIT licensed](packages/sdk/LICENSE) so it can be embedded in any application without license-policy friction.
+The `@kanera/sdk` API client and the `@kanera/cli` command-line tool are the exceptions: they are licensed under the [Apache License 2.0](packages/sdk/LICENSE) so they can be embedded in any application or pipeline without license-policy friction. For the CLI that includes the MCP tool layer and shared contracts bundled into the published executable.
 
 The Kanera name, logo, and brand assets are covered separately by [TRADEMARKS.md](TRADEMARKS.md).
