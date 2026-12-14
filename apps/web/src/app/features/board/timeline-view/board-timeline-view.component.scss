@@ -17,6 +17,9 @@
   --tl-line: color-mix(in srgb, var(--border) 45%, transparent);
   // Weekends are a hint, not a lane: just enough to find a week's edge without striping the chart.
   --tl-weekend: color-mix(in srgb, var(--text-muted) 4%, transparent);
+  // The crosshair: the hovered row and the day column under the pointer share one wash, so where
+  // they cross reads a step darker. Over twice the weekend wash, so the column never reads as a weekend.
+  --tl-hover: color-mix(in srgb, var(--text-muted) 10%, transparent);
   // Group headings run as bands across the whole chart, ruled with real borders, so a heading reads
   // as a row to follow and never as another shaded day. The band mixes the same ink as the weekend
   // wash, twice as strong, over an opaque surface: whichever way a theme shades (darker on light
@@ -238,6 +241,10 @@
 .tl-tier-major .tl-cell {
   font-weight: 600;
   color: var(--text-3);
+  // Clip, not hide: a hidden overflow makes the cell a scroll container of its own, which pins the
+  // sticky month name to the cell instead of the viewport, and the name vanished whenever a month's
+  // first day was scrolled out of view.
+  overflow: clip;
   // Month names stick to the left edge of the viewport while their month is partly scrolled out.
   .tl-cell-text { position: sticky; left: calc(var(--tl-name-width) + 8px); padding: 0 8px; }
 }
@@ -272,6 +279,35 @@
   background: var(--tl-weekend);
 }
 
+// The day column under the pointer, in the body's bands and again in the header lane, behind the
+// header's text. Zoomed out a day is a few pixels wide, and a wash that thin vanishes, so it becomes
+// a hairline instead.
+.tl-hover-day {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  background: var(--tl-hover);
+  pointer-events: none;
+
+  &.is-thin { background: color-mix(in srgb, var(--text-muted) 40%, transparent); }
+}
+
+// Where the header counts weeks or months, the hovered day's date, like a ruler's readout.
+.tl-hover-date {
+  position: absolute;
+  top: 27px; // Centred in the 24px minor tier, below its 1px rule.
+  z-index: 1;
+  transform: translateX(-50%);
+  padding: 1px 6px;
+  border-radius: var(--radius-sm);
+  background: var(--text);
+  color: var(--surface);
+  font-size: var(--text-xs);
+  line-height: 16px;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
 .tl-today-line {
   position: absolute;
   top: 0;
@@ -289,7 +325,7 @@
   // Rows above the bands; names above lanes (see .tl-name).
   z-index: 1;
 
-  &.is-hovered .tl-card-lane { background: color-mix(in srgb, var(--text-muted) 5%, transparent); }
+  &.is-hovered .tl-card-lane { background: var(--tl-hover); }
   &.is-hovered .tl-card-name { background: var(--card-bg-hover); }
   &.is-selected .tl-card-name { background: var(--accent-soft); }
   // Faded while the critical path is on and this chained card is not on it.

@@ -34,7 +34,7 @@ export function clampPxPerDay(px: number): number {
  * header changes granularity as a zoom passes through them rather than at fixed steps.
  */
 export type TimelineScale = "day" | "week" | "month";
-function timelineScale(pxPerDay: number): TimelineScale {
+export function timelineScale(pxPerDay: number): TimelineScale {
   return pxPerDay >= 22 ? "day" : pxPerDay >= 7 ? "week" : "month";
 }
 
@@ -160,6 +160,44 @@ export function xOf(day: number, range: TimelineRange, pxPerDay: number): number
   return (day - range.startDay) * pxPerDay;
 }
 
+/** Inclusive day numbers the chart draws header cells and bands for; the whole range when omitted. */
+export interface DayWindow {
+  from: number;
+  to: number;
+}
+
+/** The first day of the month a day number falls in. */
+function monthStartOf(day: number): number {
+  return dayNumber(`${dateKeyOf(day).slice(0, 7)}-01`);
+}
+
+/** Days the scale grows by per step, in whole weeks so it still starts on a Monday. */
+export const RANGE_GROW_MIN_DAYS = 28;
+/**
+ * How far the scale may grow past the planned work either side while panning. Generous enough to
+ * plan years ahead, small enough that the sheet stays well under the browsers' element-size limits
+ * at the closest zoom (5 years at 80px a day is about 146,000px).
+ */
+export const RANGE_GROW_MAX_DAYS = 5 * 366;
+
+/**
+ * How many days to add before and after the scale so the viewer can keep panning: once the viewport
+ * comes within one viewport width of an edge, that edge moves out by two viewport widths (at least
+ * four weeks). Whole weeks keep the scale starting on a Monday. Both are 0 when there is room.
+ */
+export function rangeGrowth(
+  view: { scrollLeft: number; chartViewport: number; chartWidth: number },
+  pxPerDay: number,
+): { before: number; after: number } {
+  // With no chart width yet (or a name pane wider than the host) neither test below can pass.
+  const { scrollLeft, chartViewport, chartWidth } = view;
+  const step = Math.ceil(Math.max(RANGE_GROW_MIN_DAYS, (chartViewport * 2) / pxPerDay) / WEEK_DAYS) * WEEK_DAYS;
+  return {
+    before: scrollLeft < chartViewport ? step : 0,
+    after: scrollLeft + chartViewport * 2 > chartWidth ? step : 0,
+  };
+}
+
 /** The day under an x offset into the chart, clamped into the range. */
 export function dayAt(x: number, range: TimelineRange, pxPerDay: number): number {
   const day = range.startDay + Math.floor(x / pxPerDay);
@@ -178,29 +216,37 @@ function barGeometry(bar: TimelineBar, range: TimelineRange, pxPerDay: number): 
  * (labelled by their Monday). Month: years over months. The labels come from the shared date
  * formatter so the tiers follow the interface language and its day/month order.
  */
-export function timelineHeader(range: TimelineRange, pxPerDay: number, todayKey: string): TimelineHeader {
+export function timelineHeader(range: TimelineRange, pxPerDay: number, todayKey: string, visible?: DayWindow): TimelineHeader {
   const px = pxPerDay;
   const scale = timelineScale(px);
   const today = dayNumber(todayKey);
   const minor: HeaderCell[] = [];
   const major: HeaderCell[] = [];
+  // Only the cells that overlap the window: a scale that grows while panning can span years, and a
+  // cell per day across all of them would be thousands of elements redrawn on every zoom frame.
+  // Cells keep their place on the full scale, and month and year cells stay whole so their labels
+  // can still stick to the viewport's edge.
+  const first = Math.max(range.startDay, visible?.from ?? range.startDay);
+  const last = Math.min(range.endDay, visible?.to ?? range.endDay);
 
   if (scale === "day") {
-    for (let day = range.startDay; day <= range.endDay; day += 1) {
+    for (let day = first; day <= last; day += 1) {
       const key = dateKeyOf(day);
       minor.push({ key, x: xOf(day, range, px), width: px, label: String(Number(key.slice(8, 10))), tone: day === today ? "today" : isWorkingDay(day) ? "" : "weekend" });
     }
-    pushMonths(major, range, px);
+    pushMonths(major, range, px, first, last);
   } else if (scale === "week") {
-    for (let day = range.startDay; day <= range.endDay; day += WEEK_DAYS) {
+    // The scale starts on a Monday, so the window's Monday is never before it.
+    for (let day = mondayOf(first); day <= last; day += WEEK_DAYS) {
       const key = dateKeyOf(day);
       const containsToday = today >= day && today < day + WEEK_DAYS;
       minor.push({ key, x: xOf(day, range, px), width: px * WEEK_DAYS, label: formatDate(key, "short", { now: new Date(0) }).replace(/,? \d{4}$/, ""), tone: containsToday ? "today" : "" });
     }
-    pushMonths(major, range, px);
+    pushMonths(major, range, px, first, last);
   } else {
-    let day = range.startDay;
-    while (day <= range.endDay) {
+    // Each pass works out its own month's start, so the walk can begin mid-month.
+    let day = first;
+    while (day <= last) {
       const key = dateKeyOf(day);
       const [year, month] = key.split("-").map(Number);
       const monthStart = dayNumber(`${year}-${String(month).padStart(2, "0")}-01`);
@@ -212,8 +258,8 @@ export function timelineHeader(range: TimelineRange, pxPerDay: number, todayKey:
       day = nextMonth;
     }
     // Years over months.
-    let yearDay = range.startDay;
-    while (yearDay <= range.endDay) {
+    let yearDay = first;
+    while (yearDay <= last) {
       const year = Number(dateKeyOf(yearDay).slice(0, 4));
       const yearStart = dayNumber(`${year}-01-01`);
       const nextYear = dayNumber(`${year + 1}-01-01`);
@@ -226,9 +272,9 @@ export function timelineHeader(range: TimelineRange, pxPerDay: number, todayKey:
   return { major, minor };
 }
 
-function pushMonths(major: HeaderCell[], range: TimelineRange, px: number): void {
-  let day = range.startDay;
-  while (day <= range.endDay) {
+function pushMonths(major: HeaderCell[], range: TimelineRange, px: number, first: number, last: number): void {
+  let day = Math.max(range.startDay, monthStartOf(first));
+  while (day <= last) {
     const key = dateKeyOf(day);
     const [year, month] = key.split("-").map(Number);
     const nextMonth = month === 12 ? dayNumber(`${year! + 1}-01-01`) : dayNumber(`${year}-${String(month! + 1).padStart(2, "0")}-01`);
@@ -240,11 +286,12 @@ function pushMonths(major: HeaderCell[], range: TimelineRange, px: number): void
 }
 
 /** Weekend bands at the day and week scales; at the month scale they would be noise. */
-export function weekendBands(range: TimelineRange, pxPerDay: number): { x: number; width: number }[] {
+export function weekendBands(range: TimelineRange, pxPerDay: number, visible?: DayWindow): { x: number; width: number }[] {
   if (timelineScale(pxPerDay) === "month") return [];
   const bands: { x: number; width: number }[] = [];
   const px = pxPerDay;
-  for (let day = range.startDay; day <= range.endDay; day += 1) {
+  const last = Math.min(range.endDay, visible?.to ?? range.endDay);
+  for (let day = Math.max(range.startDay, visible?.from ?? range.startDay); day <= last; day += 1) {
     if (isWorkingDay(day)) continue;
     const last = bands[bands.length - 1];
     const x = xOf(day, range, px);
@@ -420,10 +467,13 @@ export function buildTimelineRows(
   return rows;
 }
 
-/** Rescale cached one-pixel-per-day rows without regrouping, sorting or parsing their dates. */
-export function scaleTimelineRows(rows: readonly TimelineRow[], pxPerDay: number): TimelineRow[] {
+/**
+ * Rescale cached one-pixel-per-day rows without regrouping, sorting or parsing their dates.
+ * `offsetDays` moves them right when the scale has grown earlier than the range they were built on.
+ */
+export function scaleTimelineRows(rows: readonly TimelineRow[], pxPerDay: number, offsetDays = 0): TimelineRow[] {
   return rows.map((row) => {
-    const x = row.x === null ? null : row.x * pxPerDay;
+    const x = row.x === null ? null : (row.x + offsetDays) * pxPerDay;
     const width = row.width === null ? null : row.width * pxPerDay;
     return row.kind === "card"
       ? { ...row, x, width, point: width !== null && width <= POINT_MAX_WIDTH }

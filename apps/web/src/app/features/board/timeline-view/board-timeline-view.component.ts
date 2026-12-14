@@ -46,6 +46,8 @@ import {
   MAX_PX_PER_DAY,
   MIN_PX_PER_DAY,
   plannedBars,
+  RANGE_GROW_MAX_DAYS,
+  rangeGrowth,
   rangeWidth,
   ROW_HEIGHT,
   ROW_HEIGHT_COMPACT,
@@ -53,10 +55,12 @@ import {
   ROW_HEIGHT_LABELLED_COMPACT,
   timelineHeader,
   timelineRange,
+  timelineScale,
   todayKey,
   UNSCHEDULED_GROUP_KEY,
   weekendBands,
   xOf,
+  type DayWindow,
   type TimelineBar,
   type TimelineBoardSummary,
   type TimelineCardRow,
@@ -235,6 +239,20 @@ export class BoardTimelineViewComponent implements OnInit {
   private readonly graphRooms = new Map<string, () => void>();
   private readonly scrollTop = signal(0);
   private readonly viewportHeight = signal(600);
+  /** Horizontal twin of `scrollTop`, quantized the same way; it windows the header and bands. */
+  private readonly scrollLeft = signal(0);
+  private readonly viewportWidth = signal(0);
+  /**
+   * How far panning has grown the scale past the planned work, as absolute day numbers; null until
+   * the viewer pans near that edge. Absolute rather than a count of days, so a card moved into the
+   * grown stretch does not move the scale's origin and shift the chart under the viewer.
+   */
+  private readonly grownStartDay = signal<number | null>(null);
+  private readonly grownEndDay = signal<number | null>(null);
+  /** The day column under a mouse or pen, for the crosshair; null off the chart or on touch. */
+  readonly hoverDay = signal<number | null>(null);
+  /** Where that pointer last was, so a wheel scroll under a still pointer moves the column with it. */
+  private hoverClientX: number | null = null;
   private readonly focusedRowId = signal<string | null>(null);
   private suppressedClickCardId: string | null = null;
   readonly edgesLoading = signal(false);
@@ -337,13 +355,43 @@ export class BoardTimelineViewComponent implements OnInit {
   // a week, so the far edge is never a hard stop while panning).
   private readonly minimumDays = computed(() => Math.ceil(Math.max(0, this.hostWidth() - this.namePaneWidth()) / this.pxPerDay()) + 7);
   private readonly plannedRange = computed(() => timelineRange(plannedBars(this.visibleCards()), this.today));
+  /** The planned range, grown wherever the viewer has panned past it (see `growRange`). */
   readonly range = computed(() => {
-    const range = this.plannedRange();
-    return { startDay: range.startDay, endDay: Math.max(range.endDay, mondayOf(range.startDay + this.minimumDays()) + 6) };
+    const planned = this.plannedRange();
+    const startDay = Math.min(planned.startDay, this.grownStartDay() ?? planned.startDay);
+    const endDay = Math.max(planned.endDay, this.grownEndDay() ?? planned.endDay, mondayOf(startDay + this.minimumDays()) + 6);
+    return { startDay, endDay };
   });
   readonly chartWidth = computed(() => rangeWidth(this.range(), this.pxPerDay()));
-  readonly header = computed(() => timelineHeader(this.range(), this.pxPerDay(), this.today));
-  readonly weekends = computed(() => weekendBands(this.range(), this.pxPerDay()));
+  /** Days in and either side of the viewport: header cells and weekend bands draw only these. */
+  private readonly visibleDays = computed<DayWindow>(() => {
+    const px = this.pxPerDay();
+    const start = this.range().startDay;
+    // A viewport of overscan each way covers a fast fling between renders and the quantized scroll.
+    const viewport = Math.max(0, this.viewportWidth() - this.namePaneWidth()) || 1600;
+    return {
+      from: start + Math.floor((this.scrollLeft() - viewport) / px),
+      to: start + Math.ceil((this.scrollLeft() + viewport * 2) / px),
+    };
+  });
+  readonly header = computed(() => timelineHeader(this.range(), this.pxPerDay(), this.today, this.visibleDays()));
+  readonly weekends = computed(() => weekendBands(this.range(), this.pxPerDay(), this.visibleDays()));
+  /** The crosshair's day column, and its date in the header where the scale does not name days. */
+  readonly hoverColumn = computed(() => {
+    const day = this.hoverDay();
+    if (day === null || day < this.range().startDay || day > this.range().endDay) return null;
+    const px = this.pxPerDay();
+    const x = xOf(day, this.range(), px);
+    // Zoomed out a day is a few pixels wide and a wash that thin vanishes; draw a centred hairline.
+    const thin = px < 6;
+    return {
+      x: thin ? x + px / 2 : x,
+      width: thin ? 1 : px,
+      thin,
+      // At the day scale the header already names the day under the column.
+      label: timelineScale(px) === "day" ? null : formatDate(dateKeyOf(day), "weekday"),
+    };
+  });
   readonly todayX = computed(() => xOf(dayNumber(this.today), this.range(), this.pxPerDay()) + this.pxPerDay() / 2);
   /** The zoom slider runs on a log scale, so each stretch of its track zooms by the same factor. */
   readonly zoomLevel = computed(() => Math.log(this.pxPerDay()));
@@ -366,7 +414,9 @@ export class BoardTimelineViewComponent implements OnInit {
     },
   }));
 
-  readonly rows = computed(() => scaleTimelineRows(this.groupedRows(), this.pxPerDay()));
+  // Rows are built against the planned range; once panning grows the scale earlier, shift them by the
+  // grown days instead of regrouping.
+  readonly rows = computed(() => scaleTimelineRows(this.groupedRows(), this.pxPerDay(), this.plannedRange().startDay - this.range().startDay));
 
   /** Top offset of each row, so wires can be drawn between bars without measuring the DOM. */
   readonly rowTops = computed(() => {
@@ -414,7 +464,39 @@ export class BoardTimelineViewComponent implements OnInit {
     if (!scroller) return;
     // Quantize within the overscan so pixel-by-pixel scrolling doesn't re-render the rows.
     this.scrollTop.set(Math.floor(scroller.scrollTop / 100) * 100);
+    this.scrollLeft.set(Math.floor(scroller.scrollLeft / 100) * 100);
     this.viewportHeight.set(scroller.clientHeight);
+    this.viewportWidth.set(scroller.clientWidth);
+    this.growRange(scroller);
+    if (this.hoverClientX !== null) this.updateHoverDay(this.hoverClientX);
+  }
+
+  /**
+   * Endless panning: near either edge the scale grows by a couple of viewports, so there is always
+   * more calendar to scroll into. Growing the start pushes every x right, so the scroll moves by the
+   * same amount in the same task, before the browser paints, and the chart never visibly jumps. The
+   * growth stops `RANGE_GROW_MAX_DAYS` past the planned work. A zoom animation places its own scroll
+   * each frame from day numbers, so it reads the grown scale on its next frame without help.
+   */
+  private growRange(scroller: HTMLElement): void {
+    if (this.loading()) return;
+    const px = this.pxPerDay();
+    const growth = rangeGrowth({ scrollLeft: scroller.scrollLeft, chartViewport: scroller.clientWidth - this.namePaneWidth(), chartWidth: this.chartWidth() }, px);
+    const planned = this.plannedRange();
+    const range = this.range();
+    if (growth.after) {
+      const end = Math.min(range.endDay + growth.after, planned.endDay + RANGE_GROW_MAX_DAYS);
+      if (end > range.endDay) this.grownEndDay.set(end);
+    }
+    if (!growth.before) return;
+    const start = Math.max(range.startDay - growth.before, mondayOf(planned.startDay - RANGE_GROW_MAX_DAYS));
+    if (start >= range.startDay) return;
+    this.grownStartDay.set(start);
+    const shift = (range.startDay - this.range().startDay) * px;
+    // Draw the wider sheet now, or the browser clamps the new scroll to the old width.
+    this.appRef.tick();
+    scroller.scrollLeft += shift;
+    if (this.pan) this.pan.scrollLeft += shift;
   }
 
   onRowFocus(event: FocusEvent): void {
@@ -543,8 +625,10 @@ export class BoardTimelineViewComponent implements OnInit {
       const down = (event: PointerEvent) => this.onPanPointerDown(event);
       const move = (event: PointerEvent) => {
         this.onPanPointerMove(event);
+        this.onHoverPointerMove(event);
         this.onChartPointerMove(event);
       };
+      const leave = () => this.clearHover();
       const up = (event: PointerEvent) => this.onPanPointerUp(event);
       const click = (event: MouseEvent) => this.onPanClick(event);
       element.addEventListener("scroll", scroll, { passive: true });
@@ -553,6 +637,7 @@ export class BoardTimelineViewComponent implements OnInit {
       element.addEventListener("pointermove", move);
       element.addEventListener("pointerup", up);
       element.addEventListener("pointercancel", up);
+      element.addEventListener("pointerleave", leave);
       element.addEventListener("click", click, true);
       onCleanup(() => {
         element.removeEventListener("scroll", scroll);
@@ -561,6 +646,7 @@ export class BoardTimelineViewComponent implements OnInit {
         element.removeEventListener("pointermove", move);
         element.removeEventListener("pointerup", up);
         element.removeEventListener("pointercancel", up);
+        element.removeEventListener("pointerleave", leave);
         element.removeEventListener("click", click, true);
       });
     });
@@ -569,7 +655,12 @@ export class BoardTimelineViewComponent implements OnInit {
       const key = scopeKey(this.scope());
       if (!scroller || this.scrolledScopeKey === key) return;
       this.scrolledScopeKey = key;
-      untracked(() => this.openAtStart());
+      untracked(() => {
+        // Another board's plan starts from its own planned range, not where this one was panned to.
+        this.grownStartDay.set(null);
+        this.grownEndDay.set(null);
+        this.openAtStart();
+      });
     });
     // Preferences follow the scope: a different board, a different memory.
     effect(() => {
@@ -847,10 +938,21 @@ export class BoardTimelineViewComponent implements OnInit {
     const next = done ? target.px : current * Math.exp(ratio * ZOOM_EASE);
     const placeDay = done ? anchorDay + gap : anchorDay + gap * ZOOM_EASE;
     this.pxPerDay.set(next);
+    // Zooming out near an edge can need days the scale does not have yet; grow it first so the day
+    // under the pointer holds still instead of the scroll clamping at the edge.
+    const room = (placeDay - this.range().startDay) * next - target.anchorX + pane;
+    if (room < 0) this.grownStartDay.set(Math.max(mondayOf(this.range().startDay + Math.floor(room / next) - 7), mondayOf(this.plannedRange().startDay - RANGE_GROW_MAX_DAYS)));
+    const left = (placeDay - this.range().startDay) * next + pane - target.anchorX;
+    if (left + scroller.clientWidth > pane + this.chartWidth()) {
+      this.grownEndDay.set(Math.min(this.range().startDay + Math.ceil((left + scroller.clientWidth - pane) / next) + 7, this.plannedRange().endDay + RANGE_GROW_MAX_DAYS));
+    }
+    // The header windows on this scroll, so set it before rendering or a big step would draw the
+    // header for where the old scale was.
+    this.scrollLeft.set(Math.floor(Math.max(0, left) / 100) * 100);
     // Render now rather than on the next scheduled pass, so the wider sheet exists before the scroll
     // is set (otherwise the browser clamps it) and scale and scroll land in the same frame.
     this.appRef.tick();
-    scroller.scrollLeft = (placeDay - this.range().startDay) * next + pane - target.anchorX;
+    scroller.scrollLeft = left;
     if (done) {
       this.zoomTarget = null;
       // Once per settled zoom, never per frame; saved at once so a reload right after keeps it.
@@ -1295,6 +1397,33 @@ export class BoardTimelineViewComponent implements OnInit {
     for (const row of this.rows()) if (row.kind === "card") byId.set(row.card.id, row);
     return byId;
   });
+
+  // ---- Crosshair ----
+  //
+  // A mouse or pen over the chart lights the day column under it, across the header and every lane,
+  // so a bar's dates read off the grid without hunting for the header. The row half of the crosshair
+  // is the existing row hover. Touch has no hover, and a tap would leave a column stuck on screen.
+
+  private onHoverPointerMove(event: PointerEvent): void {
+    if (event.pointerType === "touch") return;
+    this.hoverClientX = event.clientX;
+    this.updateHoverDay(event.clientX);
+  }
+
+  private updateHoverDay(clientX: number): void {
+    const scroller = this.scroller()?.nativeElement;
+    if (!scroller) return;
+    const x = clientX - scroller.getBoundingClientRect().left - this.namePaneWidth();
+    // Over the name pane, which covers the chart's left edge, there is no day under the pointer.
+    const day = x < 0 ? null : dayAt(x + scroller.scrollLeft, this.range(), this.pxPerDay());
+    // The signal holds a number, so moving within one day never re-renders.
+    this.hoverDay.set(day);
+  }
+
+  private clearHover(): void {
+    this.hoverClientX = null;
+    this.hoverDay.set(null);
+  }
 
   /** One delegated listener for bar drags and the undated-row placement ghost. */
   private onChartPointerMove(event: PointerEvent): void {

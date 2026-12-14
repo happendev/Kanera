@@ -23,6 +23,7 @@ When an AI agent works on a card, its card activity now shows the work run by ru
 - [AI agents] Google Antigravity and other MCP hosts that reject dots in tool names can enable every Kanera tool by connecting to `https://mcp.kanera.app/mcp?tool_names=underscore`
 - [Performance] Live board updates, notification badges, link previews, My Day, list moves and imports are faster
 - [Appearance] People without a profile photo get a new Kanera-designed avatar that reads well in every theme
+- [Timeline] Scroll as far as you like in either direction, and see the date under your pointer highlighted down the chart
 
 ## Bug fixes
 
@@ -31,6 +32,7 @@ When an AI agent works on a card, its card activity now shows the work run by ru
 - [AI agents] Google Antigravity and other MCP hosts no longer lose their Kanera connection when the sign-in token refreshes
 - [Mobile] PDF attachments open in the preview on Android phones instead of showing a broken-file icon
 - [Boards] Leaving a board no longer stops live updates in My priorities and the sidebar until you reload
+- [Timeline] Month names in the header now stay in view as you scroll through a month
 - [Boards] Guests from another organisation now see images inside card descriptions and comments
 - [Cards] Failed card moves, duplicates and completions now show an error instead of silently snapping back
 - [Security] One mistyped two-factor code after a lockout expires no longer locks you out again
