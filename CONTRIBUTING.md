@@ -4,7 +4,7 @@ Thanks for your interest in improving Kanera.
 
 ## License
 
-Kanera is source-available under the Elastic License 2.0 (ELv2). By contributing to this repository, you agree that your contribution will be licensed under the same license unless the project maintainers explicitly agree otherwise in writing.
+Kanera is source-available under the Elastic License 2.0 (ELv2). By contributing to this repository, you agree that your contribution will be licensed under the same license unless the project maintainers explicitly agree otherwise in writing. Contributions to `packages/sdk` and `apps/cli` are licensed under the Apache License 2.0, as are contributions to `apps/mcp` and `packages/shared`, because that code is bundled into the published CLI.
 
 ## Contribution Terms
 

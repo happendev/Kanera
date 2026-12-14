@@ -1,0 +1,605 @@
+// One loop drives everything. Every element's resting style is its finished state; the keyframes
+// below only say when and how it arrives. That keeps the layout fixed (nothing reflows, so the page
+// height never changes) and lets reduced motion show the finished picture by dropping animation.
+//
+// Beats, as a share of the loop:
+//    3–16%  a rule strip with empty slots; its trigger (card enters Review) drops into the first
+//           slot and the Review list is picked out on the board
+//   16–30%  the arrow and three actions (add a label, add an assignee, set a due date) drop in
+//   30–58%  a card is dragged from Doing into Review (31–37.5); the rule glows, a pulse runs down
+//           a wire to the card (38–43) and the card picks up its label, assignee and due date
+//   58–93%  a second card follows (63–69) and gets exactly the same (69–77.5): every time
+//   95–100% the whole scene fades and starts over
+//
+// Nothing uses animation-delay: every staggered element has its own keyframes, so no element wraps
+// late at the loop boundary and flashes its end state while the next loop fades in.
+
+:host {
+  display: block;
+  width: 100%;
+}
+
+.atm {
+  // Long enough to read each caption; the beats above are tuned to this length.
+  --atm-loop: 22s;
+  // Easing for things that travel between two resting places.
+  --atm-travel: cubic-bezier(.6, 0, .25, 1);
+
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+}
+
+.atm-svg {
+  display: block;
+  // Sized for the settings column's empty state: big enough to read the cards on desktop without
+  // crowding out the copy and actions under it. On a phone it simply takes the full width.
+  width: min(100%, 440px);
+  height: auto;
+  aspect-ratio: 480 / 300;
+  overflow: visible;
+  font-family: inherit;
+}
+
+%loop {
+  animation-duration: var(--atm-loop);
+  animation-iteration-count: infinite;
+  animation-fill-mode: both;
+  animation-timing-function: linear;
+}
+
+// Centre-origin transforms on SVG shapes.
+%self-origin {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.atm-scene {
+  @extend %loop;
+  animation-name: atm-scene;
+}
+
+// The cards snap back to their starting lists when the loop wraps; the scene is hidden then.
+@keyframes atm-scene {
+  0%, 2.5% { opacity: 0; }
+  3.5%, 95% { opacity: 1; }
+  100% { opacity: 0; }
+}
+
+.atm-glyph {
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 2;
+}
+
+// ─── Board ───────────────────────────────────────────────────────────────────
+
+.atm-board {
+  fill: var(--surface);
+  stroke: var(--border);
+  filter: drop-shadow(0 1px 3px rgb(0 0 0 / .08));
+}
+
+// The app's own list and card fills, so the board reads like a real board in either theme.
+.atm-col {
+  fill: var(--list-bg);
+}
+
+.atm-col-name {
+  fill: var(--text);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.atm-col-focus {
+  fill: color-mix(in srgb, var(--color-amber) 10%, transparent);
+  stroke: var(--color-amber);
+  stroke-width: 1.5;
+  opacity: 0;
+
+  @extend %loop;
+  animation-name: atm-col-focus;
+}
+
+// Once when the trigger names Review, then as each card enters it.
+@keyframes atm-col-focus {
+  0%, 7.5% { opacity: 0; }
+  8.5%, 12.5% { opacity: 1; }
+  14%, 36.5% { opacity: 0; }
+  37.5% { opacity: 1; }
+  40%, 68% { opacity: 0; }
+  69% { opacity: 1; }
+  71.5%, 100% { opacity: 0; }
+}
+
+.atm-card-bg {
+  fill: var(--card-bg);
+  stroke: var(--border-raised);
+  filter: drop-shadow(0 1px 1.5px rgb(0 0 0 / .08));
+}
+
+.atm-card-title {
+  fill: color-mix(in srgb, var(--text) 26%, transparent);
+}
+
+.atm-avatar {
+  stroke: var(--card-bg);
+  stroke-width: 1.5;
+}
+
+// What the rule adds, in the colours of the matching action glyphs in the strip.
+.atm-res-label {
+  fill: var(--color-violet);
+}
+
+.atm-res-avatar {
+  fill: var(--color-teal);
+}
+
+.atm-res-due-bg {
+  fill: color-mix(in srgb, var(--color-blue) 14%, var(--card-bg));
+}
+
+.atm-res-due-glyph {
+  stroke: var(--color-blue);
+  // Drawn at a third of its size, so a heavier stroke keeps it from fading to a hairline.
+  stroke-width: 3;
+}
+
+.atm-res-due-bar {
+  fill: color-mix(in srgb, var(--color-blue) 60%, transparent);
+}
+
+// ─── Moving cards ────────────────────────────────────────────────────────────
+
+.atm-card,
+.atm-card-c {
+  @extend %self-origin;
+  @extend %loop;
+}
+
+.atm-card-a { animation-name: atm-card-a; }
+.atm-card-b { animation-name: atm-card-b; }
+.atm-card-c { animation-name: atm-card-c; }
+
+// Cards are drawn where they end, in Review; these offsets put them back in Doing (126 left, one or
+// two 52-unit rows up). A drag lifts the card 4 units and tilts it, like the board's drag preview.
+@keyframes atm-card-a {
+  0%, 30.5% { transform: translate(-126px, -52px); animation-timing-function: var(--ease-out); }
+  31.5% { transform: translate(-126px, -56px) rotate(-2deg) scale(1.04); animation-timing-function: var(--atm-travel); }
+  36.5% { transform: translate(0, -4px) rotate(-2deg) scale(1.04); animation-timing-function: var(--ease-out); }
+  37.5%, 100% { transform: none; }
+}
+
+// Starts second in Doing, moves up when the first card leaves, then takes the same trip.
+@keyframes atm-card-b {
+  0%, 32% { transform: translate(-126px, -52px); animation-timing-function: var(--ease-out); }
+  34%, 62% { transform: translate(-126px, -104px); animation-timing-function: var(--ease-out); }
+  63% { transform: translate(-126px, -108px) rotate(-2deg) scale(1.04); animation-timing-function: var(--atm-travel); }
+  68% { transform: translate(0, -4px) rotate(-2deg) scale(1.04); animation-timing-function: var(--ease-out); }
+  69%, 100% { transform: none; }
+}
+
+// Doing's last card closes each gap the dragged cards leave behind.
+@keyframes atm-card-c {
+  0%, 32% { transform: translateY(104px); animation-timing-function: var(--ease-out); }
+  34%, 64% { transform: translateY(52px); animation-timing-function: var(--ease-out); }
+  66%, 100% { transform: none; }
+}
+
+.atm-pointer {
+  opacity: 0;
+
+  @extend %loop;
+}
+
+.atm-pointer-glyph {
+  fill: var(--surface);
+  stroke: var(--text);
+  stroke-linejoin: round;
+  stroke-width: 1.5;
+}
+
+.atm-pointer-a { animation-name: atm-pointer-a; }
+.atm-pointer-b { animation-name: atm-pointer-b; }
+
+@keyframes atm-pointer-a {
+  0%, 29% { opacity: 0; transform: translate(8px, 8px); animation-timing-function: var(--ease-out); }
+  30%, 37.5% { opacity: 1; transform: none; }
+  38.5%, 100% { opacity: 0; transform: none; }
+}
+
+@keyframes atm-pointer-b {
+  0%, 60.5% { opacity: 0; transform: translate(8px, 8px); animation-timing-function: var(--ease-out); }
+  61.5%, 69% { opacity: 1; transform: none; }
+  70%, 100% { opacity: 0; transform: none; }
+}
+
+// The card flashes as the rule reaches it.
+.atm-ring {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 2;
+  opacity: 0;
+
+  @extend %self-origin;
+  @extend %loop;
+}
+
+.atm-ring-a { animation-name: atm-ring-a; }
+.atm-ring-b { animation-name: atm-ring-b; }
+
+@keyframes atm-ring-a {
+  0%, 42.5% { opacity: 0; transform: none; }
+  43% { opacity: .9; transform: none; animation-timing-function: var(--ease-out); }
+  46%, 100% { opacity: 0; transform: scale(1.06); }
+}
+
+@keyframes atm-ring-b {
+  0%, 74% { opacity: 0; transform: none; }
+  74.5% { opacity: .9; transform: none; animation-timing-function: var(--ease-out); }
+  77.5%, 100% { opacity: 0; transform: scale(1.06); }
+}
+
+// Results land one after another, in the same order as the actions in the strip.
+.atm-res {
+  @extend %self-origin;
+  @extend %loop;
+}
+
+.atm-res-label-a { animation-name: atm-res-label-a; }
+.atm-res-avatar-a { animation-name: atm-res-avatar-a; }
+.atm-res-due-a { animation-name: atm-res-due-a; }
+.atm-res-label-b { animation-name: atm-res-label-b; }
+.atm-res-avatar-b { animation-name: atm-res-avatar-b; }
+.atm-res-due-b { animation-name: atm-res-due-b; }
+
+@keyframes atm-res-label-a {
+  0%, 42.5% { opacity: 0; transform: scale(.2); animation-timing-function: var(--spring); }
+  44%, 100% { opacity: 1; transform: none; }
+}
+
+@keyframes atm-res-avatar-a {
+  0%, 43.5% { opacity: 0; transform: translateY(-10px); animation-timing-function: var(--spring); }
+  45%, 100% { opacity: 1; transform: none; }
+}
+
+@keyframes atm-res-due-a {
+  0%, 44.5% { opacity: 0; transform: scale(.5); animation-timing-function: var(--spring); }
+  46%, 100% { opacity: 1; transform: none; }
+}
+
+@keyframes atm-res-label-b {
+  0%, 74% { opacity: 0; transform: scale(.2); animation-timing-function: var(--spring); }
+  75.5%, 100% { opacity: 1; transform: none; }
+}
+
+@keyframes atm-res-avatar-b {
+  0%, 75% { opacity: 0; transform: translateY(-10px); animation-timing-function: var(--spring); }
+  76.5%, 100% { opacity: 1; transform: none; }
+}
+
+@keyframes atm-res-due-b {
+  0%, 76% { opacity: 0; transform: scale(.5); animation-timing-function: var(--spring); }
+  77.5%, 100% { opacity: 1; transform: none; }
+}
+
+// ─── Rule strip ──────────────────────────────────────────────────────────────
+
+.atm-rule-bg {
+  fill: var(--surface);
+  stroke: var(--border);
+  filter: drop-shadow(0 1px 2px rgb(0 0 0 / .08));
+}
+
+// Lights up while the rule fires for each card.
+.atm-rule-glow {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 2;
+  opacity: 0;
+  filter: drop-shadow(0 0 4px color-mix(in srgb, var(--accent) 60%, transparent));
+
+  @extend %loop;
+  animation-name: atm-rule-glow;
+}
+
+@keyframes atm-rule-glow {
+  0%, 37.5% { opacity: 0; }
+  38%, 40% { opacity: 1; }
+  41.5%, 69% { opacity: 0; }
+  69.5%, 71.5% { opacity: 1; }
+  73%, 100% { opacity: 0; }
+}
+
+.atm-rule-tile {
+  fill: var(--accent-soft);
+  stroke: color-mix(in srgb, var(--accent) 30%, var(--border));
+}
+
+.atm-rule-bolt {
+  stroke: var(--accent);
+}
+
+.atm-muted-glyph {
+  stroke: var(--text-muted);
+}
+
+.atm-slot {
+  fill: none;
+  stroke: var(--border);
+  stroke-dasharray: 3 3;
+}
+
+// Placeholders for the opening frame; gone once every piece has landed on top of them.
+.atm-slots {
+  opacity: 0;
+
+  @extend %loop;
+  animation-name: atm-slots;
+}
+
+@keyframes atm-slots {
+  0%, 22.5% { opacity: 1; }
+  23.5%, 100% { opacity: 0; }
+}
+
+.atm-trigger {
+  @extend %self-origin;
+  @extend %loop;
+  animation-name: atm-trigger;
+}
+
+@keyframes atm-trigger {
+  0%, 6% { opacity: 0; transform: scale(.7); animation-timing-function: var(--spring); }
+  8%, 100% { opacity: 1; transform: none; }
+}
+
+.atm-chip {
+  @extend %self-origin;
+  @extend %loop;
+  animation-name: atm-chip;
+}
+
+// The trigger pulses as each card enters Review.
+@keyframes atm-chip {
+  0%, 37.5% { transform: none; animation-timing-function: var(--ease-out); }
+  38.2% { transform: scale(1.12); }
+  39%, 69% { transform: none; animation-timing-function: var(--ease-out); }
+  69.7% { transform: scale(1.12); }
+  70.5%, 100% { transform: none; }
+}
+
+.atm-chip-bg {
+  fill: color-mix(in srgb, var(--color-amber) 14%, var(--surface));
+  stroke: color-mix(in srgb, var(--color-amber) 40%, var(--border));
+}
+
+.atm-chip-name {
+  fill: var(--text);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.atm-arrow {
+  @extend %loop;
+  animation-name: atm-arrow;
+}
+
+@keyframes atm-arrow {
+  0%, 16% { opacity: 0; transform: translateX(-4px); animation-timing-function: var(--ease-out); }
+  17.5%, 100% { opacity: 1; transform: none; }
+}
+
+.atm-action {
+  @extend %self-origin;
+  @extend %loop;
+}
+
+.atm-action-glyph {
+  stroke: var(--tint);
+}
+
+.atm-action-bg {
+  fill: var(--surface);
+  stroke: color-mix(in srgb, var(--tint) 35%, var(--border));
+
+  @extend %loop;
+}
+
+.atm-action-label { animation-name: atm-action-label; }
+.atm-action-assignee { animation-name: atm-action-assignee; }
+.atm-action-due { animation-name: atm-action-due; }
+
+@keyframes atm-action-label {
+  0%, 18% { opacity: 0; transform: scale(.4); animation-timing-function: var(--spring); }
+  19.5%, 100% { opacity: 1; transform: none; }
+}
+
+@keyframes atm-action-assignee {
+  0%, 19.5% { opacity: 0; transform: scale(.4); animation-timing-function: var(--spring); }
+  21%, 100% { opacity: 1; transform: none; }
+}
+
+@keyframes atm-action-due {
+  0%, 21% { opacity: 0; transform: scale(.4); animation-timing-function: var(--spring); }
+  22.5%, 100% { opacity: 1; transform: none; }
+}
+
+// Each action tile flashes its colour as its result lands on the card.
+.atm-action-label .atm-action-bg { animation-name: atm-flash-label; }
+.atm-action-assignee .atm-action-bg { animation-name: atm-flash-assignee; }
+.atm-action-due .atm-action-bg { animation-name: atm-flash-due; }
+
+@keyframes atm-flash-label {
+  0%, 42% { fill: var(--surface); }
+  42.5% { fill: color-mix(in srgb, var(--tint) 24%, var(--surface)); }
+  44%, 73.5% { fill: var(--surface); }
+  74% { fill: color-mix(in srgb, var(--tint) 24%, var(--surface)); }
+  75.5%, 100% { fill: var(--surface); }
+}
+
+@keyframes atm-flash-assignee {
+  0%, 43% { fill: var(--surface); }
+  43.5% { fill: color-mix(in srgb, var(--tint) 24%, var(--surface)); }
+  45%, 74.5% { fill: var(--surface); }
+  75% { fill: color-mix(in srgb, var(--tint) 24%, var(--surface)); }
+  76.5%, 100% { fill: var(--surface); }
+}
+
+@keyframes atm-flash-due {
+  0%, 44% { fill: var(--surface); }
+  44.5% { fill: color-mix(in srgb, var(--tint) 24%, var(--surface)); }
+  46%, 75.5% { fill: var(--surface); }
+  76% { fill: color-mix(in srgb, var(--tint) 24%, var(--surface)); }
+  77.5%, 100% { fill: var(--surface); }
+}
+
+// ─── Wires and pulses ────────────────────────────────────────────────────────
+
+.atm-wire {
+  fill: none;
+  stroke: color-mix(in srgb, var(--accent) 45%, var(--border));
+  // Gap twice the path: with a gap of 1, an undrawn line leaves a zero-length dash at its end
+  // that a round linecap paints as a dot.
+  stroke-dasharray: 1 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 2;
+  opacity: 0;
+
+  @extend %loop;
+}
+
+.atm-wire-a { animation-name: atm-wire-a; }
+.atm-wire-b { animation-name: atm-wire-b; }
+
+// Draws from the rule to the card, holds while the pulse rides it, then fades.
+@keyframes atm-wire-a {
+  0%, 38% { opacity: 1; stroke-dashoffset: 1; animation-timing-function: var(--atm-travel); }
+  39.5%, 42.5% { opacity: 1; stroke-dashoffset: 0; }
+  44%, 100% { opacity: 0; stroke-dashoffset: 0; }
+}
+
+@keyframes atm-wire-b {
+  0%, 69.5% { opacity: 1; stroke-dashoffset: 1; animation-timing-function: var(--atm-travel); }
+  71%, 74% { opacity: 1; stroke-dashoffset: 0; }
+  75.5%, 100% { opacity: 0; stroke-dashoffset: 0; }
+}
+
+.atm-pulse {
+  fill: var(--accent);
+  opacity: 0;
+  filter: drop-shadow(0 0 4px color-mix(in srgb, var(--accent) 70%, transparent));
+
+  @extend %loop;
+}
+
+.atm-pulse-a { animation-name: atm-pulse-a; }
+.atm-pulse-b { animation-name: atm-pulse-b; }
+
+// Pulses ride the wires at an even speed: the stops are each segment's share of the path
+// (A: 12, 31, 128, 12 = 183 units over 3%; B: 12, 31, 180, 12 = 235 units over 3%).
+@keyframes atm-pulse-a {
+  0%, 39.5% { opacity: 0; transform: translate(334px, 58px); }
+  39.7% { opacity: 1; transform: translate(334px, 70px); }
+  40.2% { transform: translate(303px, 70px); }
+  42.3% { transform: translate(303px, 198px); }
+  42.5% { opacity: 1; transform: translate(291px, 198px); }
+  43%, 100% { opacity: 0; transform: translate(291px, 198px); }
+}
+
+@keyframes atm-pulse-b {
+  0%, 71% { opacity: 0; transform: translate(334px, 58px); }
+  71.15% { opacity: 1; transform: translate(334px, 70px); }
+  71.55% { transform: translate(303px, 70px); }
+  73.85% { transform: translate(303px, 250px); }
+  74% { opacity: 1; transform: translate(291px, 250px); }
+  74.5%, 100% { opacity: 0; transform: translate(291px, 250px); }
+}
+
+// ─── Captions ────────────────────────────────────────────────────────────────
+
+.atm-captions {
+  display: grid;
+  max-width: 440px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+// A figure caption rather than body copy: in the empty state the heading and its paragraph follow
+// directly, so the caption sits a tier quieter than both.
+.atm-caption {
+  grid-area: 1 / 1;
+  color: var(--text-3);
+  font-size: var(--text-sm);
+  font-weight: 500;
+  line-height: 1.5;
+  text-align: center;
+  opacity: 0;
+
+  @extend %loop;
+}
+
+// The finished picture's caption, for reduced motion.
+.atm-caption-3 {
+  opacity: 1;
+}
+
+.atm-caption-0 { animation-name: atm-caption-0; }
+.atm-caption-1 { animation-name: atm-caption-1; }
+.atm-caption-2 { animation-name: atm-caption-2; }
+.atm-caption-3 { animation-name: atm-caption-3; }
+
+@keyframes atm-caption-0 {
+  0%, 3% { opacity: 0; transform: translateY(4px); }
+  5%, 15% { opacity: 1; transform: none; }
+  16%, 100% { opacity: 0; transform: translateY(-4px); }
+}
+
+@keyframes atm-caption-1 {
+  0%, 16% { opacity: 0; transform: translateY(4px); }
+  17%, 29% { opacity: 1; transform: none; }
+  30%, 100% { opacity: 0; transform: translateY(-4px); }
+}
+
+@keyframes atm-caption-2 {
+  0%, 30% { opacity: 0; transform: translateY(4px); }
+  31%, 57% { opacity: 1; transform: none; }
+  58%, 100% { opacity: 0; transform: translateY(-4px); }
+}
+
+@keyframes atm-caption-3 {
+  0%, 58% { opacity: 0; transform: translateY(4px); }
+  59%, 93% { opacity: 1; transform: none; }
+  95%, 100% { opacity: 0; }
+}
+
+// Stand-ins for the list names on a phone (see below), drawn like the cards' title bars.
+.atm-name-bar {
+  display: none;
+  fill: color-mix(in srgb, var(--text) 26%, transparent);
+}
+
+// On a phone the drawing renders at about 60% size, where its 11-unit labels stop being legible.
+// Bars take their place, the list dots and colours still tie the trigger to its list, and the
+// captions carry the words.
+@media (max-width: 480px) {
+  .atm-col-name,
+  .atm-chip-name {
+    display: none;
+  }
+
+  .atm-name-bar {
+    display: inline;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .atm * {
+    animation: none !important;
+  }
+}

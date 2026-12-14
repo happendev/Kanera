@@ -1,0 +1,475 @@
+// One loop drives everything. Every element's resting style is its finished state (boards A and B
+// open, C locked, both people connected); the keyframes below only say when and how it arrives.
+// That keeps the layout fixed (nothing reflows, so the page height never changes) and lets reduced
+// motion show the finished picture, with the last caption, by dropping animation.
+//
+// Beats, as a share of the loop:
+//    2–5%    the workspace and its three locked boards arrive, lifted to the middle of the stage
+//    9–14%   the workspace settles to its row; the guest appears above it
+//   16–25%   the guest's connector draws to Client B, which unlocks          (caption 1)
+//   25–45%   the locks on A and C shake twice: the guest can't open them      (caption 2)
+//   47–62%   a teammate appears; connectors draw to A and B; A unlocks        (caption 3)
+//   68–93%   C's lock shakes twice: neither of them is a member, so it stays private (caption 4)
+//   95–100%  the whole scene fades and starts over
+//
+// No element uses animation-delay: anything staggered has its own keyframes, so nothing can wrap
+// late and flash its end state as the next loop fades in.
+
+:host {
+  display: block;
+  width: 100%;
+}
+
+.gas {
+  // Long enough to read each caption; the beats above are tuned to this length.
+  --gas-loop: 22s;
+  // Easing for things that travel between two resting places.
+  --gas-travel: cubic-bezier(.6, 0, .25, 1);
+  --gas-guest: var(--color-orange);
+  --gas-member: var(--accent);
+
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+}
+
+.gas-svg {
+  display: block;
+  width: min(100%, 480px);
+  height: auto;
+  aspect-ratio: 520 / 304;
+  overflow: visible;
+  font-family: inherit;
+}
+
+%loop {
+  animation-duration: var(--gas-loop);
+  animation-iteration-count: infinite;
+  animation-fill-mode: both;
+  animation-timing-function: linear;
+}
+
+// Centre-origin transforms on SVG shapes.
+%self-origin {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.gas-scene {
+  @extend %loop;
+  animation-name: gas-scene;
+}
+
+@keyframes gas-scene {
+  0%, 2% { opacity: 0; }
+  3.5%, 95% { opacity: 1; }
+  100% { opacity: 0; }
+}
+
+.gas-glyph {
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 2;
+}
+
+// ─── Workspace ───────────────────────────────────────────────────────────────
+
+// The workspace spans y 128–296 of a 304-high stage, with the people above it. Until the guest
+// arrives that top band would be empty and the boards would sit low, so it starts 60 units up
+// (centred on the stage) and settles into place as the guest appears.
+.gas-workspace {
+  @extend %loop;
+  animation-name: gas-workspace;
+}
+
+@keyframes gas-workspace {
+  0%, 2% { opacity: 0; transform: translateY(-52px); animation-timing-function: var(--ease-out); }
+  5.5%, 9% { opacity: 1; transform: translateY(-60px); animation-timing-function: var(--gas-travel); }
+  14%, 100% { opacity: 1; transform: none; }
+}
+
+.gas-frame {
+  fill: color-mix(in srgb, var(--accent) 5%, var(--surface));
+  stroke: color-mix(in srgb, var(--accent) 38%, var(--border));
+  stroke-width: 1.25;
+}
+
+.gas-head-tile {
+  fill: var(--surface);
+  stroke: color-mix(in srgb, var(--accent) 34%, var(--border));
+}
+
+.gas-head-glyph {
+  stroke: var(--accent);
+}
+
+.gas-head-text {
+  fill: var(--text);
+  font-size: 16px;
+  font-weight: 700;
+}
+
+// ─── Boards ──────────────────────────────────────────────────────────────────
+
+.gas-board-bg {
+  fill: var(--surface);
+  stroke: var(--border);
+  filter: drop-shadow(0 1px 3px rgb(0 0 0 / .08));
+}
+
+.gas-board-tile {
+  fill: color-mix(in srgb, var(--board-color) 18%, transparent);
+}
+
+.gas-board-glyph {
+  stroke: var(--board-color);
+}
+
+.gas-board-name {
+  fill: var(--text);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.gas-col-bg {
+  fill: color-mix(in srgb, var(--text) 5%, var(--surface));
+}
+
+.gas-card {
+  // Cards read as raised tiles on the column in both themes.
+  fill: color-mix(in srgb, var(--text) 16%, var(--surface));
+}
+
+// A locked board's contents are dimmed under its lock. Resting: A and B open, C locked.
+.gas-content {
+  @extend %loop;
+}
+
+.gas-board-c .gas-content {
+  opacity: .32;
+}
+
+.gas-board-a .gas-content { animation-name: gas-content-a; }
+.gas-board-b .gas-content { animation-name: gas-content-b; }
+
+@keyframes gas-content-b {
+  0%, 20% { opacity: .32; animation-timing-function: var(--ease-out); }
+  23.5%, 100% { opacity: 1; }
+}
+
+@keyframes gas-content-a {
+  0%, 56.5% { opacity: .32; animation-timing-function: var(--ease-out); }
+  60%, 100% { opacity: 1; }
+}
+
+// ─── Locks ───────────────────────────────────────────────────────────────────
+
+.gas-lock {
+  @extend %self-origin;
+  @extend %loop;
+}
+
+.gas-lock-bg {
+  fill: var(--surface);
+  stroke: var(--border);
+  filter: drop-shadow(0 1px 2px rgb(0 0 0 / .1));
+}
+
+.gas-lock-glyph {
+  stroke: var(--text-muted);
+}
+
+// Only C is still locked in the finished picture.
+.gas-board-a .gas-lock,
+.gas-board-b .gas-lock {
+  opacity: 0;
+}
+
+.gas-shackle-open {
+  opacity: 0;
+}
+
+.gas-board-a .gas-lock { animation-name: gas-lock-a; }
+.gas-board-b .gas-lock { animation-name: gas-lock-b; }
+.gas-board-c .gas-lock { animation-name: gas-lock-c; }
+
+// B opens as the guest's connector reaches it: the shackle swings open, the badge pops and goes.
+@keyframes gas-lock-b {
+  0%, 21.5% { opacity: 1; transform: none; animation-timing-function: var(--ease-out); }
+  22.4% { opacity: 1; transform: scale(1.14); }
+  25%, 100% { opacity: 0; transform: scale(.6); }
+}
+
+// A and C refuse the guest with a shake (twice, in beat 2). A opens later for the teammate; C
+// refuses again in beat 4 and stays.
+@keyframes gas-lock-a {
+  0%, 28% { opacity: 1; transform: none; }
+  28.8% { transform: scale(1.12) rotate(-10deg); }
+  29.6% { transform: scale(1.12) rotate(9deg); }
+  30.4% { transform: scale(1.06) rotate(-5deg); }
+  31.2%, 33% { transform: none; }
+  33.8% { transform: scale(1.12) rotate(-10deg); }
+  34.6% { transform: scale(1.12) rotate(9deg); }
+  35.4% { transform: scale(1.06) rotate(-5deg); }
+  36.2%, 58% { opacity: 1; transform: none; animation-timing-function: var(--ease-out); }
+  58.9% { opacity: 1; transform: scale(1.14); }
+  61.5%, 100% { opacity: 0; transform: scale(.6); }
+}
+
+@keyframes gas-lock-c {
+  0%, 28% { transform: none; }
+  28.8% { transform: scale(1.12) rotate(-10deg); }
+  29.6% { transform: scale(1.12) rotate(9deg); }
+  30.4% { transform: scale(1.06) rotate(-5deg); }
+  31.2%, 33% { transform: none; }
+  33.8% { transform: scale(1.12) rotate(-10deg); }
+  34.6% { transform: scale(1.12) rotate(9deg); }
+  35.4% { transform: scale(1.06) rotate(-5deg); }
+  36.2%, 71% { transform: none; }
+  71.8% { transform: scale(1.12) rotate(-10deg); }
+  72.6% { transform: scale(1.12) rotate(9deg); }
+  73.4% { transform: scale(1.06) rotate(-5deg); }
+  74.2%, 76% { transform: none; }
+  76.8% { transform: scale(1.12) rotate(-10deg); }
+  77.6% { transform: scale(1.12) rotate(9deg); }
+  78.4% { transform: scale(1.06) rotate(-5deg); }
+  79.2%, 100% { transform: none; }
+}
+
+.gas-board-a .gas-shackle-closed { @extend %loop; animation-name: gas-shackle-closed-a; }
+.gas-board-a .gas-shackle-open { @extend %loop; animation-name: gas-shackle-open-a; }
+.gas-board-b .gas-shackle-closed { @extend %loop; animation-name: gas-shackle-closed-b; }
+.gas-board-b .gas-shackle-open { @extend %loop; animation-name: gas-shackle-open-b; }
+
+@keyframes gas-shackle-closed-b {
+  0%, 20% { opacity: 1; }
+  20.6%, 100% { opacity: 0; }
+}
+
+@keyframes gas-shackle-open-b {
+  0%, 20% { opacity: 0; }
+  20.6%, 100% { opacity: 1; }
+}
+
+@keyframes gas-shackle-closed-a {
+  0%, 56.5% { opacity: 1; }
+  57.1%, 100% { opacity: 0; }
+}
+
+@keyframes gas-shackle-open-a {
+  0%, 56.5% { opacity: 0; }
+  57.1%, 100% { opacity: 1; }
+}
+
+// ─── Pings: a board flashes in the colour of whoever just got access ─────────
+
+.gas-ping {
+  fill: none;
+  stroke-width: 2;
+  opacity: 0;
+
+  @extend %self-origin;
+  @extend %loop;
+}
+
+.gas-ping-guest {
+  stroke: var(--gas-guest);
+  animation-name: gas-ping-guest;
+}
+
+.gas-ping-member {
+  stroke: var(--gas-member);
+  animation-name: gas-ping-member;
+}
+
+@keyframes gas-ping-guest {
+  0%, 20% { opacity: 0; transform: none; }
+  21% { opacity: .9; transform: none; animation-timing-function: var(--ease-out); }
+  26%, 100% { opacity: 0; transform: scale(1.05); }
+}
+
+@keyframes gas-ping-member {
+  0%, 56.5% { opacity: 0; transform: none; }
+  57.5% { opacity: .9; transform: none; animation-timing-function: var(--ease-out); }
+  62.5%, 100% { opacity: 0; transform: scale(1.05); }
+}
+
+// ─── Connectors ──────────────────────────────────────────────────────────────
+
+.gas-link {
+  fill: none;
+  // Gap twice the path: with a gap of 1, an undrawn line leaves a zero-length dash at its end
+  // that a round linecap paints as a dot.
+  stroke-dasharray: 1 2;
+  stroke-linecap: round;
+  stroke-width: 2;
+
+  @extend %loop;
+}
+
+.gas-link-guest {
+  stroke: color-mix(in srgb, var(--gas-guest) 70%, var(--border));
+  animation-name: gas-link-guest;
+}
+
+.gas-link-member {
+  stroke: color-mix(in srgb, var(--gas-member) 60%, var(--border));
+  animation-name: gas-link-member;
+}
+
+// Each connector finishes just as its board unlocks (B at ~20%, A at ~56.5%).
+// Hidden outright until they start drawing: with round caps a fully offset dash can still leave a
+// dot at the path's end, which would float over the lifted boards in the opening frame.
+@keyframes gas-link-guest {
+  0%, 16.4% { opacity: 0; stroke-dashoffset: 1; }
+  16.5% { opacity: 1; stroke-dashoffset: 1; animation-timing-function: var(--gas-travel); }
+  20%, 100% { opacity: 1; stroke-dashoffset: 0; }
+}
+
+@keyframes gas-link-member {
+  0%, 51.4% { opacity: 0; stroke-dashoffset: 1; }
+  51.5% { opacity: 1; stroke-dashoffset: 1; animation-timing-function: var(--gas-travel); }
+  56.5%, 100% { opacity: 1; stroke-dashoffset: 0; }
+}
+
+// ─── People ──────────────────────────────────────────────────────────────────
+
+.gas-person {
+  // Pop about the avatar's centre (in SVG units), not the group's box, which also holds the label.
+  transform-box: view-box;
+
+  @extend %loop;
+}
+
+.gas-guest {
+  --person: var(--gas-guest);
+
+  transform-origin: 260px 48px;
+
+  animation-name: gas-guest;
+}
+
+.gas-member {
+  --person: var(--gas-member);
+
+  transform-origin: 98px 48px;
+
+  animation-name: gas-member;
+}
+
+@keyframes gas-guest {
+  0%, 12% { opacity: 0; transform: scale(.6); animation-timing-function: var(--spring); }
+  15.5%, 100% { opacity: 1; transform: none; }
+}
+
+@keyframes gas-member {
+  0%, 47% { opacity: 0; transform: scale(.6); animation-timing-function: var(--spring); }
+  50.5%, 100% { opacity: 1; transform: none; }
+}
+
+.gas-avatar {
+  fill: color-mix(in srgb, var(--person) 16%, var(--surface));
+  stroke: var(--person);
+  stroke-width: 1.5;
+}
+
+.gas-avatar-glyph {
+  stroke: var(--person);
+}
+
+// The guest's outsider marks: a dashed ring and a world badge.
+.gas-avatar-ring {
+  fill: none;
+  stroke: color-mix(in srgb, var(--person) 60%, transparent);
+  stroke-dasharray: 3 3;
+  stroke-width: 1.25;
+}
+
+.gas-badge {
+  fill: var(--surface);
+  stroke: var(--person);
+  stroke-width: 1.25;
+}
+
+.gas-badge-glyph {
+  stroke: var(--person);
+}
+
+.gas-person-label {
+  fill: var(--person);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+// ─── Captions ────────────────────────────────────────────────────────────────
+
+.gas-captions {
+  display: grid;
+  max-width: 440px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.gas-caption {
+  grid-area: 1 / 1;
+  color: var(--text);
+  font-size: var(--text-base);
+  font-weight: 500;
+  line-height: 1.5;
+  text-align: center;
+  opacity: 0;
+
+  @extend %loop;
+}
+
+// The finished picture's caption, for reduced motion.
+.gas-caption-3 {
+  opacity: 1;
+}
+
+.gas-caption-0 { animation-name: gas-caption-0; }
+.gas-caption-1 { animation-name: gas-caption-1; }
+.gas-caption-2 { animation-name: gas-caption-2; }
+.gas-caption-3 { animation-name: gas-caption-3; }
+
+@keyframes gas-caption-0 {
+  0%, 2.5% { opacity: 0; transform: translateY(4px); }
+  4%, 23.5% { opacity: 1; transform: none; }
+  24.5%, 100% { opacity: 0; transform: translateY(-4px); }
+}
+
+@keyframes gas-caption-1 {
+  0%, 24.5% { opacity: 0; transform: translateY(4px); }
+  25.5%, 44.5% { opacity: 1; transform: none; }
+  45.5%, 100% { opacity: 0; transform: translateY(-4px); }
+}
+
+@keyframes gas-caption-2 {
+  0%, 45.5% { opacity: 0; transform: translateY(4px); }
+  46.5%, 66.5% { opacity: 1; transform: none; }
+  67.5%, 100% { opacity: 0; transform: translateY(-4px); }
+}
+
+@keyframes gas-caption-3 {
+  0%, 67.5% { opacity: 0; transform: translateY(4px); }
+  68.5%, 93% { opacity: 1; transform: none; }
+  95%, 100% { opacity: 0; }
+}
+
+// On a phone the drawing renders at about 60% size, where its small labels stop being legible;
+// colour, the guest's world badge and the captions carry the meaning there.
+@media (max-width: 480px) {
+  .gas-board-name,
+  .gas-person-label {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gas * {
+    animation: none !important;
+  }
+}

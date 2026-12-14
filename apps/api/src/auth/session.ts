@@ -48,6 +48,7 @@ export async function authUserPayload(userId: string, requestedClientId?: string
       theme: users.theme,
       accent: users.accent,
       locale: users.locale,
+      welcomedAt: users.welcomedAt,
     })
     .from(users)
     .where(eq(users.id, userId))
@@ -71,6 +72,7 @@ export async function authUserPayload(userId: string, requestedClientId?: string
     theme: identity.theme,
     accent: identity.accent,
     locale: identity.locale,
+    welcomePending: identity.welcomedAt === null,
     orgName: active.name,
     logoUrl: active.logoUrl,
     deploymentMode: env.KANERA_DEPLOYMENT_MODE,

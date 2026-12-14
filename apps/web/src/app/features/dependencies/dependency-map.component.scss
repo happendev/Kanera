@@ -107,6 +107,9 @@
 // Raised states centre themselves; this only spaces them off the toolbar.
 .dm-empty { margin-top: var(--space-6); }
 
+// The chain explainer under the empty state's copy, set apart from the sentence above it.
+.dm-empty-scene { margin-top: var(--space-4); }
+
 .dm-callout > i { color: var(--dm-risk); }
 
 .dm-linking {

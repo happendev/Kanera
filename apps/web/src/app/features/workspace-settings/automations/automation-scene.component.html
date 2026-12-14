@@ -1,0 +1,172 @@
+<div class="atm">
+  <!-- Decorative drawing; the captions below tell the same story as text. Glyphs are Tabler outline
+       paths (bolt, login-2, arrow-right, tag, user-plus, calendar-plus, calendar-event, pointer),
+       drawn inline so they can move with the SVG. -->
+  <svg class="atm-svg" viewBox="0 0 480 300" aria-hidden="true" focusable="false">
+    <!-- What the rule leaves on a card: a label, a due date and an assignee. The animated cards wrap
+         each piece in their own class so it can arrive on cue; the card already in Review just has
+         them. -->
+    <ng-template #labelPill><svg:rect class="atm-res-label" x="8" y="8" width="22" height="5" rx="2.5" /></ng-template>
+    <ng-template #dueChip>
+      <svg:rect class="atm-res-due-bg" x="8" y="27" width="31" height="11" rx="3" />
+      <svg:g class="atm-glyph atm-res-due-glyph" transform="translate(10.5 28.5) scale(.333)">
+        <svg:path d="M4 7a2 2 0 0 1 2 -2h12a2 2 0 0 1 2 2v12a2 2 0 0 1 -2 2h-12a2 2 0 0 1 -2 -2l0 -12" />
+        <svg:path d="M16 3l0 4" /><svg:path d="M8 3l0 4" /><svg:path d="M4 11l16 0" />
+      </svg:g>
+      <svg:rect class="atm-res-due-bar" x="21" y="31" width="14" height="3" rx="1.5" />
+    </ng-template>
+    <ng-template #avatar><svg:circle class="atm-avatar atm-res-avatar" cx="88" cy="32" r="6" /></ng-template>
+    <ng-template #actionGlyphTag>
+      <svg:path d="M6.5 7.5a1 1 0 1 0 2 0a1 1 0 1 0 -2 0" />
+      <svg:path d="M3 6v5.172a2 2 0 0 0 .586 1.414l7.71 7.71a2.41 2.41 0 0 0 3.408 0l5.592 -5.592a2.41 2.41 0 0 0 0 -3.408l-7.71 -7.71a2 2 0 0 0 -1.414 -.586h-5.172a3 3 0 0 0 -3 3" />
+    </ng-template>
+    <!-- Cursor that drags a card, drawn inside the card so it travels with it. Tip at (60, 22). -->
+    <ng-template #pointer>
+      <svg:g class="atm-pointer-glyph" transform="translate(57 19) scale(.75)">
+        <svg:path d="M7.904 17.563a1.2 1.2 0 0 0 2.228 .308l2.09 -3.093l4.907 4.907a1.067 1.067 0 0 0 1.509 0l1.047 -1.047a1.067 1.067 0 0 0 0 -1.509l-4.907 -4.907l3.113 -2.09a1.2 1.2 0 0 0 -.309 -2.228l-13.582 -3.904l3.904 13.563" />
+      </svg:g>
+    </ng-template>
+
+    <g class="atm-scene">
+      <!-- ─── Board ─────────────────────────────────────────────────────────── -->
+      <rect class="atm-board" x="44" y="84" width="392" height="208" rx="12" />
+      @for (column of columns; track column.key) {
+      <rect class="atm-col" [attr.x]="column.x" y="96" width="116" height="184" rx="8" />
+      <circle class="atm-col-dot" [attr.cx]="column.x + 13" cy="110" r="3.5" [style.fill]="column.color" />
+      <text class="atm-col-name" [attr.x]="column.x + 22" y="114">{{ column.name }}</text>
+      <rect class="atm-name-bar" [attr.x]="column.x + 22" y="107.5" width="36" height="5" rx="2.5" />
+      }
+      <!-- Review picked out when the trigger names it, and again each time a card enters it. -->
+      <rect class="atm-col-focus" [attr.x]="review.x" y="96" width="116" height="184" rx="8" />
+
+      @for (card of staticCards; track $index) {
+      <g [attr.transform]="'translate(' + card.x + ' ' + card.y + ')'">
+        <rect class="atm-card-bg" x="0" y="0" width="100" height="44" rx="6" />
+        <rect class="atm-card-title" x="8" y="17" [attr.width]="card.title" height="5" rx="2.5" />
+        @if (card.ruled) {
+        <ng-container [ngTemplateOutlet]="labelPill" />
+        <ng-container [ngTemplateOutlet]="dueChip" />
+        <ng-container [ngTemplateOutlet]="avatar" />
+        }
+        @if (card.label) {
+        <rect x="8" y="8" width="22" height="5" rx="2.5" [style.fill]="card.label" />
+        }
+        @if (card.avatar) {
+        <circle class="atm-avatar" cx="88" cy="32" r="6" [style.fill]="card.avatar" />
+        }
+      </g>
+      }
+
+      <!-- Doing's last card, drawn where it ends (top of Doing); it moves up a row each time a card
+           above it is dragged away. -->
+      <g transform="translate(64 124)">
+        <g class="atm-card-c">
+          <rect class="atm-card-bg" x="0" y="0" width="100" height="44" rx="6" />
+          <rect x="8" y="8" width="22" height="5" rx="2.5" style="fill: var(--color-blue)" />
+          <rect class="atm-card-title" x="8" y="17" width="52" height="5" rx="2.5" />
+          <circle class="atm-avatar" cx="88" cy="32" r="6" style="fill: var(--color-amber)" />
+        </g>
+      </g>
+
+      <!-- ─── Rule strip: When [card enters Review] → [label, assignee, due date] ─ -->
+      <rect class="atm-rule-bg" x="89" y="14" width="302" height="44" rx="12" />
+      <rect class="atm-rule-glow" x="89" y="14" width="302" height="44" rx="12" />
+      <rect class="atm-rule-tile" x="101" y="24" width="24" height="24" rx="7" />
+      <g class="atm-glyph atm-rule-bolt" transform="translate(105 28) scale(.667)">
+        <path d="M13 3l0 7l6 0l-8 11l0 -7l-6 0l8 -11" />
+      </g>
+
+      <!-- Empty slots, so the opening frame is a whole rule waiting to be filled rather than a
+           half-drawn strip. They fade once the pieces have landed on them. -->
+      <g class="atm-slots">
+        <rect class="atm-slot" x="157" y="27" width="96" height="18" rx="9" />
+        <rect class="atm-slot" x="289" y="23" width="26" height="26" rx="7" />
+        <rect class="atm-slot" x="321" y="23" width="26" height="26" rx="7" />
+        <rect class="atm-slot" x="353" y="23" width="26" height="26" rx="7" />
+      </g>
+
+      <g class="atm-trigger">
+        <g class="atm-glyph atm-muted-glyph" transform="translate(135 28) scale(.667)">
+          <path d="M9 8v-2a2 2 0 0 1 2 -2h7a2 2 0 0 1 2 2v12a2 2 0 0 1 -2 2h-7a2 2 0 0 1 -2 -2v-2" />
+          <path d="M3 12h13l-3 -3" /><path d="M13 15l3 -3" />
+        </g>
+        <g class="atm-chip">
+          <rect class="atm-chip-bg" x="157" y="27" width="96" height="18" rx="9" />
+          <circle cx="168" cy="36" r="3.5" [style.fill]="review.color" />
+          <text class="atm-chip-name" x="176" y="40">{{ review.name }}</text>
+          <rect class="atm-name-bar" x="176" y="33.5" width="40" height="5" rx="2.5" />
+        </g>
+      </g>
+
+      <!-- The CSS slide-in sets transform, which replaces a transform attribute, so the
+           placement sits on an outer group. -->
+      <g transform="translate(263 28) scale(.667)">
+        <g class="atm-glyph atm-muted-glyph atm-arrow">
+          <path d="M5 12l14 0" /><path d="M13 18l6 -6" /><path d="M13 6l6 6" />
+        </g>
+      </g>
+
+      <g class="atm-action atm-action-label" style="--tint: var(--color-violet)">
+        <rect class="atm-action-bg" x="289" y="23" width="26" height="26" rx="7" />
+        <g class="atm-glyph atm-action-glyph" transform="translate(294 28) scale(.667)">
+          <ng-container [ngTemplateOutlet]="actionGlyphTag" />
+        </g>
+      </g>
+      <g class="atm-action atm-action-assignee" style="--tint: var(--color-teal)">
+        <rect class="atm-action-bg" x="321" y="23" width="26" height="26" rx="7" />
+        <g class="atm-glyph atm-action-glyph" transform="translate(326 28) scale(.667)">
+          <path d="M8 7a4 4 0 1 0 8 0a4 4 0 0 0 -8 0" /><path d="M16 19h6" /><path d="M19 16v6" />
+          <path d="M6 21v-2a4 4 0 0 1 4 -4h4" />
+        </g>
+      </g>
+      <g class="atm-action atm-action-due" style="--tint: var(--color-blue)">
+        <rect class="atm-action-bg" x="353" y="23" width="26" height="26" rx="7" />
+        <g class="atm-glyph atm-action-glyph" transform="translate(358 28) scale(.667)">
+          <path d="M12.5 21h-6.5a2 2 0 0 1 -2 -2v-12a2 2 0 0 1 2 -2h12a2 2 0 0 1 2 2v5" />
+          <path d="M16 3v4" /><path d="M8 3v4" /><path d="M4 11h16" /><path d="M16 19h6" /><path d="M19 16v6" />
+        </g>
+      </g>
+
+      <!-- Wires from the rule's actions to each card it fires for: down the gutter between Review
+           and Done, then into the card's right edge, so the pulse never crosses another card. -->
+      <path class="atm-wire atm-wire-a" d="M334 58 V70 H303 V198 H291" pathLength="1" />
+      <path class="atm-wire atm-wire-b" d="M334 58 V70 H303 V250 H291" pathLength="1" />
+
+      <!-- ─── The two cards the rule fires for, drawn where they end: in Review ── -->
+      <g transform="translate(190 176)">
+        <g class="atm-card atm-card-a">
+          <rect class="atm-ring atm-ring-a" x="-3" y="-3" width="106" height="50" rx="8" />
+          <rect class="atm-card-bg" x="0" y="0" width="100" height="44" rx="6" />
+          <rect class="atm-card-title" x="8" y="17" width="66" height="5" rx="2.5" />
+          <g class="atm-res atm-res-label-a"><ng-container [ngTemplateOutlet]="labelPill" /></g>
+          <g class="atm-res atm-res-due-a"><ng-container [ngTemplateOutlet]="dueChip" /></g>
+          <g class="atm-res atm-res-avatar-a"><ng-container [ngTemplateOutlet]="avatar" /></g>
+          <g class="atm-pointer atm-pointer-a"><ng-container [ngTemplateOutlet]="pointer" /></g>
+        </g>
+      </g>
+      <g transform="translate(190 228)">
+        <g class="atm-card atm-card-b">
+          <rect class="atm-ring atm-ring-b" x="-3" y="-3" width="106" height="50" rx="8" />
+          <rect class="atm-card-bg" x="0" y="0" width="100" height="44" rx="6" />
+          <rect class="atm-card-title" x="8" y="17" width="48" height="5" rx="2.5" />
+          <g class="atm-res atm-res-label-b"><ng-container [ngTemplateOutlet]="labelPill" /></g>
+          <g class="atm-res atm-res-due-b"><ng-container [ngTemplateOutlet]="dueChip" /></g>
+          <g class="atm-res atm-res-avatar-b"><ng-container [ngTemplateOutlet]="avatar" /></g>
+          <g class="atm-pointer atm-pointer-b"><ng-container [ngTemplateOutlet]="pointer" /></g>
+        </g>
+      </g>
+
+      <!-- Pulses that carry the actions from the rule to the card. -->
+      <circle class="atm-pulse atm-pulse-a" r="4" />
+      <circle class="atm-pulse atm-pulse-b" r="4" />
+    </g>
+  </svg>
+
+  <!-- All captions share one grid cell, so the block keeps the tallest caption's height and the
+       page never shifts as they take turns. -->
+  <ol class="atm-captions">
+    @for (caption of captions; track $index) {
+    <li class="atm-caption" [class]="'atm-caption-' + $index">{{ caption }}</li>
+    }
+  </ol>
+</div>

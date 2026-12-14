@@ -4,6 +4,7 @@ import path from "node:path";
 import { createInterface } from "node:readline";
 import { test as base, expect, type APIRequestContext, type BrowserContext, type Page } from "@playwright/test";
 import { contextDefaults, TEST_PASSWORD, userDomain, users, webOrigin, type TestUser } from "./env";
+import { skipWelcome } from "./ui";
 
 type LoginResult = { status: string; accessToken?: string };
 
@@ -34,8 +35,9 @@ type Fixtures = {
   /**
    * Creates a brand-new account and organisation through the signup form and stops at onboarding.
    * Returns the email, for API calls made as that account. The organisation is removed in teardown.
+   * The first-login welcome is skipped on the way unless `keepWelcome` is set.
    */
-  signUp: (page: Page, name: string) => Promise<string>;
+  signUp: (page: Page, name: string, options?: { keepWelcome?: boolean }) => Promise<string>;
   runtimeGuard: RuntimeGuard;
 };
 
@@ -305,7 +307,7 @@ export const test = base.extend<Fixtures, WorkerFixtures>({
   },
 
   signUp: async ({ accounts }, use) => {
-    await use(async (page, name) => {
+    await use(async (page, name, options) => {
       const email = `${name.toLowerCase().replace(/[^a-z0-9]+/g, "-")}@${userDomain}`;
       await page.goto("/signup");
       await page.locator("#dn").fill(name);
@@ -317,6 +319,7 @@ export const test = base.extend<Fixtures, WorkerFixtures>({
       expect(response.ok(), await response.text()).toBe(true);
       accounts.removeWithTest(((await response.json()) as { user: { clientId: string } }).user.clientId);
       await expect(page).toHaveURL(/\/onboarding/);
+      if (!options?.keepWelcome) await skipWelcome(page);
       return email;
     });
   },

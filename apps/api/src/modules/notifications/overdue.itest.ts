@@ -156,6 +156,76 @@ void test("setting and clearing a card due date stores the actor timezone", asyn
   assert.equal(clearRes.json().dueDateTimezone, null);
 });
 
+void test("setting an already-passed due date does not notify the person who set it", async () => {
+  const f = await seed();
+  await db.insert(cardWatchers).values({ cardId: f.publicCard.id, userId: f.member.id });
+  await db.insert(boardWatchers).values({ boardId: f.publicBoard.id, userId: f.other.id });
+
+  const res = await f.app.inject({
+    method: "PATCH",
+    url: `/cards/${f.publicCard.id}`,
+    headers: { authorization: `Bearer ${f.memberToken}` },
+    payload: { dueDateLocalDate: "2026-05-20", dueDateSlot: "anyTime" },
+  });
+  assert.equal(res.statusCode, 200);
+
+  await createOverdueNotificationsForCards(db, [f.publicCard.id]);
+  const recipients = userIds(await overdueRowsForCard(f.publicCard.id));
+  assert.ok(recipients.includes(f.other.id));
+  assert.ok(!recipients.includes(f.member.id));
+});
+
+void test("a due date set in the future still notifies its setter once it lapses", async () => {
+  const f = await seed();
+  await db.insert(cardWatchers).values({ cardId: f.publicCard.id, userId: f.member.id });
+
+  const res = await f.app.inject({
+    method: "PATCH",
+    url: `/cards/${f.publicCard.id}`,
+    headers: { authorization: `Bearer ${f.memberToken}` },
+    payload: { dueDateLocalDate: "2099-01-01", dueDateSlot: "anyTime" },
+  });
+  assert.equal(res.statusCode, 200);
+
+  await createOverdueNotificationsForCards(db, [f.publicCard.id], new Date("2099-01-02T12:00:00Z"));
+  assert.ok(userIds(await overdueRowsForCard(f.publicCard.id)).includes(f.member.id));
+});
+
+void test("a passed due date set during a support session still notifies the impersonated user", async () => {
+  const f = await seed();
+  await db.insert(cardWatchers).values({ cardId: f.publicCard.id, userId: f.member.id });
+  await db.update(cards).set({ dueDateLocalDate: "2026-05-20", dueDateSlot: "anyTime", dueDateTimezone: "UTC" }).where(eq(cards.id, f.publicCard.id));
+  await db.insert(activityEvents).values({
+    boardId: f.publicBoard.id,
+    workspaceId: f.workspace.id,
+    actorId: f.member.id,
+    actorKind: "support",
+    entityType: "card",
+    entityId: f.publicCard.id,
+    action: "updated",
+    payload: { dueDateLocalDate: "2026-05-20", dueDateSlot: "anyTime", dueDateTimezone: "UTC" },
+  });
+
+  await createOverdueNotificationsForCards(db, [f.publicCard.id]);
+  assert.ok(userIds(await overdueRowsForCard(f.publicCard.id)).includes(f.member.id));
+});
+
+void test("a setter is notified when the card's due date has since changed without their write", async () => {
+  const f = await seed();
+  await db.insert(cardWatchers).values({ cardId: f.publicCard.id, userId: f.member.id });
+  const res = await f.app.inject({
+    method: "PATCH",
+    url: `/cards/${f.publicCard.id}`,
+    headers: { authorization: `Bearer ${f.memberToken}` },
+    payload: { dueDateLocalDate: "2026-05-20", dueDateSlot: "anyTime" },
+  });
+  assert.equal(res.statusCode, 200);
+  await db.update(cards).set({ dueDateLocalDate: "2026-05-19" }).where(eq(cards.id, f.publicCard.id));
+
+  await createOverdueNotificationsForCards(db, [f.publicCard.id]);
+  assert.ok(userIds(await overdueRowsForCard(f.publicCard.id)).includes(f.member.id));
+});
+
 void test("completed cards do not keep overdue notifications visible", async () => {
   const f = await seed();
 

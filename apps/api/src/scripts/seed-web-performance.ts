@@ -201,6 +201,8 @@ async function replaceFixture(tx: Tx): Promise<SecondarySummary> {
     passwordHash,
     displayName: member.displayName,
     timezone: index % 2 === 0 ? "Europe/London" : "America/New_York",
+    // The welcome scene would cover the pages these accounts are used to measure.
+    welcomedAt: createdAt,
     createdAt,
     updatedAt: now,
   })));

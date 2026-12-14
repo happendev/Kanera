@@ -37,6 +37,8 @@ export interface AuthUser {
   accent?: Accent | null;
   // Account-scoped interface language. Null on legacy accounts that never chose; see syncLocale().
   locale?: Locale | null;
+  // True until the account dismisses the first-login welcome scene (see WelcomeSceneComponent).
+  welcomePending?: boolean;
   storageUsage?: {
     usedBytes: number;
     quotaBytes: number | null;

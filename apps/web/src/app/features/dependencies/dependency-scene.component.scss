@@ -1,0 +1,587 @@
+// One loop drives everything. Every element's resting style is its finished state (done → ready →
+// blocked); the keyframes below only say when and how it gets there. That keeps the layout fixed
+// (nothing reflows, so the page height never changes) and lets reduced motion show the finished
+// picture by dropping animation.
+//
+// Beats, as a share of the loop:
+//    2–8%   three open cards arrive in a row, the way the map lays out a chain
+//    9–23%  the first card's link handle is dragged to the second: a connector draws, the second
+//           card turns blocked and dims, and the first becomes the card to start with
+//   23–37%  the same from the second card to the third
+//   39–55%  the blocked cards' locks shake; the first card pings twice as the place to start
+//   59–73%  the first card is completed; completion runs down its connector, which clears, and the
+//           second card unlocks and turns ready (the third stays blocked)
+//   95–100% the whole scene fades and starts over
+//
+// Nothing uses animation-delay: every element that staggers has its own keyframes, so nothing can
+// wrap late across the loop boundary and flash its end state while the next loop fades in.
+
+:host {
+  display: block;
+  width: 100%;
+}
+
+.dps {
+  // Long enough to read each caption; the beats above are tuned to this length.
+  --dps-loop: 18s;
+  // Easing for things that travel between two resting places.
+  --dps-travel: cubic-bezier(.6, 0, .25, 1);
+  // The map's palette (dependency-map.component.scss :host), restated because this scene can't
+  // reach the map's host variables from its own encapsulated styles.
+  --dps-blocked: var(--danger);
+  --dps-ready: var(--success);
+  --dps-starter: var(--accent);
+  --dps-wire: color-mix(in srgb, var(--text-muted) 55%, transparent);
+  --dps-wire-cleared: color-mix(in srgb, var(--success) 45%, transparent);
+  --dps-tile-bg: var(--card-bg, var(--surface));
+
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+// Sized for the raised empty state (440px less its padding). On a 375px phone it renders at about
+// three quarters of its drawn size, where titles and icons stay legible; see the media query below.
+.dps-svg {
+  display: block;
+  width: min(100%, 400px);
+  height: auto;
+  aspect-ratio: 400 / 112;
+  overflow: visible;
+  font-family: inherit;
+}
+
+%loop {
+  animation-duration: var(--dps-loop);
+  animation-iteration-count: infinite;
+  animation-fill-mode: both;
+  animation-timing-function: linear;
+}
+
+// Centre-origin transforms on SVG shapes.
+%self-origin {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.dps-scene {
+  @extend %loop;
+  animation-name: dps-scene;
+}
+
+@keyframes dps-scene {
+  0%, 2.5% { opacity: 0; }
+  3.5%, 95% { opacity: 1; }
+  100% { opacity: 0; }
+}
+
+.dps-glyph {
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 2;
+}
+
+// ─── Tiles ───────────────────────────────────────────────────────────────────
+
+.dps-tile {
+  @extend %loop;
+}
+
+.dps-tile-a { animation-name: dps-tile-a; }
+.dps-tile-b { animation-name: dps-tile-b; }
+.dps-tile-c { animation-name: dps-tile-c; }
+
+// The row is centred from the first frame, so the tiles only rise a little into place.
+@keyframes dps-tile-a {
+  0%, 2% { opacity: 0; transform: translateY(6px); animation-timing-function: var(--ease-out); }
+  6%, 100% { opacity: 1; transform: none; }
+}
+
+@keyframes dps-tile-b {
+  0%, 3% { opacity: 0; transform: translateY(6px); animation-timing-function: var(--ease-out); }
+  7%, 100% { opacity: 1; transform: none; }
+}
+
+@keyframes dps-tile-c {
+  0%, 4% { opacity: 0; transform: translateY(6px); animation-timing-function: var(--ease-out); }
+  8%, 100% { opacity: 1; transform: none; }
+}
+
+// The map tile's look: tile fill, the raised border as its ring and the card shadow beneath.
+.dps-bg {
+  fill: var(--dps-tile-bg);
+  filter: drop-shadow(0 1px 2px rgb(0 0 0 / .08));
+}
+
+.dps-outline {
+  fill: none;
+  stroke: var(--border-raised, var(--border));
+}
+
+// Status washes, the map tile's recipes (.dm-tile.is-blocked / .is-ready / .is-done) laid over the
+// fill so they can fade in and out.
+.dps-wash {
+  @extend %loop;
+
+  &.is-blocked { fill: color-mix(in srgb, var(--dps-blocked) 5%, var(--dps-tile-bg)); }
+  &.is-ready { fill: color-mix(in srgb, var(--dps-ready) 6%, var(--dps-tile-bg)); }
+  &.is-done { fill: color-mix(in srgb, var(--surface-2) 60%, var(--dps-tile-bg)); }
+}
+
+.dps-key {
+  // The card-key mixin's tier and size (shared/_card-key.scss), in SVG terms.
+  fill: var(--text-3);
+  font-size: 10.5px;
+  font-weight: 500;
+}
+
+.dps-title {
+  fill: var(--text);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.dps-status {
+  @extend %self-origin;
+  @extend %loop;
+
+  &.is-open { color: var(--text-muted); }
+  &.is-starter { color: var(--dps-starter); }
+  &.is-blocked { color: var(--dps-blocked); }
+  &.is-ready,
+  &.is-done { color: var(--dps-ready); }
+}
+
+.dps-pill {
+  @extend %self-origin;
+  @extend %loop;
+
+  // The map's status chip tones (shared/_chip.scss chip-tone danger / success). Done has no chip
+  // tone on the map, so it reads as quiet neutral metadata.
+  &.is-blocked .dps-pill-bg { fill: var(--danger-chip-wash, var(--danger-soft)); }
+  &.is-blocked .dps-pill-text { fill: var(--danger-chip-ink, var(--danger)); }
+  &.is-ready .dps-pill-bg { fill: var(--success-soft); }
+  &.is-ready .dps-pill-text { fill: color-mix(in srgb, var(--success) 72%, var(--text)); }
+  &.is-done .dps-pill-bg { fill: color-mix(in srgb, var(--text-muted) 15%, transparent); }
+  &.is-done .dps-pill-text { fill: var(--text-3); }
+}
+
+.dps-pill-text {
+  font-size: 10px;
+  font-weight: 600;
+}
+
+// Resting style is the finished frame: only each tile's last status shows.
+.dps-wash:not(.is-final),
+.dps-status:not(.is-final),
+.dps-pill:not(.is-final) {
+  opacity: 0;
+}
+
+// ─── Status changes ──────────────────────────────────────────────────────────
+// Each tile's statuses swap in place: the outgoing glyph shrinks away as the next one pops in.
+
+// A: open → the card to start with (once something waits on it) → done.
+.dps-tile-a {
+  .dps-status.is-open { animation-name: dps-a-open; }
+  .dps-status.is-starter { animation-name: dps-a-starter; }
+  .dps-status.is-done { animation-name: dps-a-done; }
+  .dps-wash.is-done { animation-name: dps-a-wash-done; }
+  .dps-pill.is-done { animation-name: dps-a-pill-done; }
+
+  // A done card's title goes quiet, as on the map.
+  .dps-title {
+    fill: var(--text-muted);
+
+    @extend %loop;
+    animation-name: dps-a-title;
+  }
+}
+
+@keyframes dps-a-open {
+  0%, 18% { opacity: 1; transform: none; }
+  19.5%, 100% { opacity: 0; transform: scale(.5); }
+}
+
+@keyframes dps-a-starter {
+  0%, 18.5% { opacity: 0; transform: scale(.5); animation-timing-function: var(--spring); }
+  20.5%, 59.5% { opacity: 1; transform: none; }
+  61%, 100% { opacity: 0; transform: scale(.5); }
+}
+
+@keyframes dps-a-done {
+  0%, 60% { opacity: 0; transform: scale(.4); animation-timing-function: var(--spring); }
+  61.5% { opacity: 1; transform: scale(1.25); }
+  63%, 100% { opacity: 1; transform: none; }
+}
+
+@keyframes dps-a-wash-done {
+  0%, 59.5% { opacity: 0; }
+  62%, 100% { opacity: 1; }
+}
+
+@keyframes dps-a-pill-done {
+  0%, 60.5% { opacity: 0; transform: scale(.8); animation-timing-function: var(--spring); }
+  62.5%, 100% { opacity: 1; transform: none; }
+}
+
+@keyframes dps-a-title {
+  0%, 59.5% { fill: var(--text); }
+  62%, 100% { fill: var(--text-muted); }
+}
+
+// B: open → blocked (by A) → ready (A is done).
+.dps-tile-b {
+  .dps-status.is-open { animation-name: dps-b-open; }
+  .dps-status.is-blocked { animation-name: dps-b-lock; }
+  .dps-status.is-ready { animation-name: dps-b-unlock; }
+  .dps-wash.is-blocked { animation-name: dps-b-wash-blocked; }
+  .dps-wash.is-ready { animation-name: dps-b-wash-ready; }
+  .dps-pill.is-blocked { animation-name: dps-b-pill-blocked; }
+  .dps-pill.is-ready { animation-name: dps-b-pill-ready; }
+
+  .dps-body {
+    @extend %loop;
+    animation-name: dps-b-body;
+  }
+}
+
+@keyframes dps-b-open {
+  0%, 18% { opacity: 1; transform: none; }
+  19.5%, 100% { opacity: 0; transform: scale(.5); }
+}
+
+// Pops in when the link lands, shakes in the waiting beat, gives way to the open lock.
+@keyframes dps-b-lock {
+  0%, 18.5% { opacity: 0; transform: scale(.5); animation-timing-function: var(--spring); }
+  20.5%, 39% { opacity: 1; transform: none; }
+  40% { transform: rotate(-14deg); }
+  41% { transform: rotate(12deg); }
+  42% { transform: rotate(-8deg); }
+  43%, 66% { opacity: 1; transform: none; }
+  67.5%, 100% { opacity: 0; transform: scale(.5); }
+}
+
+@keyframes dps-b-unlock {
+  0%, 67% { opacity: 0; transform: scale(.4); animation-timing-function: var(--spring); }
+  68.5% { opacity: 1; transform: scale(1.25); }
+  70%, 100% { opacity: 1; transform: none; }
+}
+
+@keyframes dps-b-wash-blocked {
+  0%, 18.5% { opacity: 0; }
+  20.5%, 66.5% { opacity: 1; }
+  69.5%, 100% { opacity: 0; }
+}
+
+@keyframes dps-b-wash-ready {
+  0%, 66.5% { opacity: 0; }
+  69.5%, 100% { opacity: 1; }
+}
+
+@keyframes dps-b-pill-blocked {
+  0%, 19% { opacity: 0; transform: scale(.8); animation-timing-function: var(--spring); }
+  21%, 66.5% { opacity: 1; transform: none; }
+  68%, 100% { opacity: 0; transform: none; }
+}
+
+@keyframes dps-b-pill-ready {
+  0%, 67.5% { opacity: 0; transform: scale(.8); animation-timing-function: var(--spring); }
+  69.5%, 100% { opacity: 1; transform: none; }
+}
+
+// A blocked card's key and title dim while it waits; status glyph and pill stay at full strength
+// so the reason stays readable.
+@keyframes dps-b-body {
+  0%, 18.5% { opacity: 1; }
+  21.5%, 66.5% { opacity: .5; }
+  70%, 100% { opacity: 1; }
+}
+
+// C: open → blocked (by B), where it rests.
+.dps-tile-c {
+  .dps-status.is-open { animation-name: dps-c-open; }
+  .dps-status.is-blocked { animation-name: dps-c-lock; }
+  .dps-wash.is-blocked { animation-name: dps-c-wash-blocked; }
+  .dps-pill.is-blocked { animation-name: dps-c-pill-blocked; }
+
+  .dps-body {
+    opacity: .5;
+
+    @extend %loop;
+    animation-name: dps-c-body;
+  }
+}
+
+@keyframes dps-c-open {
+  0%, 32% { opacity: 1; transform: none; }
+  33.5%, 100% { opacity: 0; transform: scale(.5); }
+}
+
+@keyframes dps-c-lock {
+  0%, 32.5% { opacity: 0; transform: scale(.5); animation-timing-function: var(--spring); }
+  34.5%, 39% { opacity: 1; transform: none; }
+  40% { transform: rotate(-14deg); }
+  41% { transform: rotate(12deg); }
+  42% { transform: rotate(-8deg); }
+  43%, 100% { opacity: 1; transform: none; }
+}
+
+@keyframes dps-c-wash-blocked {
+  0%, 32.5% { opacity: 0; }
+  34.5%, 100% { opacity: 1; }
+}
+
+@keyframes dps-c-pill-blocked {
+  0%, 33% { opacity: 0; transform: scale(.8); animation-timing-function: var(--spring); }
+  35%, 100% { opacity: 1; transform: none; }
+}
+
+@keyframes dps-c-body {
+  0%, 32.5% { opacity: 1; }
+  35.5%, 100% { opacity: .5; }
+}
+
+// ─── Pings ───────────────────────────────────────────────────────────────────
+// A ring that flashes and spreads: on a card when a link lands on it (accent, like the map's
+// is-link-over ring), on the first card as the place to start, and on B as it turns ready.
+
+.dps-ping {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 2;
+  opacity: 0;
+
+  @extend %self-origin;
+  @extend %loop;
+}
+
+.dps-tile-a .dps-ping { animation-name: dps-a-ping; }
+.dps-tile-b .dps-ping { animation-name: dps-b-ping; }
+.dps-tile-c .dps-ping { animation-name: dps-c-ping; }
+
+@keyframes dps-a-ping {
+  0%, 46% { opacity: 0; transform: none; }
+  46.8% { opacity: .9; transform: none; animation-timing-function: var(--ease-out); }
+  50% { opacity: 0; transform: scale(1.06); }
+  50.1% { opacity: 0; transform: none; }
+  50.9% { opacity: .9; transform: none; animation-timing-function: var(--ease-out); }
+  54%, 100% { opacity: 0; transform: scale(1.06); }
+}
+
+// Accent when the link lands; it turns success while invisible, for the ready flash.
+@keyframes dps-b-ping {
+  0%, 17% { opacity: 0; transform: none; stroke: var(--accent); }
+  17.8% { opacity: .9; transform: none; animation-timing-function: var(--ease-out); }
+  22%, 60% { opacity: 0; transform: scale(1.06); stroke: var(--accent); }
+  60.1%, 67% { opacity: 0; transform: none; stroke: var(--dps-ready); }
+  67.8% { opacity: .9; transform: none; animation-timing-function: var(--ease-out); }
+  73%, 100% { opacity: 0; transform: scale(1.06); stroke: var(--dps-ready); }
+}
+
+@keyframes dps-c-ping {
+  0%, 31% { opacity: 0; transform: none; }
+  31.8% { opacity: .9; transform: none; animation-timing-function: var(--ease-out); }
+  36%, 100% { opacity: 0; transform: scale(1.06); }
+}
+
+// ─── Connectors ──────────────────────────────────────────────────────────────
+
+.dps-wire {
+  fill: none;
+  stroke: var(--dps-wire);
+  // The map's wire weight, a touch heavier so it survives the phone's scale-down.
+  stroke-width: 1.8;
+  // Butt caps: a round cap would leave a dot at the start of a not-yet-drawn wire.
+  // Gap twice the path: with a gap of 1, an undrawn line leaves a zero-length dash at its end
+  // that a round linecap paints as a dot.
+  stroke-dasharray: 1 2;
+
+  @extend %loop;
+}
+
+.dps-arrow {
+  fill: var(--dps-wire);
+
+  @extend %loop;
+}
+
+// A→B ends cleared, so its plain wire and arrow rest hidden.
+.dps-wire-ab,
+.dps-arrow-ab {
+  opacity: 0;
+}
+
+.dps-wire-ab { animation-name: dps-wire-ab; }
+.dps-arrow-ab { animation-name: dps-arrow-ab; }
+.dps-wire-bc { animation-name: dps-wire-bc; }
+.dps-arrow-bc { animation-name: dps-arrow-bc; }
+
+// Each wire draws in step with its handle (same span, same easing), in the accent like the map's
+// draft line, then settles to a plain connector once the link is made.
+@keyframes dps-wire-ab {
+  0%, 12% { opacity: 1; stroke-dashoffset: 1; stroke: var(--accent); animation-timing-function: var(--dps-travel); }
+  17%, 19% { stroke-dashoffset: 0; stroke: var(--accent); }
+  23%, 63% { opacity: 1; stroke-dashoffset: 0; stroke: var(--dps-wire); }
+  66%, 100% { opacity: 0; stroke-dashoffset: 0; stroke: var(--dps-wire); }
+}
+
+@keyframes dps-arrow-ab {
+  0%, 16.5% { opacity: 0; fill: var(--accent); }
+  17.5%, 19% { opacity: 1; fill: var(--accent); }
+  23%, 63% { opacity: 1; fill: var(--dps-wire); }
+  66%, 100% { opacity: 0; fill: var(--dps-wire); }
+}
+
+@keyframes dps-wire-bc {
+  0%, 26% { stroke-dashoffset: 1; stroke: var(--accent); animation-timing-function: var(--dps-travel); }
+  31%, 33% { stroke-dashoffset: 0; stroke: var(--accent); }
+  37%, 100% { stroke-dashoffset: 0; stroke: var(--dps-wire); }
+}
+
+@keyframes dps-arrow-bc {
+  0%, 30.5% { opacity: 0; fill: var(--accent); }
+  31.5%, 33% { opacity: 1; fill: var(--accent); }
+  37%, 100% { opacity: 1; fill: var(--dps-wire); }
+}
+
+// The map's cleared connector: its blocker is done, so it goes green and dashed.
+.dps-cleared {
+  fill: none;
+  stroke: var(--dps-wire-cleared);
+  stroke-width: 1.8;
+  stroke-dasharray: 4 3;
+
+  @extend %loop;
+  animation-name: dps-cleared;
+}
+
+.dps-cleared-arrow {
+  fill: var(--dps-wire-cleared);
+
+  @extend %loop;
+  animation-name: dps-cleared;
+}
+
+@keyframes dps-cleared {
+  0%, 63% { opacity: 0; }
+  66%, 100% { opacity: 1; }
+}
+
+.dps-pulse {
+  fill: var(--dps-ready);
+  opacity: 0;
+  filter: drop-shadow(0 0 3px color-mix(in srgb, var(--dps-ready) 70%, transparent));
+
+  @extend %loop;
+  animation-name: dps-pulse;
+}
+
+// Rides the A→B connector from A's edge to the arrow tip as A is completed.
+@keyframes dps-pulse {
+  0%, 62% { opacity: 0; transform: translate(108px, 56px); }
+  62.6% { opacity: 1; transform: translate(110px, 56px); animation-timing-function: var(--dps-travel); }
+  66% { opacity: 1; transform: translate(147px, 56px); }
+  67%, 100% { opacity: 0; transform: translate(147px, 56px); }
+}
+
+// ─── Link handles ────────────────────────────────────────────────────────────
+
+.dps-handle {
+  color: var(--accent);
+  opacity: 0;
+
+  @extend %loop;
+}
+
+.dps-handle-dot {
+  fill: var(--surface);
+  stroke: var(--accent);
+  stroke-width: 1.5;
+}
+
+.dps-handle-ab { animation-name: dps-handle-ab; }
+.dps-handle-bc { animation-name: dps-handle-bc; }
+
+// Pops out on the blocker's right edge (where the map shows it), is dragged to the next card's
+// left edge, and lets go.
+@keyframes dps-handle-ab {
+  0%, 9% { opacity: 0; transform: translate(108px, 56px) scale(.4); animation-timing-function: var(--spring); }
+  11%, 12% { opacity: 1; transform: translate(108px, 56px); animation-timing-function: var(--dps-travel); }
+  17% { opacity: 1; transform: translate(147px, 56px); }
+  18.5%, 100% { opacity: 0; transform: translate(147px, 56px) scale(.6); }
+}
+
+@keyframes dps-handle-bc {
+  0%, 23% { opacity: 0; transform: translate(250px, 56px) scale(.4); animation-timing-function: var(--spring); }
+  25%, 26% { opacity: 1; transform: translate(250px, 56px); animation-timing-function: var(--dps-travel); }
+  31% { opacity: 1; transform: translate(289px, 56px); }
+  32.5%, 100% { opacity: 0; transform: translate(289px, 56px) scale(.6); }
+}
+
+// ─── Captions ────────────────────────────────────────────────────────────────
+
+.dps-captions {
+  display: grid;
+  max-width: 400px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.dps-caption {
+  grid-area: 1 / 1;
+  color: var(--text);
+  font-size: var(--text-sm);
+  font-weight: 500;
+  line-height: 1.5;
+  text-align: center;
+  opacity: 0;
+
+  @extend %loop;
+}
+
+// The finished picture's caption, for reduced motion.
+.dps-caption-2 {
+  opacity: 1;
+}
+
+.dps-caption-0 { animation-name: dps-caption-0; }
+.dps-caption-1 { animation-name: dps-caption-1; }
+.dps-caption-2 { animation-name: dps-caption-2; }
+
+@keyframes dps-caption-0 {
+  0%, 3% { opacity: 0; transform: translateY(4px); }
+  4.5%, 34% { opacity: 1; transform: none; }
+  35.5%, 100% { opacity: 0; transform: translateY(-4px); }
+}
+
+@keyframes dps-caption-1 {
+  0%, 35.5% { opacity: 0; transform: translateY(4px); }
+  37%, 56% { opacity: 1; transform: none; }
+  57.5%, 100% { opacity: 0; transform: translateY(-4px); }
+}
+
+@keyframes dps-caption-2 {
+  0%, 57.5% { opacity: 0; transform: translateY(4px); }
+  59%, 93% { opacity: 1; transform: none; }
+  95%, 100% { opacity: 0; }
+}
+
+// On a phone the drawing renders at about three quarters size, where the keys and pill words drop
+// below 9px; the status glyphs, washes and captions carry the meaning there.
+@media (max-width: 480px) {
+  .dps-key,
+  .dps-pill {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dps * {
+    animation: none !important;
+  }
+}

@@ -14,17 +14,19 @@ All notable changes to Kanera are documented here.
 
 - **Star your boards:** star the boards you use most with the star beside a board's name, or from a board's right-click menu in the sidebar. Starred boards get their own section at the top of the sidebar, above your workspaces, and you can drag them into the order you like. Stars are yours alone, follow you across your devices, and only show the boards you can open in the organisation you're in.
 - **Turn a checklist item into a card:** choose **Convert to card** from a checklist item's menu to give it a card of its own, placed directly below the card it came from in the same list. The new card takes the item's text, description, assignee and due date, and the item's nested checklists become the card's checklists. The item is removed from the original checklist.
-- **Kanera's MCP tools in Google Antigravity:** MCP hosts that only accept letters, digits, underscores and hyphens in tool names, such as Google Antigravity, can now enable every Kanera tool. Connect them to `https://mcp.kanera.app/mcp?tool_names=underscore` to get names like `cards_get` and `work_my_day` instead of `cards.get` and `work.my_day`. Other hosts keep the usual names.
+- **Kanera's MCP tools in Google Antigravity:** MCP hosts that only accept letters, digits, underscores and hyphens in tool names, such as Google Antigravity, can now enable every Kanera tool. Connect them to `https://mcp.kanera.app/mcp?tool_names=underscore` to get names like `cards_get` and `work_my_day` instead of `cards.get` and `work.my_day`. Kanera's OAuth details for that address name the address itself, which Antigravity requires before it offers **Authenticate**. Other hosts keep the usual names.
 - **Preview checklist item notes on hover:** rest the mouse on a checklist item that has notes, or on its notes icon, to see the notes in a floating preview beside the pointer, without opening the item.
 
 ### Changed
 
+- **The SDK and CLI are now Apache 2.0:** `@kanera/sdk` (was MIT) and `@kanera/cli` (was ELv2), including the MCP code bundled into the CLI. The server and web app stay ELv2.
 - **New look for people without a profile photo:** their generated avatar is now Kanera's own design, with brand-gradient colours, card-shaped characters and the odd smile. Everyone keeps a stable avatar of their own, and colours adjust to read well in every theme.
 - **Faster everyday work:** cards open sooner, because the text editor now loads in the background after the card appears; live board updates, notification badges, link previews, My Day, moving a whole list of cards and imports now need fewer database queries and requests. Notification badges load in one request and fall back to loading each count separately if that fails. MCP `work.my_day` is answered in one request instead of seven or eight. New database indexes speed up common lookups, and expired-data cleanup deletes in small batches.
 - Self-hosted: the worker's database pool is now exactly `WORKER_PG_POOL_MAX` (default `5`, minimum `2`), including its shared listener connection. Previously it used `max(2, budget - 2)`; the default now allows four concurrent worker queries instead of two, still within the documented connection budget.
 
 ### Fixed
 
+- **No overdue alert for a due date you just set in the past:** if you give a card a due date that has already passed, you no longer get an overdue notification, push or email about it. Everyone else watching the card or board, or assigned to it, is still told. A due date you set in the future still alerts you when it passes.
 - Board, board group, label and custom field names in workspace settings and onboarding can now be renamed from the keyboard: Tab to the name and press Enter or Space.
 - **No more empty space under short comments:** blank lines typed before or after a comment trimmed.
 - Shift+Enter line breaks no longer leave stray `\` characters after saving. Older text with stray backslashes is repaired the next time it's saved.

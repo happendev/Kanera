@@ -63,6 +63,9 @@ async function applyAction(action: "create" | "delete", manifest: AccountManifes
         const [user] = await tx.insert(users).values({
           clientId, activeClientId: clientId, email: person.email, displayName: person.name,
           passwordHash, emailVerifiedAt: new Date(), timezone: "UTC", locale: "en-GB",
+          // Fixture people are existing users. Accounts a spec signs up in the browser still get
+          // the welcome scene, which the signUp fixture dismisses.
+          welcomedAt: new Date(),
         }).returning();
         await tx.insert(clientMembers).values({ clientId, userId: user!.id, clientRole: person.role });
         await tx.insert(workspaceMembers).values({ workspaceId: workspace!.id, userId: user!.id, role: person.role === "member" ? "member" : "admin" });

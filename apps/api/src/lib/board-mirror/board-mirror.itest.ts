@@ -847,8 +847,9 @@ void test("a mirrored completion clears the copy's overdue alert, and reopening 
 
   // The due date is the destination's own planning facet; an overdue copy alerts its assignee.
   assert.equal((await app.inject({ method: "PUT", url: `/cards/${copyId}/assignees`, headers: auth, payload: { userIds: [user.id] } })).statusCode, 200);
-  const due = await app.inject({ method: "PATCH", url: `/cards/${copyId}`, headers: auth, payload: { dueDateLocalDate: "2020-01-02", dueDateSlot: null } });
-  assert.equal(due.statusCode, 200, due.body);
+  // Written directly: someone who sets an already-passed due date is not alerted about it, and this
+  // test's only user would otherwise be that setter.
+  await db.update(cards).set({ dueDateLocalDate: "2020-01-02", dueDateSlot: "anyTime" }).where(eq(cards.id, copyId));
   await createOverdueNotificationsForCards(db, [copyId]);
   const overdueAlerts = () => db.select({ id: notifications.id }).from(notifications)
     .where(and(eq(notifications.cardId, copyId), eq(notifications.userId, user.id), eq(notifications.reason, "overdue")));

@@ -31,7 +31,10 @@ const result = await build({
 });
 
 await chmod(new URL("../dist/kanera.mjs", import.meta.url), 0o755);
-await copyFile(new URL("../../../LICENSE", import.meta.url), new URL("../dist/LICENSE", import.meta.url));
+// The CLI is Apache-2.0, unlike the ELv2 repo root, and that covers the @kanera/mcp and
+// @kanera/shared code bundled into the executable. Apache-2.0 requires the NOTICE to ship too.
+await copyFile(new URL("../LICENSE", import.meta.url), new URL("../dist/LICENSE", import.meta.url));
+await copyFile(new URL("../NOTICE", import.meta.url), new URL("../dist/NOTICE", import.meta.url));
 await writeFile(new URL("../dist/THIRD_PARTY_NOTICES.md", import.meta.url), await thirdPartyNotices(result.metafile));
 
 /**
@@ -83,8 +86,8 @@ async function thirdPartyNotices(metafile) {
     "# Third-party notices",
     "",
     "The `kanera` executable bundles the following packages. Each remains under its own license,",
-    "reproduced below. The Kanera code in this package is licensed under the Elastic License 2.0",
-    "(see LICENSE).",
+    "reproduced below. The Kanera code in this package is licensed under the Apache License 2.0",
+    "(see LICENSE and NOTICE).",
     "",
     ...sections.map((section) => section.body),
     "",

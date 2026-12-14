@@ -7,7 +7,8 @@ import { booleanAttribute, ChangeDetectionStrategy, Component, input } from "@an
  *
  * `size="sm"` is for inline gaps inside a settings section or a drawer; the default is for a page
  * or panel whose whole content area is empty. `raised` is for a state that sits straight on a board
- * view's canvas instead of inside a panel.
+ * view's canvas instead of inside a panel. An empty `icon` drops the glyph, for a state that projects
+ * an explainer drawing which already does its job.
  */
 @Component({
   selector: "k-empty-state",
@@ -15,7 +16,9 @@ import { booleanAttribute, ChangeDetectionStrategy, Component, input } from "@an
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { "[class.is-sm]": "size() === 'sm'", "[class.is-plain]": "plain()", "[class.is-raised]": "raised()", "[class.is-success]": "tone() === 'success'", role: "status" },
   template: `
-    <i class="es-icon ti" [class]="'es-icon ti ti-' + icon()" aria-hidden="true"></i>
+    @if (icon()) {
+      <i class="es-icon ti" [class]="'es-icon ti ti-' + icon()" aria-hidden="true"></i>
+    }
     <p class="es-title">{{ title() }}</p>
     @if (text(); as copy) {
       <p class="es-text">{{ copy }}</p>

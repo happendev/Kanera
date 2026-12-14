@@ -133,17 +133,9 @@
   }
 }
 
-.automation-empty-icon {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 40px;
-  height: 40px;
-  border: 1px solid color-mix(in srgb, var(--accent) 22%, var(--border));
-  border-radius: var(--radius-md);
-  background: var(--accent-soft);
-  color: var(--accent);
-  font-size: 20px;
+// Keeps the scene's captions from reading as one more paragraph of the copy below them.
+.automation-empty-scene {
+  margin-bottom: 6px;
 }
 
 .automation-empty-actions {
@@ -1017,6 +1009,12 @@
 // New automation takes the slack: one deliberate control bar rather than two buttons stranded at
 // the right edge.
 @media (max-width: 480px) {
+  // Narrower side padding gives the explainer drawing a few more pixels on a phone, where it already
+  // renders at about 60% size.
+  .automation-empty {
+    padding: 28px 16px;
+  }
+
   .automation-toolbar-actions {
     flex: 1 1 100%;
     margin-left: 0;

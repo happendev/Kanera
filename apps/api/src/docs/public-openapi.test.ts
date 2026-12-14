@@ -73,7 +73,7 @@ const ENTITIES: { name: string; table: unknown; synthetic?: string[]; omitted?: 
     omitted: [
       "activeClientId", "emailVerifiedAt", "passwordHash", "timezone", "showCardKeys",
       "showScratchpad", "theme", "accent", "locale", "lastOnlineAt", "deletedAt", "needsOrganisationOnLoginAt",
-      "gettingStartedHiddenAt", "gettingStartedDismissedAt", "gettingStartedUsed",
+      "gettingStartedHiddenAt", "gettingStartedDismissedAt", "gettingStartedUsed", "welcomedAt",
     ],
   },
   {
