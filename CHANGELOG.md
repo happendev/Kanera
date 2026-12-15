@@ -28,6 +28,7 @@ All notable changes to Kanera are documented here.
 
 ### Fixed
 
+- **Swiping back from a checklist item returns to its card:** on phones, swiping back (or pressing the browser's back button) while a checklist item's detail is open now closes just that item and leaves the card open. It used to close the card as well and return to the board.
 - **Profile cards and Home agree on what you completed:** a profile card's **Done** tile now covers the last 28 days (**Done · 28d**), the same as Home's **Your progress**, so your own profile and Home show the same number. It was 30 days, which made the two look inconsistent.
 - **Work done filtered by person counts automated completions:** when a board completes cards with an automation (for example "entering Done marks the card complete"), filtering a board's or Team Cards' Work done to a person now shows those completions for the card's assignees, in both the activity strip and the list, as Home and profile cards already did.
 - **Card activity names every change in one edit:** when someone (often an AI agent) renames a card and edits its description in the same update, the activity row now says both, for example "renamed this card to … and updated the description", instead of only the rename. Its **View changes** button, which shows the description diff, now matches the line. Notifications for such edits name both changes too.
