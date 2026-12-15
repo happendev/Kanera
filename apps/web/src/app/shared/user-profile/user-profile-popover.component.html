@@ -6,10 +6,7 @@
         [name]="displayName()"
         [size]="56"
         [userId]="request().userId"
-        [workspaceId]="presenceWorkspaceId()"
-        [showPresence]="true"
         [showTooltip]="false"
-        [lastOnlineAt]="profile()?.user?.lastOnlineAt ?? request().lastOnlineAt"
       />
     </div>
     <div class="up-identity">
@@ -66,7 +63,7 @@
   <k-stat-bar class="up-stats" role="group" aria-label="Work summary" i18n-aria-label [columns]="3">
     <k-stat label="Open cards" i18n-label="Profile stat: cards not yet completed" [value]="profile()?.stats?.openCards ?? null" />
     <k-stat label="Overdue" i18n-label="Profile stat: cards past their due date" [value]="profile()?.stats?.overdueCards ?? null" [tone]="(profile()?.stats?.overdueCards ?? 0) > 0 ? 'danger' : 'neutral'" />
-    <k-stat label="Done · {{ profile()?.stats?.completedDays ?? 30 // i18n(ph='days') }}d" i18n-label="Profile stat: cards completed in the last N days; d abbreviates days" [value]="profile()?.stats?.completedCards ?? null" />
+    <k-stat label="Done · {{ completedDays() // i18n(ph='days') }}d" i18n-label="Profile stat: cards completed in the last N days; d abbreviates days" [value]="profile()?.stats?.completedCards ?? null" />
   </k-stat-bar>
 
   <section class="up-section up-activity" aria-label="Completed cards" i18n-aria-label>

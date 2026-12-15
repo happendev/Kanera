@@ -55,6 +55,10 @@
     @defer (on immediate) {
     <k-description-editor #newCommentEditor [value]="newCommentInitialValue()" unsavedBaseline="" [cardId]="cardId()" attachmentSource="comment" [mentionMembers]="members()" [compact]="true" placeholder="Write a comment..." i18n-placeholder submitLabel="Send" i18n-submitLabel="Button: post the comment" [showCancel]="true" [autofocus]="true"
       (contentChange)="onNewCommentDraftChange($event)" (save)="submitComment($event)" (cancel)="cancelAddComment()" />
+    } @loading {
+    <k-editor-pending [text]="newCommentInitialValue()" [compact]="true" (cancel)="cancelAddComment()" />
+    } @error {
+    <k-editor-pending [text]="newCommentInitialValue()" [compact]="true" [failed]="true" (cancel)="cancelAddComment()" />
     }
     } @else if (recoveredNewCommentDraft()) {
     <k-draft-banner mode="saved" [canEdit]="canMutate()" (edit)="startAddComment()" (discard)="discardNewCommentDraft()" />
@@ -140,6 +144,10 @@
         @defer (on immediate) {
         <k-description-editor #editCommentEditor [value]="editCommentBody()" [unsavedBaseline]="editCommentBaseBody()" [cardId]="cardId()" attachmentSource="comment" [mentionMembers]="members()" [compact]="true" placeholder="Edit comment..." i18n-placeholder submitLabel="Save" i18n-submitLabel="Button: save the edited comment"
           (contentChange)="onEditCommentDraftChange(item.data, $event)" (save)="saveEditComment(item.data.id, $event)" (cancel)="cancelEditComment()" />
+        } @loading {
+        <k-editor-pending [text]="editCommentBody()" [compact]="true" (cancel)="cancelEditComment()" />
+        } @error {
+        <k-editor-pending [text]="editCommentBody()" [compact]="true" [failed]="true" (cancel)="cancelEditComment()" />
         }
         } @else if (savedEditCommentDraftId() === item.data.id && recoveredEditCommentDraft()) {
         <k-draft-banner mode="saved" [canEdit]="canMutate()" (edit)="startEditComment(item.data)" (discard)="discardEditCommentDraft()" />

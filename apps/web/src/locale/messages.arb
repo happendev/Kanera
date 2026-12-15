@@ -6307,6 +6307,7 @@
       "src/app/features/board/card-detail.component.html",
       "src/app/features/board/card-relations.component.ts",
       "src/app/features/board/description-editor.component.ts",
+      "src/app/features/board/editor-pending.component.ts",
       "src/app/features/board/separator.component.ts",
       "src/app/features/dependencies/dependency-map.component.html",
       "src/app/features/global-work/save-view.popover.ts",
@@ -14255,6 +14256,20 @@
     "description": "Very short abbreviation of \"End of work day\" for compact chips",
     "x-files": [
       "src/app/features/board/due-date.util.ts"
+    ]
+  },
+  "141961884090497364": "Loading the editor",
+  "@141961884090497364": {
+    "description": "Accessible name of the read-only text shown while the text editor loads",
+    "x-files": [
+      "src/app/features/board/editor-pending.component.ts"
+    ]
+  },
+  "3771847259956783466": "Couldn't load the editor. Check your connection and try again.",
+  "@3771847259956783466": {
+    "description": "Shown in place of the text editor when it could not be downloaded",
+    "x-files": [
+      "src/app/features/board/editor-pending.component.ts"
     ]
   },
   "9010413891924313175": "open",

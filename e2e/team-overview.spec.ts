@@ -2,6 +2,7 @@ import { createCardApi } from "./support/helpers";
 import type { APIRequestContext, Locator, Page } from "@playwright/test";
 import { users } from "./support/env";
 import { expect, test } from "./support/fixtures";
+import { openBoard } from "./support/ui";
 
 // Team Cards → Team overview: a manager (Amelia, owner) reads what a teammate (Marcus) is working
 // on and what is next for him, from in-progress lists, his own activity, his queue and his other
@@ -469,9 +470,34 @@ test("Overview credits an automation's completion to the card's assignees, live"
   await expect(row(section(marcusPanel, "Recently done"), shipped)).toBeVisible();
   await expect(stat(marcusPanel, "Done 7d").locator(".stat-value")).toHaveText("1");
   expect(await completedTotal()).toBe(completedBefore + 1);
+  // Marcus's own Home progress and profile "Done" tile count the same window the same way, the
+  // automated completion included. Polled together: other specs can complete Marcus's cards meanwhile.
+  await expect(async () => {
+    const home = await (await marcus.get("/api/home/today?timeZone=UTC")).json() as { trend: { days: number; byDay: { completedCards: number }[] } };
+    const profile = await (await marcus.get(`/api/users/${marcusId}/profile?timeZone=UTC`)).json() as { stats: { completedCards: number; completedDays: number } };
+    expect(profile.stats.completedDays).toBe(home.trend.days);
+    expect(profile.stats.completedCards).toBe(home.trend.byDay.reduce((sum, day) => sum + day.completedCards, 0));
+    expect(profile.stats.completedCards).toBeGreaterThan(0);
+  }).toPass();
   const ameliaPanel = personPanel(page, "Amelia");
   await expect(row(section(ameliaPanel, "Recently done"), shipped)).toHaveCount(0);
   await page.screenshot({ path: test.info().outputPath("team-overview-automated-done.png"), fullPage: true });
+
+  // The board's Work done, filtered to Marcus, credits him the same completion: in the strip (server)
+  // and in the rows (client), which must not drop it for having no person behind it.
+  await openBoard(page, board.boardName);
+  await page.getByRole("button", { name: "Work done", exact: true }).click();
+  const history = page.locator("k-work-done-view");
+  await expect(history.locator(".wd-card-title", { hasText: shipped })).not.toHaveCount(0);
+  await page.getByRole("button", { name: "Filter", exact: true }).click();
+  await page.locator("button.fb-row", { hasText: "Members" }).click();
+  await page.locator("button.fb-row", { hasText: "Marcus Cole" }).click();
+  await page.keyboard.press("Escape");
+  const completedRow = history.locator("li.wd-row").filter({ has: page.locator(".wd-card-title", { hasText: shipped }) }).filter({ hasText: "Completed" });
+  await expect(completedRow).toBeVisible();
+  // Amelia's move is hers, not Marcus's, so it drops out under his filter.
+  await expect(history.locator("li.wd-row").filter({ has: page.locator(".wd-card-title", { hasText: shipped }) })).toHaveCount(1);
+  await page.screenshot({ path: test.info().outputPath("board-work-done-automated-done.png"), fullPage: true });
 
   // The My lens reads the same feed through the viewer's own filter.
   const marcusPage = await pageAs("marcus", { destination: "/my-cards" });

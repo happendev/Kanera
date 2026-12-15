@@ -1,6 +1,6 @@
 import { A11yModule } from "@angular/cdk/a11y";
 import { NgTemplateOutlet } from "@angular/common";
-import { ChangeDetectionStrategy, Component, DestroyRef, type ElementRef, computed, inject, input, output, signal, viewChild } from "@angular/core";
+import { ChangeDetectionStrategy, Component, DestroyRef, type ElementRef, Injector, afterNextRender, computed, inject, input, output, signal, viewChild } from "@angular/core";
 import { ApiClient } from "../../core/api/api.client";
 import { AuthService } from "../../core/auth/auth.service";
 
@@ -292,6 +292,9 @@ const CONFETTI: readonly { x: number; y: number; r: number; color: string; dot?:
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [A11yModule, NgTemplateOutlet],
   templateUrl: "./welcome-scene.component.html",
+  // On the document, not the dialog: a click on the drawing or the backdrop moves focus to <body>,
+  // and Replay re-renders the scene under the focused button. Either way Escape must still close it.
+  host: { "(document:keydown.escape)": "dismiss()" },
   styleUrl: "./welcome-scene.component.scss",
 })
 export class WelcomeSceneComponent {
@@ -337,22 +340,38 @@ export class WelcomeSceneComponent {
   });
   protected readonly initial = computed(() => Array.from(this.firstName())[0]?.toUpperCase() ?? "");
 
-  protected readonly reducedMotion = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
+  private readonly motionQuery = typeof matchMedia === "function" ? matchMedia("(prefers-reduced-motion: reduce)") : null;
+  /** Live, not read once: the stylesheet follows the setting as it changes, so the controls must too. */
+  protected readonly reducedMotion = signal(this.motionQuery?.matches ?? false);
 
   /** Bumped by Replay; the template keys the scene on it so the CSS animations start over. */
   protected readonly run = signal(0);
   protected readonly runs = computed(() => [this.run()]);
   /** The last frame is up: Skip gives way to Get started. Reduced motion starts there. */
-  protected readonly finished = signal(this.reducedMotion);
+  protected readonly finished = signal(this.reducedMotion());
   /** A hidden tab pauses the scene, so someone who switches away doesn't miss the story. */
   protected readonly paused = signal(typeof document !== "undefined" && document.hidden);
   protected readonly leaving = signal(false);
   private readonly cta = viewChild<ElementRef<HTMLButtonElement>>("cta");
+  private readonly skip = viewChild<ElementRef<HTMLButtonElement>>("skip");
+  private readonly injector = inject(Injector);
 
   constructor() {
     const onVisibility = () => this.paused.set(document.hidden);
     document.addEventListener("visibilitychange", onVisibility);
-    inject(DestroyRef).onDestroy(() => document.removeEventListener("visibilitychange", onVisibility));
+    // Turning reduced motion off mid-scene restarts the animations, which hide Get started until
+    // the end. Without this, Skip (never rendered under reduced motion) would not come back and
+    // the person would have no way out for the rest of the scene. Turning it on jumps to the end.
+    const onMotion = (event: MediaQueryListEvent) => {
+      this.reducedMotion.set(event.matches);
+      if (event.matches) this.finished.set(true);
+      else this.replay();
+    };
+    this.motionQuery?.addEventListener("change", onMotion);
+    inject(DestroyRef).onDestroy(() => {
+      document.removeEventListener("visibilitychange", onVisibility);
+      this.motionQuery?.removeEventListener("change", onMotion);
+    });
   }
 
   protected onAnimationEnd(event: AnimationEvent): void {
@@ -368,6 +387,9 @@ export class WelcomeSceneComponent {
   protected replay(): void {
     this.finished.set(false);
     this.run.update((value) => value + 1);
+    // The scene re-renders under the focused Replay button; hand focus to Skip so keyboard and
+    // screen-reader users stay inside the dialog.
+    afterNextRender(() => this.skip()?.nativeElement.focus(), { injector: this.injector });
   }
 
   protected dismiss(): void {
@@ -381,6 +403,6 @@ export class WelcomeSceneComponent {
     setTimeout(() => {
       if (!preview) this.auth.updateUser((user) => ({ ...user, welcomePending: false }));
       this.closed.emit();
-    }, this.reducedMotion ? 0 : 320);
+    }, this.reducedMotion() ? 0 : 320);
   }
 }

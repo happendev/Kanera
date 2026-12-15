@@ -205,6 +205,14 @@ test("a new account's first sign-in plays the welcome once and remembers it on t
   await page.screenshot({ path: testInfo.outputPath("welcome-finished-phone.png") });
   await page.setViewportSize(contextDefaults.viewport);
 
+  // Replay re-renders the scene under the focused button; focus moves to Skip, not out of the dialog.
+  await welcome.getByRole("button", { name: "Replay" }).click();
+  await expect(welcome.getByRole("button", { name: "Skip intro" })).toBeFocused();
+  await page.evaluate(() => {
+    for (const animation of document.querySelector("k-welcome-scene")!.getAnimations({ subtree: true })) animation.finish();
+  });
+  await expect(getStarted).toBeVisible();
+
   await getStarted.click();
   await expect(welcome).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "How do you want to start?" })).toBeVisible();
@@ -238,6 +246,13 @@ test("with reduced motion the welcome opens on Get started and a click closes it
   await expect(welcome.getByRole("button", { name: "Skip intro" })).toHaveCount(0);
   await expect(welcome.getByRole("button", { name: "Replay" })).toHaveCount(0);
   await page.screenshot({ path: testInfo.outputPath("welcome-reduced-motion.png") });
+  // Turning reduced motion off mid-scene restarts the animations, which hide Get started until the
+  // end, so Skip must come back; turning it on again jumps to the last frame.
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await expect(welcome.getByRole("button", { name: "Skip intro" })).toBeVisible();
+  await expect(welcome.getByRole("button", { name: "Get started" })).toBeHidden();
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await expect(welcome.getByRole("button", { name: "Skip intro" })).toHaveCount(0);
   // A real pointer click: Playwright refuses it if anything else would receive it.
   await welcome.getByRole("button", { name: "Get started" }).click();
   await expect(welcome).toHaveCount(0);

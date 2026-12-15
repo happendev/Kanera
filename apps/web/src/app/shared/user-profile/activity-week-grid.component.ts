@@ -6,7 +6,8 @@ import { WEEKDAY_LABELS } from "../week-start";
 import { buildProfileActivityGrid } from "./profile-activity-grid";
 
 /**
- * A person's completed cards as a Monday-first week grid, with its Less/More legend.
+ * A person's completed cards as a Monday-first week grid, with its Less/More legend. The Saturday
+ * and Sunday rows show only when the visible weeks have weekend work (see `buildProfileActivityGrid`).
  *
  * Shared by the profile card and Team Cards' focused-person panel so a person's track record reads
  * the same wherever it appears. Cells are square and take their size from the host's width. By
@@ -20,10 +21,10 @@ import { buildProfileActivityGrid } from "./profile-activity-grid";
   imports: [TooltipDirective],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <div class="ag-grid" [style.--ag-weeks]="shownWeeks()">
+    <div class="ag-grid" [style.--ag-weeks]="shownWeeks()" [style.--ag-days]="days()">
       <div class="ag-days" aria-hidden="true">
         <span class="ag-month-spacer"></span>
-        @for (label of weekdayLabels; track $index) {
+        @for (label of dayLabels(); track $index) {
           <span>{{ label }}</span>
         }
       </div>
@@ -63,7 +64,7 @@ import { buildProfileActivityGrid } from "./profile-activity-grid";
           <div class="ag-weeks">
             @for (week of skeletonWeeks(); track week) {
               <div class="ag-week">
-                @for (day of weekdayLabels; track $index) {
+                @for (day of dayLabels(); track $index) {
                   <i class="ag-cell is-skeleton"></i>
                 }
               </div>
@@ -124,6 +125,13 @@ export class ActivityWeekGridComponent {
     const today = this.today();
     return counts && today ? buildProfileActivityGrid(counts, today, this.shownWeeks()) : null;
   });
+
+  /**
+   * Rows on screen. While loading the skeleton assumes the common case, an empty weekend, so most
+   * grids keep their height when the data lands.
+   */
+  protected readonly days = computed(() => this.grid()?.days ?? 5);
+  protected readonly dayLabels = computed(() => this.weekdayLabels.slice(0, this.days()));
 
   /** Completions in the weeks on screen; null while loading. */
   readonly shownTotal = computed(() => this.grid()?.total ?? null);

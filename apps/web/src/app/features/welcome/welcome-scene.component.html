@@ -1,7 +1,7 @@
 <div class="kw" [class.is-paused]="paused()" [class.is-leaving]="leaving()" role="dialog" aria-modal="true" aria-labelledby="kw-title"
-  cdkTrapFocus [cdkTrapFocusAutoCapture]="true" (keydown.escape)="dismiss()">
+  cdkTrapFocus [cdkTrapFocusAutoCapture]="true">
   @if (!finished()) {
-  <button type="button" class="kw-skip" (click)="dismiss()"><ng-container i18n="Button: skip the welcome animation shown at first sign-in">Skip intro</ng-container>&ngsp;<i class="ti ti-player-track-next" aria-hidden="true"></i></button>
+  <button #skip type="button" class="kw-skip" (click)="dismiss()"><ng-container i18n="Button: skip the welcome animation shown at first sign-in">Skip intro</ng-container>&ngsp;<i class="ti ti-player-track-next" aria-hidden="true"></i></button>
   }
 
   @for (play of runs(); track play) {
@@ -797,7 +797,7 @@
         <p class="kw-lede" i18n="Welcome animation: closing line">Everything is ready. Let’s get started.</p>
         <div class="kw-actions">
           <button #cta type="button" class="kw-cta" (click)="dismiss()" i18n="welcome action|Button that closes the welcome animation and opens Kanera">Get started</button>
-          @if (!reducedMotion) {
+          @if (!reducedMotion()) {
           <button type="button" class="kw-replay" (click)="replay()"><i class="ti ti-reload" aria-hidden="true"></i>&ngsp;<ng-container i18n="Button: play the welcome animation again">Replay</ng-container></button>
           }
         </div>

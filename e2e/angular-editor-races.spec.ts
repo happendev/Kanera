@@ -384,3 +384,51 @@ test("hiding the tab while a note save is in flight still applies the acknowledg
   await expect.poll(async () => ((await (await api.get(`/api/notes/${note.id}`)).json()) as { content: string }).content).toBe("Saved again after returning");
   await page.screenshot({ path: testInfo.outputPath("note-saved-after-hidden-tab.png") });
 });
+
+// The editor is a deferred chunk, so the first edit in a session can wait on its download. Until it
+// arrives, focus sits in a read-only stand-in showing the text: early typing once landed on the
+// card panel, where single keys are card shortcuts ("e" edits the title, "s" watches the card).
+// If the download fails, the stand-in says so and offers Cancel, which otherwise lives in the editor.
+test("the description holds focus while its editor downloads and offers Cancel if the download fails", async ({ page, signIn, apiAs, uniqueName }, testInfo) => {
+  const api = await apiAs("amelia");
+  const fixture = await setup(api, uniqueName("Editor download"));
+  const release = gate();
+  let failDownload = false;
+  // Routing disables the HTTP cache, so every load of the editor's chunk comes through here.
+  await page.route("**/chunk-*.js", async (route) => {
+    const response = await route.fetch();
+    const body = await response.text();
+    if (!body.includes(".de-shell")) return route.fulfill({ response, body });
+    if (failDownload) return route.abort();
+    await release.promise;
+    return route.fulfill({ response, body });
+  });
+  const watchWrites: string[] = [];
+  page.on("request", (request) => {
+    if (request.url().includes(`/cards/${fixture.cardId}/watch`)) watchWrites.push(request.method());
+  });
+  await signIn(page, "amelia");
+  let detail = await openFixture(page, fixture);
+  await detail.locator(".description-viewer-wrap").click();
+  const standIn = detail.locator("k-editor-pending textarea");
+  await expect(standIn).toBeFocused();
+  await page.keyboard.press("e");
+  await page.keyboard.press("s");
+  await expect(detail.locator("input.title-input")).toHaveCount(0);
+  await page.screenshot({ path: testInfo.outputPath("editor-downloading.png") });
+  release.release();
+  await expect(detail.locator("k-description-editor .tiptap")).toBeFocused();
+  await expect(standIn).toHaveCount(0);
+  expect(watchWrites).toEqual([]);
+
+  // A fresh page has no editor module yet; this time its download fails.
+  failDownload = true;
+  detail = await openFixture(page, fixture);
+  await detail.locator(".description-viewer-wrap").click();
+  const failed = detail.locator("k-editor-pending");
+  await expect(failed.getByRole("alert")).toContainText("Couldn't load the editor");
+  await page.screenshot({ path: testInfo.outputPath("editor-download-failed.png") });
+  await failed.getByRole("button", { name: "Cancel" }).click();
+  await expect(failed).toHaveCount(0);
+  await expect(detail.locator(".description-viewer-wrap")).toBeVisible();
+});
