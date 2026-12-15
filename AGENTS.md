@@ -27,7 +27,7 @@ realtime delivery, notification suppression, automation side effects, coalescing
   board memberships. Organisation owners and admins also have an explicit access override.
 - Email is globally unique. Users can join multiple organisations via `client_members`.
   Keep `users.clientId` as the original storage/media anchor. `activeClientId` selects the default organisation.
-- Onboard when `me.hasWorkspace === false`. Use `users.locale` for web, email and push.
+- Use `users.locale` for web, email and push.
 - Billing, plans and tier limits apply only with `KANERA_DEPLOYMENT_MODE=hosted`.
   Check which deployment modes your change affects.
 
@@ -49,8 +49,12 @@ realtime delivery, notification suppression, automation side effects, coalescing
 
 ## Verification
 
-- Run `pnpm lint` and focused tests. Fix errors, minimise warnings and remove unused code
-  and dependencies flagged by Knip. Report commands, failures and skipped checks.
+- Before claiming completion, run the full root `pnpm lint` and all affected tests on the
+  final changes. Fix failures caused by the work and rerun affected checks after edits.
+  Minimise warnings and remove unused code and dependencies flagged by Knip.
+- Choose tests by behaviour. Search across unit, integration and E2E suites for consumers
+  of changed defaults, fields, UI labels and shared fixtures. Include unchanged specs that
+  rely on the old behaviour.
 - Prefer E2E for features and require it for realtime changes. Only E2E exercises real
   cross-process Valkey delivery. Report the reproduction command and `e2e/artifacts/` path.
 - Add isolated tests only for concrete failures E2E cannot reliably catch. Before removing
@@ -58,14 +62,8 @@ realtime delivery, notification suppression, automation side effects, coalescing
 - Run `pnpm test:mutation <api|web|mcp|cli|sdk> <files>` on changed code.
   For API routes add `--integration --tests <itest>`. See [mutation testing](docs/mutation-testing.md).
 
-Use bare spec filenames for web tests. Never pass `*.itest.ts` to `pnpm test:api`.
-Only the integration runner starts test Postgres.
-
-```bash
-pnpm test:api:integration -- apps/api/src/modules/cards/routes.itest.ts
-pnpm --filter @kanera/web test -- card-actions-menu.popover.spec.ts
-pnpm test:e2e
-```
+Use bare spec filenames for web tests. Never pass `*.itest.ts` to `pnpm test:api`. Use
+`pnpm test:api:integration`. Only the integration runner starts test Postgres.
 
 ### Visible changes
 
@@ -74,14 +72,7 @@ screenshots. Restore toggles and delete test data you created.
 
 - Check for running servers first. Start missing services with `pnpm dev:db` and `pnpm dev`
   (API 3000, worker, web 4200). For MCP, CLI or SDK writes run `pnpm dev:public-api`
-  (3001) and ensure the worker is running for user-scoped realtime.
-- Sign in at `/login` as a seed user such as `priya@kanera.test` (Development Team admin).
+  (3001) and ensure the worker is running for user-scoped realtime. Stop running servers when done.
+- Sign in at `/login` as a seed user with the required permissions.
   Find `DEV_SEED_SHARED_PASSWORD` in `apps/api/src/scripts/seed-data.ts`.
   Local API `POST /auth/login` returns an `accessToken` for setup and cleanup.
-
-## Assigned Kanera cards
-
-When asked to carry out a specific card, follow the connector instructions for the run,
-active list, progress updates and outcome comment. Open the comment in plain language for
-non-developers. Move the card according to the board's workflow and actual outcome.
-If the destination is unclear, leave it in place and ask. Never infer it from list name or position alone.
