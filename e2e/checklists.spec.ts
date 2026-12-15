@@ -326,3 +326,56 @@ test("sub-items tick inline and items reorder from the keyboard, live for other 
   await expect(labels).toHaveText(["Write notes", "Tag build", "Announce"]);
   await expect(viewerBlock.locator(".checklist-items > .checklist-item .checklist-item-label")).toHaveText(["Write notes", "Tag build", "Announce"]);
 });
+
+// Once any item has a date or assignee, every row keeps those columns and an empty slot shows its
+// add button on hover. The hiding rule once out-ranked the hover rule, so the buttons could be
+// hovered (their tooltips appeared) but never seen. Opacity, because Playwright counts an
+// opacity: 0 element as visible.
+test("in a checklist with date and assignee columns, hovering an empty row shows its add buttons", async ({ testWorkspace, page, signIn, apiAs, uniqueName }, testInfo) => {
+  const title = uniqueName("E2E checklist columns");
+  await signIn(page, "amelia");
+  const api = await apiAs("amelia");
+  const amelia = (await (await api.get("/api/me")).json()) as { id: string };
+  const created = await api.post(`/api/boards/${testWorkspace.boardId}/lists/${testWorkspace.lists.get("Backlog")}/cards`, { data: { title } });
+  expect(created.ok(), await created.text()).toBe(true);
+  const cardId = ((await created.json()) as { id: string }).id;
+  const checklist = await api.post(`/api/cards/${cardId}/checklists`, {
+    data: {
+      title: "Launch",
+      items: [
+        { text: "Book venue", assigneeId: amelia.id, dueDateLocalDate: "2030-01-15" },
+        { text: "Send invites" },
+        { text: "Prepare the rollback note for the database migration", dueDateLocalDate: "2030-01-16", subChecklists: [{ title: "Steps", items: [{ text: "Draft" }] }] },
+      ],
+    },
+  });
+  expect(checklist.ok(), await checklist.text()).toBe(true);
+  const checklistId = ((await checklist.json()) as { id: string }).id;
+
+  await openBoard(page, testWorkspace.boardName);
+  const block = (await openCard(page, title)).locator(`.checklist-block[data-checklist-id="${checklistId}"]`);
+  await expect(block.locator(".checklist-items")).toHaveClass(/has-due-column/);
+  await expect(block.locator(".checklist-items")).toHaveClass(/has-assignee-column/);
+  const empty = itemRow(block, "Send invites");
+  const addDate = empty.getByRole("button", { name: "Add checklist item due date" });
+  const assign = empty.getByRole("button", { name: "Assign checklist item" });
+  await expect(addDate).toHaveCSS("opacity", "0");
+  await expect(assign).toHaveCSS("opacity", "0");
+
+  await empty.hover();
+  await expect(addDate).toHaveCSS("opacity", "1");
+  await expect(assign).toHaveCSS("opacity", "1");
+  // The date column keeps its width while the row is hovered, so nothing in the row shifts.
+  await expect(empty.locator(".checklist-duedate-wrap")).toHaveCSS("width", "96px");
+  await page.screenshot({ path: testInfo.outputPath("checklist-columns-hover.png") });
+
+  // Phones leave empty date and assignee actions to the item drawer. The slots once stayed
+  // invisible but tappable, and a dated item with sub-items kept a couple of letters of title.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(empty.locator(".checklist-duedate-wrap")).toHaveCSS("pointer-events", "none");
+  await expect(empty.locator(".checklist-assignee-wrap")).toHaveCSS("pointer-events", "none");
+  const crowded = itemRow(block, "Prepare the rollback note").locator(".checklist-item-text");
+  await crowded.scrollIntoViewIfNeeded();
+  expect((await crowded.boundingBox())!.width).toBeGreaterThan(200);
+  await page.screenshot({ path: testInfo.outputPath("checklist-columns-phone.png") });
+});

@@ -2236,9 +2236,20 @@ body.is-checklist-item-dragging & .checklist-items:not(:has(.checklist-item)) {
   transition: opacity var(--motion-fast);
 }
 
-.checklist-items.has-due-column .checklist-item:is(:hover, :focus-within) .checklist-item-due-add,
-.checklist-items.has-assignee-column .checklist-item:is(:hover, :focus-within) .checklist-item-assign {
+// Names the empty wrapper too: the hiding rule above has more classes than a bare
+// `.checklist-item:hover .checklist-item-assign`, which therefore never applied, so an empty slot in
+// a checklist with a date or assignee column could be hovered (tooltip and all) but never seen.
+.checklist-items.has-due-column .checklist-item:is(:hover, :focus-within) .checklist-duedate-wrap.is-empty .checklist-item-due-add,
+.checklist-items.has-assignee-column .checklist-item:is(:hover, :focus-within) .checklist-assignee-wrap.is-empty .checklist-item-assign {
   opacity: 1;
+}
+
+// The row's hover reveal (in .checklist-item) narrows any empty date slot to 26px and out-ranks the
+// column width above, so hovering an undated row in a dated checklist shifted its title and button.
+// Restated here so the column keeps its width while the row is hovered or focused.
+.checklist-items.has-due-column .checklist-item:is(:hover, :focus-within) .checklist-duedate-wrap.is-empty {
+  flex-basis: var(--cl-due-w);
+  width: var(--cl-due-w);
 }
 
 .checklist-item-assign {
@@ -2348,10 +2359,22 @@ body.is-checklist-item-dragging & .checklist-items:not(:has(.checklist-item)) {
   // title wraps to at most two lines instead and only those rows grow. The item drawer still holds
   // the larger editing controls.
   .checklist-item {
+    flex-wrap: wrap;
     height: auto;
     min-height: 44px;
     max-height: none;
     padding-block: 0;
+  }
+
+  // A row's metadata (sub-items, date chip, avatar, menu) can need most of a 390px phone, which once
+  // left a dated item with sub-items two letters of title. Below 9em of title the actions drop to a
+  // right-aligned second line instead; rows with room keep one line.
+  .checklist-item-text {
+    flex: 1 1 9em;
+  }
+
+  .checklist-item-actions {
+    margin-inline-start: auto;
   }
 
   // The button is the full row height (the 44px target) and centres the clamped label inside it.
@@ -2396,9 +2419,25 @@ body.is-checklist-item-dragging & .checklist-items:not(:has(.checklist-item)) {
     width: 32px;
   }
 
-  .checklist-assignee-wrap:not(.is-empty) {
+  .checklist-assignee-wrap:not(.is-empty),
+  .checklist-items.has-assignee-column .checklist-assignee-wrap:not(.is-empty) {
     flex-basis: 32px;
     width: 32px;
+  }
+
+  // Empty date and assignee slots live in the item drawer here (see below), including in a
+  // checklist whose columns keep them on desktop. There the column rules re-enable pointer events
+  // on a slot whose button is invisible, so a tap beside an item opened a picker nobody could see,
+  // and the reserved widths left a dated item with a sub-item toggle a couple of letters of title.
+  // Specificity matches the column rules, so these must stay after them in the file.
+  .checklist-items.has-due-column .checklist-duedate-wrap.is-empty:not(.is-open),
+  .checklist-items.has-assignee-column .checklist-assignee-wrap.is-empty:not(.is-open),
+  .checklist-items.has-due-column .checklist-item:is(:hover, :focus-within) .checklist-duedate-wrap.is-empty:not(.is-open) {
+    flex-basis: 0;
+    width: 0;
+    opacity: 0;
+    overflow: hidden;
+    pointer-events: none;
   }
 
   // Phones and touch devices have no reliable hover affordance, so keep the compact item menu
