@@ -392,7 +392,12 @@ export class WorkDoneViewComponent {
       if (listFilterIds.size && !listFilterIds.has(event.card.listId)) return false;
       if (memberIds.length) {
         const actorId = actorUserIdFor(event);
-        if (!actorId || !memberFilterIds.has(actorId)) return false;
+        // Nobody did this by hand (typically a "move to Done" automation): the server credits the
+        // card's assignees for it, so keep it for them or the rows would fall short of the strip.
+        const credited = actorId
+          ? memberFilterIds.has(actorId)
+          : event.type === "completed" && !event.agentName && event.card.assigneeIds.some((id) => memberFilterIds.has(id));
+        if (!credited) return false;
       }
       if (fieldsById) {
         const valuesByCard = new Map([[event.card.id, new Map(event.card.customFieldValues.map((v) => [v.fieldId, v]))]]);
@@ -811,7 +816,6 @@ export class WorkDoneViewComponent {
    * `/summary/query` for the global POST.
    */
   private request(opts: { summary?: boolean; range?: { from: Date; to: Date } } = {}): { url: string; body?: object } | null {
-    const today = startOfLocalDay(new Date());
     const stripEnd = this.stripEnd();
     const rangeFrom = opts.range?.from ?? (opts.summary ? addDays(stripEnd, -(STRIP_WINDOW_DAYS - 1)) : this.from());
     const rangeTo = opts.range?.to ?? (opts.summary ? stripEnd : this.to());

@@ -214,6 +214,12 @@ export class UserProfilePopoverComponent implements OnInit, AfterViewInit {
     };
   });
 
+  /**
+   * The Done tile's window, from the server once it answers. The loading fallback redeclares
+   * USER_PROFILE_COMPLETED_DAYS (Home's 28-day window, packages/shared/src/dto/user-profiles.ts):
+   * the web bundle only takes types from `@kanera/shared/dto`, whose runtime entry pulls in zod.
+   */
+  readonly completedDays = computed(() => this.profile()?.stats?.completedDays ?? 28);
   readonly weeks = computed(() => Math.max(1, Math.floor((this.profile()?.activity.days ?? SKELETON_WEEKS * 7) / 7)));
 
   readonly activityCounts = computed(() => {

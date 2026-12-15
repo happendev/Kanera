@@ -718,4 +718,24 @@ void test("work-done summary narrows by list and label like the timeline it sits
   assert.equal((await summary(`&actorIds=${owner.id}`))[0]!.moved, 2);
   // ...while filtering to anyone else empties it.
   assert.deepEqual(await summary(`&actorIds=${crypto.randomUUID()}`), []);
+
+  // A "move to Done" automation completes the card with no actor. Filtered to a person, the strip
+  // credits it to the card's assignee, as Home and the profile card do, and to nobody else.
+  await db.insert(cardAssignees).values({ cardId: labelled.id, userId: owner.id });
+  await db.insert(activityEvents).values({
+    boardId: board.id,
+    workspaceId: workspace.id,
+    actorId: null,
+    actorKind: "system",
+    entityType: "card",
+    entityId: labelled.id,
+    action: "completed",
+    payload: {},
+    createdAt: at,
+    updatedAt: at,
+  });
+  const completedFor = async (extra: string) =>
+    ((await summary(extra)) as { completed?: number }[])[0]?.completed ?? 0;
+  assert.equal(await completedFor(`&actorIds=${owner.id}`), 1);
+  assert.equal(await completedFor(`&actorIds=${crypto.randomUUID()}`), 0);
 });
