@@ -58,8 +58,9 @@ single shard) to randomise the order; it prints a seed, and `--shuffle <seed>` r
 Playwright's native `--shard=1/3` remains available for count-based partitioning; do not combine it
 with `KANERA_E2E_SHARD`, which would shard an already restricted file set and omit tests.
 
-All shards finish even if one fails, and upload separate `e2e-results-<index>-of-3` artifacts with
-failure traces and screenshots, service logs, reports and the command/environment in `REPRODUCE.txt`.
+All shards finish even if one fails. A failed shard uploads an `e2e-results-<index>-of-3` artifact
+for two days with the HTML report and its attached failure traces and screenshots, JSON results,
+service logs and the command/environment in `REPRODUCE.txt`.
 The existing `e2e` CI check passes only when every shard passes, so branch protection can continue
 requiring that check. Sharding repeats stack setup on each runner, trading more runner minutes
 for a shorter wait; it does not skip tests or retry failures.
