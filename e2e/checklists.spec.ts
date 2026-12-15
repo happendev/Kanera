@@ -419,3 +419,34 @@ test("browser back closes only the checklist item drawer and leaves the card ope
   await page.goBack();
   await expect(detail).toBeHidden();
 });
+
+test("adding a checklist names it Checklist and puts the caret in its first item", async ({ testWorkspace, page, signIn, apiAs, uniqueName }, testInfo) => {
+  const title = uniqueName("E2E checklist quick add");
+  await signIn(page, "amelia");
+  const api = await apiAs("amelia");
+  const created = await api.post(`/api/boards/${testWorkspace.boardId}/lists/${testWorkspace.lists.get("Backlog")}/cards`, { data: { title } });
+  expect(created.ok(), await created.text()).toBe(true);
+
+  await openBoard(page, testWorkspace.boardName);
+  const detail = await openCard(page, title);
+  await detail.locator(".checklist-actions").getByRole("button", { name: "Add checklist", exact: true }).click();
+
+  const checklist = detail.locator(".checklist-block").filter({ has: page.locator(".checklist-title", { hasText: /^\s*Checklist\s*$/ }) });
+  await expect(checklist).toHaveCount(1);
+  const firstItem = checklist.getByPlaceholder("Add an item…");
+  await expect(firstItem).toBeFocused();
+  await page.keyboard.type("Ship it");
+  await page.keyboard.press("Enter");
+  await expect(checklist.locator(".checklist-item-text").filter({ hasText: "Ship it" })).toBeVisible();
+  await expect(firstItem).toBeFocused();
+  await page.screenshot({ path: testInfo.outputPath("checklist-quick-add.png") });
+
+  // A sub-checklist added from the item drawer behaves the same way.
+  await checklist.locator(".checklist-item-text").filter({ hasText: "Ship it" }).click();
+  const panel = page.locator(".checklist-item-panel");
+  await expect(panel).toBeVisible();
+  await panel.getByRole("button", { name: "Add checklist", exact: true }).click();
+  const subChecklist = panel.locator(".checklist-block").filter({ has: page.locator(".checklist-title", { hasText: /^\s*Checklist\s*$/ }) });
+  await expect(subChecklist).toHaveCount(1);
+  await expect(subChecklist.getByPlaceholder("Add an item…")).toBeFocused();
+});

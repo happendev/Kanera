@@ -263,8 +263,6 @@ export class CardDetailComponent {
   readonly checklistItemDescriptionEditor = viewChild<DescriptionEditorComponent>("checklistItemDescriptionEditor");
   readonly descViewerInner = computed(() => this.descriptionSection()?.descViewerInner());
   readonly addItemInput = computed(() => this.checklistsSection()?.addItemInput());
-  private readonly subChecklistInput = viewChild<ElementRef<HTMLInputElement>>("addChecklistInput");
-  readonly addChecklistInput = computed(() => this.subChecklistInput() ?? this.checklistsSection()?.addChecklistInput());
   readonly checklistTitleInput = computed(() => this.checklistsSection()?.checklistTitleInput());
   readonly checklistItemInput = computed(() => this.checklistsSection()?.checklistItemInput());
   readonly checklistItemPanelTitleInput = viewChild<ElementRef<HTMLInputElement>>("checklistItemPanelTitleInput");
@@ -611,8 +609,6 @@ export class CardDetailComponent {
     afterRenderEffect(() => {
       // Focus add-item input when a checklist's add-item form opens
       if (this.checklistsService.addingItemChecklistId()) this.addItemInput()?.nativeElement.focus();
-      // Focus add-checklist input when the add-checklist form opens
-      if (this.checklistsService.addingChecklist()) this.addChecklistInput()?.nativeElement.focus();
       if (this.checklistsService.editingChecklistId()) this.checklistTitleInput()?.nativeElement.focus();
       if (this.checklistsService.editingItemId()) {
         // Renaming from the drawer leaves the row underneath in edit mode too, so both title inputs

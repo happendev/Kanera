@@ -9643,6 +9643,7 @@
     "description": "Board export spreadsheet column, checklist items done out of total",
     "x-files": [
       "src/app/features/board/board-export.util.ts",
+      "src/app/features/board/card-detail-checklists.service.ts",
       "src/app/features/board/table-view/table-columns.util.ts",
       "src/app/features/board/work-done-view/work-done-grouping.ts",
       "src/app/features/completed-cards/completed-cards-panel.component.ts",
@@ -12702,23 +12703,9 @@
       "src/app/features/board/card-detail-checklists.component.html"
     ]
   },
-  "7594720067985791034": "Checklist title…",
-  "@7594720067985791034": {
-    "x-files": [
-      "src/app/features/board/card-detail-checklists.component.html",
-      "src/app/features/board/card-detail.component.html"
-    ]
-  },
   "7791426209832144175": "Add checklist",
   "@7791426209832144175": {
-    "description": "Button: create the checklist",
-    "x-files": [
-      "src/app/features/board/card-detail-checklists.component.html",
-      "src/app/features/board/card-detail.component.html"
-    ]
-  },
-  "4788237682948863446": "Cancel new checklist",
-  "@4788237682948863446": {
+    "description": "Button: start a new checklist",
     "x-files": [
       "src/app/features/board/card-detail-checklists.component.html",
       "src/app/features/board/card-detail.component.html"

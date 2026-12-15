@@ -20,6 +20,7 @@ All notable changes to Kanera are documented here.
 
 ### Changed
 
+- **Add a checklist in one click:** **Add checklist**, on a card or in a checklist item's details, now creates a checklist called "Checklist" straight away and puts the cursor in its first item, instead of asking for a title first. Click the title to rename it.
 - **The SDK and CLI are now Apache 2.0:** `@kanera/sdk` (was MIT) and `@kanera/cli` (was ELv2), including the MCP code bundled into the CLI. The server and web app stay ELv2.
 - **New look for people without a profile photo:** their generated avatar is now Kanera's own design, with brand-gradient colours, card-shaped characters and the odd smile. Everyone keeps a stable avatar of their own, and colours adjust to read well in every theme.
 - **Faster everyday work:** cards open sooner, because the text editor now loads in the background after the card appears; live board updates, notification badges, link previews, My Day, moving a whole list of cards and imports now need fewer database queries and requests. Notification badges load in one request and fall back to loading each count separately if that fails. MCP `work.my_day` is answered in one request instead of seven or eight. New database indexes speed up common lookups, and expired-data cleanup deletes in small batches.

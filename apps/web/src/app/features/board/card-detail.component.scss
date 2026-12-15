@@ -1319,7 +1319,6 @@
 
 .checklist-head,
 .checklist-item,
-.checklist-add,
 .checklist-add-item {
   display: flex;
   align-items: center;
@@ -1557,7 +1556,6 @@
 
 .checklist-title-input,
 .checklist-item-input,
-.checklist-add input,
 .checklist-add-item input {
   flex: 1;
   min-width: 0;
@@ -2464,7 +2462,6 @@ body.is-checklist-item-dragging & .checklist-items:not(:has(.checklist-item)) {
   text-decoration-thickness: 1px;
 }
 
-.checklist-add,
 .checklist-add-item {
   margin-top: 2px;
 }
