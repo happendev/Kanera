@@ -69,6 +69,7 @@ export interface TableRunGroup {
   icon: string | null;
   color: string | null;
   avatarUrl: string | null;
+  avatarUserId: string | null;
   cards: AnyCard[];
   /** Every card in the group, including rows withheld by collapse or incremental rendering. */
   cardIds: string[];

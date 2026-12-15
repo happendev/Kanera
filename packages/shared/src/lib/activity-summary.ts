@@ -264,8 +264,12 @@ export function summariseActivityChange(
         case "updated": {
           const title = payload["title"];
           const description = payload["description"];
-          if (typeof title === "string") return { icon: "ti ti-pencil", text: m.renamedTo(title) };
-          if (description !== undefined) return { icon: "ti ti-pencil", text: m.editedDescription };
+          // A single update may set the title and the description together (agents often do);
+          // name both so the description edit is not hidden behind the rename.
+          const edits: string[] = [];
+          if (typeof title === "string") edits.push(m.renamedTo(title));
+          if (description !== undefined) edits.push(m.editedDescription);
+          if (edits.length) return { icon: "ti ti-pencil", text: m.list(edits) };
           // A Timeline drag moves both ends at once; one line reads better than two.
           if (payload["dueDateLocalDate"] !== undefined && payload["startDateLocalDate"] !== undefined) return { icon: "ti ti-calendar", text: m.rescheduled };
           if (payload["dueDateLocalDate"] !== undefined) return { icon: "ti ti-calendar", text: payload["dueDateLocalDate"] ? m.updatedDueDate : m.removedDueDate };

@@ -130,7 +130,7 @@ const SEARCH_DEBOUNCE_MS = 200;
                      would nest a control inside the link. -->
                 <span class="cr-assignees">
                   @for (assignee of relation.card.assignees.slice(0, 3); track assignee.userId) {
-                  <k-avatar class="cr-avatar" [url]="assignee.avatarUrl" [name]="assignee.displayName" [size]="22" />
+                  <k-avatar class="cr-avatar" [url]="assignee.avatarUrl" [name]="assignee.displayName" [size]="22" [userId]="assignee.userId" />
                   }
                   @if (relation.card.assignees.length > 3) {
                   <span class="cr-avatar cr-avatar-overflow" [kTooltip]="overflowNames(relation.card.assignees)">+{{ relation.card.assignees.length - 3 }}</span>

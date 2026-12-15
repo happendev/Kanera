@@ -228,6 +228,22 @@ test("a new account's first sign-in plays the welcome once and remembers it on t
   }
 });
 
+// Reduced motion opens on the last frame. The faded-out intro line and captions rest over Get
+// started there, and once took every click meant for it, leaving the person stuck.
+test("with reduced motion the welcome opens on Get started and a click closes it", async ({ page, signUp, uniqueName }, testInfo) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await signUp(page, uniqueName("Ival E2E welcome"), { keepWelcome: true });
+  const welcome = page.locator("k-welcome-scene");
+  await expect(welcome.getByRole("dialog", { name: "Welcome to Kanera, Ival" })).toBeVisible();
+  await expect(welcome.getByRole("button", { name: "Skip intro" })).toHaveCount(0);
+  await expect(welcome.getByRole("button", { name: "Replay" })).toHaveCount(0);
+  await page.screenshot({ path: testInfo.outputPath("welcome-reduced-motion.png") });
+  // A real pointer click: Playwright refuses it if anything else would receive it.
+  await welcome.getByRole("button", { name: "Get started" }).click();
+  await expect(welcome).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "How do you want to start?" })).toBeVisible();
+});
+
 // Exercise the checklist from a real signup, including its initial onboarding state.
 test("the getting started checklist ticks steps from real work and keeps hide and remove on the account", async ({ page, signUp, uniqueName }) => {
   const boardName = uniqueName("E2E Checklist board");
