@@ -36,6 +36,7 @@ export class GeneralSettingsService implements OnDestroy {
   readonly boardList = this.ctx.boardList;
   readonly boardLinkingEnabledDraft = this.ctx.boardLinkingEnabledDraft;
   readonly notesEnabledDraft = this.ctx.notesEnabledDraft;
+  readonly autoQueueEnabledDraft = this.ctx.autoQueueEnabledDraft;
   readonly generalSettingsError = this.ctx.generalSettingsError;
   readonly completedCardsActiveDaysDraft = this.ctx.completedCardsActiveDaysDraft;
   readonly inactiveCardsDaysDraft = this.ctx.inactiveCardsDaysDraft;
@@ -52,6 +53,8 @@ export class GeneralSettingsService implements OnDestroy {
   readonly boardLinkingError = signal<string | null>(null);
   readonly notesSaving = signal(false);
   readonly notesError = signal<string | null>(null);
+  readonly autoQueueSaving = signal(false);
+  readonly autoQueueError = signal<string | null>(null);
   readonly generalSettingsSaving = signal(false);
   readonly featureError = signal<string | null>(null);
   /** Every zone the browser knows, ordered by UTC offset and always including the saved one. */
@@ -92,6 +95,7 @@ export class GeneralSettingsService implements OnDestroy {
     timeZone?: string;
     boardLinkingEnabled?: boolean;
     notesEnabled?: boolean;
+    autoQueueEnabled?: boolean;
     dependenciesEnabled?: boolean;
     timelineEnabled?: boolean;
     inProgressEnabled?: boolean;
@@ -287,6 +291,31 @@ export class GeneralSettingsService implements OnDestroy {
       this.notesError.set($localize`Notes could not be updated.`);
     } finally {
       this.notesSaving.set(false);
+    }
+  }
+
+  async updateAutoQueueEnabled(enabled: boolean, control?: HTMLInputElement): Promise<void> {
+    const workspace = this.workspace();
+    if (!workspace || this.autoQueueSaving()) return;
+    const previous = workspace.autoQueueEnabled !== false;
+    const restorePrevious = () => {
+      this.autoQueueEnabledDraft.set(previous);
+      if (control) control.checked = previous;
+    };
+    if (previous === enabled) {
+      restorePrevious();
+      return;
+    }
+    this.autoQueueEnabledDraft.set(enabled);
+    this.autoQueueSaving.set(true);
+    this.autoQueueError.set(null);
+    try {
+      await this.patchWorkspace({ autoQueueEnabled: enabled });
+    } catch {
+      restorePrevious();
+      this.autoQueueError.set($localize`Auto-queue could not be updated.`);
+    } finally {
+      this.autoQueueSaving.set(false);
     }
   }
 

@@ -1,3 +1,4 @@
+import { autoQueueCards } from "../../lib/auto-queue.js";
 import type { dto } from "@kanera/shared";
 import { SERVER_EVENTS } from "@kanera/shared/events";
 import { ACTIVITY_ACTION, cards, type ActivityEvent } from "@kanera/shared/schema";
@@ -218,5 +219,9 @@ export async function emitUpdatedCard(
     ? mergeLinkFanout(linkFanout, await linkNeighbours(workspaceId, "card", id))
     : linkFanout);
   if (renamed) await emitRelationNeighboursChanged([id]);
+  // A new or changed due date places the card in its assignees' Up next (lib/auto-queue.ts).
+  if (card.dueDateLocalDate && card.dueDateLocalDate !== current.dueDateLocalDate) {
+    await autoQueueCards({ cardIds: [id], actorId: auth.sub });
+  }
   return wireCard;
 }

@@ -239,3 +239,35 @@ export async function markPriorityQueueSeen(targetUserId: string, changedAt: Dat
     .returning({ targetUserId: cardPriorityReceipts.targetUserId });
   return updated.length > 0;
 }
+
+export type QueueEntry = { id: string; cardId: string; position: string };
+
+/**
+ * Serialise all writes to one user's queue.
+ *
+ * Row locks alone cannot do this: `lockedQueue`'s FOR UPDATE locks nothing when the queue is empty,
+ * so two concurrent first adds would both interpolate against an empty list and race the unique
+ * index. A transaction-scoped advisory lock keyed on the target closes that gap; taking it first in
+ * *every* write transaction also gives them one uniform lock order, so a create and a move on the
+ * same queue can never deadlock on each other's row locks.
+ */
+export async function lockQueueForWrite(targetUserId: string, tx: Tx): Promise<void> {
+  await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`card_priority:${targetUserId}`}, 0))`);
+}
+
+/**
+ * The whole queue, locked and in canonical order — unfiltered by lifecycle or visibility.
+ *
+ * Anchor interpolation runs against this after anchor eligibility is checked against the live set.
+ * Filtering it to the actor's visible subset is exactly where `positionForGlobalWorkLaneInsert`
+ * would mislead: a manager who sees
+ * 1, 2, 5 and drops "after 2" must not silently reorder the invisible 3 and 4.
+ */
+export async function lockedQueue(targetUserId: string, tx: Tx): Promise<QueueEntry[]> {
+  return tx
+    .select({ id: cardPriorities.id, cardId: cardPriorities.cardId, position: cardPriorities.position })
+    .from(cardPriorities)
+    .where(eq(cardPriorities.targetUserId, targetUserId))
+    .for("update")
+    .orderBy(asc(cardPriorities.position), asc(cardPriorities.cardId));
+}

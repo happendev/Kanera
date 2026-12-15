@@ -65,6 +65,8 @@ export interface Workspace {
   dependenciesEnabled?: boolean;
   timelineEnabled?: boolean;
   inProgressEnabled?: boolean;
+  /** Auto-queue (on by default): due dates add this workspace's cards to assignees' Up next and move them up on the due day. */
+  autoQueueEnabled?: boolean;
   createdAt: Timestamp;
   updatedAt: Timestamp;
 }

@@ -1,3 +1,4 @@
+import { autoQueueCards } from "../../lib/auto-queue.js";
 import type { dto } from "@kanera/shared";
 import { SERVER_EVENTS } from "@kanera/shared/events";
 import { ACTIVITY_ACTION, cardAssignees, cardLabelAssignments, cardLabels, cards, users, type ActivityEvent } from "@kanera/shared/schema";
@@ -160,6 +161,11 @@ export async function emitBulkCardDueDates(
     await emitCardActivityFeedItem(boardId, card.id, activity);
     await emitToBoard(boardId, SERVER_EVENTS.CARD_UPDATED, { boardId, card: toWireCard(card, opts.media) });
   }
+  // Newly dated cards join their assignees' Up next (lib/auto-queue.ts).
+  await autoQueueCards({
+    cardIds: updates.filter(({ previous, card }) => card.dueDateLocalDate && card.dueDateLocalDate !== previous.dueDateLocalDate).map(({ card }) => card.id),
+    actorId: auth.sub,
+  });
 }
 
 /** Adds or removes workspace labels on the given active cards; unchanged cards are skipped. */

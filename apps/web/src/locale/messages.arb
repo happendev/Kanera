@@ -13745,7 +13745,8 @@
       "src/app/features/priorities/my-priorities-panel.component.html",
       "src/app/features/priorities/my-priorities-panel.component.ts",
       "src/app/features/priorities/up-next-scene.component.html",
-      "src/app/features/shell/app-shell.component.ts"
+      "src/app/features/shell/app-shell.component.ts",
+      "src/app/features/workspace-settings/general/general.page.html"
     ]
   },
   "8963212795250670706": "Has attachments",
@@ -28881,6 +28882,12 @@
       "src/app/features/workspace-settings/general/general-settings.service.ts"
     ]
   },
+  "4756257053754343978": "Auto-queue could not be updated.",
+  "@4756257053754343978": {
+    "x-files": [
+      "src/app/features/workspace-settings/general/general-settings.service.ts"
+    ]
+  },
   "4160511060704436476": "The setting could not be updated.",
   "@4160511060704436476": {
     "description": "Error under the workspace planning feature switches",
@@ -29101,6 +29108,24 @@
   },
   "811592334969623210": "Show Notes in this workspace and on its boards. Turning it off hides existing notes without deleting them.",
   "@811592334969623210": {
+    "x-files": [
+      "src/app/features/workspace-settings/general/general.page.html"
+    ]
+  },
+  "2063487489798685801": "Learn more about auto-queue",
+  "@2063487489798685801": {
+    "x-files": [
+      "src/app/features/workspace-settings/general/general.page.html"
+    ]
+  },
+  "6217030444675498160": "Auto-queue by due date",
+  "@6217030444675498160": {
+    "x-files": [
+      "src/app/features/workspace-settings/general/general.page.html"
+    ]
+  },
+  "6830695975016313596": "When a card gets a due date, add it to each assignee's Up next in due-date order. On the day it's due, move it up. It never moves above cards that are in progress or already due.",
+  "@6830695975016313596": {
     "x-files": [
       "src/app/features/workspace-settings/general/general.page.html"
     ]
