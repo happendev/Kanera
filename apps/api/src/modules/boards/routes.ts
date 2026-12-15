@@ -202,6 +202,10 @@ export async function boardRoutes(app: FastifyInstance) {
       listIds: query.listIds,
       labelIds: query.labelIds,
       actorUserIds: query.actorIds?.length ? query.actorIds : undefined,
+      // Filtering by person: a card a "move to Done" automation closed is still its assignees'
+      // delivery, as on the global Work done, Home and the profile card. Without it, a board that
+      // completes cards by automation reads as nobody's work once a person is picked.
+      automatedCompletionsForAssignees: true,
       visibilityUserId: access.assignedItemsOnly ? req.auth.sub : undefined,
     };
   };

@@ -11,8 +11,13 @@ export interface ProfileActivityCell {
 }
 
 export interface ProfileActivityGrid {
-  /** One entry per week, Monday first; each holds exactly seven cells. */
+  /**
+   * One entry per week, Monday first. Each holds seven cells, or five (Monday to Friday) when no
+   * Saturday or Sunday in the window has a completion: see `days`.
+   */
   weeks: ProfileActivityCell[][];
+  /** Rows per week: 7, or 5 when the window's weekends are empty. */
+  days: 5 | 7;
   /** One label slot per week column; empty where no month starts. */
   months: string[];
   /** Days within the window with at least one completion. */
@@ -87,5 +92,10 @@ export function buildProfileActivityGrid(
     months[column] = formatDate(grid[column]![0]!.date, "month");
     lastLabelColumn = column;
   }
-  return { weeks: grid, months, activeDays, total };
+  // Most people never complete work at the weekend, so two always-empty rows only add noise. They
+  // stay when any weekend day in the window has work, so a weekend worker's whole week reads true.
+  // Both go together: a lone Saturday row without Sunday would look like a missing day.
+  const days = grid.some((cells) => cells.slice(5).some((cell) => cell.count > 0)) ? 7 : 5;
+  const weeksShown = days === 7 ? grid : grid.map((cells) => cells.slice(0, 5));
+  return { weeks: weeksShown, days, months, activeDays, total };
 }

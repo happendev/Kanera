@@ -21,6 +21,10 @@
         <!-- Deferred: TipTap is the largest chunk in the app, and most card opens never edit. CardDetail warms it while idle. -->
         @defer (on immediate) {
         <k-description-editor #descriptionEditor [value]="vm.editorInitialValue()" [unsavedBaseline]="vm.draftDescription()" [cardId]="vm.cardId()" [mentionMembers]="vm.members()" (contentChange)="vm.onDescriptionDraftChange($event)" (save)="vm.onSaveDescription($event)" (cancel)="vm.cancelEditDescription()" />
+        } @loading {
+        <k-editor-pending [text]="vm.editorInitialValue()" (cancel)="vm.cancelEditDescription()" />
+        } @error {
+        <k-editor-pending [text]="vm.editorInitialValue()" [failed]="true" (cancel)="vm.cancelEditDescription()" />
         }
         } @else if (vm.recoveredDescriptionDraft() && vm.canEditRole()) {
         <k-draft-banner mode="saved" [canEdit]="vm.canEdit()" (edit)="vm.startEditDescription()" (discard)="vm.discardDescriptionDraft()" />

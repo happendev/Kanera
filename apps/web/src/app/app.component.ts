@@ -16,7 +16,7 @@ import { WelcomeSceneComponent } from "./features/welcome/welcome-scene.componen
  * plays once the person lands in the app), OAuth consent for an agent, support entry and the
  * scratchpad's share target. Everything else, onboarding included, is the app proper.
  */
-const WELCOME_EXCLUDED_PATH = /^\/(login|signup|forgot-password|reset-password|email|board-invite|invite|support|trello-auth-callback|auth|oauth|scratchpad)(\/|\?|#|$)/;
+const WELCOME_EXCLUDED_PATH = /^\/(login|signup|forgot-password|reset-password|email|board-invite|invite|support|trello-auth-callback|auth|oauth|scratchpad|share-target)(\/|\?|#|$)/;
 
 @Component({
   selector: "k-root",

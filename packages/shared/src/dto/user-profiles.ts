@@ -1,6 +1,7 @@
 import { z } from "zod";
 import type { ColorToken } from "../lib/colors.js";
 import { ianaTimeZoneName } from "./_time-zone.js";
+import { HOME_TREND_DAYS } from "./home.js";
 
 /**
  * Activity grid window. 18 whole weeks plus the running one never needs more than 126 days, which is
@@ -14,8 +15,11 @@ export const USER_PROFILE_ACTIVITY_DAYS = USER_PROFILE_ACTIVITY_WEEKS * 7;
  * panel wide enough to show more than the popover's 18 without enlarging the cells.
  */
 export const USER_PROFILE_ACTIVITY_MAX_WEEKS = 53;
-/** Window for the "Completed" tile: the most recent stretch of the grid's own series. */
-export const USER_PROFILE_COMPLETED_DAYS = 30;
+/**
+ * Window for the "Done" tile: the most recent stretch of the grid's own series. It is Home's
+ * "Your progress" window, so your own profile and Home report the same number for the same days.
+ */
+export const USER_PROFILE_COMPLETED_DAYS = HOME_TREND_DAYS;
 export const USER_PROFILE_BOARD_LIMIT = 4;
 export const USER_PROFILE_RECENT_CARD_LIMIT = 3;
 

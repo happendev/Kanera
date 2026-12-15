@@ -3332,7 +3332,7 @@
     "apps/api/src/modules/billing/routes.ts": "31804cf6bca8c4f508cac2271624673800f9c50999ac2291a3a99d1e9635f836",
     "apps/api/src/modules/board-invitations/routes.ts": "c2b0f646a1f6dd46312c1ffe0eb3edbff7f9a891fed7f0975c93ac71425961a5",
     "apps/api/src/modules/board-mirrors/routes.ts": "3f4276e07bbfd8b7b6ea2d8bb4ed7a675443ed9776a8c7a9ed0049986a18fbd4",
-    "apps/api/src/modules/boards/routes.ts": "ba3e42ff3fa1a14c9cb1ba3570b52108e1708270575b41d4829bb36b9ed99957",
+    "apps/api/src/modules/boards/routes.ts": "1dd9b89ff539e1fb0d88b7784b5194391d3cf512042b46ab62f02ca2a39df9ed",
     "apps/api/src/modules/card-labels/routes.ts": "3215043446e6073f4a147dbdfdcacdedf0c367e2cdffe455140af5c380cece03",
     "apps/api/src/modules/card-priorities/routes.ts": "db86a91e372f5b17d9142b8248e70369afbc751fb51e4fbde7eefc907d6f8849",
     "apps/api/src/modules/cards/attachment-reactions.routes.ts": "81feed4854a3e4f79391fc2bfb836fa58968ae8f96c4ea9810e59823a23d0bcf",
@@ -3447,7 +3447,7 @@
     "packages/shared/src/dto/separators.ts": "61c56360f37bf767fe45c2af783eae83e085805c4e99edff62fbfd744600790c",
     "packages/shared/src/dto/storage-limits.ts": "d79cb4de62092e820493a98a2a03fcc4060d7bcefc635c02bc1150c8fd9e3065",
     "packages/shared/src/dto/storage.ts": "9d504c6b5565890aeee6ac746275eba4fca894d332e13333ed69ab968a74a1fd",
-    "packages/shared/src/dto/user-profiles.ts": "a38bd1212b5c390532c21734d6943ac45aeb79b771558333f33624293d097be3",
+    "packages/shared/src/dto/user-profiles.ts": "44116d8bf48d0a8749699764fcb545f4984b14504e89e1a6b783b03af115cee5",
     "packages/shared/src/dto/work-done.ts": "06d73cd2782df0ab953d9a51f1a0c388dbe63e848ad6c0ee7a622ac3eb0af904",
     "packages/shared/src/dto/work.ts": "5edfe46322566b3c172e17cb196cda18ab8ca0534d3822c9609f5f0136df2c6d",
     "packages/shared/src/dto/workspaces.ts": "1fcc9863ed337aed30e47101105f31c4246913a31ebcbd1c597f202cd17da24d",
@@ -4640,7 +4640,7 @@
       "cookies": "v66f21e980a63"
     },
     "apps/api/src/modules/boards/routes.ts#http:GET /boards/:id/work-done": {
-      "handlerSha256": "55f53e2f96656df8eadaa8140ab59defc295b77b49cb0db0ba324715851755d9",
+      "handlerSha256": "08241ba40d89bc91dabcaea3479a5aed192f94e176730f2644f4a359b04d62f6",
       "params": "v1c8a1303cc34",
       "query": "v633d02812e7d",
       "body": "v322750628d67",
@@ -4648,7 +4648,7 @@
       "cookies": "v66f21e980a63"
     },
     "apps/api/src/modules/boards/routes.ts#http:GET /boards/:id/work-done/summary": {
-      "handlerSha256": "2acdd6efd0e554a077a8a307e4e624eafda7f9fec65143e85f26684d01dd09f7",
+      "handlerSha256": "903525ce64c523faa80c11f02f317819329b49f753bd71e15387c7a96dc5689f",
       "params": "v1c8a1303cc34",
       "query": "v633d02812e7d",
       "body": "v322750628d67",
