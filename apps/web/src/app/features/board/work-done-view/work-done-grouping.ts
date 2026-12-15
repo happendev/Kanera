@@ -44,6 +44,11 @@ export function actorUserIdFor(event: WorkDoneEvent): string | null {
   return event.type === "checklistItemCompleted" ? event.completedByUserId : event.actorUserId;
 }
 
+/** Whose avatar to draw: unlike actorUserIdFor, an agent's row resolves to the person it acted for. */
+export function actorAvatarUserIdFor(event: WorkDoneEvent): string | null {
+  return event.type === "checklistItemCompleted" ? event.completedByUserId : event.actorAvatarUserId;
+}
+
 function actorAgentNameFor(event: WorkDoneEvent): string | null {
   return event.type === "checklistItemCompleted" ? null : event.agentName;
 }
@@ -93,7 +98,7 @@ function collectActors(events: readonly WorkDoneEvent[]): WorkDoneActor[] {
       existing.eventCount += 1;
       continue;
     }
-    byKey.set(key, { userId, name, avatarUrl: actorAvatarFor(event), agentName: actorAgentNameFor(event), eventCount: 1 });
+    byKey.set(key, { userId, avatarUserId: actorAvatarUserIdFor(event), name, avatarUrl: actorAvatarFor(event), agentName: actorAgentNameFor(event), eventCount: 1 });
   }
   return [...byKey.values()].sort((a, b) => b.eventCount - a.eventCount || a.name.localeCompare(b.name, appLocale()));
 }

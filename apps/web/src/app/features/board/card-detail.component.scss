@@ -1196,16 +1196,14 @@
   }
 }
 
+// Takes the place of the whole detail body (fields, checklists, relations), so it gets the shared
+// empty state rather than an inline line of muted text.
 .detail-body-error {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 8px;
+  margin-block: var(--space-2);
+}
 
-  .readonly-empty {
-    font-style: normal;
-    opacity: 1;
-  }
+.detail-body-retry {
+  margin-top: var(--space-2);
 }
 
 .description-viewer-wrap {
@@ -1321,7 +1319,6 @@
 
 .checklist-head,
 .checklist-item,
-.checklist-add,
 .checklist-add-item {
   display: flex;
   align-items: center;
@@ -1559,7 +1556,6 @@
 
 .checklist-title-input,
 .checklist-item-input,
-.checklist-add input,
 .checklist-add-item input {
   flex: 1;
   min-width: 0;
@@ -2466,7 +2462,6 @@ body.is-checklist-item-dragging & .checklist-items:not(:has(.checklist-item)) {
   text-decoration-thickness: 1px;
 }
 
-.checklist-add,
 .checklist-add-item {
   margin-top: 2px;
 }

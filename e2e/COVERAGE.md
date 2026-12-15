@@ -66,7 +66,7 @@ concurrent request bursts do not replace deterministic database race tests.
 | [time-tracking](time-tracking.spec.ts) | Working-hour totals, closing-time pauses, banked stints, short-total suppression, progress alerts and filtering. |
 | [timeline](timeline.spec.ts) | Date/dependency editing, cross-board updates, filters, conflicts/critical paths, endless panning that keeps bars in place, the hover day column, observer/touch access, and bounded rendering for large boards with focused rows pinned across scrolling. |
 | [timeline-notifications](timeline-notifications.spec.ts) | Progress-limit settings syncing live and worker-generated scheduling conflicts notifying the right person once. |
-| [up-next](up-next.spec.ts) | A queue changed by someone else flagging its owner's Up next button and phone menu live, ignoring the owner's own changes, and clearing for good once opened. |
+| [up-next](up-next.spec.ts) | A queue changed by someone else flagging its owner's Up next button and phone menu live, ignoring the owner's own changes, and clearing for good once opened; auto-queue on by default, placing newly dated cards live in due-date order without passing in-progress or due work, and stopping once turned off in workspace settings. |
 | [user-profile](user-profile.spec.ts) | Popover lifecycle/focus, exact work counts and completion grid, assignee actions, person deep links, and guest privacy/revocation. |
 
 ## Retained isolated coverage

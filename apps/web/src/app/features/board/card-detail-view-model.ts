@@ -55,7 +55,7 @@ export type CardDetailMetadataModel =
   & Pick<CardDetailMetadataService, typeof metadataServiceKeys[number]>;
 
 const descriptionParentKeys = [
-  "onSaveDescription", "canEdit", "canEditRole", "cancelEditDescription", "cardId",
+  "onSaveDescription", "canEdit", "canEditRole", "cancelEditDescription", "cardId", "descriptionKnown", "detailError",
   "descriptionExpanded", "descriptionOverflows", "discardDescriptionDraft", "draftDescription", "editingDescription",
   "editorInitialValue", "imageLightbox", "labels", "linkRevision", "members",
   "mirrorStatus", "onDescriptionDraftChange", "onDescriptionViewerClick", "recoveredDescriptionDraft",
@@ -87,9 +87,9 @@ const checklistsServiceKeys = [
   "checklistItemActionsMenuPlacement", "createChecklist", "convertChecklistItemToCard",
   "createChecklistItem", "deleteChecklist", "deleteChecklistItemFromMenu", "dropChecklist",
   "dropChecklistItem", "saveChecklistItem", "saveChecklistTitle", "setChecklistItemAssignee",
-  "setChecklistItemDueDate", "toggleChecklistItem", "addingChecklist", "addingItemChecklistId",
+  "setChecklistItemDueDate", "toggleChecklistItem", "creatingChecklist", "addingItemChecklistId",
   "applyingChecklistTemplates", "availableChecklistTemplates", "bulkChecklistAssigneePickerId",
-  "bulkChecklistDueDatePickerId", "cancelAddChecklist", "cancelAddItem", "cancelChecklistItem",
+  "bulkChecklistDueDatePickerId", "cancelAddItem", "cancelChecklistItem",
   "cancelChecklistTitle", "checklistDropListId", "checklistDropListIdsFor",
   "checklistItemActionsMenuId", "checklistItemAssigneePickerId", "checklistItemDueDatePickerId",
   "checklistItemPresentationById", "checklistProgressById", "checklistTemplatePickerOpen",
@@ -97,9 +97,9 @@ const checklistsServiceKeys = [
   "editingChecklistId", "editingItemId", "filteredChecklistTemplates", "hiddenChecklistItemCount",
   "hideCompletedChecklistItems", "isChecklistCollapsed", "isChecklistItemExpanded",
   "subChecklistsByItemId", "toggleChecklistItemExpanded", "isChecklistTemplateApplied",
-  "newChecklistParentItemId", "newChecklistTitle", "newItemText", "onChecklistDragEnded",
+  "newItemText", "onChecklistDragEnded",
   "onChecklistDragMoved", "onChecklistDragStarted", "moveChecklistItemBy",
-  "openChecklistItemDetailsFromMenu", "startAddChecklist", "startAddItem", "startEditChecklist",
+  "openChecklistItemDetailsFromMenu", "startAddItem", "startEditChecklist",
   "startEditChecklistItemFromMenu", "subChecklistProgressByItemId", "tickedChecklistItemId",
   "toggleBulkChecklistAssigneePicker", "toggleBulkChecklistDueDatePicker",
   "toggleChecklistCollapsed", "toggleChecklistItemAssigneePicker",

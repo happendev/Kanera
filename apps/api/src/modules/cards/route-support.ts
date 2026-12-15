@@ -1,3 +1,4 @@
+import { autoQueueCards } from "../../lib/auto-queue.js";
 import { SERVER_EVENTS } from "@kanera/shared/events";
 import { ACTIVITY_ACTION, cardAssignees, cardChecklists, cardLabelAssignments, cards, users, type ActivityEvent } from "@kanera/shared/schema";
 import { and, eq, inArray } from "drizzle-orm";
@@ -350,6 +351,11 @@ export async function emitCardAssignees(rows: readonly CardAssigneesWrite[], mai
   }
   // Assignment changes alter live "Up next" visibility without touching queue rows.
   await invalidateQueuesForCards(rows.map((update) => update.cardId));
+  // Only the newly added people: an existing assignee who took the card out of their queue keeps
+  // it out when someone else joins the card.
+  for (const update of rows) {
+    await autoQueueCards({ cardIds: [update.cardId], userIds: update.addedUserIds, actorId });
+  }
   // Related cards show these assignees in their Dependencies section.
   await emitRelationNeighboursChanged(rows.map((update) => update.cardId));
 }

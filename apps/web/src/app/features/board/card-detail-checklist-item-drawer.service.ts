@@ -1,3 +1,4 @@
+import { DOCUMENT } from "@angular/common";
 import { computed, DestroyRef, effect, inject, Injectable, Injector, signal, untracked, type Signal } from "@angular/core";
 import type { WireCard, WireCardChecklist, WireCardChecklistItem, WireCardSummary } from "@kanera/shared/events";
 import { ApiClient } from "../../core/api/api.client";
@@ -6,6 +7,9 @@ import { UnsavedWorkService } from "../../core/browser/unsaved-work.service";
 import { ToastService } from "../../shared/toast.service";
 import { BoardState } from "./board-state";
 import type { DescriptionEditorComponent } from "./description-editor.component";
+
+/** History-state key marking the same-URL entry pushed while a checklist item drawer is open. */
+const DRAWER_HISTORY_KEY = "kChecklistItemDrawer";
 
 export interface CardDetailChecklistItemDrawerHost {
   card: Signal<WireCard | WireCardSummary>;
@@ -32,7 +36,10 @@ export class CardDetailChecklistItemDrawerService {
   private readonly destroyRef = inject(DestroyRef);
   private readonly injector = inject(Injector);
   private readonly checklistItemUnsavedDraftSource = Symbol("checklist-item-description-draft");
+  private readonly document = inject(DOCUMENT);
   private host!: CardDetailChecklistItemDrawerHost;
+  /** history.back() calls this service made whose popstate has not arrived yet. */
+  private pendingOwnBacks = 0;
 
   readonly openChecklistItemId = signal<string | null>(null);
   readonly editingChecklistItemDescription = signal(false);
@@ -71,6 +78,17 @@ export class CardDetailChecklistItemDrawerService {
   attach(host: CardDetailChecklistItemDrawerHost): void {
     this.host = host;
 
+    // The drawer is a drill-in within the card, so the browser/OS back gesture (swipe back on
+    // phones) must close only the drawer. Opening it pushes a same-URL history entry carrying a
+    // marker; popping that entry closes the drawer and leaves the card route untouched. Angular's
+    // router sees the same URL and keeps the card mounted.
+    const view = this.document.defaultView;
+    if (view) {
+      const onPopState = () => this.onHistoryPopState();
+      view.addEventListener("popstate", onPopState);
+      this.destroyRef.onDestroy(() => view.removeEventListener("popstate", onPopState));
+    }
+
     effect((onCleanup) => {
       this.unsavedWork.setDirty(this.checklistItemUnsavedDraftSource, this.recoveredChecklistItemDescriptionDraft());
       onCleanup(() => this.unsavedWork.setDirty(this.checklistItemUnsavedDraftSource, false));
@@ -85,7 +103,7 @@ export class CardDetailChecklistItemDrawerService {
       }
       const item = untracked(() => this.openChecklistItem());
       if (!item) {
-        this.openChecklistItemId.set(null);
+        this.setClosed();
         return;
       }
       const recovered = untracked(() => this.editorDrafts.load(this.host.currentUserId(), "checklist-item-description", itemId));
@@ -96,12 +114,12 @@ export class CardDetailChecklistItemDrawerService {
 
     effect(() => {
       const itemId = this.openChecklistItemId();
-      if (itemId && !this.openChecklistItem()) this.openChecklistItemId.set(null);
+      if (itemId && !this.openChecklistItem()) this.setClosed();
     }, { injector: this.injector });
   }
 
   resetForCard(): void {
-    this.openChecklistItemId.set(null);
+    this.setClosed();
   }
 
   openChecklistItemDetail(item: WireCardChecklistItem): void {
@@ -109,6 +127,8 @@ export class CardDetailChecklistItemDrawerService {
     // never expose the mini-card drawer even if this method is reached outside the row template.
     const containingChecklist = this.host.checklists().find((checklist) => checklist.items.some((candidate) => candidate.id === item.id));
     if (!containingChecklist || containingChecklist.parentItemId !== null) return;
+    // Switching items replaces the drawer's entry so one back still returns to the card.
+    this.writeHistoryMarker(item.id, this.historyMarker() !== null);
     this.openChecklistItemId.set(item.id);
   }
 
@@ -121,8 +141,58 @@ export class CardDetailChecklistItemDrawerService {
     const dirty = this.unsavedWork.isDirty(this.checklistItemUnsavedDraftSource)
       || (this.host.checklistItemDescriptionEditor()?.isDirty() ?? false);
     if (!this.unsavedWork.confirm(dirty)) return;
+    this.setClosed();
+    this.host.onDrawerClosed();
+  }
+
+  private onHistoryPopState(): void {
+    // Our own back() is asynchronous; ignore its popstate so a quick reopen isn't closed again.
+    if (this.pendingOwnBacks > 0) {
+      this.pendingOwnBacks--;
+      return;
+    }
+    const openId = this.openChecklistItemId();
+    if (!openId || this.historyMarker() === openId) return;
+    // The drawer's entry was popped (back gesture). The browser has already moved, so on
+    // "stay" re-push the entry rather than leaving the drawer open with nothing to pop.
+    const dirty = this.unsavedWork.isDirty(this.checklistItemUnsavedDraftSource)
+      || (this.host.checklistItemDescriptionEditor()?.isDirty() ?? false);
+    if (!this.unsavedWork.confirm(dirty)) {
+      this.writeHistoryMarker(openId, false);
+      return;
+    }
     this.openChecklistItemId.set(null);
     this.host.onDrawerClosed();
+  }
+
+  /** Closes the drawer and drops its history entry when it is still the current one. */
+  private setClosed(): void {
+    // Callers include effects (card switch, item removal); don't subscribe them to the open item.
+    const openId = untracked(() => this.openChecklistItemId());
+    this.openChecklistItemId.set(null);
+    // Only step back over our own entry. After a card switch the router has already pushed a new
+    // URL, so the marker is no longer current and stepping back would leave the new card.
+    const view = this.document.defaultView;
+    if (view && openId && this.historyMarker() === openId) {
+      this.pendingOwnBacks++;
+      view.history.back();
+    }
+  }
+
+  private historyMarker(): string | null {
+    const state: unknown = this.document.defaultView?.history.state;
+    if (!state || typeof state !== "object") return null;
+    const marker = (state as Record<string, unknown>)[DRAWER_HISTORY_KEY];
+    return typeof marker === "string" ? marker : null;
+  }
+
+  private writeHistoryMarker(itemId: string, replace: boolean): void {
+    const history = this.document.defaultView?.history;
+    if (!history) return;
+    // Keep the router's own state (navigationId, page id) so Angular treats this as the same page.
+    const state = { ...(history.state as object | null), [DRAWER_HISTORY_KEY]: itemId };
+    if (replace) history.replaceState(state, "");
+    else history.pushState(state, "");
   }
 
   startEditChecklistItemDescription(): void {
@@ -206,7 +276,7 @@ export class CardDetailChecklistItemDrawerService {
     this.editorDrafts.clear(this.host.currentUserId(), "checklist-item-description", item.id);
     this.recoveredChecklistItemDescriptionDraft.set(false);
     this.editingChecklistItemDescription.set(false);
-    this.openChecklistItemId.set(null);
+    this.setClosed();
     this.host.onItemRemoved();
   }
 }

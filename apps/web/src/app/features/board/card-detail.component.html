@@ -144,10 +144,10 @@
         <div class="k-skeleton is-block detail-skeleton-block"></div>
       </div>
       } @else if (detailError() && !hasDetail()) {
-      <div class="detail-body-error">
-        <p class="readonly-empty"><i aria-hidden="true" class="ti ti-alert-circle"></i>&ngsp;<ng-container i18n>Couldn't load card details.</ng-container></p>
-        <button type="button" class="ghost sm" (click)="retryDetail()"><i aria-hidden="true" class="ti ti-refresh"></i>&ngsp;<ng-container i18n="Button: try loading again">Retry</ng-container></button>
-      </div>
+      <k-empty-state class="detail-body-error" size="sm" icon="cloud-off" title="Couldn't load card details." i18n-title
+        text="Check your connection, then try again." i18n-text="Under the message that a card's details could not be loaded">
+        <button type="button" class="ghost sm detail-body-retry" (click)="retryDetail()"><i aria-hidden="true" class="ti ti-refresh"></i>&ngsp;<ng-container i18n="Button: try loading again">Retry</ng-container></button>
+      </k-empty-state>
       } @else {
       <k-card-detail-fields [model]="viewModel.fields" />
 
@@ -344,15 +344,7 @@
         <ng-container *ngTemplateOutlet="checklistList(); context: { checklists: itemDrawerService.openItemSubChecklists(), showItemMeta: false }" />
         @if (canEditRole()) {
         <div class="checklist-actions">
-          @if (checklistsService.addingChecklist() && checklistsService.newChecklistParentItemId() === item.id) {
-          <form class="checklist-add" (submit)="checklistsService.createChecklist($event)">
-            <input type="text" [value]="checklistsService.newChecklistTitle()" (input)="checklistsService.newChecklistTitle.set($any($event.target).value)" placeholder="Checklist title…" i18n-placeholder [disabled]="!canEdit()" (keydown.escape)="checklistsService.cancelAddChecklist()" autofocus />
-            <button type="submit" class="sm" [disabled]="!canEdit()"><i aria-hidden="true" class="ti ti-plus"></i><ng-container i18n="Button: create the checklist">Add checklist</ng-container></button>
-            <button type="button" class="ghost icon" (click)="checklistsService.cancelAddChecklist()" aria-label="Cancel new checklist" i18n-aria-label kTooltip="Cancel" i18n-kTooltip><i aria-hidden="true" class="ti ti-x"></i></button>
-          </form>
-          } @else {
-          <button type="button" class="checklist-add-btn" [disabled]="!canEdit()" (click)="checklistsService.startAddChecklist(item.id)"><i aria-hidden="true" class="ti ti-plus"></i><ng-container i18n="Button: start a new sub-checklist">Add checklist</ng-container></button>
-          }
+          <button type="button" class="checklist-add-btn" [disabled]="!canEdit() || checklistsService.creatingChecklist()" (click)="checklistsService.createChecklist(item.id)"><i aria-hidden="true" class="ti ti-plus"></i><ng-container i18n="Button: start a new sub-checklist">Add checklist</ng-container></button>
         </div>
         }
       </section>

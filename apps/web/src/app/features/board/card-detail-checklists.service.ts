@@ -57,9 +57,7 @@ export class CardDetailChecklistsService {
   readonly bulkChecklistAssigneePickerId = signal<string | null>(null);
   readonly bulkChecklistDueDatePickerId = signal<string | null>(null);
 
-  readonly addingChecklist = signal(false);
-  readonly newChecklistParentItemId = signal<string | null>(null);
-  readonly newChecklistTitle = signal("");
+  readonly creatingChecklist = signal(false);
   readonly checklistTemplates = this.state.checklistTemplates;
   readonly checklistTemplatePickerOpen = signal(false);
   readonly checklistTemplateQuery = signal("");
@@ -238,7 +236,6 @@ export class CardDetailChecklistsService {
   onItemDrawerClosed(): void {
     this.checklistItemAssigneePickerId.set(null);
     this.checklistItemDueDatePickerId.set(null);
-    this.cancelAddChecklist();
   }
 
   onDrawerItemRemoved(): void {
@@ -263,7 +260,6 @@ export class CardDetailChecklistsService {
   }
 
   handleDocumentClick(target: HTMLElement | null): void {
-    if (this.addingChecklist() && !target?.closest(".checklist-add, .checklist-add-btn")) this.cancelAddChecklist();
     const editingChecklistId = this.editingChecklistId();
     if (editingChecklistId) {
       const targetChecklistId = target?.closest(".checklist-block")?.getAttribute("data-checklist-id") ?? null;
@@ -360,42 +356,34 @@ export class CardDetailChecklistsService {
     });
   }
 
-  startAddChecklist(parentItemId: string | null = null): void {
+  /**
+   * Adding a checklist skips naming it: it is created as "Checklist" straight away and the caret
+   * lands in its first item, since items are what people come to add. The title stays renameable.
+   */
+  async createChecklist(parentItemId: string | null = null): Promise<void> {
+    if (!this.host.canEdit() || this.creatingChecklist()) return;
     // The API intentionally permits one nested level only. Keep programmatic callers aligned with
     // the drawer UI so an item already inside a sub-checklist cannot start an invalid third level.
     if (parentItemId && !this.host.checklists().some((checklist) =>
       checklist.parentItemId === null && checklist.items.some((item) => item.id === parentItemId)
     )) return;
     this.checklistTemplatePickerOpen.set(false);
-    this.addingChecklist.set(true);
-    this.newChecklistParentItemId.set(parentItemId);
-    this.newChecklistTitle.set("");
-  }
-
-  cancelAddChecklist(): void {
-    this.addingChecklist.set(false);
-    this.newChecklistParentItemId.set(null);
-    this.newChecklistTitle.set("");
-  }
-
-  async createChecklist(event?: Event): Promise<void> {
-    event?.preventDefault();
-    const title = this.newChecklistTitle().trim();
-    if (!title) return;
-    const parentItemId = this.newChecklistParentItemId();
-    const checklist = await this.api.post<WireCardChecklist>(`/cards/${this.host.card().id}/checklists`, {
-      title,
-      ...(parentItemId && { parentItemId }),
-    });
-    this.host.emitChecklistCreated(checklist);
-    this.cancelAddChecklist();
-    this.startAddItem(checklist.id);
+    this.creatingChecklist.set(true);
+    try {
+      const checklist = await this.api.post<WireCardChecklist>(`/cards/${this.host.card().id}/checklists`, {
+        title: $localize`:Default title of a newly added checklist:Checklist`,
+        ...(parentItemId && { parentItemId }),
+      });
+      this.host.emitChecklistCreated(checklist);
+      this.startAddItem(checklist.id);
+    } finally {
+      this.creatingChecklist.set(false);
+    }
   }
 
   toggleChecklistTemplatePicker(event: MouseEvent): void {
     event.stopPropagation();
     if (!this.host.canEdit() || this.checklistTemplates().length === 0) return;
-    this.addingChecklist.set(false);
     this.checklistTemplatePickerOpen.update((value) => !value);
   }
 

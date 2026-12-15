@@ -162,7 +162,7 @@ Press `?` to open a shortcut sheet that reflects the current screen. Use two-key
 
 ### Up next keeps priorities in order
 
-Build one ranked queue from cards assigned to you across every accessible board. Reorder it as priorities change, keep source boards and due dates visible, and see the same order on Home, My Cards, board cards, and Table.
+Build one ranked queue from cards assigned to you across every accessible board. Reorder it as priorities change, keep source boards and due dates visible, and see the same order on Home, My Cards, board cards, and Table. Dated cards join their assignees' queues in due-date order and move up on the day they're due, without passing work already in progress or due; a workspace admin can turn **Auto-queue by due date** off in settings.
 
 ![Kanera My Cards showing a ranked Up next queue beside assigned work](docs/readme-assets/my-cards-up-next.jpg?v=20261126checklists1)
 

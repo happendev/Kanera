@@ -403,6 +403,8 @@ export const updateWorkspaceBody = z.object({
   dependenciesEnabled: z.boolean().optional(),
   timelineEnabled: z.boolean().optional(),
   inProgressEnabled: z.boolean().optional(),
+  /** Auto-queue: due dates place and move up this workspace's cards in assignees' Up next. */
+  autoQueueEnabled: z.boolean().optional(),
 });
 export type UpdateWorkspaceBody = z.infer<typeof updateWorkspaceBody>;
 

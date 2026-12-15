@@ -92,6 +92,12 @@ interface WorkDoneCardEventBase extends WorkDoneEventBase {
   actorName: string;
   actorAvatarUrl: string | null;
   /**
+   * The person to draw the actor's avatar for: the user, or the person an AI agent acted for.
+   * Avatar identity only, so someone without a photo looks the same as everywhere else; it never
+   * credits agent work to them (actorUserId stays null for that). Null for system/API-key activity.
+   */
+  actorAvatarUserId: string | null;
+  /**
    * Set when an AI agent performed the action for the named person. Rows with an agentName are
    * agent output, not the person's own effort; reports must not present them as human work.
    */

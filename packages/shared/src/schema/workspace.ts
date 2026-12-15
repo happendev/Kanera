@@ -53,6 +53,12 @@ export const workspaces = pgTable(
     dependenciesEnabled: boolean("dependencies_enabled").notNull().default(true),
     timelineEnabled: boolean("timeline_enabled").notNull().default(true),
     inProgressEnabled: boolean("in_progress_enabled").notNull().default(true),
+    // Auto-queue: due dates feed assignees' "Up next" queues (see `apps/api/src/lib/auto-queue.ts`).
+    // Keyed on the *card's* workspace, not the queue's owner, because one queue holds cards from
+    // many workspaces (and guest organisations); each workspace decides for its own cards. On by
+    // default, existing workspaces included: due dates already imply the order, and an admin can
+    // turn it off where people curate their queues entirely by hand.
+    autoQueueEnabled: boolean("auto_queue_enabled").notNull().default(true),
     // Set when a downgrade-to-free archives a workspace beyond the free cap (mirrors boards.archivedAt).
     // Archived workspaces are hidden from listings and excluded from plan-limit counts.
     archivedAt: timestamp("archived_at", { withTimezone: true }),

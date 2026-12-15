@@ -25,6 +25,7 @@ const workspace = (id = "workspace-1", role = "member", name = "Marketing"): Wor
   dependenciesEnabled: true,
   timelineEnabled: true,
   inProgressEnabled: true,
+  autoQueueEnabled: false,
   createdAt: new Date("2026-06-01T00:00:00.000Z"),
   updatedAt: new Date("2026-06-01T00:00:00.000Z"),
   archivedAt: null,

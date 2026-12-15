@@ -379,3 +379,74 @@ test("in a checklist with date and assignee columns, hovering an empty row shows
   expect((await crowded.boundingBox())!.width).toBeGreaterThan(200);
   await page.screenshot({ path: testInfo.outputPath("checklist-columns-phone.png") });
 });
+
+test("browser back closes only the checklist item drawer and leaves the card open", async ({ testWorkspace, page, signIn, apiAs, uniqueName }, testInfo) => {
+  const title = uniqueName("E2E checklist drawer back");
+  await signIn(page, "amelia");
+  const api = await apiAs("amelia");
+  const created = await api.post(`/api/boards/${testWorkspace.boardId}/lists/${testWorkspace.lists.get("Backlog")}/cards`, { data: { title } });
+  expect(created.ok(), await created.text()).toBe(true);
+  const cardId = ((await created.json()) as { id: string }).id;
+  const checklist = await api.post(`/api/cards/${cardId}/checklists`, {
+    data: { title: "Launch", items: [{ text: "Ship it", subChecklists: [{ title: "Steps", items: [{ text: "Draft" }] }] }] },
+  });
+  expect(checklist.ok(), await checklist.text()).toBe(true);
+
+  await openBoard(page, testWorkspace.boardName);
+  // Phones swipe back through browser history, which is what page.goBack() drives.
+  await page.setViewportSize({ width: 390, height: 844 });
+  const detail = await openCard(page, title);
+  const cardUrl = page.url();
+  const panel = page.locator(".checklist-item-panel");
+  const openDrawer = async () => {
+    await detail.locator(".checklist-item-text").filter({ hasText: "Ship it" }).click();
+    await expect(panel).toBeVisible();
+    await expect(panel.getByText("Steps")).toBeVisible();
+  };
+
+  await openDrawer();
+  await page.screenshot({ path: testInfo.outputPath("checklist-drawer-phone.png") });
+  await page.goBack();
+  await expect(panel).toBeHidden();
+  await expect(detail).toBeVisible();
+  expect(page.url()).toBe(cardUrl);
+
+  // Closing from the drawer's own button consumes its history entry, so the next back closes the card.
+  await openDrawer();
+  await panel.getByRole("button", { name: "Back to card", exact: true }).click();
+  await expect(panel).toBeHidden();
+  await expect(detail).toBeVisible();
+  await page.goBack();
+  await expect(detail).toBeHidden();
+});
+
+test("adding a checklist names it Checklist and puts the caret in its first item", async ({ testWorkspace, page, signIn, apiAs, uniqueName }, testInfo) => {
+  const title = uniqueName("E2E checklist quick add");
+  await signIn(page, "amelia");
+  const api = await apiAs("amelia");
+  const created = await api.post(`/api/boards/${testWorkspace.boardId}/lists/${testWorkspace.lists.get("Backlog")}/cards`, { data: { title } });
+  expect(created.ok(), await created.text()).toBe(true);
+
+  await openBoard(page, testWorkspace.boardName);
+  const detail = await openCard(page, title);
+  await detail.locator(".checklist-actions").getByRole("button", { name: "Add checklist", exact: true }).click();
+
+  const checklist = detail.locator(".checklist-block").filter({ has: page.locator(".checklist-title", { hasText: /^\s*Checklist\s*$/ }) });
+  await expect(checklist).toHaveCount(1);
+  const firstItem = checklist.getByPlaceholder("Add an item…");
+  await expect(firstItem).toBeFocused();
+  await page.keyboard.type("Ship it");
+  await page.keyboard.press("Enter");
+  await expect(checklist.locator(".checklist-item-text").filter({ hasText: "Ship it" })).toBeVisible();
+  await expect(firstItem).toBeFocused();
+  await page.screenshot({ path: testInfo.outputPath("checklist-quick-add.png") });
+
+  // A sub-checklist added from the item drawer behaves the same way.
+  await checklist.locator(".checklist-item-text").filter({ hasText: "Ship it" }).click();
+  const panel = page.locator(".checklist-item-panel");
+  await expect(panel).toBeVisible();
+  await panel.getByRole("button", { name: "Add checklist", exact: true }).click();
+  const subChecklist = panel.locator(".checklist-block").filter({ has: page.locator(".checklist-title", { hasText: /^\s*Checklist\s*$/ }) });
+  await expect(subChecklist).toHaveCount(1);
+  await expect(subChecklist.getByPlaceholder("Add an item…")).toBeFocused();
+});

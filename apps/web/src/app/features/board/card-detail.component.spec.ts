@@ -654,6 +654,36 @@ describe("CardDetailComponent realtime regressions", () => {
     expect(fixture.componentInstance.itemDrawerService.openChecklistItemId()).toBeNull();
   });
 
+  it("closes the checklist item drawer on browser back without letting its own back close a reopen", async () => {
+    mocks();
+    const item = createChecklistItemFixture();
+    const checklist = createChecklistFixture({ items: [item] });
+    const fixture = createComponentFixture(CardDetailComponent);
+    fixture.componentRef.setInput("card", createCard());
+    fixture.componentRef.setInput("boardId", "board-1");
+    fixture.componentRef.setInput("checklists", [checklist]);
+    fixture.detectChanges();
+    await settleDetail(fixture);
+    const drawer = fixture.componentInstance.itemDrawerService;
+    const popState = () => new Promise<void>((resolve) => window.addEventListener("popstate", () => resolve(), { once: true }));
+
+    // A back gesture pops the drawer's own history entry and closes only the drawer.
+    drawer.openChecklistItemDetail(item);
+    let popped = popState();
+    history.back();
+    await popped;
+    expect(drawer.openChecklistItemId()).toBeNull();
+
+    // Closing from the drawer steps back asynchronously; reopening before that popstate lands
+    // must not be undone by it.
+    drawer.openChecklistItemDetail(item);
+    popped = popState();
+    drawer.closeChecklistItemDetail();
+    drawer.openChecklistItemDetail(item);
+    await popped;
+    expect(drawer.openChecklistItemId()).toBe(item.id);
+  });
+
   it("persists checklist item description drafts and guards every drawer close path", async () => {
     const { api } = mocks();
     const item = createChecklistItemFixture({ description: "Published description" });

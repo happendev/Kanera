@@ -96,6 +96,7 @@ export class WorkspaceSettingsContext {
 
   readonly boardLinkingEnabledDraft = signal(true);
   readonly notesEnabledDraft = signal(true);
+  readonly autoQueueEnabledDraft = signal(true);
   readonly generalSettingsError = signal<string | null>(null);
   readonly completedCardsActiveDaysDraft = signal(DEFAULT_COMPLETED_CARDS_ACTIVE_DAYS);
   readonly inactiveCardsDaysDraft = signal(DEFAULT_INACTIVE_CARDS_DAYS);
@@ -366,6 +367,7 @@ export class WorkspaceSettingsContext {
     this.workspace.set(ws);
     this.boardLinkingEnabledDraft.set(ws?.boardLinkingEnabled !== false);
     this.notesEnabledDraft.set(ws?.notesEnabled !== false);
+    this.autoQueueEnabledDraft.set(ws?.autoQueueEnabled !== false);
     if (!this.featureSaving()) {
       this.featureDrafts.set({
         dependencies: ws?.dependenciesEnabled !== false,

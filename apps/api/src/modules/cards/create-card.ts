@@ -1,3 +1,4 @@
+import { autoQueueCards } from "../../lib/auto-queue.js";
 import type { dto } from "@kanera/shared";
 import { type WireCard, SERVER_EVENTS } from "@kanera/shared/events";
 import { ACTIVITY_ACTION, cardAssignees, cardCustomFieldValues, cardLabelAssignments, cardLabels, cards, cardWatchers, customFields, externalLinks, lists } from "@kanera/shared/schema";
@@ -434,6 +435,11 @@ export async function emitCardCreate({ auth, mailer, result }: { auth: AuthClaim
   await emitAutomationEffects(automationEffects);
   await emitAutomationEffects(assignmentAutomationEffects);
   await emitAutomationEffects(labelAutomationEffects);
+  // A card created dated and assigned goes straight into its assignees' Up next (lib/auto-queue.ts).
+  // Automation-added assignees are covered by their own assigneesSet effect above.
+  if (assigneeIds.length > 0 && finalCard.dueDateLocalDate) {
+    await autoQueueCards({ cardIds: [card.id], userIds: assigneeIds, actorId: auth.sub });
+  }
   // Card activity stays in Kanera's audit log. PostHog receives only the durable activation
   // milestone below, never one event per card mutation.
   await evaluateWorkspaceAnalyticsMilestones({

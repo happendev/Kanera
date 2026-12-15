@@ -8,6 +8,7 @@ import { env } from "../env.js";
 import { emitToBoard } from "../realtime/emit.js";
 import { publishAsAutomation } from "../realtime/outbox.js";
 import { workspaceFeatureEnabledSql } from "./workspace-features.js";
+import { autoQueueCards } from "./auto-queue.js";
 import { invalidateQueuesForCards } from "./card-priority-invalidation.js";
 import { emitActivityFeedItem, recordActivity } from "./activity.js";
 import { enqueueCardAssignedEmails } from "./assignee-email-notifications.js";
@@ -41,7 +42,8 @@ interface AutomationEffectMetadata {
 
 export type AutomationEffect =
   | ({ type: "labelsSet"; boardId: string; cardId: string; labelIds: string[]; activity: ActivityEvent } & AutomationEffectMetadata)
-  | ({ type: "assigneesSet"; boardId: string; cardId: string; assigneeIds: string[]; activity: ActivityEvent } & AutomationEffectMetadata)
+  // addedAssigneeIds and autoQueueActorId feed auto-queue for the newly added people only.
+  | ({ type: "assigneesSet"; boardId: string; cardId: string; assigneeIds: string[]; addedAssigneeIds?: string[]; autoQueueActorId?: string | null; activity: ActivityEvent } & AutomationEffectMetadata)
   | ({ type: "checklistCreated"; boardId: string; cardId: string; checklist: WireCardChecklist; activity: ActivityEvent } & AutomationEffectMetadata)
   | ({ type: "customFieldValueSet"; boardId: string; cardId: string; fieldId: string; value: CustomFieldValueColumns; activity: ActivityEvent } & AutomationEffectMetadata)
   // queueLifecycleChanged marks a completion flip: the emit pass must also ping any "Up next"
@@ -49,7 +51,8 @@ export type AutomationEffect =
   // clearedReminders: completing the card cleared these personal reminders (see card-follow.ts).
   // completionClientId marks the same flip for the cards this one blocks, whose Blocked badge must
   // be re-announced on their own boards (the id signs their descriptions for the event payload).
-  | ({ type: "cardUpdated"; boardId: string; card: WireCard; activity: ActivityEvent; notify?: boolean; queueLifecycleChanged?: boolean; clearedReminders?: ClearedCardReminder[]; completionClientId?: string; handoffs?: DependencyHandoff[]; dependentEffects?: AutomationEffects } & AutomationEffectMetadata)
+  // dueDateSet marks a set_due_date action, so the emit pass runs auto-queue (lib/auto-queue.ts).
+  | ({ type: "cardUpdated"; boardId: string; card: WireCard; activity: ActivityEvent; notify?: boolean; queueLifecycleChanged?: boolean; dueDateSet?: boolean; autoQueueActorId?: string | null; clearedReminders?: ClearedCardReminder[]; completionClientId?: string; handoffs?: DependencyHandoff[]; dependentEffects?: AutomationEffects } & AutomationEffectMetadata)
   | ({ type: "commentCreated"; boardId: string; cardId: string; comment: WireComment; activity: ActivityEvent } & AutomationEffectMetadata)
   // The webhook is not called here. The emit pass publishes this to the board outbox and the
   // webhook enqueue step turns it into exactly one delivery row for `endpointId`, so the call
@@ -637,7 +640,7 @@ async function applyAssigneesAction(tx: Tx, ctx: AutomationRunContext, action: E
       recipientUserIds: addedIds,
     }).catch(() => 0);
   }
-  return { type: "assigneesSet", boardId: ctx.boardId, cardId: ctx.card.id, assigneeIds: nextIds, activity, suppressNotificationUserId: ctx.triggerActorId };
+  return { type: "assigneesSet", boardId: ctx.boardId, cardId: ctx.card.id, assigneeIds: nextIds, addedAssigneeIds: addedIds, autoQueueActorId: ctx.triggerActorId ?? null, activity, suppressNotificationUserId: ctx.triggerActorId };
 }
 
 async function applyChecklistsAction(tx: Tx, ctx: AutomationRunContext, action: ExecutableAutomationAction<"apply_checklists">): Promise<AutomationEffect[]> {
@@ -709,7 +712,7 @@ async function applyDueDateAction(tx: Tx, ctx: AutomationRunContext, action: Exe
     action: ACTIVITY_ACTION.UPDATED,
     payload: { ...write, automationActionId: action.id },
   });
-  return { type: "cardUpdated", boardId: ctx.boardId, card: toWireCard(card!, ctx.clientId), activity, suppressNotificationUserId: ctx.triggerActorId };
+  return { type: "cardUpdated", boardId: ctx.boardId, card: toWireCard(card!, ctx.clientId), activity, dueDateSet: next.dueDateLocalDate !== null, autoQueueActorId: ctx.triggerActorId ?? null, suppressNotificationUserId: ctx.triggerActorId };
 }
 
 export type CompletionTransition<TAudit> = {
@@ -1614,6 +1617,9 @@ async function emitAutomationEffectsInScope(effects: AutomationEffects): Promise
       // A remove_assignees automation drops a queued card out of the target's live "Up next" queue
       // (and add_assignees can restore a dormant entry) without touching card_priorities rows.
       await invalidateQueuesForCards([effect.cardId]);
+      if (effect.addedAssigneeIds?.length) {
+        await autoQueueCards({ cardIds: [effect.cardId], userIds: effect.addedAssigneeIds, actorId: effect.autoQueueActorId ?? null });
+      }
     } else if (effect.type === "checklistCreated") {
       await emitToBoard(effect.boardId, SERVER_EVENTS.CARD_CHECKLIST_CREATED, { boardId: effect.boardId, cardId: effect.cardId, checklist: effect.checklist });
       await emitActivityFeedItem(effect.boardId, effect.cardId, effect.activity, { suppressNotificationUserId: effect.suppressNotificationUserId });
@@ -1647,6 +1653,7 @@ async function emitAutomationEffectsInScope(effects: AutomationEffects): Promise
       // An automation completing the card silently drops it from any "Up next" queue holding it —
       // the same fanout the completion routes owe (see card-priority-invalidation.ts).
       if (effect.queueLifecycleChanged) await invalidateQueuesForCards([effect.card.id]);
+      if (effect.dueDateSet) await autoQueueCards({ cardIds: [effect.card.id], actorId: effect.autoQueueActorId ?? null });
       if (effect.clearedReminders) emitClearedCardReminders(effect.clearedReminders);
       if (effect.dependentEffects) await emitAutomationEffects(effect.dependentEffects);
       if (effect.completionClientId) await emitDependentsChanged([effect.card.id], effect.completionClientId);

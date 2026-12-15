@@ -114,3 +114,31 @@ test("first-open revision race hydrates the latest cross-process edit without re
     await api.delete(`/api/workspaces/${testWorkspace.id}/api-keys/${key.id}`);
   }
 });
+
+// Board cards carry no description, so until detail loads the real one is unknown, not empty. A
+// failed load once showed "Add a description…" in an editable box: the editor starts from that
+// empty value, so saving would have replaced the real description. Now the description waits for
+// detail, a failure shows one retryable error, and Retry brings the real text back.
+test("a failed detail load never offers an empty, editable description and Retry recovers it", async ({ page, apiAs, signIn, testWorkspace, uniqueName }, testInfo) => {
+  const api = await apiAs("amelia");
+  const card = await json<{ id: string; title: string }>(await api.post(`/api/boards/${testWorkspace.boardId}/lists/${testWorkspace.lists.get("Backlog")}/cards`, {
+    data: { title: uniqueName("Detail offline"), description: "Large workspaces take 4–6 seconds to show the board on a cold load." },
+  }));
+  let offline = true;
+  await page.route(`**/api/cards/${card.id}/detail*`, (route) => (offline ? route.abort("internetdisconnected") : route.continue()));
+  await signIn(page, "amelia", `/b/${testWorkspace.boardId}`);
+  const detail = await openCard(page, card.title);
+  const error = detail.locator(".detail-body-error");
+  await expect(error).toContainText("Couldn't load card details.", { timeout: 30_000 });
+  await expect(detail.getByText("Add a description…")).toHaveCount(0);
+  await expect(detail.locator(".description-viewer-wrap")).toHaveCount(0);
+  await page.screenshot({ path: testInfo.outputPath("detail-error-desktop.png") });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await error.scrollIntoViewIfNeeded();
+  await page.screenshot({ path: testInfo.outputPath("detail-error-phone.png") });
+
+  offline = false;
+  await error.getByRole("button", { name: "Retry" }).click();
+  await expect(error).toHaveCount(0);
+  await expect(detail.locator(".description-viewer-wrap")).toContainText("Large workspaces take");
+});

@@ -323,12 +323,15 @@ export async function loadWorkDone(opts: LoadWorkDoneOptions, selection?: WorkDo
     // effort views must not count it. agentName carries the attribution instead.
     const actorUserId = activity.actorKind === "user" ? activity.actorId : null;
     const agentName = activity.actorKind === "agent" ? (activity.agentName ?? "AI agent") : null;
+    // An agent acts through the person's own grant, so its rows still wear that person's avatar.
+    const actorAvatarUserId = activity.actorKind === "user" || activity.actorKind === "agent" ? activity.actorId : null;
     const cardSummary = toWireCardSummary(card, opts.clientId);
     const base = {
       card: cardSummary,
       boardId: card.boardId,
       listId: card.listId,
       actorUserId,
+      actorAvatarUserId,
       actorName: actor.name,
       actorAvatarUrl: actor.avatarUrl,
       agentName,
@@ -347,6 +350,7 @@ export async function loadWorkDone(opts: LoadWorkDoneOptions, selection?: WorkDo
         existing.listId = card.listId;
         existing.card = cardSummary;
         existing.actorUserId = actorUserId;
+        existing.actorAvatarUserId = actorAvatarUserId;
         existing.agentName = agentName;
         existing.actorName = actor.name;
         existing.actorAvatarUrl = actor.avatarUrl;

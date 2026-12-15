@@ -57,6 +57,7 @@ import { AvatarComponent } from "../../shared/avatar.component";
 import { CardKeyDisplayService } from "../../shared/card-key-display.service";
 import { formatDateTime, formatFeedTime } from "../../shared/date-format";
 import { DraftBannerComponent } from "../../shared/draft-banner.component";
+import { EmptyStateComponent } from "../../shared/empty-state.component";
 import { EditorPendingComponent } from "./editor-pending.component";
 import { SegmentedComponent } from "../../shared/segmented.component";
 import { ToastService } from "../../shared/toast.service";
@@ -110,6 +111,7 @@ import { MemberPickerPopover } from "./member-picker.popover";
     CardDetailHeaderComponent,
     CdkTrapFocus,
     EditorPendingComponent,
+    EmptyStateComponent,
     CardGitHubPullsComponent,
     CardRelationsComponent,
     NgTemplateOutlet,
@@ -261,8 +263,6 @@ export class CardDetailComponent {
   readonly checklistItemDescriptionEditor = viewChild<DescriptionEditorComponent>("checklistItemDescriptionEditor");
   readonly descViewerInner = computed(() => this.descriptionSection()?.descViewerInner());
   readonly addItemInput = computed(() => this.checklistsSection()?.addItemInput());
-  private readonly subChecklistInput = viewChild<ElementRef<HTMLInputElement>>("addChecklistInput");
-  readonly addChecklistInput = computed(() => this.subChecklistInput() ?? this.checklistsSection()?.addChecklistInput());
   readonly checklistTitleInput = computed(() => this.checklistsSection()?.checklistTitleInput());
   readonly checklistItemInput = computed(() => this.checklistsSection()?.checklistItemInput());
   readonly checklistItemPanelTitleInput = viewChild<ElementRef<HTMLInputElement>>("checklistItemPanelTitleInput");
@@ -291,6 +291,12 @@ export class CardDetailComponent {
   readonly detailLoading = signal(false);
   readonly detailError = signal(false);
   readonly hasDetail = computed(() => Boolean(this.state.detailForCard(this.cardId())));
+  /**
+   * Board summaries carry no description, so until detail loads the real one is unknown, not
+   * empty. The editor reads its value only once, when created, so editing from an unknown
+   * description would start blank and a save would replace the real text.
+   */
+  readonly descriptionKnown = computed(() => this.hasDetail() || "description" in this.card());
   // Render the body once we already have detail or the initial fetch has settled (success or error).
   readonly detailReady = computed(() => this.hasDetail() || !this.detailLoading());
 
@@ -603,8 +609,6 @@ export class CardDetailComponent {
     afterRenderEffect(() => {
       // Focus add-item input when a checklist's add-item form opens
       if (this.checklistsService.addingItemChecklistId()) this.addItemInput()?.nativeElement.focus();
-      // Focus add-checklist input when the add-checklist form opens
-      if (this.checklistsService.addingChecklist()) this.addChecklistInput()?.nativeElement.focus();
       if (this.checklistsService.editingChecklistId()) this.checklistTitleInput()?.nativeElement.focus();
       if (this.checklistsService.editingItemId()) {
         // Renaming from the drawer leaves the row underneath in edit mode too, so both title inputs
@@ -901,7 +905,7 @@ export class CardDetailComponent {
   }
 
   startEditDescription() {
-    if (!this.canEdit()) return;
+    if (!this.canEdit() || !this.descriptionKnown()) return;
     const recovered = this.editorDrafts.load(this.currentUserId(), "card-description", this.card().id);
     this.editorInitialValue.set(recovered?.markdown ?? this.draftDescription());
     this.recoveredDescriptionDraft.set(Boolean(recovered));

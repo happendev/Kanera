@@ -316,6 +316,15 @@ export class NotificationsPanelComponent {
   /** Bound so `buildFeedEntries` can precompute each block entry's action line without a closure per row. */
   private readonly summariseRow = (row: NotificationRow): ActivityChangeSummary => this.changeSummary(row);
 
+  /**
+   * Whose avatar a notification row draws. An agent acts for the person, so it keys on them. An
+   * API-key row's actorId is whoever created the key, not the integration that acted, so it keys
+   * on the key's name like card activity does; otherwise Trello Sync would wear that person's face.
+   */
+  notificationAvatarUserId(activity: NotificationRow["activity"]): string | null {
+    return activity?.actorKind === "user" || activity?.actorKind === "agent" ? activity.actorId : null;
+  }
+
   /** Where focus came from when the drawer opened, so closing hands it back rather than to <body>. */
   private returnFocusTo: HTMLElement | null = null;
 

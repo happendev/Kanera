@@ -9643,6 +9643,7 @@
     "description": "Board export spreadsheet column, checklist items done out of total",
     "x-files": [
       "src/app/features/board/board-export.util.ts",
+      "src/app/features/board/card-detail-checklists.service.ts",
       "src/app/features/board/table-view/table-columns.util.ts",
       "src/app/features/board/work-done-view/work-done-grouping.ts",
       "src/app/features/completed-cards/completed-cards-panel.component.ts",
@@ -12702,23 +12703,9 @@
       "src/app/features/board/card-detail-checklists.component.html"
     ]
   },
-  "7594720067985791034": "Checklist title…",
-  "@7594720067985791034": {
-    "x-files": [
-      "src/app/features/board/card-detail-checklists.component.html",
-      "src/app/features/board/card-detail.component.html"
-    ]
-  },
   "7791426209832144175": "Add checklist",
   "@7791426209832144175": {
-    "description": "Button: create the checklist",
-    "x-files": [
-      "src/app/features/board/card-detail-checklists.component.html",
-      "src/app/features/board/card-detail.component.html"
-    ]
-  },
-  "4788237682948863446": "Cancel new checklist",
-  "@4788237682948863446": {
+    "description": "Button: start a new checklist",
     "x-files": [
       "src/app/features/board/card-detail-checklists.component.html",
       "src/app/features/board/card-detail.component.html"
@@ -13406,6 +13393,13 @@
       "src/app/features/board/card-detail.component.html"
     ]
   },
+  "7489237966099982725": "Check your connection, then try again.",
+  "@7489237966099982725": {
+    "description": "Under the message that a card's details could not be loaded",
+    "x-files": [
+      "src/app/features/board/card-detail.component.html"
+    ]
+  },
   "3935836520380218057": "Linked items",
   "@3935836520380218057": {
     "description": "Card detail section heading: notes and cards that link to this card",
@@ -13738,7 +13732,8 @@
       "src/app/features/priorities/my-priorities-panel.component.html",
       "src/app/features/priorities/my-priorities-panel.component.ts",
       "src/app/features/priorities/up-next-scene.component.html",
-      "src/app/features/shell/app-shell.component.ts"
+      "src/app/features/shell/app-shell.component.ts",
+      "src/app/features/workspace-settings/general/general.page.html"
     ]
   },
   "8963212795250670706": "Has attachments",
@@ -28874,6 +28869,12 @@
       "src/app/features/workspace-settings/general/general-settings.service.ts"
     ]
   },
+  "4756257053754343978": "Auto-queue could not be updated.",
+  "@4756257053754343978": {
+    "x-files": [
+      "src/app/features/workspace-settings/general/general-settings.service.ts"
+    ]
+  },
   "4160511060704436476": "The setting could not be updated.",
   "@4160511060704436476": {
     "description": "Error under the workspace planning feature switches",
@@ -29094,6 +29095,24 @@
   },
   "811592334969623210": "Show Notes in this workspace and on its boards. Turning it off hides existing notes without deleting them.",
   "@811592334969623210": {
+    "x-files": [
+      "src/app/features/workspace-settings/general/general.page.html"
+    ]
+  },
+  "2063487489798685801": "Learn more about auto-queue",
+  "@2063487489798685801": {
+    "x-files": [
+      "src/app/features/workspace-settings/general/general.page.html"
+    ]
+  },
+  "6217030444675498160": "Auto-queue by due date",
+  "@6217030444675498160": {
+    "x-files": [
+      "src/app/features/workspace-settings/general/general.page.html"
+    ]
+  },
+  "6830695975016313596": "When a card gets a due date, add it to each assignee's Up next in due-date order. On the day it's due, move it up. It never moves above cards that are in progress or already due.",
+  "@6830695975016313596": {
     "x-files": [
       "src/app/features/workspace-settings/general/general.page.html"
     ]
