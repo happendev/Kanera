@@ -1196,16 +1196,14 @@
   }
 }
 
+// Takes the place of the whole detail body (fields, checklists, relations), so it gets the shared
+// empty state rather than an inline line of muted text.
 .detail-body-error {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 8px;
+  margin-block: var(--space-2);
+}
 
-  .readonly-empty {
-    font-style: normal;
-    opacity: 1;
-  }
+.detail-body-retry {
+  margin-top: var(--space-2);
 }
 
 .description-viewer-wrap {

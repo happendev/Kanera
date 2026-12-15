@@ -13406,6 +13406,13 @@
       "src/app/features/board/card-detail.component.html"
     ]
   },
+  "7489237966099982725": "Check your connection, then try again.",
+  "@7489237966099982725": {
+    "description": "Under the message that a card's details could not be loaded",
+    "x-files": [
+      "src/app/features/board/card-detail.component.html"
+    ]
+  },
   "3935836520380218057": "Linked items",
   "@3935836520380218057": {
     "description": "Card detail section heading: notes and cards that link to this card",

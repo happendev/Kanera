@@ -57,6 +57,7 @@ import { AvatarComponent } from "../../shared/avatar.component";
 import { CardKeyDisplayService } from "../../shared/card-key-display.service";
 import { formatDateTime, formatFeedTime } from "../../shared/date-format";
 import { DraftBannerComponent } from "../../shared/draft-banner.component";
+import { EmptyStateComponent } from "../../shared/empty-state.component";
 import { EditorPendingComponent } from "./editor-pending.component";
 import { SegmentedComponent } from "../../shared/segmented.component";
 import { ToastService } from "../../shared/toast.service";
@@ -110,6 +111,7 @@ import { MemberPickerPopover } from "./member-picker.popover";
     CardDetailHeaderComponent,
     CdkTrapFocus,
     EditorPendingComponent,
+    EmptyStateComponent,
     CardGitHubPullsComponent,
     CardRelationsComponent,
     NgTemplateOutlet,
@@ -291,6 +293,12 @@ export class CardDetailComponent {
   readonly detailLoading = signal(false);
   readonly detailError = signal(false);
   readonly hasDetail = computed(() => Boolean(this.state.detailForCard(this.cardId())));
+  /**
+   * Board summaries carry no description, so until detail loads the real one is unknown, not
+   * empty. The editor reads its value only once, when created, so editing from an unknown
+   * description would start blank and a save would replace the real text.
+   */
+  readonly descriptionKnown = computed(() => this.hasDetail() || "description" in this.card());
   // Render the body once we already have detail or the initial fetch has settled (success or error).
   readonly detailReady = computed(() => this.hasDetail() || !this.detailLoading());
 
@@ -901,7 +909,7 @@ export class CardDetailComponent {
   }
 
   startEditDescription() {
-    if (!this.canEdit()) return;
+    if (!this.canEdit() || !this.descriptionKnown()) return;
     const recovered = this.editorDrafts.load(this.currentUserId(), "card-description", this.card().id);
     this.editorInitialValue.set(recovered?.markdown ?? this.draftDescription());
     this.recoveredDescriptionDraft.set(Boolean(recovered));

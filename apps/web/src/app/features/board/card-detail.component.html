@@ -144,10 +144,10 @@
         <div class="k-skeleton is-block detail-skeleton-block"></div>
       </div>
       } @else if (detailError() && !hasDetail()) {
-      <div class="detail-body-error">
-        <p class="readonly-empty"><i aria-hidden="true" class="ti ti-alert-circle"></i>&ngsp;<ng-container i18n>Couldn't load card details.</ng-container></p>
-        <button type="button" class="ghost sm" (click)="retryDetail()"><i aria-hidden="true" class="ti ti-refresh"></i>&ngsp;<ng-container i18n="Button: try loading again">Retry</ng-container></button>
-      </div>
+      <k-empty-state class="detail-body-error" size="sm" icon="cloud-off" title="Couldn't load card details." i18n-title
+        text="Check your connection, then try again." i18n-text="Under the message that a card's details could not be loaded">
+        <button type="button" class="ghost sm detail-body-retry" (click)="retryDetail()"><i aria-hidden="true" class="ti ti-refresh"></i>&ngsp;<ng-container i18n="Button: try loading again">Retry</ng-container></button>
+      </k-empty-state>
       } @else {
       <k-card-detail-fields [model]="viewModel.fields" />
 

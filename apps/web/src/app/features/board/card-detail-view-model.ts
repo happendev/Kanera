@@ -55,7 +55,7 @@ export type CardDetailMetadataModel =
   & Pick<CardDetailMetadataService, typeof metadataServiceKeys[number]>;
 
 const descriptionParentKeys = [
-  "onSaveDescription", "canEdit", "canEditRole", "cancelEditDescription", "cardId",
+  "onSaveDescription", "canEdit", "canEditRole", "cancelEditDescription", "cardId", "descriptionKnown", "detailError",
   "descriptionExpanded", "descriptionOverflows", "discardDescriptionDraft", "draftDescription", "editingDescription",
   "editorInitialValue", "imageLightbox", "labels", "linkRevision", "members",
   "mirrorStatus", "onDescriptionDraftChange", "onDescriptionViewerClick", "recoveredDescriptionDraft",
