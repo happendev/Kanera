@@ -1,4 +1,4 @@
-import { gate, json as result } from "./support/helpers";
+import { createCardApi, gate, json as result } from "./support/helpers";
 import { expect, test } from "./support/fixtures";
 import { cardTile, expectBoardLoaded, openBoard, openCard } from "./support/ui";
 import type { APIRequestContext, Page } from "@playwright/test";
@@ -111,4 +111,26 @@ test("bulk moves and archive settle in place, preserve Undo, and report failure"
   } finally {
     await api.delete(`/api/workspaces/${ws.id}`, { data: { confirmationName: ws.name } });
   }
+});
+
+// An agent often sets the title and the description in one update, which records one history row.
+// The row used to say only "renamed this card to …", so its "View changes" button opened a
+// description diff the line never mentioned.
+test("one update that renames a card and edits its description names both changes", async ({ page, testWorkspace, signIn, apiAs, uniqueName }) => {
+  const api = await apiAs("amelia");
+  const listId = testWorkspace.lists.get("Wishlist")!;
+  const card = await createCardApi(api, testWorkspace.boardId, listId, uniqueName("Combined edit"));
+  // The diff button needs an earlier description to compare against.
+  const seeded = await api.patch(`/api/cards/${card.id}`, { data: { description: "Old description" } });
+  expect(seeded.ok(), await seeded.text()).toBe(true);
+  const renamed = uniqueName("Combined edit renamed");
+  const updated = await api.patch(`/api/cards/${card.id}`, { data: { title: renamed, description: "New description" } });
+  expect(updated.ok(), await updated.text()).toBe(true);
+
+  await signIn(page, "amelia", `/b/${testWorkspace.boardId}`);
+  await expectBoardLoaded(page, testWorkspace.boardName);
+  const detail = await openCard(page, renamed);
+  const row = detail.locator(".activity-item").filter({ hasText: `renamed this card to ${renamed} and updated the description` });
+  await expect(row).toHaveCount(1);
+  await expect(row.getByRole("button", { name: "View changes" })).toBeVisible();
 });

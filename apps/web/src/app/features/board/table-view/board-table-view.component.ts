@@ -1565,6 +1565,7 @@ export class BoardTableViewComponent implements OnDestroy {
         icon: group.icon,
         color: group.color,
         avatarUrl: group.avatarUrl ?? null,
+        avatarUserId: group.avatarUserId ?? null,
         cards,
         cardIds,
         total,

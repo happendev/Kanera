@@ -64,7 +64,7 @@ concurrent request bursts do not replace deterministic database race tests.
 | [shared-fields](shared-fields.spec.ts) | Shared field renames, transfer/filter persistence, no-op saves, and fractional values surviving creation/reload. |
 | [team-overview](team-overview.spec.ts) | Correct activity/assignment attribution, counts, drill-downs, guest visibility, focused-person queues, dragging assigned/in-progress overview cards into personal and teammate queues, ranking, and live cross-session updates. |
 | [time-tracking](time-tracking.spec.ts) | Working-hour totals, closing-time pauses, banked stints, short-total suppression, progress alerts and filtering. |
-| [timeline](timeline.spec.ts) | Date/dependency editing, cross-board updates, filters, conflicts/critical paths, observer/touch access, and bounded rendering for large boards with focused rows pinned across scrolling. |
+| [timeline](timeline.spec.ts) | Date/dependency editing, cross-board updates, filters, conflicts/critical paths, endless panning that keeps bars in place, the hover day column, observer/touch access, and bounded rendering for large boards with focused rows pinned across scrolling. |
 | [timeline-notifications](timeline-notifications.spec.ts) | Progress-limit settings syncing live and worker-generated scheduling conflicts notifying the right person once. |
 | [up-next](up-next.spec.ts) | A queue changed by someone else flagging its owner's Up next button and phone menu live, ignoring the owner's own changes, and clearing for good once opened. |
 | [user-profile](user-profile.spec.ts) | Popover lifecycle/focus, exact work counts and completion grid, assignee actions, person deep links, and guest privacy/revocation. |

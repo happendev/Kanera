@@ -96,6 +96,12 @@
           }
         </div>
         <div class="tl-header-lane" [style.width.px]="chartWidth()">
+          @if (hoverColumn(); as column) {
+          <span class="tl-hover-day" [class.is-thin]="column.thin" [style.left.px]="column.x" [style.width.px]="column.width" aria-hidden="true"></span>
+          @if (column.label) {
+          <span class="tl-hover-date" [style.left.px]="column.x + column.width / 2" aria-hidden="true">{{ column.label }}</span>
+          }
+          }
           <div class="tl-tier tl-tier-major">
             @for (cell of header().major; track cell.key) {
             <span class="tl-cell" [style.left.px]="cell.x" [style.width.px]="cell.width"><span class="tl-cell-text">{{ cell.label }}</span></span>
@@ -110,10 +116,13 @@
       </div>
 
       <div class="tl-body" [style.height.px]="bodyHeight()">
-        <!-- Background: weekend bands and the today line run the full height behind every lane. -->
+        <!-- Background: weekend bands, the crosshair's day column and the today line run the full height behind every lane. -->
         <div class="tl-bands" [style.left.px]="namePaneWidth()" [style.width.px]="chartWidth()" aria-hidden="true">
           @for (band of weekends(); track band.x) {
           <span class="tl-weekend" [style.left.px]="band.x" [style.width.px]="band.width"></span>
+          }
+          @if (hoverColumn(); as column) {
+          <span class="tl-hover-day" [class.is-thin]="column.thin" [style.left.px]="column.x" [style.width.px]="column.width"></span>
           }
           <span class="tl-today-line" [style.left.px]="todayX()"></span>
         </div>

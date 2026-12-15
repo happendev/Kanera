@@ -306,8 +306,10 @@ export class NotificationsPanelComponent {
             ? first.actorName ?? $localize`:Fallback actor name for a change made with an API key:API key`
             : activity?.actorKind === "support" ? $localize`:Actor name for changes made by Kanera staff:Kanera support` : "Kanera",
       icon: isAgent ? "ti ti-sparkles" : activity?.actorKind === "apiKey" ? "ti ti-api" : activity?.actorKind === "support" ? "ti ti-lifebuoy" : "ti ti-settings-automation",
-      avatarUrl: isUser ? first.actorAvatarUrl : null,
-      actorId: isUser ? activity.actorId : null,
+      // An agent group is still that person's work ("<person> via <agent>"), so it wears their avatar
+      // and online dot; the label carries the agent.
+      avatarUrl: isUser || isAgent ? first.actorAvatarUrl : null,
+      actorId: isUser || isAgent ? activity.actorId : null,
     };
   }
 

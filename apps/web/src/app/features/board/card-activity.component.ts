@@ -336,8 +336,16 @@ export class CardActivityComponent {
       };
   }
 
+  // An agent acts through a person's OAuth grant, so authorId/actorId is that person: draw their
+  // avatar, profile and online dot exactly as for their own comments. API-key rows speak for the
+  // key (labelled with its name), not a person, so they stay name-only.
+  personAvatarId(kind: string, id: string | null): string | null {
+    return kind === "user" || kind === "agent" ? id : null;
+  }
+
   showAuthorPresence(authorKind: string, authorId: string | null): boolean {
-    return authorKind === "user" && Boolean(authorId && this.memberIds().has(authorId));
+    const personId = this.personAvatarId(authorKind, authorId);
+    return Boolean(personId && this.memberIds().has(personId));
   }
 
   copiedSystemAuthorName(comment: CommentRow): string | null {
@@ -1106,17 +1114,22 @@ export class CardActivityComponent {
         return ` ${$localize`:Card activity after a person's name:created this card`}`;
       }
       case "updated": {
+        // One update can change several fields at once (an agent setting the title and the
+        // description in a single call is recorded as one row), so name every change rather than
+        // only the first: otherwise "View changes" opens a description diff the line never mentions.
+        const phrases: string[] = [];
         const title = p["title"];
-        if (typeof title === "string") return ` ${$localize`:Card activity after a person's name:renamed this card to ${this.v(title)}:title:`}`;
+        if (typeof title === "string") phrases.push($localize`:Card activity after a person's name:renamed this card to ${this.v(title)}:title:`);
         if ("description" in p) {
-          return ` ${icu($localize`:Card activity after a person's name; several edits merged into one row:{count, plural, =1 {updated the description} other {updated the description # times}}`, { count: Math.max(1, count) })}`;
+          phrases.push(icu($localize`:Card activity after a person's name; several edits merged into one row:{count, plural, =1 {updated the description} other {updated the description # times}}`, { count: Math.max(1, count) }));
         }
         if ("dueDateLocalDate" in p) {
-          return p["dueDateLocalDate"]
-            ? ` ${$localize`:Card activity after a person's name:set the due date to ${this.v(this.activityDueDate(p))}:date:`}`
-            : ` ${$localize`:Card activity after a person's name:cleared the due date`}`;
+          phrases.push(p["dueDateLocalDate"]
+            ? $localize`:Card activity after a person's name:set the due date to ${this.v(this.activityDueDate(p))}:date:`
+            : $localize`:Card activity after a person's name:cleared the due date`);
         }
-        return ` ${$localize`:Card activity after a person's name:updated this card`}`;
+        if (phrases.length === 0) return ` ${$localize`:Card activity after a person's name:updated this card`}`;
+        return ` ${this.activityPhraseList(phrases)}`;
       }
       case "moved": {
         const lists = this.state.lists();
@@ -1789,6 +1802,14 @@ export class CardActivityComponent {
     listFormat ??= new Intl.ListFormat(appLocale(), { type: "conjunction" });
     return listFormat.formatToParts(names)
       .map((part) => part.type === "element" ? this.v(part.value) : this.esc(part.value))
+      .join("");
+  }
+
+  private activityPhraseList(phrases: string[]): string {
+    // Phrases are already-built HTML, so only the language's joiners ("and", "、") need escaping.
+    listFormat ??= new Intl.ListFormat(appLocale(), { type: "conjunction" });
+    return listFormat.formatToParts(phrases)
+      .map((part) => part.type === "element" ? part.value : this.esc(part.value))
       .join("");
   }
 

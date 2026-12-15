@@ -435,7 +435,7 @@
                        icon. Grouping by member with a row of identical user glyphs would be the same
                        unreadable cell the assignees column used to be. -->
                   @if (group.avatarUrl !== null || group.icon === null) {
-                    <k-avatar [url]="group.avatarUrl" [name]="group.name" [size]="16" [workspaceId]="workspaceId()" />
+                    <k-avatar [url]="group.avatarUrl" [name]="group.name" [size]="16" [userId]="group.avatarUserId" [workspaceId]="workspaceId()" />
                   } @else {
                     <i aria-hidden="true" [class]="'ti ti-' + group.icon"></i>
                   }

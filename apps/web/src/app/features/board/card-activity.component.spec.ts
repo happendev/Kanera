@@ -1,8 +1,10 @@
 import { createComponentFixture } from "../../../test/component-fixture";
 import { TestBed } from "@angular/core/testing";
+import { By } from "@angular/platform-browser";
 import type { CardFeedItem } from "@kanera/shared/events";
 import { describe, expect, it, vi } from "vitest";
 import { STORAGE_KEYS } from "../../core/browser/browser-contracts";
+import { AvatarComponent } from "../../shared/avatar.component";
 import { ToastService } from "../../shared/toast.service";
 import { BoardState } from "./board-state";
 import { CardActivityComponent } from "./card-activity.component";
@@ -594,6 +596,48 @@ describe("CardActivityComponent realtime regressions", () => {
     expect(actionLabels(1)).toEqual(["Reply"]);
   });
 
+  it("draws an agent's comments and changes with the person's own avatar and online dot", async () => {
+    const fixture = createComponentFixture(CardActivityComponent);
+    fixture.componentRef.setInput("cardId", "card-1");
+    fixture.componentRef.setInput("canEdit", false);
+    fixture.componentRef.setInput("members", [{ userId: "user-2" }]);
+    await fixture.whenStable();
+    fixture.componentInstance.feedItems.set([
+      { type: "comment", data: createComment({ id: "own", authorId: "user-2", authorKind: "user" }) },
+      { type: "comment", data: createComment({ id: "agent", authorId: "user-2", authorKind: "agent", agentName: "Claude" }) },
+      { type: "activity", data: createActivity({ id: "agent-change", actorId: "user-2", actorKind: "agent", agentName: "Claude" }) },
+    ]);
+    await fixture.whenStable();
+
+    const avatars = fixture.debugElement.queryAll(By.directive(AvatarComponent)).map((el) => el.componentInstance as AvatarComponent);
+    expect(avatars).toHaveLength(3);
+    for (const avatar of avatars) {
+      expect(avatar.userId()).toBe("user-2");
+      expect(avatar.showPresence()).toBe(true);
+    }
+    const art = Array.from((fixture.nativeElement as HTMLElement).querySelectorAll<HTMLImageElement>("img.avatar-art"), (img) => img.src);
+    expect(new Set(art).size).toBe(1);
+  });
+
+  it("keeps API-key rows name-only and shows no online dot for people off the board", async () => {
+    const fixture = createComponentFixture(CardActivityComponent);
+    fixture.componentRef.setInput("cardId", "card-1");
+    fixture.componentRef.setInput("canEdit", false);
+    fixture.componentRef.setInput("members", [{ userId: "user-2" }]);
+    await fixture.whenStable();
+    fixture.componentInstance.feedItems.set([
+      { type: "comment", data: createComment({ id: "key", authorId: "user-2", authorKind: "apiKey", apiKeyName: "Importer" }) },
+      { type: "comment", data: createComment({ id: "guest-agent", authorId: "user-9", authorKind: "agent", agentName: "Claude" }) },
+    ]);
+    await fixture.whenStable();
+
+    const [key, guest] = fixture.debugElement.queryAll(By.directive(AvatarComponent)).map((el) => el.componentInstance as AvatarComponent);
+    expect(key!.userId()).toBeNull();
+    expect(key!.showPresence()).toBe(false);
+    expect(guest!.userId()).toBe("user-9");
+    expect(guest!.showPresence()).toBe(false);
+  });
+
   it("replaces and removes realtime activity feed items by id", async () => {
     const { socket, socketService } = mocks();
     TestBed.overrideComponent(CardActivityComponent, { set: { template: "", imports: [] } });
@@ -699,4 +743,26 @@ describe("CardActivityComponent realtime regressions", () => {
     expect(fixture.nativeElement.querySelector(".reaction-add")).toBeNull();
   });
 
+  // One update can change several fields (an agent sets the title and the description in one
+  // call); the row must name each change, not only the first, and keep the single-field wording.
+  it("names every field one card update changed", async () => {
+    TestBed.overrideComponent(CardActivityComponent, { set: { template: "", imports: [] } });
+    await TestBed.compileComponents();
+    const component = createComponentFixture(CardActivityComponent).componentInstance;
+    const text = (payload: Record<string, unknown>, coalescedCount = 1) =>
+      component.activityText(createActivity({ payload, coalescedCount })).replace(/<[^>]+>/g, "");
+
+    expect(text({ title: "New name" })).toBe(" renamed this card to New name");
+    expect(text({ description: "Body" })).toBe(" updated the description");
+    expect(text({ description: "Body" }, 3)).toBe(" updated the description 3 times");
+    expect(text({ title: "New name", description: "Body" })).toBe(" renamed this card to New name and updated the description");
+    expect(text({ title: "New name", description: "Body", dueDateLocalDate: null }))
+      .toBe(" renamed this card to New name, updated the description and cleared the due date");
+    expect(text({ dueDateLocalDate: null })).toBe(" cleared the due date");
+    expect(text({ title: "New name", dueDateLocalDate: "2026-12-20" })).toMatch(/^ renamed this card to New name and set the due date to \S/);
+    expect(text({})).toBe(" updated this card");
+    // The already-built phrases keep their value markup when joined.
+    expect(component.activityText(createActivity({ payload: { title: "A & B", description: "x" } })))
+      .toContain('<span class="activity-value">A &amp; B</span> and updated');
+  });
 });

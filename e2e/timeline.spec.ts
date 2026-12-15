@@ -157,6 +157,59 @@ test("the timeline draws bars, reschedules by drag, flags conflicts and draws de
   }
 });
 
+test("the timeline keeps scrolling past the plan without moving the bars, and lights the day under the pointer", async ({ testWorkspace, page, signIn, apiAs, uniqueName }) => {
+  const backlogId = testWorkspace.lists.get("Backlog")!;
+  await signIn(page, "amelia");
+  await openBoard(page, testWorkspace.boardName);
+  const api = await apiAs("amelia");
+  const monday = nextPlanningMonday();
+  const card = await createScheduledCard(api, testWorkspace.boardId, backlogId, uniqueName("E2E timeline endless"), monday, plusDays(monday, 2));
+
+  try {
+    await openTimeline(page);
+    await expect(bar(page, card)).toBeVisible();
+    const scroller = page.locator("k-board-timeline-view .tl-scroller");
+    const scroll = () => scroller.evaluate((element) => ({ left: element.scrollLeft, width: element.scrollWidth }));
+    const barX = async () => (await bar(page, card).boundingBox())!.x;
+
+    // Scrolling to the very start grows the scale earlier. The scroll moves by what was added, so
+    // the view stays where the viewer left it: the bar ends up exactly as far right as scrolled.
+    const before = await scroll();
+    const xBefore = await barX();
+    await scroller.evaluate((element) => { element.scrollLeft = 0; });
+    await expect.poll(async () => (await scroll()).width).toBeGreaterThan(before.width);
+    const grown = await scroll();
+    expect(grown.left).toBeGreaterThan(0);
+    expect(Math.abs(await barX() - (xBefore + before.left))).toBeLessThan(2);
+
+    // And at the far end it grows later, so there is always more calendar to pan into.
+    await scroller.evaluate((element) => { element.scrollLeft = element.scrollWidth; });
+    await expect.poll(async () => (await scroll()).width).toBeGreaterThan(grown.width);
+
+    // The crosshair: the day column under the pointer, across the header and the lanes.
+    // Bring the bar back to the middle of the chart, past the sticky name pane.
+    await bar(page, card).evaluate((element) => {
+      const chart = element.closest<HTMLElement>(".tl-scroller")!;
+      chart.scrollLeft += element.getBoundingClientRect().left - chart.getBoundingClientRect().left - chart.clientWidth * 0.6;
+    });
+    await expect(bar(page, card)).toBeInViewport();
+    const box = (await bar(page, card).boundingBox())!;
+    const pointerX = box.x + box.width / 2;
+    await page.mouse.move(pointerX, box.y + box.height / 2);
+    const column = page.locator("k-board-timeline-view .tl-bands .tl-hover-day");
+    await expect(column).toBeVisible();
+    const columnBox = (await column.boundingBox())!;
+    expect(columnBox.x).toBeLessThanOrEqual(pointerX);
+    expect(columnBox.x + columnBox.width).toBeGreaterThan(pointerX);
+    await expect(page.locator("k-board-timeline-view .tl-header-lane .tl-hover-day")).toHaveCount(1);
+    // Leaving the chart clears it.
+    await page.mouse.move(0, 0);
+    await expect(column).toHaveCount(0);
+  } finally {
+    expect((await api.patch(`/api/cards/${card.id}/archive`, { data: { archived: true } })).ok()).toBe(true);
+  }
+});
+
 test("off-board constraints refresh live and observers can open bars", async ({ testWorkspace, page, signIn, pageAs, apiAs, uniqueName }) => {
   await signIn(page, "amelia");
   await openBoard(page, testWorkspace.boardName);

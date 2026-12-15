@@ -1938,6 +1938,15 @@ $note-step: 62px;
   }
 }
 
+// The intro line and the captions share a grid cell with Get started and are only ever faded out,
+// never removed. Their opacity makes each one a stacking context painted above the button, so they
+// would swallow its clicks. That is what happens with reduced motion, where nothing animates and
+// they rest at opacity 0 over the button for good. They are text, never targets.
+.kw-intro-lede,
+.kw-captions {
+  pointer-events: none;
+}
+
 .kw-hello {
   display: grid;
   justify-items: center;

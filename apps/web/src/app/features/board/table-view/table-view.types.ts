@@ -115,8 +115,13 @@ export interface CardGroup {
   icon: string | null;
   /** Color token (e.g. "blue") or hex/rgb, or null. */
   color: string | null;
-  /** Avatar URL, or null. Used only for assignee grouping. */
+  /** Avatar URL, or null. Used only for person groups (assignee or person field). */
   avatarUrl?: string | null;
+  /**
+   * The person a person group is for. The avatar is keyed on it so someone without a photo gets the
+   * same generated avatar as everywhere else; the label ("Me", or a renamed person) is not stable.
+   */
+  avatarUserId?: string | null;
   /** When true, drag-drop targets accept this group. */
   acceptsDrop: boolean;
   /** Original entity meta — handy for "+ Add card" routing or context. */

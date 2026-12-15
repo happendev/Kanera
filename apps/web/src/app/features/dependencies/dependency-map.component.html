@@ -248,7 +248,7 @@
             @if (people.length) {
             <span class="dm-avatars">
               @for (person of people.slice(0, 3); track person.userId) {
-              <k-avatar [url]="person.avatarUrl" [name]="person.displayName" [size]="20" />
+              <k-avatar [url]="person.avatarUrl" [name]="person.displayName" [size]="20" [userId]="person.userId" />
               }
               @if (people.length > 3) { <span class="dm-avatar-more">+{{ people.length - 3 }}</span> }
             </span>
@@ -386,7 +386,7 @@
                 @if (people.length) {
                 <span class="dm-avatars">
                   @for (person of people.slice(0, 3); track person.userId) {
-                  <k-avatar [url]="person.avatarUrl" [name]="person.displayName" [size]="20" />
+                  <k-avatar [url]="person.avatarUrl" [name]="person.displayName" [size]="20" [userId]="person.userId" />
                   }
                   @if (people.length > 3) { <span class="dm-avatar-more">+{{ people.length - 3 }}</span> }
                 </span>
