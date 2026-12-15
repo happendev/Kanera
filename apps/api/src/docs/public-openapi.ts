@@ -521,6 +521,10 @@ export const publicOpenApiDocument: Record<string, unknown> = {
             type: "boolean",
             description: "This workspace's own switch for time in progress. Effective only while the organisation also has it on; each board can opt out beneath it. While off, clocks are paused (recorded time is kept) and correcting time in progress returns 403 `IN_PROGRESS_DISABLED`.",
           },
+          autoQueueEnabled: {
+            type: "boolean",
+            description: "Auto-queue. While on, giving one of this workspace's cards a due date (or assigning someone to a dated card) adds it to each assignee's Up next queue in due-date order, and a queued card moves up on the day it is due. It never moves above cards that are in progress or already due. On by default.",
+          },
           role: { type: "string", enum: ["admin", "member"] },
           createdAt: dateTime,
           updatedAt: dateTime,
@@ -1496,6 +1500,7 @@ export const publicOpenApiDocument: Record<string, unknown> = {
           boardId: uuid,
           listId: uuid,
           actorUserId: nullable(uuid),
+          actorAvatarUserId: nullable(uuid),
           actorName: { type: "string" },
           actorAvatarUrl: nullable({ type: "string", format: "uri" }),
           listPath: arrayOf(uuid),

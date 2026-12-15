@@ -59,7 +59,6 @@ export class CardDetailChecklistsComponent implements OnDestroy {
 
   readonly model = input.required<CardDetailChecklistsModel>();
   readonly addItemInput = viewChild<ElementRef<HTMLInputElement>>("addItemInput");
-  readonly addChecklistInput = viewChild<ElementRef<HTMLInputElement>>("addChecklistInput");
   readonly checklistTitleInput = viewChild<ElementRef<HTMLInputElement>>("checklistTitleInput");
   readonly checklistItemInput = viewChild<ElementRef<HTMLInputElement>>("checklistItemInput");
   readonly checklistList = viewChild.required<TemplateRef<{ checklists: WireCardChecklist[]; showItemMeta: boolean }>>("checklistList");

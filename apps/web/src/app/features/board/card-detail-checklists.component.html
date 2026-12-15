@@ -292,18 +292,10 @@
 
         @if (vm.canEditRole()) {
         <div class="checklist-actions">
-        @if (vm.addingChecklist() && vm.newChecklistParentItemId() === null) {
-        <form class="checklist-add" (submit)="vm.createChecklist($event)">
-          <input #addChecklistInput type="text" [value]="vm.newChecklistTitle()" (input)="vm.newChecklistTitle.set($any($event.target).value)" placeholder="Checklist title…" i18n-placeholder [disabled]="!vm.canEdit()" (keydown.escape)="vm.cancelAddChecklist()" autofocus />
-          <button type="submit" class="sm" [disabled]="!vm.canEdit()"><i aria-hidden="true" class="ti ti-plus"></i><ng-container i18n="Button: create the checklist">Add checklist</ng-container></button>
-          <button type="button" class="ghost icon" (click)="vm.cancelAddChecklist()" aria-label="Cancel new checklist" i18n-aria-label kTooltip="Cancel" i18n-kTooltip><i aria-hidden="true" class="ti ti-x"></i></button>
-        </form>
-        } @else {
-        <button type="button" class="checklist-add-btn" [disabled]="!vm.canEdit()" (click)="vm.startAddChecklist()">
+        <button type="button" class="checklist-add-btn" [disabled]="!vm.canEdit() || vm.creatingChecklist()" (click)="vm.createChecklist()">
           <i aria-hidden="true" class="ti ti-plus"></i>
           &ngsp;<ng-container i18n="Button: start a new checklist">Add checklist</ng-container>
         </button>
-        }
         @if (vm.checklistTemplates().length) {
         <div class="checklist-template-wrap">
           <button #checklistTemplateTrigger type="button" class="checklist-add-btn" [class.is-active]="vm.checklistTemplatePickerOpen()" [disabled]="vm.availableChecklistTemplates().length === 0 || !vm.canEdit()" (click)="vm.toggleChecklistTemplatePicker($event)"

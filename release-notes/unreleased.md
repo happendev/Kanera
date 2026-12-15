@@ -12,6 +12,7 @@ When an AI agent works on a card, its card activity now shows the work run by ru
 - [AI agents] Card activity groups an agent's comments, changes and progress updates under each run
 - [AI agents] Reorder a whole board list in one call with the new `lists.reorder` MCP tool, CLI command, SDK method and API endpoint
 - [Team Cards] Reorder, add and remove cards in each person's Up next right in Team overview
+- [Up next] Dated cards now join their assignees' Up next in due-date order and move up on the day they're due, without passing work already in progress or due. Turn off **Auto-queue by due date** in a workspace's settings to keep queues fully hand-ordered
 - [Cards] Hover a checklist item to preview its notes without opening it
 - [Cards] Convert a checklist item into its own card, placed right below the card it came from
 - [Boards] Star boards to pin them in a Starred section at the top of the sidebar, and drag them into your own order

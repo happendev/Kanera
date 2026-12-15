@@ -1,13 +1,16 @@
 import { cardAssignees, cardPriorities, cards } from "@kanera/shared/schema";
-import { and, asc, countDistinct, eq, isNull, sql } from "drizzle-orm";
+import { and, countDistinct, eq, isNull } from "drizzle-orm";
 import type { AuthClaims } from "../../auth/plugin.js";
 import type { Tx } from "../../db.js";
 import type { AccessibleBoard } from "../../lib/accessible-boards.js";
 import { cardAccessCondition, cardDueColumns } from "../../lib/card-due-sql.js";
 import { badRequest } from "../../lib/errors.js";
 import { between } from "../../lib/position.js";
+import type { QueueEntry } from "../../lib/card-priority-queue.js";
 
-export type QueueEntry = { id: string; cardId: string; position: string };
+// Queue locking lives beside the other queue helpers in lib so auto-queue (lib/auto-queue.ts),
+// which runs from card writes and the worker, takes the very same lock as these routes.
+export { lockQueueForWrite, lockedQueue, type QueueEntry } from "../../lib/card-priority-queue.js";
 
 export function isWorkspaceCredential(auth: AuthClaims): boolean {
   return auth.apiKeyKind === "workspace";
@@ -15,36 +18,6 @@ export function isWorkspaceCredential(auth: AuthClaims): boolean {
 
 export function canWritePriorityQueues(auth: AuthClaims): boolean {
   return auth.apiKeyScope !== "read";
-}
-
-/**
- * Serialise all writes to one user's queue.
- *
- * Row locks alone cannot do this: `lockedQueue`'s FOR UPDATE locks nothing when the queue is empty,
- * so two concurrent first adds would both interpolate against an empty list and race the unique
- * index. A transaction-scoped advisory lock keyed on the target closes that gap; taking it first in
- * *every* write transaction also gives them one uniform lock order, so a create and a move on the
- * same queue can never deadlock on each other's row locks.
- */
-export async function lockQueueForWrite(targetUserId: string, tx: Tx): Promise<void> {
-  await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`card_priority:${targetUserId}`}, 0))`);
-}
-
-/**
- * The whole queue, locked and in canonical order — unfiltered by lifecycle or visibility.
- *
- * Anchor interpolation runs against this after anchor eligibility is checked against the live set.
- * Filtering it to the actor's visible subset is exactly where `positionForGlobalWorkLaneInsert`
- * would mislead: a manager who sees
- * 1, 2, 5 and drops "after 2" must not silently reorder the invisible 3 and 4.
- */
-export async function lockedQueue(targetUserId: string, tx: Tx): Promise<QueueEntry[]> {
-  return tx
-    .select({ id: cardPriorities.id, cardId: cardPriorities.cardId, position: cardPriorities.position })
-    .from(cardPriorities)
-    .where(eq(cardPriorities.targetUserId, targetUserId))
-    .for("update")
-    .orderBy(asc(cardPriorities.position), asc(cardPriorities.cardId));
 }
 
 /** Narrow-table form for rank/count/visibility reads that do not need card hydration. */

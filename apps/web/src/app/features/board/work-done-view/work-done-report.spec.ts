@@ -61,6 +61,7 @@ function event(type: "created" | "completed" | "moved", actor: { id: string; nam
     boardId: "board-1",
     listId: c.listId,
     actorUserId: actor.id,
+    actorAvatarUserId: actor.id,
     actorName: actor.name,
     actorAvatarUrl: null,
     agentName: null,

@@ -243,6 +243,24 @@
 </div>
 <div class="board-settings-section">
   <div class="guest-section-head">
+    <i aria-hidden="true" class="ti ti-list-numbers"></i>
+    <span i18n="Section heading: the personal Up next queue">Up next</span>
+  </div>
+  <k-docs-link path="up-next" fragment="auto-queue" label="Learn more about auto-queue" i18n-label />
+  <label class="board-linking-toggle">
+    <input type="checkbox" aria-label="Auto-queue by due date" i18n-aria-label [checked]="settings.autoQueueEnabledDraft()" (change)="settings.updateAutoQueueEnabled($any($event.target).checked, $any($event.target))"
+      [disabled]="settings.autoQueueSaving()" />
+    <span class="board-linking-copy">
+      <span class="board-linking-title" i18n>Auto-queue by due date</span>
+      <span class="board-linking-help" i18n>When a card gets a due date, add it to each assignee's Up next in due-date order. On the day it's due, move it up. It never moves above cards that are in progress or already due.</span>
+    </span>
+  </label>
+  @if (settings.autoQueueError(); as message) {
+  <p class="board-linking-error" role="alert"><i aria-hidden="true" class="ti ti-alert-circle"></i>{{ message }}</p>
+  }
+</div>
+<div class="board-settings-section">
+  <div class="guest-section-head">
     <i aria-hidden="true" class="ti ti-circles-relation"></i>
     <span i18n="Section heading">Board linking</span>
   </div>

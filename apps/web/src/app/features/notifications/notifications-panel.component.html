@@ -201,7 +201,7 @@
           } @else if (n.activity?.actorKind === 'system') {
           <k-system-avatar [size]="32" framed />
           } @else {
-          <k-avatar [url]="n.actorAvatarUrl ?? null" [name]="n.actorName ?? ''" [size]="32" [userId]="n.activity?.actorId ?? null" [workspaceId]="n.workspaceId" [showPresence]="n.activity?.actorKind === 'user' || n.activity?.actorKind === 'agent'" />
+          <k-avatar [url]="n.actorAvatarUrl ?? null" [name]="n.actorName ?? ''" [size]="32" [userId]="notificationAvatarUserId(n.activity)" [workspaceId]="n.workspaceId" [showPresence]="n.activity?.actorKind === 'user' || n.activity?.actorKind === 'agent'" />
           }
         </div>
         <!-- Touch only: under the avatar, in the column that is otherwise empty below it, so the context
@@ -385,7 +385,7 @@
               } @else if (item.notification.activity?.actorKind === 'system') {
               <k-system-avatar [size]="20" framed />
               } @else {
-              <k-avatar [url]="item.notification.actorAvatarUrl ?? null" [name]="item.notification.actorName ?? ''" [size]="20" [userId]="item.notification.activity?.actorId ?? null" [workspaceId]="item.notification.workspaceId"
+              <k-avatar [url]="item.notification.actorAvatarUrl ?? null" [name]="item.notification.actorName ?? ''" [size]="20" [userId]="notificationAvatarUserId(item.notification.activity)" [workspaceId]="item.notification.workspaceId"
                 [showPresence]="item.notification.activity?.actorKind === 'user' || item.notification.activity?.actorKind === 'agent'" />
               }
             </div>

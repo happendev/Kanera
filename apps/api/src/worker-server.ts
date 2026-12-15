@@ -9,6 +9,7 @@ import { startAgentRunStallScheduler } from "./lib/agent-runs.js";
 import { startArchivedCardCleanupScheduler } from "./lib/archived-card-cleanup.js";
 import { startCardReminderScheduler } from "./lib/card-follow.js";
 import { startBoardMirrorScheduler } from "./lib/board-mirror/scheduler.js";
+import { startAutoQueueDueSweepScheduler } from "./lib/auto-queue.js";
 import { startDueDateAutomationScheduler } from "./lib/automations.js";
 import { startDailyDigestScheduler } from "./lib/daily-digest.js";
 import { startEmailQueueScheduler } from "./lib/email-queue.js";
@@ -89,6 +90,7 @@ export async function buildWorkerServer(options: BuildWorkerServerOptions = {}) 
   let stopInProgressAlertScheduler: (() => Promise<void>) | null = null;
   let stopCardReminderScheduler: (() => Promise<void>) | null = null;
   let stopDueDateAutomationScheduler: (() => Promise<void>) | null = null;
+  let stopAutoQueueDueSweepScheduler: (() => Promise<void>) | null = null;
   let stopDailyDigestScheduler: (() => Promise<void>) | null = null;
   let stopEmailQueueScheduler: (() => Promise<void>) | null = null;
   let stopArchivedCardCleanupScheduler: (() => Promise<void>) | null = null;
@@ -117,6 +119,7 @@ export async function buildWorkerServer(options: BuildWorkerServerOptions = {}) 
       stopInProgressAlertScheduler?.(),
       stopCardReminderScheduler?.(),
       stopDueDateAutomationScheduler?.(),
+      stopAutoQueueDueSweepScheduler?.(),
       stopDailyDigestScheduler?.(),
       stopEmailQueueScheduler?.(),
       stopArchivedCardCleanupScheduler?.(),
@@ -170,6 +173,7 @@ export async function buildWorkerServer(options: BuildWorkerServerOptions = {}) 
     stopCardReminderScheduler = startCardReminderScheduler(app.log);
     stopAgentRunStallScheduler = startAgentRunStallScheduler(app.log);
     stopDueDateAutomationScheduler = startDueDateAutomationScheduler(app.log);
+    stopAutoQueueDueSweepScheduler = startAutoQueueDueSweepScheduler(app.log);
     stopDailyDigestScheduler = startDailyDigestScheduler({ db, webOrigin: env.WEB_ORIGIN, resolveSmtpConfig, log: app.log });
     stopEmailQueueScheduler = startEmailQueueScheduler({ db, resolveSmtpConfig, log: app.log });
     stopArchivedCardCleanupScheduler = startArchivedCardCleanupScheduler({ db, log: app.log });

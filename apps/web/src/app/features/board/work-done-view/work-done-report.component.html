@@ -167,7 +167,7 @@
       @for (person of r.people; track person.key) {
       <li class="rp-person" [class.is-idle]="person.completed + person.other === 0">
         <span class="rp-person-who">
-          <k-avatar [url]="person.avatarUrl" [name]="person.name" [userId]="person.userId" [size]="24" [showTooltip]="false" [workspaceId]="workspaceId()" />
+          <k-avatar [url]="person.avatarUrl" [name]="person.name" [userId]="person.avatarUserId" [size]="24" [showTooltip]="false" [workspaceId]="workspaceId()" />
           <span class="rp-person-name">
             {{ person.name }}
             @if (person.agentName) {
@@ -200,7 +200,7 @@
       @for (row of r.heat; track row.personKey) {
       <div class="rp-heat-row" role="row">
         <span class="rp-heat-name" role="rowheader">
-          <k-avatar [url]="row.avatarUrl" [name]="row.name" [userId]="row.userId" [size]="18" [showTooltip]="false" [workspaceId]="workspaceId()" />
+          <k-avatar [url]="row.avatarUrl" [name]="row.name" [userId]="row.avatarUserId" [size]="18" [showTooltip]="false" [workspaceId]="workspaceId()" />
           <span>{{ row.name }}</span>
         </span>
         <div class="rp-heat-cells">

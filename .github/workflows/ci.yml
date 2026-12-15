@@ -223,20 +223,27 @@ jobs:
       - if: steps.playwright-cache.outputs.cache-hit == 'true'
         run: pnpm exec playwright install-deps chromium
 
-      - run: pnpm test:e2e
+      - name: Run E2E shard
+        id: playwright
+        run: pnpm test:e2e
         # Shards take about 20 minutes on hosted runners, including stack startup. Leave room
         # for normal runner variance so a healthy shard can finish and upload its artifacts.
         timeout-minutes: 30
         env:
           KANERA_E2E_SHARD: ${{ matrix.shard }}
 
-      - uses: actions/upload-artifact@v4
-        if: always()
+      - name: Upload E2E failure diagnostics
+        if: failure() && steps.playwright.outcome == 'failure'
+        uses: actions/upload-artifact@v4
         with:
           name: e2e-results-${{ matrix.artifact }}
-          path: e2e/artifacts/
+          path: |
+            e2e/artifacts/*/report/
+            e2e/artifacts/*/results.json
+            e2e/artifacts/*/REPRODUCE.txt
+            e2e/artifacts/*/*.log
           if-no-files-found: ignore
-          retention-days: 7
+          retention-days: 2
 
   # Keep the existing required check name stable. A failed or cancelled shard must fail this gate;
   # without always(), GitHub would skip it when a dependency fails instead of reporting a failure.

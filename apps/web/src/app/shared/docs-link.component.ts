@@ -36,6 +36,7 @@ export type DocsPath =
   | "profile-security"
   | "scratchpad"
   | "trello-import"
+  | "up-next"
   | "user-roles"
   | "webhooks"
   | "workspace-users";

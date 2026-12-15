@@ -1,5 +1,8 @@
 @let vm = model();
-      <!-- Description -->
+      <!-- Description. Hidden when detail failed to load and the description is still unknown: the
+           error state below the header says so, and an empty, editable box here would invite
+           overwriting the real description. -->
+      @if (vm.descriptionKnown() || !vm.detailError()) {
       <section class="detail-section card-detail-section">
         @if (vm.mirrorStatus(); as status) {
           @if (status.asTarget.length) {
@@ -14,7 +17,9 @@
           <i aria-hidden="true" class="ti ti-align-left"></i>
           &ngsp;<ng-container i18n="Card detail section heading">Description</ng-container>
         </div>
-        @if (vm.editingDescription() && vm.canEditRole()) {
+        @if (!vm.descriptionKnown()) {
+        <div class="k-skeleton is-block detail-skeleton-block" aria-hidden="true"></div>
+        } @else if (vm.editingDescription() && vm.canEditRole()) {
         @if (vm.recoveredDescriptionDraft()) {
         <k-draft-banner mode="recovered" (discard)="vm.discardDescriptionDraft()" />
         }
@@ -50,4 +55,4 @@
         }
         }
       </section>
-
+      }

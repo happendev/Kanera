@@ -13,7 +13,7 @@ import { dueDateTimestamp, formatDueDate, isOverdue } from "../due-date.util";
 import type { AnyCard } from "../table-view/table-view.types";
 import { isInProgressTooLong, timeInProgressMs } from "../time-in-progress.util";
 import { isCardInactive } from "@kanera/shared/card-timing";
-import { actorUserIdFor } from "./work-done-grouping";
+import { actorAvatarUserIdFor, actorUserIdFor } from "./work-done-grouping";
 
 /**
  * The management report rendered by the Work done view's Report layout.
@@ -224,6 +224,8 @@ export interface ReportPerson {
   /** User id, or `name:<name>` for system/API actors — the same key the day stream uses. */
   key: string;
   userId: string | null;
+  /** Whose avatar to draw; for agent work, the person the agent acted for. */
+  avatarUserId: string | null;
   name: string;
   avatarUrl: string | null;
   agentName: string | null;
@@ -248,7 +250,7 @@ export interface ReportHeatRow {
   personKey: string;
   name: string;
   avatarUrl: string | null;
-  userId: string | null;
+  avatarUserId: string | null;
   cells: ReportHeatCell[];
 }
 
@@ -405,6 +407,7 @@ export function buildWorkDoneReport(input: WorkDoneReportInput): WorkDoneReport 
       person = {
         key,
         userId: actorUserIdFor(event),
+        avatarUserId: actorAvatarUserIdFor(event),
         name: actorDisplayName(event),
         avatarUrl: event.type === "checklistItemCompleted" ? event.completedByAvatarUrl : event.actorAvatarUrl,
         agentName: event.type === "checklistItemCompleted" ? null : event.agentName,
@@ -429,7 +432,7 @@ export function buildWorkDoneReport(input: WorkDoneReportInput): WorkDoneReport 
       if (!person) {
         const member = membersById.get(userId);
         if (!member) continue;
-        person = { key: userId, userId, name: member.displayName, avatarUrl: member.avatarUrl, agentName: null, completed: 0, other: 0, share: 0, open: 0, overdue: 0 };
+        person = { key: userId, userId, avatarUserId: userId, name: member.displayName, avatarUrl: member.avatarUrl, agentName: null, completed: 0, other: 0, share: 0, open: 0, overdue: 0 };
         peopleByKey.set(userId, person);
       }
       person.open += 1;
@@ -462,7 +465,7 @@ export function buildWorkDoneReport(input: WorkDoneReportInput): WorkDoneReport 
           personKey: person.key,
           name: person.name,
           avatarUrl: person.avatarUrl,
-          userId: person.userId,
+          avatarUserId: person.avatarUserId,
           cells: heatColumns.map((column) => {
             const count = activityByPersonDay.get(`${person.key}|${column.dateKey}`) ?? 0;
             return {

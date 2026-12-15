@@ -27,6 +27,8 @@ export interface WorkDoneListStep {
 /** One person credited with something in a digest or day. */
 export interface WorkDoneActor {
   userId: string | null;
+  /** Whose avatar to draw; for agent work, the person the agent acted for. */
+  avatarUserId: string | null;
   name: string;
   avatarUrl: string | null;
   /** Set when an AI agent did this work for the person; the row shows a sparkles mark beside them. */
