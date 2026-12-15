@@ -1,5 +1,5 @@
 import type { AfterViewInit, ElementRef, OnInit } from "@angular/core";
-import { ChangeDetectionStrategy, Component, DestroyRef, Injector, afterNextRender, computed, inject, input, signal, viewChild } from "@angular/core";
+import { ChangeDetectionStrategy, Component, DestroyRef, Injector, afterNextRender, computed, effect, inject, input, signal, viewChild } from "@angular/core";
 import { NavigationStart, Router, RouterLink } from "@angular/router";
 import { cardPath } from "@kanera/shared/card-links";
 // Type-only: the dto barrel pulls in zod, which the web bundle deliberately does not ship.
@@ -111,6 +111,14 @@ export class UserProfilePopoverComponent implements OnInit, AfterViewInit {
   readonly showCardKeys = this.cardKeys.showCardKeys;
 
   constructor() {
+    // The status row is the card's only presence indicator (the avatar's dot would repeat it), so
+    // the card joins the workspace presence room itself instead of relying on the avatar to.
+    effect((onCleanup) => {
+      const workspaceId = this.presenceWorkspaceId();
+      if (!workspaceId || !this.request().userId) return;
+      onCleanup(this.presence.watchWorkspace(workspaceId));
+    });
+
     this.panel.configure({
       anchor: () => {
         const anchor = this.request().anchor;
