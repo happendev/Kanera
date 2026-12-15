@@ -51,15 +51,15 @@ const lists: ListLookup = new Map([
 ]);
 
 function created(id: string, at: string, card: WireCardSummary, actor = "Ada", actorId = "user-1"): WorkDoneEvent {
-  return { id, type: "created", at, card, boardId: card.boardId, listId: card.listId, actorUserId: actorId, actorName: actor, actorAvatarUrl: null, agentName: null };
+  return { id, type: "created", at, card, boardId: card.boardId, listId: card.listId, actorUserId: actorId, actorAvatarUserId: actorId, actorName: actor, actorAvatarUrl: null, agentName: null };
 }
 
 function moved(id: string, at: string, card: WireCardSummary, listPath: string[], actor = "Ada", actorId = "user-1"): WorkDoneEvent {
-  return { id, type: "moved", at, card, boardId: card.boardId, listId: card.listId, actorUserId: actorId, actorName: actor, actorAvatarUrl: null, agentName: null, listPath };
+  return { id, type: "moved", at, card, boardId: card.boardId, listId: card.listId, actorUserId: actorId, actorAvatarUserId: actorId, actorName: actor, actorAvatarUrl: null, agentName: null, listPath };
 }
 
 function completed(id: string, at: string, card: WireCardSummary, actor = "Ada", actorId = "user-1"): WorkDoneEvent {
-  return { id, type: "completed", at, card, boardId: card.boardId, listId: card.listId, actorUserId: actorId, actorName: actor, actorAvatarUrl: null, agentName: null };
+  return { id, type: "completed", at, card, boardId: card.boardId, listId: card.listId, actorUserId: actorId, actorAvatarUserId: actorId, actorName: actor, actorAvatarUrl: null, agentName: null };
 }
 
 function checklistTick(id: string, at: string, card: WireCardSummary, text: string, actor = "Ada", actorId = "user-1"): WorkDoneEvent {
@@ -152,6 +152,21 @@ describe("groupIntoDays", () => {
     const days = groupIntoDays([systemEvent, apiEvent], lists, today);
 
     expect(days[0]!.actors.map((actor) => actor.name).sort()).toEqual(["Deploy bot", "Kanera"]);
+  });
+
+  it("draws agent work with the person's avatar without crediting it to them", () => {
+    const agentEvent = { ...completed("e1", localAt(2026, 7, 26, 9), shipIt), actorUserId: null, actorAvatarUserId: "u1", actorName: "Ada", agentName: "Claude" };
+    const apiEvent = { ...completed("e2", localAt(2026, 7, 26, 10), fixAvatar), actorUserId: null, actorAvatarUserId: null, actorName: "Trello Sync" };
+
+    const actors = groupIntoDays([agentEvent, apiEvent], lists, today)[0]!.actors;
+
+    expect(actors.map((actor) => [actor.name, actor.userId, actor.avatarUserId])).toEqual([["Ada via Claude", null, "u1"], ["Trello Sync", null, null]]);
+  });
+
+  it("draws a checklist tick with the avatar of whoever ticked it", () => {
+    const actors = groupIntoDays([checklistTick("e1", localAt(2026, 7, 26, 9), shipIt, "Verify deploy", "Bob", "u2")], lists, today)[0]!.actors;
+
+    expect(actors.map((actor) => [actor.userId, actor.avatarUserId])).toEqual([["u2", "u2"]]);
   });
 
   it("gathers a card's checklist ticks onto its row", () => {

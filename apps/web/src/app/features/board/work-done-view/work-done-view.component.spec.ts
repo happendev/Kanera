@@ -104,6 +104,7 @@ describe("WorkDoneViewComponent", () => {
     boardId: "board-1",
     listId: "list-1",
     actorUserId: "user-1",
+    actorAvatarUserId: "user-1",
     actorName: "Ada",
     actorAvatarUrl: null,
     agentName: null,
@@ -116,6 +117,7 @@ describe("WorkDoneViewComponent", () => {
     boardId: "board-1",
     listId: "list-2",
     actorUserId: "user-2",
+    actorAvatarUserId: "user-2",
     actorName: "Bob",
     actorAvatarUrl: null,
     agentName: null,
@@ -129,6 +131,7 @@ describe("WorkDoneViewComponent", () => {
     boardId: "board-1",
     listId: "list-2",
     actorUserId: "user-1",
+    actorAvatarUserId: "user-1",
     actorName: "Ada",
     actorAvatarUrl: null,
     agentName: null,
@@ -173,6 +176,7 @@ describe("WorkDoneViewComponent", () => {
       events: [{
         ...completedEvent,
         actorUserId: "user-2",
+        actorAvatarUserId: "user-2",
         actorName: "Bob",
         card: cardSummary({ id: "card-2", title: "Wrap up", assigneeIds: ["user-1"] }),
       }],
@@ -276,6 +280,7 @@ describe("WorkDoneViewComponent", () => {
       id: `act-${id}`,
       card: cardSummary({ id, title, assigneeIds }),
       actorUserId: null,
+      actorAvatarUserId: null,
       actorName: "Kanera",
     });
     // An agent's completion is credited to whoever it acted for, never to the card's assignees, and an
@@ -286,6 +291,7 @@ describe("WorkDoneViewComponent", () => {
       id: "act-automated-move",
       card: cardSummary({ id: "card-7", title: "Moved mine by automation", assigneeIds: ["user-1"] }),
       actorUserId: null,
+      actorAvatarUserId: null,
       actorName: "Kanera",
     };
     const native = await render(

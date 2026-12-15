@@ -1496,6 +1496,7 @@ export const publicOpenApiDocument: Record<string, unknown> = {
           boardId: uuid,
           listId: uuid,
           actorUserId: nullable(uuid),
+          actorAvatarUserId: nullable(uuid),
           actorName: { type: "string" },
           actorAvatarUrl: nullable({ type: "string", format: "uri" }),
           listPath: arrayOf(uuid),
