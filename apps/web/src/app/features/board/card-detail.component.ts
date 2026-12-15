@@ -57,6 +57,7 @@ import { AvatarComponent } from "../../shared/avatar.component";
 import { CardKeyDisplayService } from "../../shared/card-key-display.service";
 import { formatDateTime, formatFeedTime } from "../../shared/date-format";
 import { DraftBannerComponent } from "../../shared/draft-banner.component";
+import { EditorPendingComponent } from "./editor-pending.component";
 import { SegmentedComponent } from "../../shared/segmented.component";
 import { ToastService } from "../../shared/toast.service";
 import { TooltipDirective } from "../../shared/tooltip.directive";
@@ -108,6 +109,7 @@ import { MemberPickerPopover } from "./member-picker.popover";
     CardDetailMetadataComponent,
     CardDetailHeaderComponent,
     CdkTrapFocus,
+    EditorPendingComponent,
     CardGitHubPullsComponent,
     CardRelationsComponent,
     NgTemplateOutlet,

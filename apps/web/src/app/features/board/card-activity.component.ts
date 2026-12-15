@@ -30,6 +30,7 @@ import { AnchoredPanelDirective } from "../../shared/anchored-panel.directive";
 import { AvatarComponent } from "../../shared/avatar.component";
 import { SystemAvatarComponent } from "../../shared/system-avatar.component";
 import { DraftBannerComponent } from "../../shared/draft-banner.component";
+import { EditorPendingComponent } from "./editor-pending.component";
 import { hasMarkdownContent, trimBlankMarkdown } from "@kanera/shared/markdown-content";
 import { TooltipDirective } from "../../shared/tooltip.directive";
 import { ToastService } from "../../shared/toast.service";
@@ -128,7 +129,7 @@ const NO = () => $localize`:Checkbox field value in card activity:No`;
   selector: "k-card-activity",
   standalone: true,
   host: { "(document:keydown.escape)": "onEscape()" },
-  imports: [AgentIconPipe, CdkTrapFocus, 
+  imports: [AgentIconPipe, CdkTrapFocus, EditorPendingComponent, 
     AnchoredPanelDirective,
     AvatarComponent,
     SystemAvatarComponent,

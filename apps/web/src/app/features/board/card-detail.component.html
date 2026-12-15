@@ -310,6 +310,10 @@
         @defer (on immediate) {
         <k-description-editor #checklistItemDescriptionEditor [value]="itemDrawerService.checklistItemDescriptionInitialValue()" [unsavedBaseline]="item.description ?? ''" [cardId]="card().id" [mentionMembers]="members()" [compact]="true"
           (contentChange)="itemDrawerService.onChecklistItemDescriptionDraftChange($event)" (save)="itemDrawerService.saveChecklistItemDescription($event)" (cancel)="itemDrawerService.cancelEditChecklistItemDescription()" />
+        } @loading {
+        <k-editor-pending [text]="itemDrawerService.checklistItemDescriptionInitialValue()" [compact]="true" (cancel)="itemDrawerService.cancelEditChecklistItemDescription()" />
+        } @error {
+        <k-editor-pending [text]="itemDrawerService.checklistItemDescriptionInitialValue()" [compact]="true" [failed]="true" (cancel)="itemDrawerService.cancelEditChecklistItemDescription()" />
         }
         } @else {
         @if (itemDrawerService.recoveredChecklistItemDescriptionDraft()) {
