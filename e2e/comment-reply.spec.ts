@@ -86,6 +86,39 @@ test("a long quoted comment collapses in the reply until it is opened", async ({
   await expect(quote).toHaveClass(/is-collapsed/);
 });
 
+test("a long quote in a reply notification collapses in the drawer without opening the card", async ({ page, signIn, apiAs, testWorkspace }) => {
+  const amelia = await apiAs("amelia");
+  const created = await amelia.post(`/api/boards/${testWorkspace.boardId}/lists/${testWorkspace.lists.get("Backlog")}/cards`, {
+    data: { title: "Long quote notification" },
+  });
+  expect(created.ok()).toBe(true);
+  const card = await created.json() as { id: string };
+  const me = await (await amelia.get("/api/me")).json() as { id: string; displayName: string };
+  // The shape the Reply button writes: the quoted author's mention, then their whole comment.
+  const quoted = ["Moving password hashes onto the user table.", "", ...Array.from({ length: 6 }, (_, i) => `- Step ${i + 1}: switch a call site and check login still works.`)];
+  const body = [`> @[${me.displayName}](kanera-user:${me.id}) wrote:`, ">", ...quoted.map((line) => `> ${line}`), "", "Please test this on dev."].join("\n");
+
+  await signIn(page, "amelia", `/b/${testWorkspace.boardId}`);
+  expect((await (await apiAs("marcus")).post(`/api/cards/${card.id}/comments`, { data: { body } })).ok()).toBe(true);
+  await page.getByRole("button", { name: "Notifications (1 unread)", exact: true }).click();
+  const panel = page.getByRole("dialog", { name: "Notifications", exact: true });
+  const item = panel.locator(".notif-comment-body").filter({ hasText: "Please test this on dev." });
+  await expect(item).toHaveCount(1);
+
+  const quote = item.locator("blockquote");
+  await expect(quote).toHaveClass(/is-collapsed/);
+  expect((await quote.boundingBox())!.height).toBeLessThan(120);
+  const url = page.url();
+  // The row is one big link to the card; the toggle must win over it.
+  await item.getByRole("button", { name: "Show full quote" }).click();
+  await expect(quote).not.toHaveClass(/is-collapsed/);
+  await expect(quote.getByText("Step 6: switch a call site")).toBeVisible();
+  await expect(panel).toBeVisible();
+  expect(page.url()).toBe(url);
+  await item.getByRole("button", { name: "Hide quote" }).click();
+  await expect(quote).toHaveClass(/is-collapsed/);
+});
+
 test("blank lines typed around a comment are not saved or shown", async ({ page, signIn, uniqueName, testWorkspace }) => {
   const title = uniqueName("E2E blank comment card");
   await signIn(page, "amelia");

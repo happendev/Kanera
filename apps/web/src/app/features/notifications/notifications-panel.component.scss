@@ -836,6 +836,12 @@
   pointer-events: auto;
 }
 
+// The collapsed reply quote's toggle is the one control inside a comment body. The faded preview
+// itself stays click-through, so tapping the quote still opens the card like the rest of the row.
+.notif-comment-body ::ng-deep .dv-quote-toggle {
+  pointer-events: auto;
+}
+
 // A card+day block: more than one unread update on the same card on the same local day, stated as
 // one thing. It keeps .notif-item's chrome — unread lift, full-bleed card link — but drops the
 // three-column row grid, because the header owns those columns and the entries re-indent underneath.

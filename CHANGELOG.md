@@ -20,7 +20,7 @@ All notable changes to Kanera are documented here.
 
 ### Changed
 
-- **Long quotes in replies are collapsed:** when a comment opens with a long quote, such as the comment it replies to, the quote shows as a short preview so the reply itself is visible straight away. Click **Show full quote**, or the preview, to read it all.
+- **Long quotes in replies are collapsed:** when a comment opens with a long quote, such as the comment it replies to, the quote shows as a short preview in the card and in the notifications drawer, so the reply itself is visible straight away. Click **Show full quote** to read it all.
 - **Add a checklist in one click:** **Add checklist**, on a card or in a checklist item's details, now creates a checklist called "Checklist" straight away and puts the cursor in its first item, instead of asking for a title first. Click the title to rename it.
 - **The SDK and CLI are now Apache 2.0:** `@kanera/sdk` (was MIT) and `@kanera/cli` (was ELv2), including the MCP code bundled into the CLI. The server and web app stay ELv2.
 - **New look for people without a profile photo:** their generated avatar is now Kanera's own design, with brand-gradient colours, card-shaped characters and the odd smile. Everyone keeps a stable avatar of their own, and colours adjust to read well in every theme.
