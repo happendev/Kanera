@@ -99,7 +99,7 @@ const checklistsServiceKeys = [
   "subChecklistsByItemId", "toggleChecklistItemExpanded", "isChecklistTemplateApplied",
   "newItemText", "onChecklistDragEnded",
   "onChecklistDragMoved", "onChecklistDragStarted", "moveChecklistItemBy",
-  "openChecklistItemDetailsFromMenu", "startAddItem", "startEditChecklist",
+  "openChecklistItemDetailsFromMenu", "startAddItem", "startEditChecklist", "startEditItem",
   "startEditChecklistItemFromMenu", "subChecklistProgressByItemId", "tickedChecklistItemId",
   "toggleBulkChecklistAssigneePicker", "toggleBulkChecklistDueDatePicker",
   "toggleChecklistCollapsed", "toggleChecklistItemAssigneePicker",

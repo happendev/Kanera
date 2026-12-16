@@ -425,7 +425,9 @@ test("an agent builds and edits a nested checklist plan through MCP while the ca
       .filter((entry) => entry.data?.entityId === card.id && entry.data.action)
       .map((entry) => ({ action: entry.data!.action!, title: entry.data!.payload?.title ?? entry.data!.payload?.text ?? entry.data!.payload?.itemText }));
     const actionNames = actions.map((entry) => entry.action);
-    expect(actions.filter((entry) => entry.action === "checklist:created").map((entry) => entry.title).sort()).toEqual(["Launch", "Verification"]);
+    // The Verification sub-checklist was created inside a new item, so its audit row is hidden from
+    // the feed: the Launch row announces the whole plan.
+    expect(actions.filter((entry) => entry.action === "checklist:created").map((entry) => entry.title)).toEqual(["Launch"]);
     expect(actionNames).toContain("checklistItem:assignee:set");
     expect(actionNames).toContain("checklistItem:dueDate:set");
     // add_items audits each added item: Kickoff and Freeze scope, then the duplicate Kickoff.

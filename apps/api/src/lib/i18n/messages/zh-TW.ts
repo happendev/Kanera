@@ -738,6 +738,7 @@ const zhTW: ServerMessages = {
   flaggedSchedulingConflict: "偵測到此卡片計畫在阻塞項目完成前開始：",
   addedChecklist: "新增了清單",
   deletedChecklist: "刪除了清單",
+  addedSubChecklist: "新增了子清單",
   completedSubChecklist: "完成了子清單",
   subChecklistOn: (title, parentItem) => title
     ? `${title}（位於 ${parentItem}）`

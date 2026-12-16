@@ -181,8 +181,6 @@ export interface ItemCreationActivities {
   assigned: Array<{ activity: ActivityEvent; assigneeId: string }>;
   /** Feed-only due-date rows (due-date changes never notify; overdue does). */
   dueDates: ActivityEvent[];
-  /** `checklist:created` rows for sub-checklists created under new items. */
-  subChecklistsCreated: ActivityEvent[];
 }
 
 /**
@@ -201,7 +199,7 @@ export async function recordItemCreationActivities(tx: Tx, input: {
   recordCreated: boolean;
 }): Promise<ItemCreationActivities> {
   const base = { boardId: input.boardId, workspaceId: input.workspaceId, actorId: input.actorId, entityType: "card" as const, entityId: input.cardId };
-  const result: ItemCreationActivities = { created: [], assigned: [], dueDates: [], subChecklistsCreated: [] };
+  const result: ItemCreationActivities = { created: [], assigned: [], dueDates: [] };
   for (const { item, subChecklists } of input.trees) {
     if (input.recordCreated) {
       result.created.push(await recordActivity(tx, {
@@ -249,11 +247,16 @@ export async function recordItemCreationActivities(tx: Tx, input: {
       }));
     }
     for (const sub of subChecklists) {
-      result.subChecklistsCreated.push(await recordActivity(tx, {
+      // A sub-checklist created inside a new item is part of that item's creation, which the
+      // caller's checklist or item row already announces. Keep the audit row for history, but
+      // hide it from the feed: one plan written in one call would otherwise show a separate
+      // "added checklist" row per item, titled like an unrelated top-level checklist.
+      await recordActivity(tx, {
         ...base,
         action: ACTIVITY_ACTION.CHECKLIST_CREATED,
         payload: { checklistId: sub.id, parentItemId: item.id, title: sub.title, itemCount: sub.items.length },
-      }));
+        feedVisible: false,
+      });
     }
   }
   return result;

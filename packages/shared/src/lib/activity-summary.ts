@@ -90,6 +90,8 @@ export interface ActivitySummaryMessages {
   /** After the system name: the card would start before a blocker finishes; that blocker's key follows as the chip. */
   flaggedSchedulingConflict: string;
   addedChecklist: string;
+  /** Followed by the subChecklistOn chip. */
+  addedSubChecklist: string;
   deletedChecklist: string;
   completedSubChecklist: string;
   /** Chip for a sub-checklist: "{title} on {item}", or "on {item}" when untitled. */
@@ -162,6 +164,7 @@ export const ACTIVITY_SUMMARY_SOURCE_MESSAGES: ActivitySummaryMessages = {
   flaggedInProgressTooLong: (days) => `flagged this card as in progress for more than ${days} ${days === 1 ? "day" : "days"}`,
   flaggedSchedulingConflict: "flagged that this card is planned to start before its blocker finishes",
   addedChecklist: "added checklist",
+  addedSubChecklist: "added sub-checklist",
   deletedChecklist: "deleted checklist",
   completedSubChecklist: "completed sub-checklist",
   subChecklistOn: (title, parentItem) => (title ? `${title} on ${parentItem}` : `on ${parentItem}`),
@@ -309,8 +312,16 @@ export function summariseActivityChange(
         case "schedule:conflict":
           // Key only, like relations: the recipient may not be able to open the blocker.
           return { icon: "ti ti-calendar-exclamation", text: m.flaggedSchedulingConflict, value: shortName(payload["otherCardKey"]) ?? undefined };
-        case "checklist:created":
-          return { icon: "ti ti-list-check", text: m.addedChecklist, value: shortName(payload["title"]) ?? undefined };
+        case "checklist:created": {
+          const title = shortName(payload["title"]);
+          // Only sub-checklist rows written since the item text was stored carry parentItemText;
+          // older ones keep the plain wording.
+          const parentItemText = shortName(payload["parentItemText"]);
+          if (parentItemText) {
+            return { icon: "ti ti-list-check", text: m.addedSubChecklist, value: m.subChecklistOn(title, parentItemText) };
+          }
+          return { icon: "ti ti-list-check", text: m.addedChecklist, value: title ?? undefined };
+        }
         case "checklist:deleted":
           return { icon: "ti ti-trash", text: m.deletedChecklist, value: shortName(payload["title"]) ?? undefined };
         case "checklist:completed": {

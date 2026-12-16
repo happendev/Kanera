@@ -1238,6 +1238,12 @@ export class CardActivityComponent {
       }
       case "checklist:created": {
         const title = this.activityPayloadText(p, "title");
+        // Mirrors checklist:completed. Checklist titles are required, so a row naming its item always
+        // has a title; sub-checklist rows from before parentItemText was stored keep the plain wording.
+        const parentItemText = this.activityPayloadText(p, "parentItemText");
+        if (title && parentItemText) {
+          return ` ${$localize`:Card activity after a person's name; item is the checklist item the sub-checklist belongs to:added sub-checklist ${this.v(title)}:checklist: on ${this.v(parentItemText)}:item:`}`;
+        }
         return title
           ? ` ${$localize`:Card activity after a person's name:added checklist ${this.v(title)}:checklist:`}`
           : ` ${$localize`:Card activity after a person's name:added a checklist`}`;

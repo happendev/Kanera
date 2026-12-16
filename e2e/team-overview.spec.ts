@@ -40,6 +40,12 @@ async function moveToList(api: APIRequestContext, cardId: string, listId: string
   expect(moved.ok(), await moved.text()).toBe(true);
 }
 
+async function disableAutoQueue(api: APIRequestContext, workspaceId: string): Promise<void> {
+  // These scenarios use due dates for display and sorting while exercising manual queue edits.
+  const updated = await api.patch(`/api/workspaces/${workspaceId}`, { data: { autoQueueEnabled: false } });
+  expect(updated.ok(), await updated.text()).toBe(true);
+}
+
 function personPanel(page: Page, name: string): Locator {
   return page.locator("k-team-overview section.person").filter({ has: page.locator(".person-name", { hasText: name }) });
 }
@@ -63,6 +69,7 @@ test.use({ workspaceOptions: {
 test("Team overview shows each teammate's in-progress work, own activity, queue and agenda, live", async ({ testWorkspace, page, signIn, apiAs, uniqueName }) => {
   const amelia = await apiAs("amelia");
   const marcus = await apiAs("marcus");
+  await disableAutoQueue(amelia, testWorkspace.id);
   await signIn(page, "amelia");
   const board = testWorkspace;
   const marcusId = await userId(marcus);
@@ -192,6 +199,7 @@ test("Team overview shows each teammate's in-progress work, own activity, queue 
 test("Team overview docks the selected teammate's Up next with no close, curated from Not queued, live for them", async ({ testWorkspace, page, signIn, apiAs, pageAs, uniqueName }) => {
   const amelia = await apiAs("amelia");
   const marcus = await apiAs("marcus");
+  await disableAutoQueue(amelia, testWorkspace.id);
   await signIn(page, "amelia");
   const board = testWorkspace;
   const marcusId = await userId(marcus);

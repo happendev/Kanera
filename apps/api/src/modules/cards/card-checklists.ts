@@ -125,9 +125,10 @@ export async function createChecklist(params: { actorId: string; card: Card; ctx
   const { actorId, card, ctx, body } = params;
   const id = card.id;
   const parentItemId = body.parentItemId ?? null;
+  let parentItemText: string | null = null;
   if (parentItemId) {
     const [parentItem] = await db
-      .select({ id: cardChecklistItems.id })
+      .select({ id: cardChecklistItems.id, text: cardChecklistItems.text })
       .from(cardChecklistItems)
       .innerJoin(cardChecklists, eq(cardChecklists.id, cardChecklistItems.checklistId))
       .where(and(
@@ -139,6 +140,7 @@ export async function createChecklist(params: { actorId: string; card: Card; ctx
     // Only top-level items own detail checklists. This keeps the delete graph and UI depth
     // strictly card -> checklist -> item -> sub-checklist -> sub-item.
     if (!parentItem) throw badRequest("parentItemId must identify a top-level item on this card");
+    parentItemText = parentItem.text;
   }
   const items = body.items ?? [];
   // Validate every referenced assignee before writing so a bad entry deep in the tree fails the
@@ -181,7 +183,15 @@ export async function createChecklist(params: { actorId: string; card: Card; ctx
       entityType: "card",
       entityId: id,
       action: ACTIVITY_ACTION.CHECKLIST_CREATED,
-      payload: { checklistId: checklist!.id, parentItemId, title: checklist!.title, ...(items.length > 0 && { itemCount: items.length }) },
+      // A sub-checklist row snapshots its item's text, as checklist:completed does, so the feed can say
+      // "added sub-checklist X on Y" even after the item is renamed or deleted.
+      payload: {
+        checklistId: checklist!.id,
+        parentItemId,
+        ...(parentItemText !== null && { parentItemText }),
+        title: checklist!.title,
+        ...(items.length > 0 && { itemCount: items.length }),
+      },
     });
     // The checklist:created row already announces the initial items, so per-item created rows
     // are skipped; assignment and due-date rows are still written so the feed and the assignee
