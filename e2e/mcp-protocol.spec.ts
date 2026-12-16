@@ -84,7 +84,7 @@ async function exercise(client: Client, cell: string, target: { boardId: string;
   // These operations stay inside a newly-created or private user scope (feedback.report reaches
   // only the Kanera team). Other writes can dispatch the workspace outbox, MCP event callbacks, or
   // previously configured automations.
-  const privateWrites = ["workspaces.create", "boards.create_standalone", "cards.create_upload_link", "cards.set_watching", "scratchpad.capture", "scratchpad.update", "feedback.report"];
+  const privateWrites = ["workspaces.create", "cards.create_upload_link", "cards.set_watching", "scratchpad.capture", "scratchpad.update", "feedback.report"];
   const adminReads = ["automations.list", "automations.list_executions"];
   const repeatableWrites = ["automations.delete", "cards.delete_attachment", "cards.set_watching", "checklists.delete_item", "checklists.update", "comments.delete", "comments.set_reaction", "lists.reorder", "priorities.move", "priorities.remove", "separators.delete", "separators.move"];
   for (const tool of tools.tools) {
@@ -106,7 +106,7 @@ async function exercise(client: Client, cell: string, target: { boardId: string;
   }
   // Hosts use these labels to gate irreversible publication and external workflow sends.
   // Check the advertised wire catalog in both eras and transports, not just the registry.
-  for (const name of ["comments.add", "automations.create", "automations.update", "automations.set_enabled"]) {
+  for (const name of ["comments.add", "automations.create", "automations.update"]) {
     const tool = tools.tools.find((entry) => entry.name === name)!;
     expect(tool.annotations, `${cell}: ${name}`).toMatchObject({
       readOnlyHint: false,
@@ -116,7 +116,7 @@ async function exercise(client: Client, cell: string, target: { boardId: string;
     expect(tool.description, `${cell}: ${name} discloses fanout`).toContain("webhook");
   }
   expect(cardsCreate.annotations, cell).toMatchObject({ readOnlyHint: false, destructiveHint: true, openWorldHint: true });
-  record("safety-annotations", tools.tools.filter((tool) => ["comments.add", "automations.create", "automations.update", "automations.set_enabled"].includes(tool.name)).map((tool) => ({ name: tool.name, annotations: tool.annotations })));
+  record("safety-annotations", tools.tools.filter((tool) => ["comments.add", "automations.create", "automations.update"].includes(tool.name)).map((tool) => ({ name: tool.name, annotations: tool.annotations })));
   record("tools/list", { count: toolNames.length });
 
   const board = await client.callTool({ name: "boards.get", arguments: { boardId: target.boardId } });

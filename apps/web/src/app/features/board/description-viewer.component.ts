@@ -756,6 +756,41 @@ function normalizePlainText(value: string): string {
       margin: 8px 0;
     }
 
+    /* About four lines of quoted text, fading out so it reads as "there is more". */
+    .dv-body blockquote.dv-reply-quote.is-collapsed {
+      max-height: 6.2em;
+      overflow: hidden;
+      cursor: pointer;
+      margin-bottom: 0;
+      mask-image: linear-gradient(to bottom, #000 45%, transparent);
+    }
+
+    /* Plain text button: undo the global button reset (36px, accent fill and hover). */
+    .dv-body button.dv-quote-toggle,
+    .dv-body button.dv-quote-toggle:hover:not(:disabled) {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      height: auto;
+      margin: 2px 0 10px;
+      padding: 2px 0 2px 15px;
+      border: 0;
+      background: transparent;
+      box-shadow: none;
+      color: var(--text-muted);
+      font-size: var(--text-sm);
+      font-weight: 500;
+      cursor: pointer;
+    }
+
+    .dv-body button.dv-quote-toggle:hover:not(:disabled) {
+      color: var(--text);
+    }
+
+    @media (hover: none), (pointer: coarse), (any-pointer: coarse) {
+      .dv-body button.dv-quote-toggle { min-height: 44px; }
+    }
+
     /* Quoted images (a screenshot quoted into a comment, or a quoted comment that had one) are context,
        not the subject, so they shrink to a thumbnail. */
     .dv-body blockquote img {
@@ -863,6 +898,15 @@ export class DescriptionViewerComponent {
    * removed words are shown struck through in place (the description change view).
    */
   readonly changedFrom = input<string | null>(null);
+  /**
+   * Comment rows only. Reply quotes copy the whole parent comment into the reply, so a long parent
+   * pushes the reply itself below the fold. A long blockquote that opens the body is clamped to a
+   * short preview with a toggle; the stored Markdown, copy and notifications keep the full quote.
+   */
+  readonly collapseLeadingQuote = input<boolean>(false);
+  readonly leadingQuoteExpanded = signal(false);
+  private readonly showQuoteLabel = $localize`:Button under a collapsed quote at the top of a comment - shows the whole quoted text:Show full quote`;
+  private readonly hideQuoteLabel = $localize`:Button under an expanded quote at the top of a comment - collapses it again:Hide quote`;
   readonly imageClick = output<string>();
   readonly attachmentClick = output<{
     src: string;
@@ -941,7 +985,11 @@ export class DescriptionViewerComponent {
     const hasAnchors = base.includes("<a");
     const hasMedia = base.includes("/api/media/");
     const hasDiagrams = sources.length > 0;
-    if (!hasAnchors && !hasMedia && !hasDiagrams) {
+    // Cheap string check so ordinary comments skip the DOM parse; marked never emits leading space.
+    // Stryker disable next-line StringLiteral,MethodExpression: widening the fast path only parses more bodies
+    const hasLeadingQuote = this.collapseLeadingQuote() && base.trimStart().startsWith("<blockquote");
+    const quoteExpanded = hasLeadingQuote && this.leadingQuoteExpanded();
+    if (!hasAnchors && !hasMedia && !hasDiagrams && !hasLeadingQuote) {
       return this.sanitizer.bypassSecurityTrustHtml(base);
     }
     const doc = this.parseHtml(base);
@@ -959,6 +1007,7 @@ export class DescriptionViewerComponent {
     }
     if (hasMedia && this.suppressExpiredMediaImagesInDocument(doc)) changed = true;
     if (hasDiagrams && this.insertDiagramsInDocument(doc, sources, theme, rendered)) changed = true;
+    if (hasLeadingQuote && this.collapseLeadingQuoteInDocument(doc, quoteExpanded)) changed = true;
     return this.sanitizer.bypassSecurityTrustHtml(changed ? doc.body.innerHTML : base);
   });
 
@@ -1095,6 +1144,17 @@ export class DescriptionViewerComponent {
       return;
     }
     const target = event.target as HTMLElement | null;
+    if (target?.closest(".dv-quote-toggle")) {
+      event.stopPropagation();
+      this.leadingQuoteExpanded.update((expanded) => !expanded);
+      return;
+    }
+    // The faded preview is itself a target: tapping the quote opens it, except on a link or mention.
+    if (target?.closest("blockquote.dv-reply-quote.is-collapsed") && !target.closest("a")) {
+      event.stopPropagation();
+      this.leadingQuoteExpanded.set(true);
+      return;
+    }
     const zoomButton = target?.closest<HTMLButtonElement>(".dv-mermaid-zoom button[data-zoom]");
     if (zoomButton) {
       event.stopPropagation();
@@ -1353,6 +1413,30 @@ export class DescriptionViewerComponent {
   // only produces a 404; the live fetch re-supplies markup with re-signed URLs,
   // and offline the URL could not be served anyway. Non-media images are left
   // untouched.
+  /**
+   * Short quotes (an attachment chip, a one-line remark) already read at a glance, so only a quote
+   * past roughly four lines of comment text, or with several blocks, collapses.
+   */
+  private collapseLeadingQuoteInDocument(doc: Document, expanded: boolean): boolean {
+    // The caller only calls this when the body opens with a blockquote.
+    const quote = doc.body.firstElementChild!;
+    const blocks = quote.querySelectorAll("p, li, pre, table, img").length;
+    // Stryker disable next-line BooleanLiteral: an untouched document renders the same either way
+    if (quote.textContent!.trim().length <= 280 && blocks <= 4) return false;
+    quote.classList.add("dv-reply-quote");
+    quote.classList.toggle("is-collapsed", !expanded);
+    const toggle = doc.createElement("button");
+    toggle.type = "button";
+    toggle.className = "dv-quote-toggle";
+    toggle.setAttribute("aria-expanded", String(expanded));
+    const icon = doc.createElement("i");
+    icon.className = `ti ${expanded ? "ti-chevron-up" : "ti-chevron-down"}`;
+    icon.setAttribute("aria-hidden", "true");
+    toggle.append(icon, doc.createTextNode(expanded ? this.hideQuoteLabel : this.showQuoteLabel));
+    quote.after(toggle);
+    return true;
+  }
+
   private suppressExpiredMediaImagesInDocument(doc: Document): boolean {
     let changed = false;
     for (const img of Array.from(doc.querySelectorAll<HTMLImageElement>("img[src]"))) {

@@ -21,7 +21,7 @@ export function buildCardAgentPrompt(input: CardAgentPromptInput): string {
     `Carry out Kanera card ${input.key}: ${input.title.trim()}`,
     input.url,
     "",
-    "Track the work on the card through the Kanera MCP: read the card and its comments first (the copy below may be out of date), start an agent run, move the card to the board's active list, keep the run updated, and finish with an outcome comment.",
+    "Track the work on the card through the Kanera MCP: read the card and its comments first (the copy below may be out of date), start an agent run, move the card to the board's active list, keep the run updated, and finish with a concise, plain-language outcome comment for the people following the card.",
   ];
 
   const description = input.description?.trim();

@@ -3391,7 +3391,7 @@
     "apps/api/src/modules/workspaces/routes.ts": "b226e41cc8ab280aef977193417a85186fc0588dbd029df36cf0ef0f51b74ba9",
     "apps/api/src/oauth/routes.ts": "a744d3bbd87d3efb5656a824d9d114c90e4fc2616536d4b94e22b85a2e62a914",
     "apps/api/src/realtime/io.ts": "ca3f0c04b5daa936f74d3098131bcb7993df539f0e3e64f87a98d46dc4af95e0",
-    "apps/mcp/src/server.ts": "538104b9640dbe0858a665ab80ebe4807e9d27487a353a6117fb20a8a66a532d",
+    "apps/mcp/src/server.ts": "12537da3694dd18bf37c7fb8b090aff250ab9ba18591259bdfd6a5460d7a1ad0",
     "packages/shared/src/dto/_colors.ts": "ab56baaaae121135856e8b06c544de99ae6106f43812d254188e531f14eb2f89",
     "packages/shared/src/dto/_icons.ts": "01e77b71b24b4b1cba94b725d58b423687322c7943cf8389dbca4579716f4bb2",
     "packages/shared/src/dto/_pagination.ts": "7ca05eb5e2a9d8523e33f00593446f66751f1e49ce3ed4e1360ea9a8f0e36d6f",
@@ -3430,7 +3430,7 @@
     "packages/shared/src/dto/internal-links.ts": "efc5d2f210c878566baa2961f11de4470da808c74da38ecf6a256dd02b2e720f",
     "packages/shared/src/dto/invites.ts": "5792f134ce0e7bbd9cc6b58748ffbe7e78cd7a8dc8b2bd3e0ec23ce5c5e65588",
     "packages/shared/src/dto/lists.ts": "59dd5e41a6b349186e013f23db13406be9ce4d69dee9c9511fa881a9560dc608",
-    "packages/shared/src/dto/mcp-events.ts": "283aa514fa3740a63eefa19a453402f45d41bf92978a685e8cd6e2b1e46d1f37",
+    "packages/shared/src/dto/mcp-events.ts": "a6d266411489f8edadc0d59a666f208ba9b1250bc7222959163d1793899353aa",
     "packages/shared/src/dto/name-limits.ts": "b8af469bf8ac4935efa894113c84083a6ae74d755aface053b2ef5873e6fa2b4",
     "packages/shared/src/dto/note-attachments.ts": "4cac31a4600812a995b3f3ec498cc48a9b560e750a723914d1d54bc8f7447fea",
     "packages/shared/src/dto/notes.ts": "b18c6567456830347e555cb153edb61c7a7525c4261c5eff4f61ede5a8d3b732",
@@ -3475,7 +3475,7 @@
     "apps/api/src/modules/imports/kanera-importer.ts": "63db410b21281298e8dca6f1a9534eab92bcf554b9f7481de7a08274c7844165",
     "apps/api/src/modules/imports/csv/derive.ts": "da2ab298f482ae0e0b3f79c185ed2e952681a1b937b9b97bffb50fd5336e5ffa",
     "apps/api/src/modules/imports/trello-attachment-download.ts": "4640eb115653842ee6f0537a0813fc16c61b3dea6880b1f1850aaabe689de040",
-    "apps/web/src/app/features/board/description-viewer.component.ts": "4b87d9e5a4680eef243605e290e59db1a4212ea33beed313ac06784444fb90e2",
+    "apps/web/src/app/features/board/description-viewer.component.ts": "72e9ff6e18fbd7e5f9f155cdf93584261eb0a1e7e98694c76053f3663463e877",
     "apps/api/src/modules/boards/board-queries.ts": "2aa77c6c7c81e07dbc1312a0f9bf88898fdfc2650203eec287b561e112caee2b",
     "apps/api/src/lib/work-done.ts": "f464b1355d92f956c40b8f86b39eb753f3a039744115b55180e550e3f83177b1",
     "packages/shared/src/schema/_icon-text.ts": "67ee8d2ba5512740e9fff3fb38d33c71a6e340b5af09663f527176aa895c3afc",
@@ -7512,32 +7512,20 @@
       "handlerSha256": "ddefab4b43f3803719319936d018a4a2ee969a692196cf9a0289ad9cd4afa9f2",
       "payload": "v9c1f945ff8fe"
     },
-    "apps/mcp/src/tools/bootstrap.ts#mcp:automations.set_enabled": {
-      "handlerSha256": "82dabcff605974a00f0063f4921ecce7bbc3b4878a40fda2211aa6e7e006d731",
-      "payload": "v9c1f945ff8fe"
-    },
     "apps/mcp/src/tools/bootstrap.ts#mcp:automations.update": {
       "handlerSha256": "5cc96e2d2bd8221623f332b1dd56d84a13822b9965a323a98f994728ec66cab0",
       "payload": "v9c1f945ff8fe"
     },
     "apps/mcp/src/tools/bootstrap.ts#mcp:boards.create": {
-      "handlerSha256": "11ff0b374ff9e6e9cf3b05d25fe6908d19374cfdabffdd0178084d6fad626c6f",
-      "payload": "v9c1f945ff8fe"
-    },
-    "apps/mcp/src/tools/bootstrap.ts#mcp:boards.create_standalone": {
-      "handlerSha256": "a04249299afddf6e0d738ea2e7f68b8a32b4ad592df50f84b511b27ae5829ab7",
+      "handlerSha256": "024f3097641f36fb0753215efa08f5bd59d962d2e575d8b9b15968a5bc0bfa23",
       "payload": "v9c1f945ff8fe"
     },
     "apps/mcp/src/tools/bootstrap.ts#mcp:boards.get": {
       "handlerSha256": "bc8e27c36bb853d9457e59224e3bf0f29b659c13d203fb2c780bb96c18bb123c",
       "payload": "v9c1f945ff8fe"
     },
-    "apps/mcp/src/tools/bootstrap.ts#mcp:boards.get_standalone_settings": {
-      "handlerSha256": "3ba13f6d4844e6be39a725308c2340f0af7e461ae82ae4c264f04d9bd933f3d4",
-      "payload": "v9c1f945ff8fe"
-    },
     "apps/mcp/src/tools/bootstrap.ts#mcp:boards.list_accessible": {
-      "handlerSha256": "c2475a393342f50031d54cbbfc70626c61bf9cd9c58aba7ce8129749a46b1a83",
+      "handlerSha256": "6330d0b14f2f801e0866362b37f8184d2a9f4a02f2b2a15dc6055eeda77c3455",
       "payload": "v9c1f945ff8fe"
     },
     "apps/mcp/src/tools/bootstrap.ts#mcp:search.content": {
@@ -7557,15 +7545,11 @@
       "payload": "v9c1f945ff8fe"
     },
     "apps/mcp/src/tools/bootstrap.ts#mcp:workspaces.get": {
-      "handlerSha256": "a183910da642b1d106fd2c191ef26a8e41731c25bc17b7654cc34ca7bf0e55d1",
+      "handlerSha256": "282663e5ccc6ed4d9a5437f375cdb36d1ebdf9a7b96b62ffba9cf12768d77a50",
       "payload": "v9c1f945ff8fe"
     },
     "apps/mcp/src/tools/bootstrap.ts#mcp:workspaces.list": {
       "handlerSha256": "3009a0491e88255997a86898f8c04611742976979de5817bda18dcf4c69484ec",
-      "payload": "v9c1f945ff8fe"
-    },
-    "apps/mcp/src/tools/bootstrap.ts#mcp:workspaces.list_boards": {
-      "handlerSha256": "1884eec76ef1f8af5ef27be68512b022159aecff64e34877a364589cc91ec16d",
       "payload": "v9c1f945ff8fe"
     },
     "apps/mcp/src/tools/bootstrap.ts#mcp:workspaces.list_members": {
@@ -7665,7 +7649,7 @@
       "payload": "v9c1f945ff8fe"
     },
     "apps/mcp/src/tools/cards.ts#mcp:cards.list_history": {
-      "handlerSha256": "5b4fae121330c55e469becf8d02ec30562f9c355e5573bc1c6687dad0fee06ba",
+      "handlerSha256": "c8fd30a739f65a15b87c628442c34c43caad8e48db7b33fcc3037d1125bdf883",
       "payload": "v9c1f945ff8fe"
     },
     "apps/mcp/src/tools/cards.ts#mcp:cards.move": {
@@ -7718,10 +7702,6 @@
     },
     "apps/mcp/src/tools/cards.ts#mcp:comments.delete": {
       "handlerSha256": "39e0344076db815025974ac6752883a6bfd79ef380ee5d66f05dbac277862217",
-      "payload": "v9c1f945ff8fe"
-    },
-    "apps/mcp/src/tools/cards.ts#mcp:comments.list": {
-      "handlerSha256": "f4a0fd54ac13b38560f2fdc3f64e62ab0333bd86462f8256e546758c42a7c5ad",
       "payload": "v9c1f945ff8fe"
     },
     "apps/mcp/src/tools/cards.ts#mcp:comments.set_reaction": {
@@ -7792,10 +7772,6 @@
       "handlerSha256": "0811589bef82aa0b1c434a8a3d757daac8b47e4a209b9c506c26791d4b82e80f",
       "payload": "v9c1f945ff8fe"
     },
-    "apps/mcp/src/tools/checklists.ts#mcp:checklists.bulk_update_items": {
-      "handlerSha256": "e92569bfcc351ea1faee30354cfec2599db45e9c31517d9bd7c2c112a43ca1e9",
-      "payload": "v9c1f945ff8fe"
-    },
     "apps/mcp/src/tools/checklists.ts#mcp:checklists.create": {
       "handlerSha256": "156e9d85375d503525f6c4b64d7629fa64e54776a48c9077b5a3ad5e0f67b590",
       "payload": "v9c1f945ff8fe"
@@ -7825,15 +7801,11 @@
       "payload": "v9c1f945ff8fe"
     },
     "apps/mcp/src/tools/checklists.ts#mcp:checklists.update_items": {
-      "handlerSha256": "505b023c9ab23246041a82a4cb26d12288714f0d26f57b1221489d34d94a585a",
+      "handlerSha256": "e61f817254400e357f2bf7f71102d8ede1607dce487ceebcdebb6c93d99befbf",
       "payload": "v9c1f945ff8fe"
     },
     "apps/mcp/src/tools/notes.ts#mcp:notes.add_attachment": {
       "handlerSha256": "1f9176d1fd1a0495980d86cbffb92abd112e4e2768316fa89f6a97f7fd0fc67c",
-      "payload": "v9c1f945ff8fe"
-    },
-    "apps/mcp/src/tools/notes.ts#mcp:notes.add_link": {
-      "handlerSha256": "1e530c434cdc684fc465e4e2b126d10fa76f43a0a3eefa57b64913fbb26b9d03",
       "payload": "v9c1f945ff8fe"
     },
     "apps/mcp/src/tools/notes.ts#mcp:notes.create": {
@@ -7865,7 +7837,7 @@
       "payload": "v9c1f945ff8fe"
     },
     "apps/mcp/src/tools/notes.ts#mcp:notes.update": {
-      "handlerSha256": "26a15c8c72cc5f655704d372659d0bc41cd8d22742e85a0d745c3024cf46f97d",
+      "handlerSha256": "d1fe8feaf31eac120288d1482004c4b49527a1dce76b964efa9db7698caac314",
       "payload": "v9c1f945ff8fe"
     },
     "apps/mcp/src/tools/notes.ts#mcp:scratchpad.capture": {

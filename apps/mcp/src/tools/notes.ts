@@ -16,6 +16,7 @@ const noteUpdateFields = z.strictObject({
   content: noteContent.optional(),
   icon: noteIcon.optional(),
   color: noteColor.optional(),
+  appendContent: z.string().min(1).max(50000).optional().describe("Markdown to add after the existing content, separated by a blank line, without replacing it (for example a link or a new section). Cannot be combined with content."),
   baseUpdatedAt: z.iso.datetime().optional().describe("Last observed note update instant for optimistic concurrency."),
 });
 const noteUpdateChanges = z.union([
@@ -23,6 +24,7 @@ const noteUpdateChanges = z.union([
   noteUpdateFields.extend({ content: noteContent }),
   noteUpdateFields.extend({ icon: noteIcon }),
   noteUpdateFields.extend({ color: noteColor }),
+  noteUpdateFields.extend({ appendContent: z.string().min(1).max(50000) }),
 ]);
 
 function noteTargetPath(args: { workspaceId?: string; boardId?: string }, suffix: string) {
@@ -39,13 +41,6 @@ type NoteRow = {
   content: string;
   updatedAt: string;
 } & Record<string, unknown>;
-
-function markdownLink(label: string | undefined, url: string): string {
-  const text = (label?.trim() || url).replace(/([\\[\]])/g, "\\$1");
-  // Angle-bracket destinations keep parentheses in ordinary URLs from terminating Markdown links.
-  const destination = url.replace(/</g, "%3C").replace(/>/g, "%3E");
-  return `[${text}](<${destination}>)`;
-}
 
 function noteMutationSchema() {
   return {
@@ -101,18 +96,17 @@ export function registerNoteTools(server: McpServer, ctx: KaneraMcpContext) {
   registerKaneraTool(server, "notes.update", "Update one or more fields on any visible top-level or nested note. The required changes object cannot be empty. Markdown content can contain external links, Kanera-internal links, and attachment URLs. Team-note edits respect Kanera note locks and require workspace membership (workspace team notes) or board editor access (board team notes); personal notes are limited to their owner.", {
     noteId: uuid,
     changes: noteUpdateChanges,
-  }, (a, api) => api.patch(`/api/v1/notes/${a.noteId}`, a.changes), ctx);
-  registerKaneraTool(server, "notes.add_link", "Append a Markdown link to a note without replacing its existing content. The public API's optimistic timestamp prevents overwriting a concurrent edit. Needs the same access as notes.update.", {
-    noteId: uuid,
-    url: z.url().max(2048),
-    label: z.string().trim().min(1).max(200).optional(),
   }, async (a, api) => {
+    const { appendContent, ...changes } = a.changes;
+    if (appendContent === undefined) return api.patch(`/api/v1/notes/${a.noteId}`, changes);
+    if (changes.content !== undefined) validationError("pass content to replace the note or appendContent to add to it, not both");
+    // Appending is a read-modify-write: the note's own timestamp (unless the caller supplied an
+    // older one) makes the API refuse the write if someone edited the note in between.
     const note = await api.get<NoteRow>(`/api/v1/notes/${a.noteId}`);
-    const link = markdownLink(a.label, a.url);
-    const content = note.content.trimEnd() ? `${note.content.trimEnd()}\n\n${link}` : link;
-    return api.patch(`/api/v1/notes/${a.noteId}`, { content, baseUpdatedAt: note.updatedAt });
+    const content = note.content.trimEnd() ? `${note.content.trimEnd()}\n\n${appendContent}` : appendContent;
+    return api.patch(`/api/v1/notes/${a.noteId}`, { ...changes, content, baseUpdatedAt: changes.baseUpdatedAt ?? note.updatedAt });
   }, ctx);
-  registerKaneraTool(server, "notes.add_attachment", "Upload one small file to a note at any hierarchy level. MCP request limits cap fileBase64 at roughly 512 KiB decoded; use the public API directly for larger files. The returned URL can be added to note content with notes.add_link. Needs the same access as notes.update.", {
+  registerKaneraTool(server, "notes.add_attachment", "Upload one small file to a note at any hierarchy level. MCP request limits cap fileBase64 at roughly 512 KiB decoded; use the public API directly for larger files. The returned URL can be added to note content with notes.update appendContent. Needs the same access as notes.update.", {
     noteId: uuid,
     fileName: z.string().trim().min(1).max(255),
     mimeType: z.string().trim().min(1).max(255),

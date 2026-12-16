@@ -3,6 +3,7 @@ import test, { beforeEach } from "node:test";
 import type { CallToolResult } from "@modelcontextprotocol/server";
 import { env } from "./env.js";
 import { clearCardReferenceCache, createKaneraMcpServer } from "./server.js";
+const { DEFAULT_WORKSPACE_TEMPLATE } = await import("@kanera/shared/workspace-templates");
 
 // Card key resolutions are cached per credential across calls; each test stubs its own upstream.
 beforeEach(() => clearCardReferenceCache());
@@ -182,7 +183,7 @@ void test("standard workspace tools reject a standalone configuration id", async
     error: {
       status: 400,
       code: "VALIDATION_ERROR",
-      message: "workspaceId must identify a standard workspace; for a standalone board use boards.get_standalone_settings with its boardId",
+      message: "workspaceId must identify a standard workspace; for a standalone board's configuration call workspaces.get with its boardId",
     },
   });
 });
@@ -371,19 +372,148 @@ void test("boards.create refuses a standalone backing workspace without writing"
   assert.equal(result.isError, true);
   const payload = parseToolText(result) as { error: { code: string; message: string } };
   assert.equal(payload.error.code, "VALIDATION_ERROR");
-  assert.match(payload.error.message, /boards.create_standalone/);
+  assert.match(payload.error.message, /omit workspaceId and pass templateId/);
 });
 
-void test("workspace directory tools point a standalone board's caller at boards.get_standalone_settings", async () => {
-  for (const tool of ["workspaces.list_boards", "workspaces.list_members"]) {
+void test("boards.create makes a standalone board only when asked, and never mixes the two kinds", async () => {
+  const cases: Array<[Record<string, unknown>, RegExp]> = [
+    // A forgotten workspaceId must not create an organisation-level standalone board.
+    [{ name: "Launch" }, /pass workspaceId to add a workspace board, or templateId/],
+    [{ workspaceId: WORKSPACE_ID, name: "Launch", templateId: "blank" }, /omit them with workspaceId/],
+    [{ workspaceId: WORKSPACE_ID, name: "Launch", seedAutomations: false }, /omit them with workspaceId/],
+    [{ templateId: "blank", name: "Launch", description: "Plan" }, /description is only supported with workspaceId/],
+  ];
+  for (const [args, message] of cases) {
+    const requests: string[] = [];
+    const result = await withFetchStub(async (input, init) => {
+      requests.push(`${init?.method ?? "GET"} ${fetchInputUrl(input)}`);
+      return new Response("{}", { status: 200 });
+    }, () => toolHandler("boards.create")(args));
+    assert.equal(result.isError, true, JSON.stringify(args));
+    assert.match((parseToolText(result) as { error: { message: string } }).error.message, message);
+    assert.deepEqual(requests, [], "refused before any write");
+  }
+
+  // Setup fields alone ask for a standalone board seeded from the default template.
+  let body: Record<string, unknown> | undefined;
+  const result = await withFetchStub(async (_input, init) => {
+    body = JSON.parse(init?.body as string) as Record<string, unknown>;
+    return new Response(JSON.stringify({ id: WORKSPACE_ID, initialBoard: { id: BOARD_ID } }), { status: 200 });
+  }, () => toolHandler("boards.create")({ name: "Solo", lists: [{ name: "Todo" }, { name: "Done" }] }));
+  assert.equal(result.isError, undefined);
+  assert.equal(body?.kind, "board");
+  assert.deepEqual(body?.lists, [{ name: "Todo" }, { name: "Done" }]);
+  assert.equal((parseToolText(result) as { templateId: string }).templateId, DEFAULT_WORKSPACE_TEMPLATE.id);
+});
+
+void test("a standalone boards.create seeds the template's cards and rules unless told not to", async () => {
+  let body: { cards?: unknown[]; automations?: unknown[] } | undefined;
+  await withFetchStub(async (_input, init) => {
+    body = JSON.parse(init?.body as string) as typeof body;
+    return new Response(JSON.stringify({ id: WORKSPACE_ID, initialBoard: { id: BOARD_ID } }), { status: 200 });
+  }, () => toolHandler("boards.create")({ name: "Solo", templateId: DEFAULT_WORKSPACE_TEMPLATE.id }));
+  assert.equal(body?.cards?.length, DEFAULT_WORKSPACE_TEMPLATE.cards?.length);
+  assert.ok(body?.cards?.length, "the default template has starter cards to seed");
+  assert.ok(body?.automations?.length, "the default template's rules are seeded");
+});
+
+void test("boards.create passes on errors other than a standalone workspace unchanged", async () => {
+  const result = await withFetchStub(
+    async () => new Response(JSON.stringify({ code: "FORBIDDEN", message: "Workspace admin required" }), { status: 403 }),
+    () => toolHandler("boards.create")({ workspaceId: WORKSPACE_ID, name: "Second" }),
+  );
+  assert.equal(result.isError, true);
+  assert.equal((parseToolText(result) as { error: { status: number } }).error.status, 403);
+});
+
+void test("merged tools refuse ambiguous or conflicting targets before any request", async () => {
+  const NOTE_ID = "44444444-4444-4444-8444-444444444444";
+  const CHECKLIST_ID = "55555555-5555-4555-8555-555555555555";
+  const cases: Array<[string, Record<string, unknown>, RegExp]> = [
+    ["workspaces.get", {}, /exactly one of workspaceId .* or boardId/],
+    ["workspaces.get", { workspaceId: WORKSPACE_ID, boardId: BOARD_ID }, /exactly one of workspaceId .* or boardId/],
+    ["checklists.update_items", { cardId: CARD_ID }, /exactly one of updates .* or everyItem/],
+    ["checklists.update_items", {
+      cardId: CARD_ID,
+      updates: [{ itemId: CHECKLIST_ID, changes: { completed: true } }],
+      everyItem: { checklistId: CHECKLIST_ID, changes: { assigneeId: null } },
+    }, /exactly one of updates .* or everyItem/],
+    ["notes.update", { noteId: NOTE_ID, changes: { content: "New", appendContent: "More" } }, /content to replace the note or appendContent to add to it, not both/],
+  ];
+  for (const [tool, args, message] of cases) {
+    const requests: string[] = [];
+    const result = await withFetchStub(async (input, init) => {
+      requests.push(`${init?.method ?? "GET"} ${fetchInputUrl(input)}`);
+      return new Response("{}", { status: 200 });
+    }, () => toolHandler(tool)(args));
+    assert.equal(result.isError, true, `${tool} ${JSON.stringify(args)}`);
+    assert.match((parseToolText(result) as { error: { message: string } }).error.message, message);
+    assert.deepEqual(requests, [], `${tool} refused before any request`);
+  }
+});
+
+void test("workspaces.get reads a standalone board's configuration with the board, and refuses a workspace board", async () => {
+  const configuration = (kind: string) => async (input: Parameters<typeof fetch>[0]) => fetchInputUrl(input).endsWith(`/boards/${BOARD_ID}`)
+    ? new Response(JSON.stringify({ id: BOARD_ID, workspaceId: WORKSPACE_ID, name: "Solo" }), { status: 200 })
+    : new Response(JSON.stringify({ workspace: { id: WORKSPACE_ID, kind, name: "Solo" }, lists: [{ id: "l1" }] }), { status: 200 });
+
+  const standalone = await withFetchStub(configuration("board"), () => toolHandler("workspaces.get")({ boardId: BOARD_ID }));
+  const read = parseToolText(standalone) as { board?: { id: string }; lists?: unknown[] };
+  assert.equal(read.board?.id, BOARD_ID);
+  assert.deepEqual(read.lists, [{ id: "l1" }]);
+
+  const workspaceBoard = await withFetchStub(configuration("standard"), () => toolHandler("workspaces.get")({ boardId: BOARD_ID }));
+  assert.equal(workspaceBoard.isError, true);
+  assert.match((parseToolText(workspaceBoard) as { error: { message: string } }).error.message, /boardId must identify a standalone board/);
+});
+
+void test("boards.list_accessible cursors stay with the listing that issued them", async () => {
+  const OTHER_WORKSPACE_ID = "66666666-6666-4666-8666-666666666666";
+  const twoBoards = async () => new Response(JSON.stringify([{ id: BOARD_ID }, { id: CARD_ID }]), { status: 200 });
+  const pageCursor = async (args: Record<string, unknown>) => {
+    const page = await withFetchStub(twoBoards, () => toolHandler("boards.list_accessible")({ ...args, limit: 1 }));
+    return (parseToolText(page) as { nextCursor: string }).nextCursor;
+  };
+  // A cursor is an offset into one directory; replaying it against another would skip or repeat boards.
+  const refusals: Array<[Record<string, unknown>, Record<string, unknown>]> = [
+    [{}, { workspaceId: WORKSPACE_ID }],
+    [{ workspaceId: WORKSPACE_ID }, {}],
+    [{ workspaceId: WORKSPACE_ID }, { workspaceId: OTHER_WORKSPACE_ID }],
+  ];
+  for (const [issuedBy, replayedOn] of refusals) {
+    const cursor = await pageCursor(issuedBy);
+    const replay = await withFetchStub(twoBoards, () => toolHandler("boards.list_accessible")({ ...replayedOn, cursor, limit: 1 }));
+    assert.equal(replay.isError, true, `${JSON.stringify(issuedBy)} cursor on ${JSON.stringify(replayedOn)}`);
+  }
+});
+
+void test("notes.update appendContent keeps the note's leading text and drops only trailing space", async () => {
+  const NOTE_ID = "44444444-4444-4444-8444-444444444444";
+  let patched: { content?: string } | undefined;
+  await withFetchStub(async (_input, init) => {
+    if (init?.method === "PATCH") {
+      patched = JSON.parse(init.body as string) as typeof patched;
+      return new Response("{}", { status: 200 });
+    }
+    return new Response(JSON.stringify({ id: NOTE_ID, content: "  Indented intro  \n\n", updatedAt: "2026-06-30T00:00:00.000Z" }), { status: 200 });
+  }, () => toolHandler("notes.update")({ noteId: NOTE_ID, changes: { appendContent: "Next step" } }));
+  assert.equal(patched?.content, "  Indented intro\n\nNext step");
+});
+
+void test("workspace directory tools point a standalone board's caller at workspaces.get with its boardId", async () => {
+  const calls: Array<[string, Record<string, unknown>]> = [
+    ["boards.list_accessible", { workspaceId: WORKSPACE_ID }],
+    ["workspaces.list_members", { workspaceId: WORKSPACE_ID }],
+  ];
+  for (const [tool, args] of calls) {
     const result = await withFetchStub(
       async () => new Response(JSON.stringify({ code: "BAD_REQUEST", message: "workspace must be a standard workspace", reason: "standalone_workspace" }), { status: 400 }),
-      () => toolHandler(tool)({ workspaceId: WORKSPACE_ID }),
+      () => toolHandler(tool)(args),
     );
     assert.equal(result.isError, true, tool);
     const payload = parseToolText(result) as { error: { code: string; message: string } };
     assert.equal(payload.error.code, "VALIDATION_ERROR", tool);
-    assert.match(payload.error.message, /boards\.get_standalone_settings/, tool);
+    assert.match(payload.error.message, /workspaces\.get with its boardId/, tool);
   }
 });
 
