@@ -140,7 +140,7 @@ const descriptions: Record<McpEventName, string> = {
   "schedule.conflict_resolved": "An open card lost its last scheduling conflict, through a date change, the blocker completing or the dependency being removed.",
   "schedule.critical_path_slipped": "A card on its board's critical path was rescheduled so the chain's projected finish moved later. Includes the previous and new projectedFinish and slipDays against the latest due date. Fires for the card whose dates moved.",
   "card.moved": "A card moved within or between lists or boards. Includes its source and destination lists and previous position.",
-  "comment.created": "A new comment was posted on a card. Includes a bounded text excerpt; use comments.list for the full comment.",
+  "comment.created": "A new comment was posted on a card. Includes a bounded text excerpt; use cards.list_history with include \"comments\" for the full comment.",
   "priorities.changed": "The connected user's own \"Up next\" priority queue may have changed: an entry was added, moved or removed, or a queued card was completed, archived, restored or reassigned. Carries no queue content; call priorities.list for the current ranking.",
   "reminder.due": "Sent when one of the connected user's own card reminders (cards.set_reminder) comes due, at most once per reminder. Carries the card id but no card content; call cards.get for the card.",
   "my_day.ready": "Sent once each weekday morning at the user's daily-digest hour, in their profile time zone, while their daily digest email is enabled. Carries no work content; call work.my_day with the included timeZone.",

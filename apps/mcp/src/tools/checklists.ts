@@ -255,7 +255,7 @@ export function registerChecklistTools(server: McpServer, ctx: KaneraMcpContext)
     );
     return { checklistId: target, items: created.items.map(checklistItemResult) };
   }, ctx);
-  registerKaneraTool(server, "checklists.update_items", `Update one or more checklist items on one card in one atomic call: text, completed, description, assignee, or due date, with different changes per item (for example completing five chosen steps or giving items different owners). Description, assignee, and due date apply only to top-level items; sub-checklist leaves take text and completed only. Each entry names an item (itemId preferred) and its own changes; the whole batch is validated before anything is written and errors name the entry, such as updates[3].changes.assigneeId. To set the same assignee or due date on every item of one checklist, use checklists.bulk_update_items instead. ${CHECKLIST_ITEM_TARGETING_RULES} Requires board editor access and a write-capable credential.`, {
+  registerKaneraTool(server, "checklists.update_items", `Update one or more checklist items on one card in one atomic call: text, completed, description, assignee, or due date, with different changes per item (for example completing five chosen steps or giving items different owners). Description, assignee, and due date apply only to top-level items; sub-checklist leaves take text and completed only. Each entry names an item (itemId preferred) and its own changes; the whole batch is validated before anything is written and errors name the entry, such as updates[3].changes.assigneeId. To set or clear the same assignee or due date on EVERY item of one top-level checklist, pass everyItem instead of updates; repeating that is idempotent. ${CHECKLIST_ITEM_TARGETING_RULES} Requires board editor access and a write-capable credential.`, {
     cardId: cardReference,
     updates: z.array(z.strictObject({
       ...itemTargetShape,
@@ -263,22 +263,24 @@ export function registerChecklistTools(server: McpServer, ctx: KaneraMcpContext)
       // cost ~6k catalog characters). The API rejects an empty object with the entry's path, so the
       // rule is still enforced before anything is written.
       changes: checklistItemFields.describe("Fields to change on this item; at least one."),
-    })).min(1).max(200).describe("Up to 200 entries, each naming one distinct item and its changes."),
+    })).min(1).max(200).optional().describe("Up to 200 entries, each naming one distinct item and its changes. Omit when passing everyItem."),
+    everyItem: z.strictObject({
+      checklistId: uuid.describe("Top-level checklist whose items all change."),
+      changes: bulkChecklistItemChanges.describe("assigneeId and/or a due date (null clears), applied to every item."),
+    }).optional().describe("Apply the same assignee or due date to every item in one checklist. Omit when passing updates."),
   }, async (a, api) => {
+    if ((a.updates === undefined) === (a.everyItem === undefined)) validationError("pass exactly one of updates (per-item changes) or everyItem (one change for a whole checklist)");
     const cardId = await resolveCardReference(api, a.cardId);
+    if (a.everyItem) return api.patch(`/api/v1/cards/${cardId}/checklists/${a.everyItem.checklistId}/items/bulk`, a.everyItem.changes);
     // The batch route addresses items by id alone, so an entry's optional checklistId is verified
     // here against the same read that resolves any itemText targets.
-    const itemIds = await resolveItemTargets(api, cardId, a.updates, (index) => ["updates", index], { verifyChecklistIds: true });
+    const updates = a.updates!;
+    const itemIds = await resolveItemTargets(api, cardId, updates, (index) => ["updates", index], { verifyChecklistIds: true });
     const result = await api.patch<{ items: ApiItem[] }>(`/api/v1/cards/${cardId}/checklist-items`, {
-      updates: a.updates.map((update, index) => ({ itemId: itemIds[index]!, changes: update.changes })),
+      updates: updates.map((update, index) => ({ itemId: itemIds[index]!, changes: update.changes })),
     });
     return { items: result.items.map(checklistItemResult) };
   }, ctx);
-  registerKaneraTool(server, "checklists.bulk_update_items", "Set or clear the same assignee or due date on EVERY item in one top-level checklist. Provide assigneeId or a due date. To change only chosen items, or give items different values, use checklists.update_items. Repeating the same arguments is idempotent. Requires board editor access and a write-capable credential.", {
-    cardId: cardReference,
-    checklistId: uuid,
-    changes: bulkChecklistItemChanges,
-  }, async (a, api) => api.patch(`/api/v1/cards/${await resolveCardReference(api, a.cardId)}/checklists/${a.checklistId}/items/bulk`, a.changes), ctx);
   registerKaneraTool(server, "checklists.delete_item", `Delete a checklist item and any sub-checklists it owns. The server derives the item's checklist; checklistId is optional and, when given, must contain the item. ${CHECKLIST_ITEM_TARGETING_RULES} This is destructive and requires board editor access with a write-capable credential.`, {
     cardId: cardReference,
     ...itemTargetShape,

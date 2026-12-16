@@ -261,7 +261,7 @@
           }
           @if (n.commentBody) {
           <div class="notif-comment-body">
-            <k-description-viewer [value]="n.commentBody" [trimBlank]="true" [workspaceId]="n.workspaceId" [mentionMembers]="mentionMembers()" [compact]="true" [handleImageClicks]="false" />
+            <k-description-viewer [value]="n.commentBody" [trimBlank]="true" [collapseLeadingQuote]="true" [workspaceId]="n.workspaceId" [mentionMembers]="mentionMembers()" [compact]="true" [handleImageClicks]="false" />
           </div>
           }
           @if (n.attachment) {
@@ -398,7 +398,7 @@
               </div>
               @if (item.notification.commentBody) {
               <div class="notif-comment-body">
-                <k-description-viewer [value]="item.notification.commentBody" [workspaceId]="item.notification.workspaceId" [mentionMembers]="mentionMembers()" [compact]="true" [handleImageClicks]="false" />
+                <k-description-viewer [value]="item.notification.commentBody" [collapseLeadingQuote]="true" [workspaceId]="item.notification.workspaceId" [mentionMembers]="mentionMembers()" [compact]="true" [handleImageClicks]="false" />
               </div>
               }
               @if (item.notification.attachment) {

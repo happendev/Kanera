@@ -182,15 +182,24 @@ const toolCases: ToolCase[] = [
     path: `/api/v1/automations/${O}`,
     body: { actions: [{ type: "set_due_date", config: { offsetDays: 3, slot: "morning" } }] },
   },
-  { name: "automations.set_enabled", args: { automationId: O, enabled: false }, method: "PATCH", path: `/api/v1/automations/${O}`, body: { enabled: false } },
+  // On/off is part of update, so turning a rule off needs no other change and turning one on can
+  // ship with its new actions in the same atomic write.
+  { name: "automations.update", args: { automationId: O, changes: { enabled: false } }, method: "PATCH", path: `/api/v1/automations/${O}`, body: { enabled: false } },
+  {
+    name: "automations.update",
+    args: { automationId: O, changes: { enabled: true, actions: [{ type: "set_completion", config: { completed: true } }] } },
+    method: "PATCH",
+    path: `/api/v1/automations/${O}`,
+    body: { enabled: true, actions: [{ type: "set_completion", config: { completed: true } }] },
+  },
   { name: "automations.delete", args: { automationId: O }, method: "DELETE", path: `/api/v1/automations/${O}` },
-  { name: "workspaces.list_boards", args: { workspaceId: W }, method: "GET", path: `/api/v1/workspaces/${W}/boards?standardOnly=true&limit=26&offset=0` },
+  { name: "boards.list_accessible", args: { workspaceId: W }, method: "GET", path: `/api/v1/workspaces/${W}/boards?standardOnly=true&limit=26&offset=0` },
   // Bootstrap: no template and no explicit configuration leaves the seed keys absent so the API
   // applies its own defaults; a template expands to the exact web-onboarding payload.
   { name: "workspaces.create", args: { name: "Delivery" }, method: "POST", path: "/api/v1/workspaces", body: { kind: "standard", name: "Delivery" } },
   // The agent's own cards replace template starter cards and land on a board named for the workspace.
   { name: "workspaces.create", args: { name: "Delivery", lists: [{ name: "Todo" }, { name: "Done" }], labels: [{ name: "Bug" }], cards: [{ title: "Ship it", listName: "todo", labelNames: ["bug"] }] }, method: "POST", path: "/api/v1/workspaces", body: { kind: "standard", name: "Delivery", initialBoard: { name: "Delivery" }, lists: [{ name: "Todo" }, { name: "Done" }], labels: [{ name: "Bug" }], cards: [{ title: "Ship it", listName: "todo", labelNames: ["bug"] }] } },
-  { name: "boards.create_standalone", args: { name: "Solo", templateId: "blank" }, method: "POST", path: "/api/v1/workspaces", body: { kind: "board", name: "Solo", icon: "layout-kanban", initialBoard: { name: "Solo", icon: "layout-kanban" }, lists: [], customFields: [], labels: [], checklistTemplates: [], cards: [], automations: [] } },
+  { name: "boards.create", args: { name: "Solo", templateId: "blank", seedStarterCards: false }, method: "POST", path: "/api/v1/workspaces", body: { kind: "board", name: "Solo", icon: "layout-kanban", initialBoard: { name: "Solo", icon: "layout-kanban" }, lists: [], customFields: [], labels: [], checklistTemplates: [], cards: [], automations: [] } },
   { name: "boards.get", args: { boardId: B }, method: "POST", path: `/api/v1/boards/${B}/open?includeCards=false` },
   { name: "cards.list", args: { boardId: B, listId: L, limit: 25 }, method: "POST", path: `/api/v1/boards/${B}/open?includeCompleted=true&archived=false&listId=${L}&cardLimit=25&cardOffset=0` },
   { name: "search.content", args: { query: "road map", limit: 10 }, method: "POST", path: "/api/v1/search/query", body: { query: "road map", limit: 10 } },
@@ -283,13 +292,13 @@ const toolCases: ToolCase[] = [
   { name: "checklists.delete_item", args: { cardId: C, itemId: IT }, method: "DELETE", path: `/api/v1/cards/${C}/checklist-items/${IT}` },
   { name: "checklists.move_item", args: { cardId: C, itemId: IT, anchor: { side: "after", id: null } }, method: "POST", path: `/api/v1/cards/${C}/checklist-items/${IT}/move`, body: { afterItemId: null } },
   { name: "checklists.update_items", args: { cardId: C, updates: [{ itemId: IT, changes: { description: "More context", completed: true } }] }, method: "PATCH", path: `/api/v1/cards/${C}/checklist-items`, body: { updates: [{ itemId: IT, changes: { description: "More context", completed: true } }] } },
-  { name: "checklists.bulk_update_items", args: { cardId: C, checklistId: CK, changes: { assigneeId: U } }, method: "PATCH", path: `/api/v1/cards/${C}/checklists/${CK}/items/bulk`, body: { assigneeId: U } },
+  { name: "checklists.update_items", args: { cardId: C, everyItem: { checklistId: CK, changes: { assigneeId: U } } }, method: "PATCH", path: `/api/v1/cards/${C}/checklists/${CK}/items/bulk`, body: { assigneeId: U } },
   { name: "checklists.delete_item", args: { cardId: C, checklistId: CK, itemId: IT }, method: "DELETE", path: `/api/v1/cards/${C}/checklists/${CK}/items/${IT}` },
   { name: "checklists.move_item", args: { cardId: C, checklistId: CK, itemId: IT, targetChecklistId: CK, anchor: { side: "before", id: IT } }, method: "POST", path: `/api/v1/cards/${C}/checklists/${CK}/items/${IT}/move`, body: { checklistId: CK, beforeItemId: IT } },
   { name: "work.query_history", args: { userId: U, preset: "yesterday", limit: 50 }, method: "POST", path: "/api/v1/work/history/query", body: { userId: U, preset: "yesterday", limit: 50 } },
   { name: "cards.duplicate", args: { cardId: C, boardId: B, listId: L, atTop: true }, method: "POST", path: `/api/v1/cards/${C}/duplicate`, body: { boardId: B, listId: L, atTop: true } },
   { name: "cards.move_to_board", args: { cardId: C, boardId: B, listId: L }, method: "POST", path: `/api/v1/cards/${C}/move-to-board`, body: { boardId: B, listId: L } },
-  { name: "comments.list", args: { cardId: C, limit: 50 }, method: "GET", path: `/api/v1/cards/${C}/comments?limit=50` },
+  { name: "cards.list_history", args: { cardId: C, include: "comments", limit: 50 }, method: "GET", path: `/api/v1/cards/${C}/comments?limit=50` },
   { name: "comments.delete", args: { commentId: N }, method: "DELETE", path: `/api/v1/comments/${N}` },
   { name: "work.query_cards", args: { lens: "team", limit: 50 }, method: "POST", path: "/api/v1/work/cards/query", body: { lens: "team", limit: 50 } },
   { name: "priorities.list_targets", args: {}, method: "GET", path: "/api/v1/work/priority-targets" },
@@ -417,7 +426,7 @@ const multiRequestToolCases: MultiRequestToolCase[] = [
       { method: "GET", path: `/api/v1/cards/${C}/relations` },
     ],
   },
-  { name: "boards.get_standalone_settings", args: { boardId: B }, requests: standaloneLookupRequests },
+  { name: "workspaces.get", args: { boardId: B }, requests: standaloneLookupRequests },
   {
     // Board creation posts directly to the workspace boards route; the API enforces standard-workspace kind.
     name: "boards.create",
@@ -462,15 +471,16 @@ const multiRequestToolCases: MultiRequestToolCase[] = [
     ],
   },
   {
-    name: "notes.add_link",
-    args: { noteId: N, url: "https://example.com/spec", label: "Spec" },
+    // Appending reads the note first and sends its timestamp, so a concurrent edit is refused.
+    name: "notes.update",
+    args: { noteId: N, changes: { appendContent: "[Spec](https://example.com/spec)" } },
     requests: [
       { method: "GET", path: `/api/v1/notes/${N}` },
       {
         method: "PATCH",
         path: `/api/v1/notes/${N}`,
         body: {
-          content: "Existing\n\n[Spec](<https://example.com/spec>)",
+          content: "Existing\n\n[Spec](https://example.com/spec)",
           baseUpdatedAt: "2026-06-30T00:00:00.000Z",
         },
       },
@@ -510,7 +520,7 @@ const multipartToolCases: MultipartToolCase[] = [{
 void test("every MCP tool maps to the expected public API request", async () => {
   const server = internals();
   const expectedNames = [...new Set([...toolCases, ...noRequestToolCases, ...multiRequestToolCases, ...multipartToolCases].map((item) => item.name))].sort();
-  assert.equal(expectedNames.length, 106);
+  assert.equal(expectedNames.length, 99);
   assert.deepEqual(Object.keys(server._registeredTools).sort(), expectedNames);
 
   const originalFetch = globalThis.fetch;
@@ -720,7 +730,7 @@ void test("every MCP tool declares structured output and explicit safety annotat
     const repeatableWrites = ["automations.delete", "cards.delete_attachment", "cards.set_watching", "checklists.delete_item", "checklists.update", "comments.delete", "comments.set_reaction", "lists.reorder", "priorities.move", "priorities.remove", "separators.delete", "separators.move"];
     assert.equal(tool.annotations?.idempotentHint, tool.annotations?.readOnlyHint === true || repeatableWrites.includes(name), `${name} safe repeat guarantee`);
     // feedback.report emails only the Kanera team, never workspace members or webhooks.
-    const privateWrites = ["workspaces.create", "boards.create_standalone", "cards.create_upload_link", "cards.set_watching", "scratchpad.capture", "scratchpad.update", "feedback.report"];
+    const privateWrites = ["workspaces.create", "cards.create_upload_link", "cards.set_watching", "scratchpad.capture", "scratchpad.update", "feedback.report"];
     const external = name === "search.docs" || (tool.annotations?.readOnlyHint === false && !privateWrites.includes(name));
     assert.equal(tool.annotations?.openWorldHint, external, `${name} external delivery destinations`);
     if (external && tool.annotations?.readOnlyHint === false) assert.equal(tool.annotations.destructiveHint, true, `${name} irreversible outbound deliveries`);
@@ -731,7 +741,6 @@ void test("every MCP tool declares structured output and explicit safety annotat
   assert.equal(tools["automations.list_executions"]?.annotations?.readOnlyHint, true);
   assert.equal(tools["workspaces.list_templates"]?.annotations?.readOnlyHint, true);
   assert.equal(tools["workspaces.create"]?.annotations?.destructiveHint, false);
-  assert.equal(tools["boards.create_standalone"]?.annotations?.destructiveHint, false);
 
   const originalFetch = globalThis.fetch;
   try {
@@ -773,6 +782,20 @@ void test("tools/list exposes bounded batch content, constrained work mutations,
     assert.ok(byName.get("comments.add")?.inputSchema.properties?.idempotencyKey, "JSON mutations advertise replay keys");
     assert.equal(byName.get("cards.add_attachment")?.inputSchema.properties?.idempotencyKey, undefined, "multipart uploads do not claim replay protection");
     assert.equal(byName.get("notes.add_attachment")?.inputSchema.properties?.idempotencyKey, undefined, "multipart uploads do not claim replay protection");
+    // There is no separate on/off tool: agents can only switch a rule through update's advertised schema.
+    const automationChanges = byName.get("automations.update")?.inputSchema.properties?.changes as { properties?: Record<string, { type?: unknown }> } | undefined;
+    assert.equal(automationChanges?.properties?.enabled?.type, "boolean", "automations.update turns a rule on or off");
+    // The merged tools' options exist only in their advertised schemas, which handler-level cases never see.
+    type WireProperties = Record<string, { enum?: unknown; properties?: Record<string, unknown>; items?: { properties?: Record<string, unknown> } }>;
+    const wire = (tool: string) => (byName.get(tool)?.inputSchema.properties ?? {}) as WireProperties;
+    assert.deepEqual(wire("cards.list_history").include?.enum, ["all", "comments"]);
+    assert.ok(wire("checklists.update_items").everyItem?.properties?.checklistId, "everyItem names its checklist");
+    assert.ok(wire("checklists.update_items").everyItem?.properties?.changes, "everyItem carries one change set");
+    assert.ok(wire("checklists.update_items").updates?.items?.properties?.changes, "updates keep per-item changes");
+    assert.ok(wire("workspaces.get").boardId && wire("workspaces.get").workspaceId, "workspaces.get takes either target");
+    assert.ok(wire("boards.list_accessible").workspaceId, "boards.list_accessible narrows to one workspace");
+    assert.ok(wire("boards.create").templateId && wire("boards.create").seedStarterCards && wire("boards.create").lists, "boards.create takes standalone setup");
+    assert.match(JSON.stringify(wire("notes.update").changes), /"appendContent"/, "notes.update can add to a note");
     // V2.1 adds the complete automation-management surface while retaining typed search and work
     // reporting. Keep the measured catalog under a deliberate ceiling so later tools cannot quietly
     // consume more host context.

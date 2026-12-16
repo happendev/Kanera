@@ -114,17 +114,9 @@ void test("a bare dotted tool name runs that tool, like kanera call", async () =
   assert.match(failure.error.message, /missing required argument for cards\.get: --cardId/u);
 });
 
-void test("--url is a tool's own argument when the tool declares one, never the API origin", async () => {
-  // notes.add_link takes a link url. Read as the API origin, the credential would go to that host.
-  const link = capture();
-  assert.equal(await run([
-    "call", "notes.add_link", "--url", "http://link.example", "--api-key", "kanera_u_offline_catalog_probe", "--json",
-  ], link.io), EXIT.usage);
-  const failure = JSON.parse(link.err.join("")) as { error: { message: string } };
-  assert.doesNotMatch(failure.error.message, /Kanera API URL/u);
-  assert.match(failure.error.message, /missing required argument for notes\.add_link: --noteId$/u);
-
-  // Every other command still reads --url as the API origin (and refuses an insecure one).
+void test("--url is the API origin for every current command", async () => {
+  // No tool takes its own url argument today (see TOOLS_WITH_URL_ARGUMENT), so --url always names
+  // the API origin and an insecure one is refused.
   const origin = capture();
   assert.equal(await run(["whoami", "--url", "http://link.example", "--api-key", "kanera_u_offline_catalog_probe"], origin.io), EXIT.usage);
   assert.match(origin.err.join(""), /insecure Kanera API URL/u);

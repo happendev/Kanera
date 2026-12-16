@@ -20,11 +20,13 @@ All notable changes to Kanera are documented here.
 
 ### Changed
 
+- **Long quotes in replies are collapsed:** when a comment opens with a long quote, such as the comment it replies to, the quote shows as a short preview in the card and in the notifications drawer, so the reply itself is visible straight away. Click **Show full quote** to read it all.
 - **Add a checklist in one click:** **Add checklist**, on a card or in a checklist item's details, now creates a checklist called "Checklist" straight away and puts the cursor in its first item, instead of asking for a title first. Click the title to rename it.
 - **The SDK and CLI are now Apache 2.0:** `@kanera/sdk` (was MIT) and `@kanera/cli` (was ELv2), including the MCP code bundled into the CLI. The server and web app stay ELv2.
 - **New look for people without a profile photo:** their generated avatar is now Kanera's own design, with brand-gradient colours, card-shaped characters and the odd smile. Everyone keeps a stable avatar of their own, and colours adjust to read well in every theme.
 - **Faster everyday work:** cards open sooner, because the text editor now loads in the background after the card appears; live board updates, notification badges, link previews, My Day, moving a whole list of cards and imports now need fewer database queries and requests. Notification badges load in one request and fall back to loading each count separately if that fails. MCP `work.my_day` is answered in one request instead of seven or eight. New database indexes speed up common lookups, and expired-data cleanup deletes in small batches.
 - **Endless scrolling and a crosshair on the Timeline:** the Timeline no longer stops a few weeks past your plan. Keep scrolling, dragging or zooming out and more calendar appears in either direction, up to five years beyond the planned work, without the chart jumping. With a mouse or pen, the day under the pointer is highlighted down the whole chart, and when the header shows weeks or months it also shows that day's date.
+- MCP: fewer, broader tools (99, down from 106).
 - Self-hosted: the worker's database pool is now exactly `WORKER_PG_POOL_MAX` (default `5`, minimum `2`), including its shared listener connection. Previously it used `max(2, budget - 2)`; the default now allows four concurrent worker queries instead of two, still within the documented connection budget.
 
 ### Fixed

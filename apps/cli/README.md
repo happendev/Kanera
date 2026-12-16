@@ -189,10 +189,10 @@ kanera mcp              # serve the same tools over stdio MCP, using the stored 
 ```
 
 Both setup targets teach the complete card workflow: start a run before substantive work, keep
-progress visible, post an outcome comment with verification and links, and move to the board's
-appropriate list before the final reply. Review is the default when acceptance remains; completion
-follows the user's instructions or established workflow. Read-only and exploratory requests cause
-no tracking writes, and explicit user restrictions take precedence.
+progress visible, post a concise, plain-language outcome comment for everyone on the card, and
+move to the board's appropriate list before the final reply. Review is the default when acceptance
+remains; completion follows the user's instructions or established workflow. Read-only and
+exploratory requests cause no tracking writes, and explicit user restrictions take precedence.
 
 After upgrading, replace an existing Claude skill with `kanera setup claude --force`. Existing
 `AGENTS.md` sections are preserved; refresh yours from `kanera skill` if it lacks the work loop.

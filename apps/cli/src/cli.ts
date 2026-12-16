@@ -172,13 +172,14 @@ function assertPositionals(ctx: CommandContext, maximum: number, expected: strin
 }
 
 /**
- * `--url` is the global API-origin flag, but a tool may take a `url` argument of its own
- * (notes.add_link). Reading a link as the API origin would send the credential to the link's host,
- * so for such a tool the flag is the tool's argument and the origin comes from the profile or
- * KANERA_PUBLIC_API_URL. Checked against the known tool set to avoid spinning up a second offline
- * MCP catalog session on every `--url` invocation.
+ * `--url` is the global API-origin flag, but a tool may take a `url` argument of its own. Reading a
+ * link as the API origin would send the credential to the link's host, so for such a tool the flag
+ * is the tool's argument and the origin comes from the profile or KANERA_PUBLIC_API_URL. Checked
+ * against the known tool set to avoid spinning up a second offline MCP catalog session on every
+ * `--url` invocation. No current tool takes one (notes.add_link did); the catalog test fails if a
+ * new tool adds a `url` argument without being listed here.
  */
-export const TOOLS_WITH_URL_ARGUMENT: ReadonlySet<string> = new Set(["notes.add_link"]);
+export const TOOLS_WITH_URL_ARGUMENT: ReadonlySet<string> = new Set<string>();
 
 function claimSharedFlags(ctx: CommandContext, toolName: string): Record<string, unknown> {
   if (ctx.flags.url === undefined || !TOOLS_WITH_URL_ARGUMENT.has(toolName)) return {};

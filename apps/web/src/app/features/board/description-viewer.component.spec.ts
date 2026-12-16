@@ -335,3 +335,106 @@ describe("DescriptionViewerComponent mentions", () => {
   });
 
 });
+
+describe("DescriptionViewerComponent leading reply quote", () => {
+  async function render(value: string, collapse = true) {
+    TestBed.configureTestingModule({
+      imports: [DescriptionViewerComponent],
+      providers: [
+        provideZonelessChangeDetection(),
+        { provide: ApiClient, useValue: { post: vi.fn(async () => ({ links: {} })) } },
+      ],
+    });
+    const fixture = TestBed.createComponent(DescriptionViewerComponent);
+    fixture.componentRef.setInput("value", value);
+    fixture.componentRef.setInput("collapseLeadingQuote", collapse);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const el = fixture.nativeElement as HTMLElement;
+    const click = async (target: Element) => {
+      target.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
+      fixture.detectChanges();
+      await fixture.whenStable();
+    };
+    return { el, fixture, click };
+  }
+
+  const quote = (text: string) => text.split("\n").map((line) => `> ${line}`).join("\n");
+  const longQuote = quote(`**Ada wrote:**\n\n${"Moving password hashes onto the user table. ".repeat(8)}`);
+  const reply = "Please test this on dev.";
+
+  afterEach(() => TestBed.resetTestingModule());
+
+  it("collapses a long quote that opens a comment and toggles it open and closed", async () => {
+    const { el, click } = await render(`${longQuote}\n\n${reply}`);
+    const blockquote = () => el.querySelector("blockquote")!;
+    const toggle = () => el.querySelector<HTMLButtonElement>(".dv-quote-toggle")!;
+
+    expect(blockquote().classList).toContain("dv-reply-quote");
+    expect(blockquote().classList).toContain("is-collapsed");
+    expect(blockquote().nextElementSibling).toBe(toggle());
+    expect(toggle().textContent).toBe("Show full quote");
+    expect(toggle().getAttribute("aria-expanded")).toBe("false");
+    expect(toggle().querySelector("i")?.className).toBe("ti ti-chevron-down");
+    expect(toggle().type).toBe("button");
+    expect(toggle().querySelector("i")?.getAttribute("aria-hidden")).toBe("true");
+    // The reply itself is untouched.
+    expect(el.querySelector("blockquote + button + p")?.textContent).toBe(reply);
+
+    await click(toggle());
+    expect(blockquote().classList).not.toContain("is-collapsed");
+    expect(toggle().textContent).toBe("Hide quote");
+    expect(toggle().getAttribute("aria-expanded")).toBe("true");
+    expect(toggle().querySelector("i")?.className).toBe("ti ti-chevron-up");
+
+    await click(toggle());
+    expect(blockquote().classList).toContain("is-collapsed");
+  });
+
+  it("opens a collapsed quote when its preview is clicked, but not from a link inside it", async () => {
+    const { el, click } = await render(`${quote("[spec](https://example.com/spec)")}\n${longQuote}\n\n${reply}`);
+    const blockquote = el.querySelector("blockquote")!;
+    // The comment row behind the viewer must not also react (a saved draft opens its editor on click).
+    const host = vi.fn();
+    el.addEventListener("click", host);
+
+    await click(blockquote.querySelector("a")!);
+    expect(el.querySelector("blockquote")!.classList).toContain("is-collapsed");
+
+    await click(el.querySelector("blockquote p:last-child")!);
+    expect(el.querySelector("blockquote")!.classList).not.toContain("is-collapsed");
+    expect(host).toHaveBeenCalledTimes(1);
+
+    await click(el.querySelector(".dv-quote-toggle")!);
+    expect(el.querySelector("blockquote")!.classList).toContain("is-collapsed");
+    expect(host).toHaveBeenCalledTimes(1);
+  });
+
+  it("collapses past 280 characters of quoted text or 4 quoted blocks", async () => {
+    const atLimit = await render(`> ${"a".repeat(280)}\n\n${reply}`);
+    expect(atLimit.el.querySelector(".dv-quote-toggle")).toBeNull();
+    TestBed.resetTestingModule();
+
+    const overLimit = await render(`> ${"a".repeat(281)}\n\n${reply}`);
+    expect(overLimit.el.querySelector(".dv-quote-toggle")).not.toBeNull();
+    TestBed.resetTestingModule();
+
+    const fourBlocks = await render(`${quote("one\n\ntwo\n\n- three\n- four")}\n\n${reply}`);
+    expect(fourBlocks.el.querySelector(".dv-quote-toggle")).toBeNull();
+    TestBed.resetTestingModule();
+
+    const fiveBlocks = await render(`${quote("one\n\ntwo\n\n- three\n- four\n- five")}\n\n${reply}`);
+    expect(fiveBlocks.el.querySelector(".dv-quote-toggle")).not.toBeNull();
+  });
+
+  it("leaves a quote alone when it does not open the comment or the host has not opted in", async () => {
+    const later = await render(`${reply}\n\n${longQuote}`);
+    expect(later.el.querySelector(".dv-quote-toggle")).toBeNull();
+    expect(later.el.querySelector("blockquote")?.classList).not.toContain("dv-reply-quote");
+    TestBed.resetTestingModule();
+
+    const description = await render(`${longQuote}\n\n${reply}`, false);
+    expect(description.el.querySelector(".dv-quote-toggle")).toBeNull();
+    expect(description.el.querySelector("blockquote")?.className).toBe("");
+  });
+});
