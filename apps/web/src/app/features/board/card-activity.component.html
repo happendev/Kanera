@@ -156,7 +156,7 @@
         </div>
         } @else {
         <div class="comment-body dv-copy-hover-scope">
-          <k-description-viewer [value]="item.data.body" [compact]="true" [trimBlank]="true" [workspaceId]="workspaceId()" [mentionMembers]="members()" [showCopy]="true" [handleAttachmentLinks]="true" (imageClick)="imageLightbox.open({ src: $event })" (attachmentClick)="openCommentAttachment($event)" />
+          <k-description-viewer [value]="item.data.body" [compact]="true" [trimBlank]="true" [collapseLeadingQuote]="true" [workspaceId]="workspaceId()" [mentionMembers]="members()" [showCopy]="true" [handleAttachmentLinks]="true" (imageClick)="imageLightbox.open({ src: $event })" (attachmentClick)="openCommentAttachment($event)" />
         </div>
         <div class="comment-footer">
           @let thumbs = reactionFor(item.data, 'thumbs_up');
