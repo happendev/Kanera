@@ -32,7 +32,7 @@ concurrent request bursts do not replace deterministic database race tests.
 | [checklists](checklists.spec.ts) | Activity coalescing, conversion to cards, drag and keyboard reordering, and live sub-item updates. |
 | [cli-oauth](cli-oauth.spec.ts) | Device consent, denial, token storage/rotation/revocation, read-only enforcement, catalogue reuse, logout, and live CLI/stdio writes. |
 | [board-mirrors](board-mirrors.spec.ts) | Client comments/files syncing live while internal fields and discussion remain private and later updates remain ordered. Mirror creation/title/comment fanout, no historical backfill, pause enforcement, cursor-reset reconciliation, and persistence. |
-| [comment-reply](comment-reply.spec.ts) | Caret and typed replies staying outside quotes in fresh, open, and existing-draft composers. |
+| [comment-reply](comment-reply.spec.ts) | Caret and typed replies staying outside quotes in fresh, open, and existing-draft composers; long reply quotes collapsing until opened. |
 | [correctness-scan](correctness-scan.spec.ts) | Concurrent refresh/checklist writes, transfer access cleanup, post-automation responses and comment context, and deleted-list fanout. |
 | [dependency-automations](dependency-automations.spec.ts) | Cross-board MCP dependency triggers, retry suppression, reopen/restore/unlink transitions, and worker-chained mirror handoffs. |
 | [dependency-map](dependency-map.spec.ts) | Cross-board graph and due-slot updates, rich-card remounts, dependency editing/undo, readiness, critical paths, date-axis layout, filters, and touch/phone geometry. |

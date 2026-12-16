@@ -14158,6 +14158,20 @@
       "src/app/features/board/image-lightbox.component.ts"
     ]
   },
+  "3173885111923981100": "Show full quote",
+  "@3173885111923981100": {
+    "description": "Button under a collapsed quote at the top of a comment - shows the whole quoted text",
+    "x-files": [
+      "src/app/features/board/description-viewer.component.ts"
+    ]
+  },
+  "4951037410259201939": "Hide quote",
+  "@4951037410259201939": {
+    "description": "Button under an expanded quote at the top of a comment - collapses it again",
+    "x-files": [
+      "src/app/features/board/description-viewer.component.ts"
+    ]
+  },
   "4990039574586271540": "This diagram couldn't be drawn.",
   "@4990039574586271540": {
     "description": "Shown under a diagram's source when it has a syntax error",

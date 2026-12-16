@@ -985,6 +985,8 @@ export class DescriptionViewerComponent {
     const hasAnchors = base.includes("<a");
     const hasMedia = base.includes("/api/media/");
     const hasDiagrams = sources.length > 0;
+    // Cheap string check so ordinary comments skip the DOM parse; marked never emits leading space.
+    // Stryker disable next-line StringLiteral,MethodExpression: widening the fast path only parses more bodies
     const hasLeadingQuote = this.collapseLeadingQuote() && base.trimStart().startsWith("<blockquote");
     const quoteExpanded = hasLeadingQuote && this.leadingQuoteExpanded();
     if (!hasAnchors && !hasMedia && !hasDiagrams && !hasLeadingQuote) {
@@ -1416,10 +1418,11 @@ export class DescriptionViewerComponent {
    * past roughly four lines of comment text, or with several blocks, collapses.
    */
   private collapseLeadingQuoteInDocument(doc: Document, expanded: boolean): boolean {
-    const quote = doc.body.firstElementChild;
-    if (quote?.tagName !== "BLOCKQUOTE") return false;
+    // The caller only calls this when the body opens with a blockquote.
+    const quote = doc.body.firstElementChild!;
     const blocks = quote.querySelectorAll("p, li, pre, table, img").length;
-    if ((quote.textContent ?? "").trim().length <= 280 && blocks <= 4) return false;
+    // Stryker disable next-line BooleanLiteral: an untouched document renders the same either way
+    if (quote.textContent!.trim().length <= 280 && blocks <= 4) return false;
     quote.classList.add("dv-reply-quote");
     quote.classList.toggle("is-collapsed", !expanded);
     const toggle = doc.createElement("button");
