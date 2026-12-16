@@ -64,8 +64,12 @@ test("a long quoted comment collapses in the reply until it is opened", async ({
   await expect(detail).toBeVisible();
   const activityTab = detail.locator(".col-tabs").getByRole("button", { name: "Activity" });
   if (await activityTab.isVisible()) await activityTab.click();
+  const editor = detail.locator("k-description-editor .tiptap[contenteditable='true']");
   await detail.locator(".comment").filter({ hasText: "Moving password hashes" }).getByRole("button", { name: "Reply" }).click();
+  await expect(editor.locator("blockquote")).toContainText("Moving password hashes");
+  await expect(editor).toBeFocused();
   await page.keyboard.type("Please test this on dev.");
+  await expect(editor.locator(":scope > blockquote + p")).toHaveText("Please test this on dev.");
   await detail.getByRole("button", { name: "Send" }).click();
 
   const reply = detail.locator(".comment").filter({ hasText: "Please test this on dev." });
