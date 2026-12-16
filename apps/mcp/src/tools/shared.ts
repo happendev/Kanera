@@ -297,6 +297,6 @@ export async function userDateContext(api: KaneraClient, explicitTimeZone?: stri
 
 export async function standardWorkspaceContext(api: KaneraClient, workspaceId: string) {
   const detail = await api.get<WorkspaceDetail>(`/api/v1/workspaces/${workspaceId}`);
-  if (detail.workspace.kind !== "standard") validationError("workspaceId must identify a standard workspace; for a standalone board use boards.get_standalone_settings with its boardId");
+  if (detail.workspace.kind !== "standard") validationError("workspaceId must identify a standard workspace; for a standalone board's configuration call workspaces.get with its boardId");
   return { detail, workspaceId };
 }

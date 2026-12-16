@@ -78,6 +78,13 @@ const bootstrapConfigurationFields = {
   seedAutomations: z.boolean().default(true).describe("Seed the template's automation rules. On hosted Free they are always created disabled."),
 };
 type BootstrapConfiguration = z.infer<z.ZodObject<typeof bootstrapConfigurationFields>>;
+// boards.create makes a standalone board only on request, so its seed flags stay optional instead of
+// defaulted: a workspace board call that sets one is refused rather than silently ignoring it.
+const standaloneSetupFields = {
+  ...bootstrapConfigurationFields,
+  seedStarterCards: z.boolean().optional().describe("Standalone boards: seed the template's example cards (default true). Ignored when cards is given."),
+  seedAutomations: z.boolean().optional().describe("Standalone boards: seed the template's automation rules (default true). On hosted Free they are always created disabled."),
+};
 const ORGANISATION_ADMIN_CREDENTIAL = "Requires an organisation admin or owner with a write-capable personal key or OAuth grant; workspace credentials, read-only keys, and organisations limiting AI agents get 403. Creates in session.get's organisationId (check credentialKind is not \"workspace\" and scope is not \"read\"). Hosted Free board limits apply.";
 
 
@@ -187,6 +194,7 @@ const automationCreateFields = {
   actions: z.array(automationActionInput).max(AUTOMATION_ACTION_LIMIT).default([]).describe("Ordered action definitions; enabled rules require at least one."),
 };
 const automationChanges = z.strictObject({
+  enabled: z.boolean().optional().describe("Turn the rule on or off, alone or in the same write as other changes. Turning it on requires at least one action in the resulting rule and is subject to plan limits; turning it off does not undo actions already run."),
   triggerType: automationTriggerType.optional().describe("Replacement event that starts the rule. List-exit and custom-value rules are transition based; due_date_arrives, due_date_approaching, start_date_arrives (the card's planned start day) and inactivity rules are scheduled and one-shot per event boundary; scheduling_conflict_appears (a card's first open blocker planned to finish on or after its start) and critical_path_slips (a critical-path card's dates moved the board's projected finish later) come from the schedule engine behind work.schedule and the Timeline view."),
   triggerListId: uuid.nullable().optional().describe("Required when the resulting triggerType is card_enters_list or card_leaves_list."),
   triggerUserIds: z.array(uuid).min(1).max(100).nullable().optional().describe("Required when the resulting triggerType is card_assigned_to_user."),
@@ -208,7 +216,7 @@ type BoardRow = { id: string; workspaceId: string; name: string } & Record<strin
 async function standaloneBoardContext(api: KaneraClient, boardId: string) {
   const board = await api.get<BoardRow>(`/api/v1/boards/${boardId}`);
   const detail = await api.get<WorkspaceDetail>(`/api/v1/workspaces/${board.workspaceId}`);
-  if (detail.workspace.kind !== "board") validationError("board is not a standalone board");
+  if (detail.workspace.kind !== "board") validationError("boardId must identify a standalone board; for a workspace board pass its workspaceId, which boards.get returns");
   // Dedicated standalone admin tools must never mutate an ordinary board merely because its id was
   // supplied accidentally. Resolving the hidden workspace also gives settings/guest routes the id
   // they need without exposing that implementation detail as an MCP argument.
@@ -249,7 +257,7 @@ async function withStandaloneHint<T>(run: () => Promise<T>): Promise<T> {
     return await run();
   } catch (error) {
     if (isStandaloneWorkspaceError(error)) {
-      validationError("workspaceId must identify a standard workspace; for a standalone board use boards.get_standalone_settings with its boardId");
+      validationError("workspaceId must identify a standard workspace; for a standalone board's configuration call workspaces.get with its boardId");
     }
     throw error;
   }
@@ -264,9 +272,13 @@ export function registerBootstrapTools(server: McpServer, ctx: KaneraMcpContext)
     const page = await remoteCollectionPage<{ kind?: string } & Record<string, unknown>>(api, "/api/v1/workspaces", {}, a.limit, a.cursor, "workspaces");
     return { ...page, items: page.items.filter((workspace) => workspace.kind !== "board") };
   }, ctx);
-  registerKaneraTool(server, "boards.list_accessible", "Discover a cursor-paginated directory of every accessible workspace board, standalone board, and cross-organisation guest board, in sidebar order (navigationOrder). Organisations that turned AI agent access off are omitted.", collectionPageSchema, async (a, api) =>
-    remoteCollectionPage(api, "/api/v1/boards", {}, a.limit, a.cursor, "accessible-boards"), ctx);
-  registerKaneraTool(server, "workspaces.list_templates", `List the built-in workspace templates with the lists, custom fields, labels, and seed-content counts each one provides. Call before workspaces.create or boards.create_standalone to choose a templateId; "blank" seeds nothing. Use "agent-workflow" for work handed to AI agents; its lists mirror run states.`, {}, async () => ({
+  registerKaneraTool(server, "boards.list_accessible", "Discover a cursor-paginated directory of every accessible workspace board, standalone board, and cross-organisation guest board, in sidebar order (navigationOrder). Pass workspaceId to list only one standard workspace's boards instead, in board position order; that directory may include boards you cannot open. Organisations that turned AI agent access off are omitted.", {
+    workspaceId: uuid.optional().describe("Standard workspace to list. Omit for every accessible board."),
+    ...collectionPageSchema,
+  }, async (a, api) => a.workspaceId
+    ? withStandaloneHint(() => remoteCollectionPage(api, `/api/v1/workspaces/${a.workspaceId}/boards`, { standardOnly: true }, a.limit, a.cursor, `workspace-boards:${a.workspaceId}`))
+    : remoteCollectionPage(api, "/api/v1/boards", {}, a.limit, a.cursor, "accessible-boards"), ctx);
+  registerKaneraTool(server, "workspaces.list_templates", `List the built-in workspace templates with the lists, custom fields, labels, and seed-content counts each one provides. Call before workspaces.create or a standalone boards.create to choose a templateId; "blank" seeds nothing. Use "agent-workflow" for work handed to AI agents; its lists mirror run states.`, {}, async () => ({
     defaultTemplateId: DEFAULT_WORKSPACE_TEMPLATE.id,
     items: WORKSPACE_TEMPLATES.map(describeWorkspaceTemplate),
   }), ctx);
@@ -299,39 +311,54 @@ export function registerBootstrapTools(server: McpServer, ctx: KaneraMcpContext)
     const created = await withOrganisationAdminHint(() => api.post<Record<string, unknown>>("/api/v1/workspaces", body));
     return { ...created, templateId: a.templateId ?? null };
   }, ctx);
-  registerKaneraTool(server, "boards.create_standalone", `Create a standalone board with its own private lists, custom fields, and labels (no visible workspace). Defaults to the "${DEFAULT_WORKSPACE_TEMPLATE.id}" template; pass templateId "blank" or explicit lists for a minimal board. The board is hidden from workspaces.list and visible in boards.list_accessible; read its configuration with boards.get_standalone_settings. ${ORGANISATION_ADMIN_CREDENTIAL} This is not idempotent; do not retry after an ambiguous success.`, {
-    name: seedName.describe("Board name."),
-    templateId: workspaceTemplateId.default(DEFAULT_WORKSPACE_TEMPLATE.id).describe("Template to seed from; see workspaces.list_templates."),
-    icon: iconSlug.optional(),
-    iconColor: colorToken.nullable().optional(),
-    ...bootstrapConfigurationFields,
-  }, (a, api) => createStandaloneBoard(api, a), ctx);
-  registerKaneraTool(server, "boards.create", `Create a board for a project; pass exactly one of workspaceId or templateId. workspaceId adds a board sharing that standard workspace's lists, fields, labels, and automations (workspace admin; workspace-scoped admin keys work). templateId creates a standalone board from a workspaces.list_templates template, like boards.create_standalone (org admin, personal credential). Not idempotent; do not retry after an ambiguous success.`, {
-    workspaceId: uuid.optional().describe("Standard workspace to add the board to. Omit when passing templateId."),
-    templateId: workspaceTemplateId.optional().describe("Template for a new standalone board. Omit when passing workspaceId."),
+  registerKaneraTool(server, "boards.create", `Add a board to a standard workspace, or create a standalone board with its own configuration. With workspaceId, add a board to that standard workspace; it shares the workspace's lists, fields, labels, and automations (workspace admin; workspace-scoped admin keys work). Without workspaceId, pass templateId (see workspaces.list_templates; "blank" seeds nothing) and/or lists, customFields, labels, or cards to create a standalone board with its own private configuration, hidden from workspaces.list and listed by boards.list_accessible; read its configuration with workspaces.get and its boardId. ${ORGANISATION_ADMIN_CREDENTIAL} for a standalone board. This is not idempotent; do not retry after an ambiguous success.`, {
+    workspaceId: uuid.optional().describe("Standard workspace to add the board to. Omit to create a standalone board."),
+    templateId: workspaceTemplateId.optional().describe(`Standalone boards only: template to seed from (default "${DEFAULT_WORKSPACE_TEMPLATE.id}" when other setup fields are given).`),
     name: seedName.describe("Board name."),
     description: z.string().max(2000).optional().describe("Board description; workspace boards only."),
     icon: iconSlug.optional(),
     iconColor: colorToken.nullable().optional(),
-  }, async ({ workspaceId, templateId, ...body }, api) => {
-    if (workspaceId && templateId) validationError("pass workspaceId or templateId, not both; a workspace board uses its workspace's lists, fields, and labels");
-    if (!workspaceId) {
-      if (!templateId) validationError("pass workspaceId to add a workspace board, or templateId to create a standalone board");
-      // Standalone boards carry no description field at creation; reject rather than silently drop it.
-      if (body.description) validationError("description is only supported with workspaceId");
-      return createStandaloneBoard(api, { name: body.name, templateId, icon: body.icon, iconColor: body.iconColor, seedStarterCards: true, seedAutomations: true });
-    }
-    try {
-      return await api.post(`/api/v1/workspaces/${workspaceId}/boards`, compactBody(body));
-    } catch (error) {
-      if (isStandaloneWorkspaceError(error)) {
-        validationError("standalone boards own exactly one board; create another standalone board with boards.create_standalone instead");
+    ...standaloneSetupFields,
+  }, async ({ workspaceId, templateId, description, ...rest }, api) => {
+    const { name, icon, iconColor, ...setup } = rest;
+    const standaloneSetupGiven = templateId !== undefined || Object.values(setup).some((value) => value !== undefined);
+    if (workspaceId) {
+      if (standaloneSetupGiven) validationError("templateId, lists, customFields, labels, cards, seedStarterCards, and seedAutomations create a standalone board; a workspace board uses its workspace's configuration, so omit them with workspaceId");
+      try {
+        return await api.post(`/api/v1/workspaces/${workspaceId}/boards`, compactBody({ name, description, icon, iconColor }));
+      } catch (error) {
+        if (isStandaloneWorkspaceError(error)) {
+          validationError("standalone boards own exactly one board; omit workspaceId and pass templateId to create another standalone board");
+        }
+        throw error;
       }
-      throw error;
     }
+    // An agent that forgot workspaceId must not get an organisation-level standalone board by
+    // accident: standalone creation needs an explicit template or configuration.
+    if (!standaloneSetupGiven) validationError("pass workspaceId to add a workspace board, or templateId (\"blank\" for nothing) to create a standalone board");
+    // Standalone boards carry no description field at creation; reject rather than silently drop it.
+    if (description) validationError("description is only supported with workspaceId");
+    return createStandaloneBoard(api, {
+      name,
+      icon,
+      iconColor,
+      ...setup,
+      templateId: templateId ?? DEFAULT_WORKSPACE_TEMPLATE.id,
+      seedStarterCards: setup.seedStarterCards ?? true,
+      seedAutomations: setup.seedAutomations ?? true,
+    });
   }, ctx);
-  registerKaneraTool(server, "workspaces.get", "Read a standard workspace and its shared lists, custom fields, labels, templates, and automations. For a standalone board, use boards.get_standalone_settings.", { workspaceId: uuid }, async (a, api) =>
-    boundedConfiguration((await standardWorkspaceContext(api, a.workspaceId)).detail), ctx);
+  registerKaneraTool(server, "workspaces.get", "Read the configuration that boards share: a standard workspace's lists, custom fields, labels, templates, and automations (pass workspaceId), or a standalone board's identity, retention, lists, custom fields, labels, templates, and automations (pass its visible boardId). Pass exactly one. A standalone board's configuration needs access to its settings; board-only cross-organisation guests cannot read it.", {
+    workspaceId: uuid.optional().describe("Standard workspace id."),
+    boardId: uuid.optional().describe("Standalone board id, as boards.list_accessible returns it."),
+  }, async (a, api) => {
+    if ((a.workspaceId === undefined) === (a.boardId === undefined)) validationError("pass exactly one of workspaceId (a standard workspace) or boardId (a standalone board)");
+    if (a.boardId) {
+      const { board, detail } = await standaloneBoardContext(api, a.boardId);
+      return boundedConfiguration({ board, ...detail });
+    }
+    return boundedConfiguration((await standardWorkspaceContext(api, a.workspaceId!)).detail);
+  }, ctx);
   registerKaneraTool(server, "automations.list", "List the ordered automation rules and lifetime run statistics for a standard workspace. Requires workspace-admin authority with a write-capable credential; read-only credentials get 403, so use workspaces.get, which returns the rules to any member.", {
     workspaceId: uuid,
   }, (a, api) => api.get(`/api/v1/workspaces/${a.workspaceId}/automations`), ctx);
@@ -343,28 +370,15 @@ export function registerBootstrapTools(server: McpServer, ctx: KaneraMcpContext)
     workspaceId: uuid,
     ...automationCreateFields,
   }, ({ workspaceId, ...body }, api) => api.post(`/api/v1/workspaces/${workspaceId}/automations`, body), ctx);
-  registerKaneraTool(server, "automations.update", "Atomically update an automation's trigger settings and/or replace its full ordered action list. Enabled rules apply the new actions to future matching events, including comment publication or external webhook sends when configured. Requires workspace-admin authority and a write-capable credential (admin scope for workspace keys). Use automations.set_enabled for enable/disable changes.", {
+  registerKaneraTool(server, "automations.update", "Atomically update an automation: turn it on or off (enabled), change its trigger settings, and/or replace its full ordered action list, in one write. Inspect the current rule before turning it on. Enabled rules apply their actions to future matching events, including comment publication or sending card/list data to configured external webhook endpoints. Turning a rule off does not undo prior actions. Requires workspace-admin authority and a write-capable credential (admin scope for workspace keys).", {
     automationId: uuid,
     changes: automationChanges,
   }, (a, api) => api.patch(`/api/v1/automations/${a.automationId}`, a.changes), ctx);
-  registerKaneraTool(server, "automations.set_enabled", "Enable or disable one automation without changing its trigger or actions. Inspect the current rule first: enabling schedules future matching actions, which may publish comments or send card/list data to configured external webhook endpoints; disabling does not undo prior actions. Enabling requires at least one action and is subject to plan limits. Requires workspace-admin authority and a write-capable credential (admin scope for workspace keys).", {
-    automationId: uuid,
-    enabled: z.boolean(),
-  }, (a, api) => api.patch(`/api/v1/automations/${a.automationId}`, { enabled: a.enabled }), ctx);
   registerKaneraTool(server, "automations.delete", "Delete one workspace automation. This archives the rule and stops future executions; it does not undo actions from prior executions. Requires workspace-admin authority and a write-capable credential (admin scope for workspace keys).", {
     automationId: uuid,
   }, (a, api) => api.delete(`/api/v1/automations/${a.automationId}`), ctx);
-  registerKaneraTool(server, "workspaces.list_boards", "List a cursor-paginated directory of boards inside a standard workspace. Use boards.list_accessible when the workspace is unknown or the board may be standalone. May include boards the caller cannot open. In board position order.", { workspaceId: uuid, ...collectionPageSchema }, async (a, api) => {
-    return withStandaloneHint(() => remoteCollectionPage(api, `/api/v1/workspaces/${a.workspaceId}/boards`, { standardOnly: true }, a.limit, a.cursor, `workspace-boards:${a.workspaceId}`));
-  }, ctx);
   registerKaneraTool(server, "workspaces.list_members", "List a cursor-paginated directory of a standard workspace's members with userId, displayName, email, and role. Use boards.get to resolve assignees for a standalone board. Requires workspace access. Members in join order, then inherited organisation admins.", { workspaceId: uuid, ...collectionPageSchema }, async (a, api) => {
     return withStandaloneHint(() => remoteCollectionPage(api, `/api/v1/workspaces/${a.workspaceId}/members`, { standardOnly: true }, a.limit, a.cursor, `workspace-members:${a.workspaceId}`));
-  }, ctx);
-  registerKaneraTool(server, "boards.get_standalone_settings", "Read a standalone board's identity, retention, lists, custom fields, labels, templates, and automations using its visible board id. Requires access to the board's configuration; board-only cross-organisation guests cannot use this tool.", {
-    boardId: uuid,
-  }, async (a, api) => {
-    const { board, detail } = await standaloneBoardContext(api, a.boardId);
-    return boundedConfiguration({ board, ...detail });
   }, ctx);
   registerKaneraTool(server, "boards.get", "Get a workspace board or standalone board with its workflow lists, members, labels, and custom fields, but without cards. Use the returned list ids with cards.list to retrieve cards only from the lists needed. Lists, labels, fields, and separators are in display order.", {
     boardId: uuid,

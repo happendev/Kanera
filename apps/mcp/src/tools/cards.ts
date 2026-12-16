@@ -331,15 +331,16 @@ export function registerCardTools(server: McpServer, ctx: KaneraMcpContext) {
   }, ctx);
   registerKaneraTool(server, "cards.get", "Read a card detail, including labels, assignees, checklist item descriptions, nested sub-checklists, attachments, linked notes, and relations (blocks / blocked_by / relates_to, plus hiddenBlockerCount for open blockers you cannot open). Checklists are returned flat; a sub-checklist's parentItemId identifies its owning top-level item. For checklist-only work, checklists.get returns a nested tree. Reuse the returned card id as cardId in later calls to skip key resolution. Checklists and items are in display order; attachments newest first.", { cardId: cardReference }, async (a, api) =>
     api.get(`/api/v1/cards/${await resolveCardReference(api, a.cardId)}/detail`), ctx);
-  registerKaneraTool(server, "cards.get_content", `Read checklist and comment content for up to 200 selected cards in one board, avoiding one detail/comment request per card during summaries, audits, and migrations. Best-effort: ids not visible on the board are returned in missingCardIds, and cards whose bounded comment history is incomplete are listed in truncatedCardIds so comments.list can page them. Cards return in request order with comments oldest first. ${boardBatchScope}`, {
+  registerKaneraTool(server, "cards.get_content", `Read checklist and comment content for up to 200 selected cards in one board, avoiding one detail/comment request per card during summaries, audits, and migrations. Best-effort: ids not visible on the board are returned in missingCardIds, and cards whose bounded comment history is incomplete are listed in truncatedCardIds so cards.list_history with include "comments" can page them. Cards return in request order with comments oldest first. ${boardBatchScope}`, {
     boardId: uuid,
     cardIds: z.array(cardReference).min(1).max(200),
   }, async (a, api) => api.post(`/api/v1/boards/${a.boardId}/cards/content/query`, { cardIds: await resolveCardReferences(api, a.cardIds) }), ctx);
-  registerKaneraTool(server, "cards.list_history", "List a card's retained, user-visible history, including comments and activity, newest first. Cursor-paginated and accepts a human key such as PROJ-123. Hidden/coalesced no-op activity and activity outside the configured retention window are not returned.", {
+  registerKaneraTool(server, "cards.list_history", "List a card's retained, user-visible history, newest first: comments and activity, or only its comments with include \"comments\". Cursor-paginated (pass nextCursor back with the same include) and accepts a human key such as PROJ-123. Hidden/coalesced no-op activity and activity outside the configured retention window are not returned.", {
     cardId: cardReference,
-    cursor: z.string().min(1).max(1000).optional().describe("Opaque nextCursor returned by the previous page."),
+    include: z.enum(["all", "comments"]).default("all").describe("all: comments and activity; comments: only the comment thread."),
+    cursor: z.string().min(1).max(1000).optional().describe("Opaque nextCursor returned by the previous page with the same include."),
     limit: z.number().int().min(1).max(100).default(50),
-  }, async (a, api) => api.get(`/api/v1/cards/${await resolveCardReference(api, a.cardId)}/feed`, { cursor: a.cursor, limit: a.limit }), ctx);
+  }, async (a, api) => api.get(`/api/v1/cards/${await resolveCardReference(api, a.cardId)}/${a.include === "comments" ? "comments" : "feed"}`, { cursor: a.cursor, limit: a.limit }), ctx);
   registerKaneraTool(server, "cards.create", "Create a card in one of the board's workflow lists, optionally with labels, assignees, custom-field values, an external reference, a planned start date, and a due date in the same atomic write, plus relations (blocks, blockedBy, relatesTo) added right after it. When filing an alert, supply known fields and its source externalRef here to avoid follow-up writes and extra rate-limit usage. Resolve field and option IDs with boards.get first. For several cards use cards.bulk_create. Works with workspace and standalone boards. Requires board editor access and a write-capable credential.", {
     boardId: uuid,
     listId: uuid.describe("Target workflow list id returned by boards.get."),
@@ -696,11 +697,6 @@ export function registerCardTools(server: McpServer, ctx: KaneraMcpContext) {
     tool: z.string().trim().min(1).max(100).optional().describe("Tool involved, e.g. cards.move."),
     agent: z.string().trim().min(1).max(200).optional().describe("Agent/host and model."),
   }, (a, api) => api.post("/api/v1/feedback", { kind: a.kind, summary: a.summary, details: a.details, tool: a.tool, agent: a.agent }), ctx);
-  registerKaneraTool(server, "comments.list", "List a card's comments, newest first. Cursor-paginated; pass the opaque nextCursor unchanged.", {
-    cardId: cardReference,
-    cursor: z.string().min(1).max(1000).optional(),
-    limit: z.number().int().min(1).max(100).default(50),
-  }, async (a, api) => api.get(`/api/v1/cards/${await resolveCardReference(api, a.cardId)}/comments`, { cursor: a.cursor, limit: a.limit }), ctx);
   registerKaneraTool(server, "comments.delete", "Delete one comment. Authors may delete their own comments, including ones their agents posted; workspace or organisation admins may delete any comment on boards they manage. This is destructive; use only after an explicit request and, for migrations, after verifying the destination. Requires board editor access and a write-capable credential.", {
     commentId: uuid,
   }, (a, api) => api.delete(`/api/v1/comments/${a.commentId}`), ctx);
