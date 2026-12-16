@@ -521,7 +521,7 @@ export function registerCardTools(server: McpServer, ctx: KaneraMcpContext) {
     targetListId: uuid,
     boardId: uuid,
   }, (a, api) => api.post(`/api/v1/lists/${a.sourceListId}/cards/move`, { targetListId: a.targetListId, boardId: a.boardId }), ctx);
-  registerKaneraTool(server, "lists.reorder", "Reorder one board's list in one call, as if each listed card and separator were dragged to the top in turn: they lead in the given order; other items stay put. Cards record no activity or automations; separators record a move. Restricted (assigned-items-only) members may list only their assigned cards. Requires board editor access and a write-capable credential.", {
+  registerKaneraTool(server, "lists.reorder_items", "Reorder cards and separators inside one board's list in one call, as if each listed item were dragged to the top in turn: they lead in the given order; other items stay put. Does not reorder workflow lists themselves. Cards record no activity or automations; separators record a move. Restricted (assigned-items-only) members may list only their assigned cards. Requires board editor access and a write-capable credential.", {
     boardId: uuid,
     listId: uuid.describe("Workflow-list UUID returned by boards.get."),
     items: z.array(z.strictObject({

@@ -338,7 +338,7 @@ test("a card inserted between two tied cross-board cards in My Cards lands there
   await lane.screenshot({ path: test.info().outputPath("my-cards-lane-insert.png") });
 });
 
-// A bulk reorder (MCP lists.reorder, CLI, SDK) reaches open boards only through the rebalance
+// A bulk reorder (MCP lists.reorder_items, CLI, SDK) reaches open boards only through the rebalance
 // events clients already apply. Another viewer must see the new lane order live, separators
 // included, and it must survive a reload.
 test("reordering a list in one request updates another viewer's board live", async ({ testWorkspace, apiAs, pageAs, uniqueName }) => {

@@ -268,7 +268,7 @@ const toolBehaviors: Record<string, ToolBehavior> = {
   "lists.set_card_completion": SEND,
   "lists.move_cards": SEND,
   "lists.archive_cards": SEND,
-  "lists.reorder": EXTERNAL_CHANGE,
+  "lists.reorder_items": EXTERNAL_CHANGE,
   "separators.create": SEND,
   "separators.update": SEND,
   "separators.move": EXTERNAL_CHANGE,
