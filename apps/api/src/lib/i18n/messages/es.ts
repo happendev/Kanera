@@ -57,6 +57,7 @@ const activity: ActivitySummaryMessages = {
   flaggedSchedulingConflict: "indicó que esta tarjeta empieza antes de que termine su bloqueo",
   addedChecklist: "añadió la lista de verificación",
   deletedChecklist: "eliminó la lista de verificación",
+  addedSubChecklist: "añadió la sublista de verificación",
   completedSubChecklist: "completó la sublista de verificación",
   subChecklistOn: (title, parentItem) => (title ? `${title} en ${parentItem}` : `en ${parentItem}`),
   completedChecklist: "completó la lista de verificación",

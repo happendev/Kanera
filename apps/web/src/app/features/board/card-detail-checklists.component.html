@@ -119,16 +119,21 @@
                   <span class="checklist-box" aria-hidden="true"><i aria-hidden="true" class="ti ti-check"></i></span>
                 </button>
                 @if (vm.editingItemId() === item.id && vm.canEditRole()) {
+                <!-- Escape leaves edit mode only, like the drawer's title input; letting it bubble would
+                also close the drawer or the card. -->
                 <input #checklistItemInput class="checklist-item-input" [value]="vm.draftItemText()" (input)="vm.draftItemText.set($any($event.target).value)" (keydown.enter)="vm.saveChecklistItem(checklist.id, item)"
-                  (keydown.escape)="vm.cancelChecklistItem()" autofocus />
+                  (keydown.escape)="vm.cancelChecklistItem(); $event.stopPropagation()" autofocus />
                 } @else if (showItemMeta) {
                 <!-- Mini-card model: clicking the item opens its detail drawer (description + sub-checklists). Renaming lives in the item actions menu — a double-click can't coexist here because the first click already opens the drawer. Observers can open (read-only) too, so this is not gated on vm.canEdit. -->
                 <!-- Rows keep a single-line ellipsis (two clamped lines on phones and touch), so the tooltip carries the full text, shown only for titles cut short; the drawer is the only other place it can be read. The inner span carries the clamp so the button itself can stay a flex box that centres it in a 44px touch row. -->
                 <!-- An item with notes previews them on hover instead, title included, so the plain tooltip steps aside. -->
                 <button type="button" class="checklist-item-text" [class.is-done]="item.completedAt" (click)="vm.openChecklistItemDetail(item)" [kTooltip]="item.description?.trim() ? null : item.text" kTooltipTruncationTarget=".checklist-item-text, .checklist-item-label"
                   (pointerenter)="startNotesPreview($event, item)" (pointermove)="trackNotesPreview($event)" (pointerleave)="hideNotesPreview()" (pointerdown)="hideNotesPreview()"><span class="checklist-item-label">{{ item.text }}</span></button>
+                } @else if (vm.canEditRole()) {
+                <!-- Sub-checklist items are terminal rows (text and completion only) with no drawer to
+                open, so the text itself is the rename control: a click edits it in place. -->
+                <button type="button" class="checklist-item-text is-editable" [class.is-done]="item.completedAt" [disabled]="!vm.canEdit()" (click)="vm.startEditItem(item)" [kTooltip]="item.text" kTooltipTruncationTarget=".checklist-item-text, .checklist-item-label"><span class="checklist-item-label">{{ item.text }}</span></button>
                 } @else {
-                <!-- Sub-checklist items are terminal rows: they support text and completion only. -->
                 <span class="checklist-item-text is-static" [class.is-done]="item.completedAt" [kTooltip]="item.text" kTooltipTruncationTarget=".checklist-item-text, .checklist-item-label"><span class="checklist-item-label">{{ item.text }}</span></span>
                 }
                 @if (showItemMeta || vm.canEditRole()) {
@@ -148,7 +153,7 @@
                 <button type="button" class="ghost xs checklist-item-subtoggle" [class.is-complete]="subChecklistProgress.done === subChecklistProgress.total" [class.is-active]="subExpanded"
                   (click)="vm.toggleChecklistItemExpanded(item.id)" [attr.aria-expanded]="subExpanded" [attr.aria-label]="vm.labels.subItems" [kTooltip]="vm.labels.subItems">
                   <span class="checklist-ring is-sm" [style.--cl-pct]="subChecklistProgress.total ? subChecklistProgress.done / subChecklistProgress.total * 100 : 0" aria-hidden="true"></span>
-                  <span i18n="Sub-checklist progress, e.g. 2/5 items done">{{ subChecklistProgress.done // i18n(ph="done") }}/{{ subChecklistProgress.total // i18n(ph="total") }}</span>
+                  <span class="checklist-subtoggle-count" i18n="Sub-checklist progress, e.g. 2/5 items done">{{ subChecklistProgress.done // i18n(ph="done") }}/{{ subChecklistProgress.total // i18n(ph="total") }}</span>
                   <i aria-hidden="true" class="ti ti-chevron-down checklist-subtoggle-caret"></i>
                 </button>
                 }
@@ -208,9 +213,12 @@
                       <i aria-hidden="true" class="ti ti-layout-sidebar-right-expand"></i><span i18n="Menu item: open the checklist item detail drawer">Open details</span>
                     </button>
                     }
+                    <!-- Sub-checklist items rename by clicking their text, so only top-level items list it. -->
+                    @if (showItemMeta) {
                     <button type="button" class="card-actions-item checklist-item-rename" (click)="vm.startEditChecklistItemFromMenu(item)" role="menuitem">
                       <i aria-hidden="true" class="ti ti-pencil"></i><span i18n="Menu item: rename the checklist item">Rename</span>
                     </button>
+                    }
                     <!-- Keyboard and screen-reader reordering; the drag grip is pointer-only. -->
                     @if (!$first) {
                     <button type="button" class="card-actions-item checklist-item-move-up" (click)="vm.moveChecklistItemBy(checklist, item, -1)" role="menuitem">

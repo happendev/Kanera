@@ -58,6 +58,7 @@ export const ACTIVITY_SUMMARY_MESSAGES: ActivitySummaryMessages = {
   flaggedSchedulingConflict: $localize`:Notification line after the system name Kanera - the card's planned start is before the planned finish of a card blocking it; that card's key follows:flagged that this card is planned to start before its blocker finishes`,
   correctedTimeInProgress: $localize`:Activity line after a person's name - a workspace admin changed a card's tracked time in progress:corrected the time in progress`,
   addedChecklist: $localize`:Notification line after a person's name; the checklist name follows:added checklist`,
+  addedSubChecklist: $localize`:Notification line after a person's name; the sub-checklist name and the checklist item it belongs to follow:added sub-checklist`,
   deletedChecklist: $localize`:Notification line after a person's name; the checklist name follows:deleted checklist`,
   completedSubChecklist: $localize`:Notification line after a person's name; the checklist name follows:completed sub-checklist`,
   subChecklistOn: (title, parentItem) => title

@@ -736,6 +736,7 @@ const nl: ServerMessages = {
   flaggedSchedulingConflict: "heeft gemeld dat deze kaart start voordat de blokkade klaar is",
   addedChecklist: "checklist toegevoegd",
   deletedChecklist: "checklist verwijderd",
+  addedSubChecklist: "subchecklist toegevoegd",
   completedSubChecklist: "subchecklist voltooid",
   subChecklistOn: (title, parentItem) => title
     ? `${title} op ${parentItem}`

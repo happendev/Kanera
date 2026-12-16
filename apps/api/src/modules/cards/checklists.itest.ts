@@ -159,6 +159,75 @@ void test("card detail can manually apply active workspace checklist templates o
   assert.equal((outboxRows[0]?.payload as { cardId?: string } | undefined)?.cardId, f.card.id);
 });
 
+void test("a checklist created with sub-checklists shows one feed row and keeps hidden audit rows for the sub-checklists", async () => {
+  const f = await seedChecklistTemplateApplyFixture("nested-checklist-feed");
+  const created = await f.app.inject({
+    method: "POST",
+    url: `/cards/${f.card.id}/checklists`,
+    headers: f.auth,
+    payload: {
+      title: "Migration phases",
+      items: [
+        { text: "Phase 0", subChecklists: [{ title: "Phase 0", items: [{ text: "Audit" }] }] },
+        { text: "Phase 1", subChecklists: [{ title: "Phase 1", items: [{ text: "Move" }, { text: "Verify" }] }] },
+      ],
+    },
+  });
+  assert.equal(created.statusCode, 201);
+
+  const rows = await db
+    .select({ feedVisible: activityEvents.feedVisible, payload: activityEvents.payload })
+    .from(activityEvents)
+    .where(and(eq(activityEvents.entityId, f.card.id), eq(activityEvents.action, ACTIVITY_ACTION.CHECKLIST_CREATED)));
+  const titlesBy = (visible: boolean) => rows
+    .filter((row) => row.feedVisible === visible)
+    .map((row) => (row.payload as { title: string }).title)
+    .sort();
+  assert.deepEqual(titlesBy(true), ["Migration phases"]);
+  assert.deepEqual(titlesBy(false), ["Phase 0", "Phase 1"]);
+
+  const feed = await f.app.inject({ method: "GET", url: `/boards/${f.board.id}/activity`, headers: f.auth });
+  assert.equal(feed.statusCode, 200);
+  // The app API returns the feed page as a bare array (the public API wraps it with a cursor).
+  const feedTitles = feed.json<Array<{ type: string; data: { action?: string; payload?: { title?: string } } }>>()
+    .filter((entry) => entry.data.action === ACTIVITY_ACTION.CHECKLIST_CREATED)
+    .map((entry) => entry.data.payload?.title);
+  assert.deepEqual(feedTitles, ["Migration phases"]);
+});
+
+void test("a sub-checklist added on its own records the text of the item it belongs to", async () => {
+  const f = await seedChecklistTemplateApplyFixture("sub-checklist-parent-text");
+  const top = await f.app.inject({
+    method: "POST",
+    url: `/cards/${f.card.id}/checklists`,
+    headers: f.auth,
+    payload: { title: "Launch", items: [{ text: "Ship it" }] },
+  });
+  assert.equal(top.statusCode, 201);
+  const topChecklist = top.json<{ id: string; items: Array<{ id: string }> }>();
+
+  const sub = await f.app.inject({
+    method: "POST",
+    url: `/cards/${f.card.id}/checklists`,
+    headers: f.auth,
+    payload: { title: "Steps", parentItemId: topChecklist.items[0]!.id },
+  });
+  assert.equal(sub.statusCode, 201);
+  const subChecklist = sub.json<{ id: string }>();
+
+  const rows = await db
+    .select({ payload: activityEvents.payload, feedVisible: activityEvents.feedVisible })
+    .from(activityEvents)
+    .where(and(eq(activityEvents.entityId, f.card.id), eq(activityEvents.action, ACTIVITY_ACTION.CHECKLIST_CREATED)));
+  const payloadFor = (checklistId: string) => rows.find((row) => (row.payload as { checklistId: string }).checklistId === checklistId);
+  assert.deepEqual(payloadFor(subChecklist.id), {
+    feedVisible: true,
+    payload: { checklistId: subChecklist.id, parentItemId: topChecklist.items[0]!.id, parentItemText: "Ship it", title: "Steps" },
+  });
+  // A top-level checklist has no item to name.
+  assert.equal((payloadFor(topChecklist.id)?.payload as { parentItemText?: string }).parentItemText, undefined);
+});
+
 void test("checklist item details create one level of nested checklists and reject deeper nesting", async () => {
   const f = await seedChecklistTemplateApplyFixture("nested-checklist-depth");
   const topLevelResponse = await f.app.inject({

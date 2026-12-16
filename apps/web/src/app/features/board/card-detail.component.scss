@@ -1552,6 +1552,11 @@
   &.is-static {
     cursor: default;
   }
+
+  // A sub-checklist item's text edits in place on click.
+  &.is-editable {
+    cursor: text;
+  }
 }
 
 .checklist-title-input,
@@ -1757,6 +1762,15 @@
   &.is-complete > span:not(.checklist-ring) {
     color: var(--success);
   }
+}
+
+// Centring the count's line box leaves Inter's 8px-tall figures 0.875px above the centre the 12px
+// ring and caret share (the baseline lands 3.125px below the chip's middle at --text-xs), which
+// reads as the number floating high on 1x screens. A 1px nudge puts them on that line at any
+// pixel ratio. The header's 16px ring is off by only half a pixel and needs no nudge.
+.checklist-subtoggle-count {
+  position: relative;
+  top: 1px;
 }
 
 .checklist-subtoggle-caret {
