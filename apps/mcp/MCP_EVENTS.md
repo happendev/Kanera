@@ -13,6 +13,17 @@ The event methods are custom request handlers on the same server (`apps/mcp/src/
 
 Events are HTTP-only.
 
+## Supported clients
+
+An event client must connect to `/mcp` directly and receive webhooks at a public HTTPS address. Today that means ChatGPT with the Kanera plugin, in a conversation that runs in the cloud. Delivery is webhook-only: Kanera offers no `events/stream`, polling or other streaming method, and neither does OpenAI's integration.
+
+These clients cannot subscribe:
+
+- ChatGPT apps used from Codex. They go through OpenAI's connector proxy (`chatgpt.com/backend-api/ps/mcp`), which in December 2026 neither advertised nor relayed events.
+- stdio, `kanera mcp` and other local sessions. There is no public address for Kanera to deliver to, so the relay removes the capability (see `apps/cli/src/tools.ts`).
+
+Agents on these clients can check for changes with `activity.list` or `work.query_history` instead.
+
 The catalog exposes `card.created`, `card.updated`, `card.moved`, `comment.created`, `card.blocked`, `card.unblocked`, `priorities.changed`, `my_day.ready`, and `reminder.due`. For the card and comment events, arguments require `workspaceId`; optional `boardId`, `listId`, and `cardId` narrow the subscription. `listId` must belong to the workspace; omit `boardId` to monitor that shared list across accessible boards. For `card.moved`, either the source or destination list matches, and moves within the same list are excluded. Other event types match the card’s list. `cardId` requires `boardId`. Workspace lists remain shared across boards. Board guests must supply `boardId`; assigned-items-only guests must also supply a currently visible `cardId`.
 
 For example, subscribe to arrivals and departures for one shared list:
