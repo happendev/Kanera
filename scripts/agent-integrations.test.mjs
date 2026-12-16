@@ -48,7 +48,7 @@ void test("the submission plugin declares the hosted Kanera MCP server", async (
     readdir(pluginRoot, { recursive: true }),
   ]);
 
-  assert.equal(manifest.name, "kanera");
+  assert.equal(manifest.name, "kanera-projects", "The OpenAI upload must match the existing ChatGPT listing");
   assert.match(manifest.version, /^\d+\.\d+\.\d+$/u);
   assert.match(server.version, /^\d+\.\d+\.\d+$/u);
   assert.equal(mcpPackage.version, server.version);
