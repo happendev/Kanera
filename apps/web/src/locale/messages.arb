@@ -837,6 +837,13 @@
       "src/app/core/i18n/activity-summary.messages.ts"
     ]
   },
+  "5205917674457451468": "added sub-checklist",
+  "@5205917674457451468": {
+    "description": "Notification line after a person's name; the sub-checklist name and the checklist item it belongs to follow",
+    "x-files": [
+      "src/app/core/i18n/activity-summary.messages.ts"
+    ]
+  },
   "470214513300920716": "deleted checklist",
   "@470214513300920716": {
     "description": "Notification line after a person's name; the checklist name follows",
@@ -11668,6 +11675,13 @@
   "7871919872893063410": "cleared {$field}",
   "@7871919872893063410": {
     "description": "Card activity after a person's name",
+    "x-files": [
+      "src/app/features/board/card-activity.component.ts"
+    ]
+  },
+  "3572720095314711711": "added sub-checklist {$checklist} on {$item}",
+  "@3572720095314711711": {
+    "description": "Card activity after a person's name; item is the checklist item the sub-checklist belongs to",
     "x-files": [
       "src/app/features/board/card-activity.component.ts"
     ]

@@ -449,4 +449,69 @@ test("adding a checklist names it Checklist and puts the caret in its first item
   const subChecklist = panel.locator(".checklist-block").filter({ has: page.locator(".checklist-title", { hasText: /^\s*Checklist\s*$/ }) });
   await expect(subChecklist).toHaveCount(1);
   await expect(subChecklist.getByPlaceholder("Add an item…")).toBeFocused();
+
+  // The card's activity names the item the sub-checklist went on, so it does not read as a second
+  // top-level checklist.
+  await expect(activityRows(detail, "added sub-checklist Checklist on Ship it")).toHaveCount(1);
+  await expect(activityRows(detail, /added checklist Checklist/)).toHaveCount(1);
+});
+
+// A sub-checklist item has no drawer of its own, so clicking its text renames it in place and its
+// menu drops Rename. Top-level items still open their drawer on click and keep Rename in the menu.
+test("clicking a sub-checklist item's text edits it in place", async ({ testWorkspace, page, signIn, apiAs, uniqueName }, testInfo) => {
+  const title = uniqueName("E2E sub-item click to edit");
+  await signIn(page, "amelia");
+  const api = await apiAs("amelia");
+  const created = await api.post(`/api/boards/${testWorkspace.boardId}/lists/${testWorkspace.lists.get("Backlog")}/cards`, { data: { title } });
+  expect(created.ok(), await created.text()).toBe(true);
+  const cardId = ((await created.json()) as { id: string }).id;
+  const checklist = await api.post(`/api/cards/${cardId}/checklists`, {
+    data: { title: "Launch", items: [{ text: "Ship it", subChecklists: [{ title: "Steps", items: [{ text: "Draft" }, { text: "Review" }] }] }] },
+  });
+  expect(checklist.ok(), await checklist.text()).toBe(true);
+
+  await openBoard(page, testWorkspace.boardName);
+  const detail = await openCard(page, title);
+  await detail.locator(".checklist-item-text").filter({ hasText: "Ship it" }).click();
+  const panel = page.locator(".checklist-item-panel");
+  await expect(panel).toBeVisible();
+
+  // Rows are pinned by id: while editing, the text lives in the input's value, not the row's text.
+  const rowFor = async (text: string) => {
+    const id = await panel.locator(".checklist-item").filter({ hasText: text }).getAttribute("data-checklist-item-id");
+    return panel.locator(`.checklist-item[data-checklist-item-id="${id}"]`);
+  };
+  const draftRow = await rowFor("Draft");
+  await draftRow.locator(".checklist-item-text").click();
+  const input = draftRow.locator(".checklist-item-input");
+  await expect(input).toBeFocused();
+  await expect(input).toHaveValue("Draft");
+  await page.screenshot({ path: testInfo.outputPath("sub-item-editing.png") });
+  await input.fill("Draft the announcement");
+  await input.press("Enter");
+  await expect(panel.locator(".checklist-item-text").filter({ hasText: "Draft the announcement" })).toBeVisible();
+  // Saved, not just shown: the card's detail carries the new text.
+  await expect.poll(async () => (await (await api.get(`/api/cards/${cardId}/detail`)).text())).toContain("Draft the announcement");
+
+  // Escape leaves the text as it was.
+  const reviewRow = await rowFor("Review");
+  await reviewRow.locator(".checklist-item-text").click();
+  await reviewRow.locator(".checklist-item-input").fill("Changed my mind");
+  await reviewRow.locator(".checklist-item-input").press("Escape");
+  await expect(reviewRow.locator(".checklist-item-text")).toHaveText("Review");
+
+  // The sub-item's menu no longer offers Rename.
+  await reviewRow.getByRole("button", { name: "Checklist item actions" }).click();
+  const subMenu = page.getByRole("menu");
+  await expect(subMenu.getByRole("menuitem", { name: "Delete" })).toBeVisible();
+  await expect(subMenu.getByRole("menuitem", { name: "Rename" })).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(subMenu).toBeHidden();
+
+  // A top-level item keeps Rename, and its text still opens the drawer.
+  await panel.getByRole("button", { name: "Back to card", exact: true }).click();
+  await expect(panel).toBeHidden();
+  const topRow = detail.locator(".checklist-item").filter({ hasText: "Ship it" });
+  await topRow.getByRole("button", { name: "Checklist item actions" }).click();
+  await expect(page.getByRole("menu").getByRole("menuitem", { name: "Rename" })).toBeVisible();
 });

@@ -63,6 +63,7 @@ const activity: ActivitySummaryMessages = {
   flaggedSchedulingConflict: "a signalé que cette carte doit commencer avant la fin de son blocage",
   addedChecklist: "a ajouté la checklist",
   deletedChecklist: "a supprimé la checklist",
+  addedSubChecklist: "a ajouté la sous-checklist",
   completedSubChecklist: "a terminé la sous-checklist",
   subChecklistOn: (title, parentItem) => (title ? `${title} dans ${parentItem}` : `dans ${parentItem}`),
   completedChecklist: "a terminé la checklist",

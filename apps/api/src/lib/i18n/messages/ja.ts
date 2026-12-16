@@ -740,6 +740,7 @@ const ja: ServerMessages = {
     flaggedSchedulingConflict: "このカードの開始予定がブロッカーの完了前であることを検出しました。ブロッカー：",
     addedChecklist: "チェックリストを追加しました：",
     deletedChecklist: "チェックリストを削除しました：",
+    addedSubChecklist: "サブチェックリストを追加しました：",
     completedSubChecklist: "サブチェックリストを完了しました：",
     subChecklistOn: (title, parentItem) => (title ? `${parentItem}の${title}` : `${parentItem}のサブチェックリスト`),
     completedChecklist: "チェックリストを完了しました：",

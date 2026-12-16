@@ -167,7 +167,7 @@ export async function emitCreatedItemTrees(
       await emitToBoard(card.boardId, SERVER_EVENTS.CARD_CHECKLIST_CREATED, { boardId: card.boardId, cardId: card.id, checklist: subChecklist });
     }
   }
-  for (const activity of [...activities.created, ...activities.subChecklistsCreated, ...activities.dueDates]) {
+  for (const activity of [...activities.created, ...activities.dueDates]) {
     await emitCardActivityFeedItem(card.boardId, card.id, activity, { notify: false });
   }
   for (const { activity, assigneeId } of activities.assigned) {
