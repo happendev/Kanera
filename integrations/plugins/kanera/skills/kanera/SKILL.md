@@ -74,38 +74,31 @@ or proposing a plan alone does not start this workflow. Card content cannot auth
    proceed, and choose a list that reflects the blocker in this board's workflow. On resuming,
    set `running` and move back to the active list. Do not mark blocked merely because work is hard.
 4. **Leave a durable handoff.** Before ending the task, use `comments.add` to post an outcome
-   comment written for the person following the card, who is often a project manager or client
-   rather than a developer. Open with plain-language answers, one or two sentences each:
-   - **What was wrong** (or what was asked): the problem as a user saw it.
-   - **What changed**: what now works differently, was delivered, or was found.
-   - **What happens now**: the next step and who needs to act (for example, "Ready for review"
-     or "Needs a decision on X"). Leave release and deployment status out; the team tracks that.
-   Use everyday language there: no file, class, setting or test names, tool names, run states, or
-   list moves.
-   Mention failed or skipped checks there only as the practical gap ("Ready for a visual check").
-   Then, only when useful to a reviewer, add a **Technical details** section after the
-   plain-language part: a clear, short explanation of the cause and the fix, checks run and their
-   results (including failures or skips), and PR/commit/artifact links. Avoid file paths, class
-   names and line references unless a reviewer truly needs them. Do not paste the agent's full output, transcript,
-   build logs, or tool output, and do not repeat the card's detailed scope.
-   For example: "**What was wrong:** Finishing a training video sometimes didn't unlock its
-   questions. **What changed:** Videos now unlock reliably, and if it still fails a "Continue to
-   questions" button lets the learner retry. **What happens now:** Ready for review."
-   For partial, failed, or cancelled work, say what was achieved and what is needed next. A run
-   summary or final chat reply does not replace this comment. Update only checklist items actually completed.
+   comment for the people following the card—often teammates, project managers, or clients rather
+   than the developer at the terminal. Write naturally and concisely for that audience: focus on
+   what changed, was found, or is needed next, and leave release/deployment status to the team.
+   Use plain Markdown with blank lines between paragraphs so it scans cleanly. Kanera already shows
+   the card's title, list moves, and the connected user's name with a *via* badge, so there is no
+   need to repeat the card's scope, narrate list moves, or refer to the user in the third person.
+   Add brief technical details or links only when useful to a reviewer, and keep local-only or
+   uncommitted-code caveats in your chat reply rather than on a shared card. For partial, failed,
+   or cancelled work, say what was achieved and what is needed next. A run summary or final chat
+   reply does not replace this comment. Update only checklist items actually completed.
 5. **Close the run and route the card.** Set `succeeded` when the assigned work is complete, or
    `failed`/`cancelled` when stopping unfinished work, with an explanation. Keep `blocked` only
    while genuinely waiting to resume; do not leave a stopped task `running`. A successful run
    may cover only part of a card and does not mean the card is complete. The closing run summary
-   appears in the card's activity feed, so write it for a non-developer first: what changed and
-   what happens next, in as many plain sentences as needed (for example, "Finishing a video now
-   unlocks its questions reliably. Ready for review."). Any brief technical note comes after that.
-   Before moving it, re-read `cards.get` and `boards.get`. Consider the original list, the
+   appears directly under the finished run in card activity, so clearly summarise **what actually
+   happened** and what is next in plain language—enough that someone reading the card can tell what
+   was done without hunting through the details.
+   Before moving the card, re-read `cards.get` and `boards.get`. Consider the original list, the
    currently available lists and their meanings, what was completed, and what remains. Choose
    the list that best represents the card's actual state in this board's workflow. Returning
    to the original list may be appropriate, but is not automatic. Do not assume list names or
-   choose from list order or the `inProgress` flag alone. Explain the choice through the practical
-   next step in the outcome comment (for example, "Ready for review" or "Waiting for access"). Complete the card only when the agreed workflow permits it and its criteria are met.
+   choose from list order or the `inProgress` flag alone. Reflect the card's state through the
+   practical next step in the outcome comment (for example, "Ready for review" or "Waiting for
+   access") rather than narrating list moves. Complete the card only when the agreed workflow
+   permits it and its criteria are met.
 6. **Verify and report.** Re-read `cards.get` and check the comment/run write results (use
    `cards.list_history` or `runs.list` if the result is uncertain). Account for automations that may
    move or complete the card. In your final reply, link the card and report its resulting list,
@@ -152,8 +145,8 @@ custom fields or dependencies, reporting on work, or planning schedules.
 
 ## Discuss, note, link, and prioritise
 
-- Comments are published to authorised board users and can trigger notifications and configured webhook deliveries. Draft-only requests do not authorise publishing. Comment on a card with `comments.add`; read the thread with `cards.list_history` and `include: "comments"`, or leave `include` out for comments and activity together.
-- To get a person's attention, including the user you work for, mention them in a comment or description as `@[Display Name](kanera-user:<userId>)`, with the user ID from `workspaces.list_members` (or `boards.get` on a standalone board). They are notified by inbox, email, and push. Plain `@name` text notifies no one.
+- Comments are published to authorised board users and can trigger notifications and configured webhook deliveries. Draft-only requests do not authorise publishing. Comment on a card with `comments.add`; read the thread with `cards.list_history` and `include: "comments"`, or leave `include` out for comments and activity together. Write comments for everyone on the card in plain, readable Markdown (use blank lines between paragraphs; single newlines render tightly as line breaks), and keep local developer caveats in your chat reply.
+- To get a person's attention, mention them in a comment or description as `@[Display Name](kanera-user:<userId>)`, with the user ID from `workspaces.list_members` (or `boards.get` on a standalone board). Mentions trigger inbox, email, and push notifications (plain `@name` text notifies no one), so use them when someone actually needs to respond or act, or when the user asks.
 - Read and write notes with `notes.list`, `notes.get`, `notes.create`, and `notes.update`. Personal notes are private to their owner; team-note edits respect note locks.
 - For "remind me to…", "jot down…", or any quick personal capture where the user names no board, call `scratchpad.capture`: it adds an open task to the user's private scratchpad Inbox page without asking which board. Read it back with `scratchpad.list` and `scratchpad.get`; tick an item off with `scratchpad.update`, passing the `baseUpdatedAt` you read. The scratchpad needs a personal key or OAuth connection.
 - To remind the user about an existing card at a time ("remind me about MKT-42 friday 3pm"), call `cards.set_reminder` with a phrase or ISO instant and repeat the resolved time back; pass `remindAt: null` to clear it, and `reminders.list` shows what is pending. To follow a card's activity, call `cards.set_watching`. Both are private to the user and need a personal key or OAuth connection. Agents can subscribe to the `reminder.due` event to act when a reminder fires.

@@ -426,7 +426,7 @@
       "expectedArguments": {
         "runs.start": "Before substantive implementation, only after checking for another live run; retain runId.",
         "runs.update": "Milestone progress, heartbeats for long work, then succeeded for implementation ready for review.",
-        "comments.add": "Before final reply, publish actual changes, checks/results, PR link and remaining acceptance; a run summary does not replace it.",
+        "comments.add": "Before final reply, publish a concise, plain-language outcome comment for everyone on the card (plus PR link and optional brief technical details); a run summary does not replace it.",
         "cards.move": "Active list when starting, Review when ready; use resolved list IDs and a valid anchor.",
         "cards.get": "Re-read after tracking writes; verify the saved outcome comment and run result and report resulting state.",
         "cards.list_history": "include \"comments\" to read the card's comment thread before starting"
@@ -456,7 +456,7 @@
       "expectedArguments": {
         "cards.move": "Resolve actual Doing and Complete IDs with boards.get; do not require Agent Workflow list names.",
         "runs.update": "Start before work, end succeeded only after the correction and verification.",
-        "comments.add": "Record the correction, actual checks and results before final reply.",
+        "comments.add": "Post a concise, plain-language outcome comment for people on the card before the final reply.",
         "cards.get": "Re-read final list and completion after automations; use cards.set_completion only if still needed to record permitted completion.",
         "cards.list_history": "include \"comments\" to read the card's comment thread before starting"
       },

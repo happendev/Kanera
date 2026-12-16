@@ -41,7 +41,7 @@ const separatorChanges = z.union([
   separatorFields.extend({ color: separatorColor }),
 ]);
 
-const MENTION_SYNTAX = "Mention a board member, including the person you work for, as @[Display Name](kanera-user:<userId>) with a userId from workspaces.list_members; they are notified by inbox, email, and push.";
+const MENTION_SYNTAX = "Mention a board member as @[Display Name](kanera-user:<userId>) with a userId from workspaces.list_members only when they need to act or the user asked to notify them; mentions trigger inbox, email, and push.";
 // Fields a new card can carry from the start, shared by cards.create and cards.bulk_create.
 const newCardFields = {
   customFields: createCardBody.shape.customFields.describe("Map field UUIDs from boards.get to typed values, e.g. {\"<fieldId>\": {\"valueText\": \"production\"}}. Other values include {valueText: \"alert\"}, {valueNumber: 3}, or {valueOptionIds: [optionId]}."),
@@ -667,22 +667,22 @@ export function registerCardTools(server: McpServer, ctx: KaneraMcpContext) {
   }, ctx);
   registerKaneraTool(server, "cards.set_custom_field_value", "Set or clear one custom-field value on a card. Requires board editor access and a write-capable credential.", customFieldValueSchema(), async (a, api) =>
     api.put(`/api/v1/cards/${await resolveCardReference(api, a.cardId)}/custom-fields/${a.fieldId}`, customFieldValueBody(a.value)), ctx);
-  registerKaneraTool(server, "comments.add", `Publish a comment to authorised board users, optionally linking card attachments already uploaded for that comment. ${MENTION_SYNTAX} This may send notifications and configured webhook deliveries; deleting the comment cannot retract deliveries. Requires board editor access and a write-capable credential. This is not idempotent; do not retry after an ambiguous success.`, {
+  registerKaneraTool(server, "comments.add", `Publish a comment to authorised board users, optionally linking card attachments already uploaded for that comment. Write naturally and concisely for everyone on the card (often non-developers) in readable Markdown with blank lines between paragraphs; keep local developer caveats in chat rather than on a shared card. ${MENTION_SYNTAX} This may send notifications and configured webhook deliveries; deleting the comment cannot retract deliveries. Requires board editor access and a write-capable credential. This is not idempotent; do not retry after an ambiguous success.`, {
     cardId: cardReference,
-    body: z.string().min(1).max(20000).describe("Markdown comment text, up to 20,000 characters. Mention a board member as @[Display Name](kanera-user:<userId>)."),
+    body: z.string().min(1).max(20000).describe("Readable Markdown comment for people on the card, up to 20,000 characters. Separate paragraphs with blank lines; mention a member as @[Display Name](kanera-user:<userId>) when they need to act."),
     attachmentIds: z.array(uuid).max(100).optional(),
   }, async (a, api) => api.post(`/api/v1/cards/${await resolveCardReference(api, a.cardId)}/comments`, { body: a.body, attachmentIds: a.attachmentIds }), ctx);
   registerKaneraTool(server, "runs.start", "Start a live run showing an agent-working chip on the card. Required before carrying out card work: read the card, check runs.list for overlap, retain runId and the original list ID/name/meaning, and cards.move to the board's active list. Keep progress current with runs.update; finish with an outcome comment and appropriate list movement. Runs never move cards automatically. Requires board editor access and a write-capable credential.", {
     cardId: cardReference,
     title: z.string().trim().min(1).max(200).describe("Short description of the work, e.g. \"Implementing OAuth refresh\"."),
-    summary: z.string().trim().max(4000).optional().describe("Optional longer progress note shown in card detail."),
+    summary: z.string().trim().max(4000).optional().describe("Optional progress note shown in card detail."),
     externalUrl: z.url().max(2000).optional().describe("Where a person can watch or resume this work: a pull request, session log, or chat thread."),
   }, async (a, api) => api.post(`/api/v1/cards/${await resolveCardReference(api, a.cardId)}/agent-runs`, { title: a.title, summary: a.summary, externalUrl: a.externalUrl }), ctx);
-  registerKaneraTool(server, "runs.update", "Heartbeat/update your run at least every 10 minutes. Use blocked while waiting, running on resume; succeeded/failed/cancelled permanently end it. Before finishing, comments.add a plain-language outcome (what was wrong, what changed, what happens now), then optional technical details. The final summary shows in card activity: plain language for non-developers first, technical note after. Re-read cards.get and boards.get; consider the original list, available lists and their meanings, completed work and remaining work. Choose the list that reflects the card's actual state in this board's workflow. Do not assume names, automatically restore the original list, or choose by order/inProgress alone. If unclear, leave the list unchanged and ask. A successful run may cover only part of a card; completion requires agreed acceptance. Runs never move/complete cards; verify saved tracking. Requires board editor access and write credentials.", {
+  registerKaneraTool(server, "runs.update", "Heartbeat/update your run at least every 10 minutes. Use blocked while waiting, running on resume; succeeded/failed/cancelled permanently end it. Before finishing, comments.add a concise, plain-language outcome comment for everyone on the card (plus brief technical details only when useful). In the closing summary, clearly summarise what actually happened and what is next in plain language so a reader can see what was done at a glance. Re-read cards.get and boards.get before moving; choose the list reflecting actual state without assuming names, auto-restoring the original list, or choosing by order/inProgress alone; if unclear, leave the list unchanged and ask. Runs never move/complete cards; verify saved tracking. Requires board editor access and write credentials.", {
     runId: uuid,
     status: z.enum(["running", "blocked", "succeeded", "failed", "cancelled"]).optional(),
     title: z.string().trim().min(1).max(200).optional(),
-    summary: z.string().trim().max(4000).nullable().optional().describe("Replace the progress/outcome note: plain language a non-developer understands first; any brief technical note after. Null clears it."),
+    summary: z.string().trim().max(4000).nullable().optional().describe("Progress note, or when closing, a clear plain-language summary of what actually happened and what is next. Null clears it."),
     externalUrl: z.url().max(2000).nullable().optional(),
   }, (a, api) => api.patch(`/api/v1/agent-runs/${a.runId}`, { status: a.status, title: a.title, summary: a.summary, externalUrl: a.externalUrl }), ctx);
   registerKaneraTool(server, "runs.list", "List a card's agent runs: live (running or blocked) by default; includeEnded adds ended and stalled runs. Check before starting work so two agents do not run the same card; a stalled run may still be resumed by its agent. Newest first.", {
