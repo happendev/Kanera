@@ -59,7 +59,7 @@ export const COMMAND_ALIASES: CommandAlias[] = [
   { path: ["separator", "update"], tool: "separators.update", summary: "Change a separator's title or color", positionals: ["separatorId"], group: "Cards" },
   { path: ["separator", "move"], tool: "separators.move", summary: "Move a separator relative to a card, separator, or list edge", positionals: ["separatorId", "listId"], group: "Cards" },
   { path: ["separator", "delete"], tool: "separators.delete", summary: "Delete a separator without changing cards", positionals: ["separatorId"], group: "Cards" },
-  { path: ["list", "reorder"], tool: "lists.reorder", summary: "Put cards and separators at the top of a board list in the given order", positionals: ["boardId", "listId"], group: "Cards" },
+  { path: ["list", "reorder"], tool: "lists.reorder_items", summary: "Put cards and separators at the top of a board list in the given order", positionals: ["boardId", "listId"], group: "Cards" },
 
   { path: ["comment"], tool: "comments.add", summary: "Comment on a card", positionals: ["cardId", "body"], group: "Discussion" },
   { path: ["comments"], tool: "cards.list_history", summary: "List a card's comments", positionals: ["cardId"], defaults: { include: "comments" }, group: "Discussion" },

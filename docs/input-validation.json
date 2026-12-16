@@ -7724,7 +7724,7 @@
       "handlerSha256": "c4dd7f208dc681df8ad26150128722528e22024e46f881b5e7d35c728e1937ba",
       "payload": "v9c1f945ff8fe"
     },
-    "apps/mcp/src/tools/cards.ts#mcp:lists.reorder": {
+    "apps/mcp/src/tools/cards.ts#mcp:lists.reorder_items": {
       "handlerSha256": "67f81408a787d213b0636b298d5d53649f3d1a39a410e90f05be68e7df713f72",
       "payload": "v9c1f945ff8fe"
     },
