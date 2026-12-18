@@ -108,6 +108,7 @@ type CardFeedView =
       isSystem: boolean;
       isMirror: boolean;
       actorText: string | null;
+      glyph: ActivityGlyph;
       html: string;
       hasDescriptionChanges: boolean;
       attachmentPreview: ActivityAttachmentPreview | null;
@@ -115,6 +116,88 @@ type CardFeedView =
       runHeader: FeedRunHeaderView | null;
       runMember: FeedRunMemberView;
     };
+
+/** The tint of an activity row's action badge. Mirrors the chip tones in shared/_chip.scss. */
+type ActivityTone = "neutral" | "accent" | "success" | "warning" | "danger";
+interface ActivityGlyph { icon: string; tone: ActivityTone }
+
+/**
+ * The small badge on a history row's avatar that says what kind of change it was, so a scan down
+ * the feed reads moves, completions and blockers without parsing each sentence. Colour is kept for
+ * outcomes (done, blocked, failed, overdue); routine edits stay neutral so the colour still means
+ * something. Accent is only for an agent's live progress: it is the person's chosen hue (often red
+ * or rose), so on a routine row it read as an alarm. Unknown actions from a newer server get a dot.
+ */
+export function activityGlyph(event: Pick<ActivityFeedEvent, "action" | "payload">): ActivityGlyph {
+  const p = event.payload as Record<string, unknown>;
+  const g = (icon: string, tone: ActivityTone = "neutral"): ActivityGlyph => ({ icon, tone });
+  switch (event.action) {
+    case "created":
+      if (typeof p["duplicatedFromId"] === "string" || typeof p["duplicatedFromBoardName"] === "string") return g("ti-copy");
+      if (typeof p["importedFrom"] === "string") return g("ti-file-import");
+      return g("ti-plus");
+    case "updated":
+      // A calendar only when the due date is all that changed; any title or description edit is a pencil.
+      return "dueDateLocalDate" in p && !("title" in p) && !("description" in p) ? g("ti-calendar") : g("ti-pencil");
+    case "moved": return g("ti-arrow-right");
+    case "completed": return g("ti-check", "success");
+    // An "uncompleted" row has no toValue, so it lands on the incomplete branch.
+    case "uncompleted":
+    case "completion:set": return p["toValue"] === true ? g("ti-check", "success") : g("ti-arrow-back-up");
+    case "archived": return g("ti-archive");
+    case "unarchived": return g("ti-archive-off");
+    case "deleted": return g("ti-trash", "danger");
+    case "overdue": return g("ti-alarm", "danger");
+    case "inProgress:tooLong": return g("ti-hourglass", "warning");
+    case "schedule:conflict": return g("ti-calendar-exclamation", "warning");
+    // A newly linked pull request carries no state, so it takes the plain icon below.
+    case "githubPull:linked":
+    case "githubPull:stateChanged":
+      switch (p["state"]) {
+        case "merged": return g("ti-git-merge", "success");
+        case "closed": return g("ti-git-pull-request-closed", "danger");
+        case "draft": return g("ti-git-pull-request-draft");
+        default: return g("ti-git-pull-request");
+      }
+    case "labels:set": return g("ti-tag");
+    case "assignees:set": return g("ti-users");
+    case "customFieldValue:set":
+    case "customFieldValue:cleared": return g("ti-forms");
+    case "checklist:completed": return g("ti-checklist", "success");
+    case "checklist:created":
+    case "checklist:deleted":
+    case "checklist:renamed": return g("ti-checklist");
+    case "checklistItem:completion": return p["toValue"] === true ? g("ti-square-check", "success") : g("ti-square");
+    case "checklistItem:assignee:set": return g("ti-user");
+    case "checklistItem:dueDate:set": return g("ti-calendar");
+    case "checklistItem:created":
+    case "checklistItem:deleted":
+    case "checklistItem:updated":
+    case "checklistItem:description:set": return g("ti-list-check");
+    case "attachment_added":
+    case "attachment_removed": return g("ti-paperclip");
+    case "cover_set":
+    case "cover_removed": return g("ti-photo");
+    case "inProgressTime:set": return g("ti-clock-edit");
+    case "relation:added":
+      if (p["direction"] === "blocked_by") return g("ti-lock", "danger");
+      if (p["direction"] === "blocks") return g("ti-hand-stop", "warning");
+      return g("ti-link");
+    case "relation:removed":
+      return p["direction"] === "blocked_by" || p["direction"] === "blocks" ? g("ti-lock-open") : g("ti-unlink");
+    case "blockers:cleared": return g("ti-lock-open", "success");
+    case "blockers:reopened": return g("ti-lock", "danger");
+    case "agentRun:progress": return g("ti-message-dots", "accent");
+    case "agentRun:ended":
+      switch (p["status"]) {
+        case "succeeded": return g("ti-circle-check", "success");
+        case "failed": return g("ti-circle-x", "danger");
+        case "stalled": return g("ti-player-pause", "warning");
+        default: return g("ti-circle-minus");
+      }
+    default: return g("ti-point");
+  }
+}
 
 let listFormat: Intl.ListFormat | null = null;
 
@@ -328,6 +411,7 @@ export class CardActivityComponent {
         isSystem: this.isSystemActivity(item.data),
         isMirror: typeof (item.data.payload as Record<string, unknown>)["mirrorId"] === "string",
         actorText: this.activityActorText(item.data),
+        glyph: activityGlyph(item.data),
         html: this.activityText(item.data),
         hasDescriptionChanges: this.hasDescriptionChangesForActivity(item.data),
         attachmentPreview: this.attachmentPreviewForActivity(item.data),
@@ -1166,7 +1250,7 @@ export class CardActivityComponent {
         return icu($localize`:Card activity shown without a person - the card passed the workspace's time in progress alert:{days, plural, one {This card has been in progress for more than # day} other {This card has been in progress for more than # days}}`, { days: Math.max(0, Number(p["alertDays"]) || 0) });
       case "schedule:conflict": {
         // Key only, like relations: this feed's readers may not be able to open the blocker.
-        const other = this.v(this.activityPayloadText(p, "otherCardKey") ?? "?");
+        const other = this.cardRef(this.activityPayloadText(p, "otherCardKey") ?? "?", "warning");
         return $localize`:Card activity shown without a person - the card's planned start is before the planned finish of the named card that blocks it:Scheduling conflict: this card is planned to start before ${other}:card: finishes`;
       }
       case "githubPull:linked": {
@@ -1430,8 +1514,9 @@ export class CardActivityComponent {
       case "relation:removed": {
         // Only the other card's key is recorded: this feed's readers may not be able to open it.
         const key = this.activityPayloadText(p, "otherCardKey") ?? "?";
-        const other = this.v(key);
         const added = event.action === "relation:added";
+        // The other card wears the row's outcome colour while the link is live; a removal is neutral.
+        const other = this.cardRef(key, !added ? "neutral" : p["direction"] === "blocked_by" ? "danger" : p["direction"] === "blocks" ? "warning" : "neutral");
         switch (p["direction"]) {
           case "blocks":
             return added
@@ -1449,11 +1534,11 @@ export class CardActivityComponent {
       }
       case "blockers:cleared": {
         // Key only, like relations: this feed's readers may not be able to open the blocker.
-        const other = this.v(this.activityPayloadText(p, "otherCardKey") ?? "?");
+        const other = this.cardRef(this.activityPayloadText(p, "otherCardKey") ?? "?", "success");
         return ` ${$localize`:Card activity after a person's name - they completed or archived the named card, which left this one with no open blockers:cleared the last blocker on this card, ${other}:card:`}`;
       }
       case "blockers:reopened": {
-        const other = this.v(this.activityPayloadText(p, "otherCardKey") ?? "?");
+        const other = this.cardRef(this.activityPayloadText(p, "otherCardKey") ?? "?", "danger");
         return ` ${$localize`:Card activity after a person's name - they reopened or restored the named card, so this one is blocked again:reopened a blocker on this card, ${other}:card:`}`;
       }
       case "agentRun:progress":
@@ -1722,6 +1807,16 @@ export class CardActivityComponent {
     if (!list) return this.v(name);
     const color = list.color ? ` is-${this.esc(list.color)}` : "";
     return `<span class="activity-list${color}"><i class="ti ti-${this.esc(list.icon || "list")}"></i><span>${this.esc(name)}</span></span>`;
+  }
+
+  /**
+   * Another card named by its key (DEV-123) in a relation or blocker row: a state chip in the row's
+   * tone with a card glyph, so it reads as a card rather than a typed value. Key only, no link: this
+   * feed's readers may not be able to open the other card. Tone rides on a class for the same
+   * [innerHTML] reason as listChip.
+   */
+  private cardRef(key: string, tone: ActivityTone): string {
+    return `<span class="activity-card-ref is-${tone}"><i aria-hidden="true" class="ti ti-id"></i><span>${this.esc(key)}</span></span>`;
   }
 
   private arr(): string {

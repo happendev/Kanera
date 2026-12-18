@@ -73,6 +73,15 @@ test("a dependency added in card detail blocks a card on another board until its
     const doneDetail = await openCard(page, blocked.title);
     await expect(doneDetail.getByRole("button", { name: /No active blockers/ })).toBeVisible();
     await expect(doneDetail.locator("k-card-relations .cr-row.is-closed")).toContainText("Completed");
+    // History marks both moments with an outcome badge and names the blocker in a toned key chip.
+    const blockedRow = doneDetail.locator(".activity-item").filter({ hasText: "marked this card as blocked by" });
+    await expect(blockedRow.locator(".activity-glyph.is-danger .ti-lock")).toBeVisible();
+    await expect(blockedRow.locator(".activity-card-ref.is-danger")).toHaveText(blocker.key);
+    const clearedRow = doneDetail.locator(".activity-item").filter({ hasText: "cleared the last blocker on this card" });
+    await expect(clearedRow.locator(".activity-glyph.is-success .ti-lock-open")).toBeVisible();
+    await expect(clearedRow.locator(".activity-card-ref.is-success")).toHaveText(blocker.key);
+    await clearedRow.scrollIntoViewIfNeeded();
+    await page.screenshot({ path: test.info().outputPath("activity-blocker-badges-desktop.png") });
     await page.keyboard.press("Escape");
 
     // Reopening it blocks again: the fanout runs in both directions.

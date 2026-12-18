@@ -1,5 +1,6 @@
 @use "../../shared/list-chip" as chip;
 @use "../../shared/reactions";
+@use "../../shared/chip" as state-chip;
 // A container so the header can react to the section's own width: the same component sits in the
 // wide drawer column, the tabbed phone panel and everything between.
 :host {
@@ -443,6 +444,65 @@ button.xs {
   align-items: flex-start;
 }
 
+// Holds the avatar and the action badge pinned to its lower-left edge, GitHub-timeline style: the
+// avatar still says who, the badge says what kind of change, and its tone says whether it matters.
+.activity-avatar-slot {
+  position: relative;
+  display: flex;
+  flex: none;
+}
+
+.activity-glyph {
+  position: absolute;
+  // Lower-left: k-avatar's presence dot owns the lower-right corner.
+  left: -5px;
+  bottom: -4px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 17px;
+  height: 17px;
+  box-sizing: border-box;
+  border-radius: 50%;
+  // A ring in the feed's own background cuts the badge out of the avatar, so it reads as a separate
+  // mark rather than a stain on the photo.
+  // --card-comments-bg is the card detail's activity column; elsewhere the feed sits on --surface.
+  box-shadow: 0 0 0 2px var(--card-comments-bg, var(--surface));
+  // An opaque base under the tone's wash, or the avatar would show through the soft fill.
+  background-color: var(--card-comments-bg, var(--surface));
+  font-size: 11px; // Off the type scale: the glyph has to fit a 17px disc.
+  line-height: 1;
+
+  > i {
+    font-size: inherit;
+  }
+
+  &.is-neutral {
+    color: var(--text-3);
+    background-image: linear-gradient(color-mix(in srgb, var(--text-muted) 22%, transparent), color-mix(in srgb, var(--text-muted) 22%, transparent));
+  }
+
+  &.is-accent,
+  &.is-success,
+  &.is-warning,
+  &.is-danger {
+    color: #fff;
+  }
+
+  &.is-accent { background-color: var(--accent); }
+  &.is-success { background-color: color-mix(in srgb, var(--success) 82%, #000); }
+  &.is-warning { background-color: color-mix(in srgb, var(--warning) 78%, #000); }
+  &.is-danger { background-color: var(--danger); }
+
+  .run-member & {
+    width: 14px;
+    height: 14px;
+    left: -4px;
+    bottom: -3px;
+    font-size: 9px;
+  }
+}
+
 .activity-mirror-icon {
   display: flex;
   width: 32px;
@@ -549,6 +609,23 @@ button.xs {
     white-space: normal;
     overflow-wrap: anywhere;
     vertical-align: baseline;
+  }
+
+  // Another card named by key in relation and blocker rows: the state chip in the row's tone.
+  .activity-card-ref {
+    @include state-chip.chip;
+    height: auto;
+    font-size: 0.9em;
+    line-height: 1.5;
+    vertical-align: baseline;
+
+    > i { font-size: 1em; }
+
+    &.is-neutral { @include state-chip.chip-tone(neutral); }
+    &.is-accent { @include state-chip.chip-tone(accent); }
+    &.is-success { @include state-chip.chip-tone(success); }
+    &.is-warning { @include state-chip.chip-tone(warning); }
+    &.is-danger { @include state-chip.chip-tone(danger); }
   }
 
   .activity-run-title {

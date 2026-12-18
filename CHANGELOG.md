@@ -20,6 +20,7 @@ All notable changes to Kanera are documented here.
 
 ### Changed
 
+- **Card history you can scan:** every history row in a card's activity now has a small icon on the person's avatar showing what kind of change it was, such as a lock for a new blocker, a tick for completion or a calendar for a due date. Outcomes are coloured (green when work is done or unblocked, red when it's blocked, overdue or failed, amber for warnings) and routine edits stay grey. A card named in a dependency row, such as "blocked by DEV-12", appears as a chip in the same colour.
 - **A calmer automations page:** each automation reads as one **When** / **Then** row, with **Duplicate** and **Delete** in a **⋯** menu and a simpler editor.
 - **Long quotes in replies are collapsed:** when a comment opens with a long quote, such as the comment it replies to, the quote shows as a short preview in the card and in the notifications drawer, so the reply itself is visible straight away. Click **Show full quote** to read it all.
 - **Add a checklist in one click:** **Add checklist**, on a card or in a checklist item's details, now creates a checklist called "Checklist" straight away and puts the cursor in its first item, instead of asking for a title first. Click the title to rename it.

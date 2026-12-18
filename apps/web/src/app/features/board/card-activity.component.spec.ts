@@ -7,7 +7,7 @@ import { STORAGE_KEYS } from "../../core/browser/browser-contracts";
 import { AvatarComponent } from "../../shared/avatar.component";
 import { ToastService } from "../../shared/toast.service";
 import { BoardState } from "./board-state";
-import { CardActivityComponent } from "./card-activity.component";
+import { activityGlyph, CardActivityComponent } from "./card-activity.component";
 import { useCardTestBed, createComment, createActivity, createCardDetail, deferred } from "../../../test/card-test-fixtures";
 
 describe("CardActivityComponent realtime regressions", () => {
@@ -764,5 +764,105 @@ describe("CardActivityComponent realtime regressions", () => {
     // The already-built phrases keep their value markup when joined.
     expect(component.activityText(createActivity({ payload: { title: "A & B", description: "x" } })))
       .toContain('<span class="activity-value">A &amp; B</span> and updated');
+  });
+  // Colour on a row's badge means an outcome (done, blocked, failed); routine edits stay neutral so
+  // a scan down the feed still finds the rows that matter. Accent is the person's own hue and read
+  // as an alarm on routine rows, so only an agent's live progress uses it.
+  it("badges each history row with its action's icon and outcome tone", () => {
+    const cases: [string, Record<string, unknown>, string, string][] = [
+      ["created", {}, "ti-plus", "neutral"],
+      ["created", { duplicatedFromId: "x" }, "ti-copy", "neutral"],
+      ["created", { duplicatedFromBoardName: "Other" }, "ti-copy", "neutral"],
+      ["created", { importedFrom: "trello" }, "ti-file-import", "neutral"],
+      ["updated", { dueDateLocalDate: "2026-12-24" }, "ti-calendar", "neutral"],
+      ["updated", { title: "x" }, "ti-pencil", "neutral"],
+      ["updated", { title: "x", dueDateLocalDate: null }, "ti-pencil", "neutral"],
+      ["updated", {}, "ti-pencil", "neutral"],
+      ["updated", { description: "x", dueDateLocalDate: null }, "ti-pencil", "neutral"],
+      ["moved", {}, "ti-arrow-right", "neutral"],
+      ["completed", {}, "ti-check", "success"],
+      ["uncompleted", {}, "ti-arrow-back-up", "neutral"],
+      ["completion:set", { toValue: true }, "ti-check", "success"],
+      ["completion:set", { toValue: false }, "ti-arrow-back-up", "neutral"],
+      ["archived", {}, "ti-archive", "neutral"],
+      ["unarchived", {}, "ti-archive-off", "neutral"],
+      ["deleted", {}, "ti-trash", "danger"],
+      ["overdue", {}, "ti-alarm", "danger"],
+      ["inProgress:tooLong", {}, "ti-hourglass", "warning"],
+      ["schedule:conflict", {}, "ti-calendar-exclamation", "warning"],
+      ["githubPull:linked", {}, "ti-git-pull-request", "neutral"],
+      ["githubPull:stateChanged", { state: "open" }, "ti-git-pull-request", "neutral"],
+      ["githubPull:stateChanged", { state: "merged" }, "ti-git-merge", "success"],
+      ["githubPull:stateChanged", { state: "closed" }, "ti-git-pull-request-closed", "danger"],
+      ["githubPull:stateChanged", { state: "draft" }, "ti-git-pull-request-draft", "neutral"],
+      ["labels:set", {}, "ti-tag", "neutral"],
+      ["assignees:set", {}, "ti-users", "neutral"],
+      ["customFieldValue:set", {}, "ti-forms", "neutral"],
+      ["customFieldValue:cleared", {}, "ti-forms", "neutral"],
+      ["checklist:completed", {}, "ti-checklist", "success"],
+      ["checklist:created", {}, "ti-checklist", "neutral"],
+      ["checklist:deleted", {}, "ti-checklist", "neutral"],
+      ["checklist:renamed", {}, "ti-checklist", "neutral"],
+      ["checklistItem:completion", { toValue: true }, "ti-square-check", "success"],
+      ["checklistItem:completion", { toValue: false }, "ti-square", "neutral"],
+      ["checklistItem:assignee:set", {}, "ti-user", "neutral"],
+      ["checklistItem:dueDate:set", {}, "ti-calendar", "neutral"],
+      ["checklistItem:created", {}, "ti-list-check", "neutral"],
+      ["checklistItem:deleted", {}, "ti-list-check", "neutral"],
+      ["checklistItem:updated", {}, "ti-list-check", "neutral"],
+      ["checklistItem:description:set", {}, "ti-list-check", "neutral"],
+      ["attachment_added", {}, "ti-paperclip", "neutral"],
+      ["attachment_removed", {}, "ti-paperclip", "neutral"],
+      ["cover_set", {}, "ti-photo", "neutral"],
+      ["cover_removed", {}, "ti-photo", "neutral"],
+      ["inProgressTime:set", {}, "ti-clock-edit", "neutral"],
+      ["relation:added", { direction: "blocked_by" }, "ti-lock", "danger"],
+      ["relation:added", { direction: "blocks" }, "ti-hand-stop", "warning"],
+      ["relation:added", { direction: "relates_to" }, "ti-link", "neutral"],
+      ["relation:removed", { direction: "blocked_by" }, "ti-lock-open", "neutral"],
+      ["relation:removed", { direction: "blocks" }, "ti-lock-open", "neutral"],
+      ["relation:removed", { direction: "relates_to" }, "ti-unlink", "neutral"],
+      ["blockers:cleared", {}, "ti-lock-open", "success"],
+      ["blockers:reopened", {}, "ti-lock", "danger"],
+      ["agentRun:progress", {}, "ti-message-dots", "accent"],
+      ["agentRun:ended", { status: "succeeded" }, "ti-circle-check", "success"],
+      ["agentRun:ended", { status: "failed" }, "ti-circle-x", "danger"],
+      ["agentRun:ended", { status: "stalled" }, "ti-player-pause", "warning"],
+      ["agentRun:ended", { status: "cancelled" }, "ti-circle-minus", "neutral"],
+      ["some:futureAction", {}, "ti-point", "neutral"],
+    ];
+    for (const [action, payload, icon, tone] of cases) {
+      expect(activityGlyph({ action, payload }), `${action} ${JSON.stringify(payload)}`).toEqual({ icon, tone });
+    }
+  });
+
+  it("names another card by key in a chip toned like its row", async () => {
+    TestBed.overrideComponent(CardActivityComponent, { set: { template: "", imports: [] } });
+    await TestBed.compileComponents();
+    const component = createComponentFixture(CardActivityComponent).componentInstance;
+    const html = (action: string, payload: Record<string, unknown>) => component.activityText(createActivity({ action, payload }));
+    const chip = (tone: string, key: string) => `<span class="activity-card-ref is-${tone}"><i aria-hidden="true" class="ti ti-id"></i><span>${key}</span></span>`;
+
+    expect(html("relation:added", { direction: "blocked_by", otherCardKey: "DEV-1" })).toContain(chip("danger", "DEV-1"));
+    expect(html("relation:added", { direction: "blocks", otherCardKey: "DEV-1" })).toContain(chip("warning", "DEV-1"));
+    expect(html("relation:added", { direction: "relates_to", otherCardKey: "DEV-1" })).toContain(chip("neutral", "DEV-1"));
+    expect(html("relation:removed", { direction: "blocked_by", otherCardKey: "DEV-1" })).toContain(chip("neutral", "DEV-1"));
+    expect(html("blockers:cleared", { otherCardKey: "DEV-2" })).toContain(chip("success", "DEV-2"));
+    expect(html("blockers:reopened", { otherCardKey: "DEV-2" })).toContain(chip("danger", "DEV-2"));
+    expect(html("schedule:conflict", { otherCardKey: "DEV-3" })).toContain(chip("warning", "DEV-3"));
+    // The sentence around the chip still says which way the link runs.
+    const text = (action: string, direction: string) => html(action, { direction, otherCardKey: "DEV-1" }).replace(/<[^>]+>/g, "");
+    expect(text("relation:added", "blocks")).toBe(" marked this card as blocking DEV-1");
+    expect(text("relation:removed", "blocks")).toBe(" removed that this card blocks DEV-1");
+    expect(text("relation:added", "blocked_by")).toBe(" marked this card as blocked by DEV-1");
+    expect(text("relation:removed", "blocked_by")).toBe(" removed that this card is blocked by DEV-1");
+    expect(text("relation:added", "relates_to")).toBe(" related this card to DEV-1");
+    expect(text("relation:removed", "relates_to")).toBe(" removed the relation to DEV-1");
+    // A row recorded without the other card's key still renders a chip rather than nothing.
+    expect(html("relation:added", { direction: "blocked_by" })).toContain(chip("danger", "?"));
+    expect(html("blockers:cleared", {})).toContain(chip("success", "?"));
+    expect(html("blockers:reopened", {})).toContain(chip("danger", "?"));
+    // The key is escaped like every other value, since this HTML goes through [innerHTML].
+    expect(html("blockers:cleared", { otherCardKey: "<b>" })).toContain("<span>&lt;b&gt;</span>");
   });
 });
