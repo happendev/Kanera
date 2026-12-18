@@ -20,6 +20,7 @@ When an AI agent works on a card, its card activity now shows the work run by ru
 
 ## Improvements
 
+- [Automations] The automations page is easier to scan: each rule reads as When / Then in one list, with duplicate and delete in a ⋯ menu and a simpler editor
 - [SDK] The Kanera SDK and CLI are now licensed under Apache 2.0, so you can build them into any application or pipeline
 - [MCP] Agents choose from fewer, broader tools.
 - [AI agents] Google Antigravity and other MCP hosts that reject dots in tool names can enable every Kanera tool by connecting to `https://mcp.kanera.app/mcp?tool_names=underscore`

@@ -20,6 +20,7 @@ All notable changes to Kanera are documented here.
 
 ### Changed
 
+- **A calmer automations page:** each automation reads as one **When** / **Then** row, with **Duplicate** and **Delete** in a **⋯** menu and a simpler editor.
 - **Long quotes in replies are collapsed:** when a comment opens with a long quote, such as the comment it replies to, the quote shows as a short preview in the card and in the notifications drawer, so the reply itself is visible straight away. Click **Show full quote** to read it all.
 - **Add a checklist in one click:** **Add checklist**, on a card or in a checklist item's details, now creates a checklist called "Checklist" straight away and puts the cursor in its first item, instead of asking for a title first. Click the title to rename it.
 - **The SDK and CLI are now Apache 2.0:** `@kanera/sdk` (was MIT) and `@kanera/cli` (was ELv2), including the MCP code bundled into the CLI. The server and web app stay ELv2.
