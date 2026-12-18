@@ -958,6 +958,18 @@ describe("NotificationsService", () => {
     expect(service.unreadCount()).toBe(0);
   });
 
+  it("plays the agent sound only for notifications caused by AI agents", async () => {
+    service.initialise();
+    await Promise.resolve();
+    const activity = (actorKind: "user" | "apiKey" | "agent") => ({ entityType: "card", action: "comment.created", payload: {}, actorKind, actorId: "user-2" }) as unknown as NotificationRow["activity"];
+
+    socket.trigger("notification:created", { notification: notification({ id: "agent", reason: "mentioned", activity: activity("agent") }) });
+    socket.trigger("notification:created", { notification: notification({ id: "rest", reason: "mentioned", activity: activity("apiKey") }) });
+    socket.trigger("notification:created", { notification: notification({ id: "person", reason: "assigned", activity: activity("user") }) });
+
+    expect(mentionSound.playMention.mock.calls).toEqual([["agent"], ["people"], ["people"]]);
+  });
+
   it("does not play the attention sound for passive or non-new notification socket updates", async () => {
     api.get.mockImplementation((path: string) => {
       if (path === "/notifications/org-unread-counts") return Promise.resolve([]);

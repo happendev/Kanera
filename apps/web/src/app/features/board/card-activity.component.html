@@ -194,6 +194,7 @@
     </div>
     } @else {
     <div class="activity-item" [class.is-system]="item.isSystem" [class.is-mirror]="item.isMirror" [class.run-member]="item.runMember" [class.run-last]="item.runMember === 'last'" [class.run-open]="item.runHeader && !item.runHeader.collapsed">
+      <div class="activity-avatar-slot">
       @if (item.isMirror) {
       <div class="activity-mirror-icon" aria-label="Board mirror activity" i18n-aria-label kTooltip="Synced by Board mirror" i18n-kTooltip="Tooltip; Board mirror is the feature that syncs cards between boards">
         <i aria-hidden="true" class="ti ti-circles-relation"></i>
@@ -205,6 +206,8 @@
         <k-avatar [url]="item.data.actorAvatarUrl" [name]="item.data.actorName" [size]="item.runMember ? 24 : 32" [userId]="personAvatarId(item.data.actorKind, item.data.actorId)" [workspaceId]="workspaceId()" [showPresence]="showAuthorPresence(item.data.actorKind, item.data.actorId)" [profile]="true" />
       </div>
       }
+      <span class="activity-glyph" [class]="'is-' + item.glyph.tone" aria-hidden="true"><i aria-hidden="true" class="ti" [class]="item.glyph.icon"></i></span>
+      </div>
       <div class="activity-content">
         <div class="activity-head">
           <span class="activity-text">

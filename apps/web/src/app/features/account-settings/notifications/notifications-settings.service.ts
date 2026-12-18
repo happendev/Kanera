@@ -757,4 +757,10 @@ export class NotificationsSettingsService {
     this.notificationAutosave.markSaved();
     this.notificationSettingsError.set(null);
   }
+
+  setAgentNotificationSound(value: string): void {
+    this.mentionSound.setAgentSound(value);
+    this.notificationAutosave.markSaved();
+    this.notificationSettingsError.set(null);
+  }
 }
