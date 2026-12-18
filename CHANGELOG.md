@@ -15,6 +15,7 @@ All notable changes to Kanera are documented here.
 - **Star your boards:** starred boards get their own section at the top of the sidebar, in the order you drag them into.
 - **Turn a checklist item into a card:** **Convert to card** in a checklist item's menu makes it a card below the one it came from, with its notes, assignee, due date and sub-checklists.
 - **Kanera's MCP tools in Google Antigravity:** hosts that reject dots in tool names can enable every tool by connecting to `https://mcp.kanera.app/mcp?tool_names=underscore`.
+- **Agent notification sounds:** mentions and assignments from AI agents now play their own sound (Signal, Relay or Circuit), so you can tell agent work from people's by ear. Change or mute it under **Agent sound** in notification settings.
 - **Preview checklist item notes on hover:** rest the pointer on an item with notes to see them without opening it.
 
 ### Changed

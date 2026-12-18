@@ -10,6 +10,7 @@ When an AI agent works on a card, its card activity now shows the work run by ru
 - [Onboarding] A short animated tour greets you by name the first time you sign in, and once for existing accounts after this update
 - [AI agents] Install the Kanera plugin in Google Antigravity to get the Kanera skill and sign in with OAuth
 - [AI agents] Card activity groups an agent's comments, changes and progress updates under each run
+- [AI agents] Mentions and assignments from AI agents play their own notification sound, with three to choose from under **Agent sound** in notification settings
 - [AI agents] Reorder a whole board list in one call with the new `lists.reorder_items` MCP tool, CLI command, SDK method and API endpoint
 - [Team Cards] Reorder, add and remove cards in each person's Up next right in Team overview
 - [Up next] Dated cards now join their assignees' Up next in due-date order and move up on the day they're due, without passing work already in progress or due. Turn off **Auto-queue by due date** in a workspace's settings to keep queues fully hand-ordered

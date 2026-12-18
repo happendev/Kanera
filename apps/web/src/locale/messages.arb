@@ -3454,6 +3454,34 @@
       "src/app/features/global-work/global-work.page.ts"
     ]
   },
+  "741892530496074339": "Signal",
+  "@741892530496074339": {
+    "description": "Agent notification sound",
+    "x-files": [
+      "src/app/core/notifications/mention-sound.service.ts"
+    ]
+  },
+  "5046871534910543138": "Relay",
+  "@5046871534910543138": {
+    "description": "Agent notification sound",
+    "x-files": [
+      "src/app/core/notifications/mention-sound.service.ts"
+    ]
+  },
+  "5295543476218807664": "Circuit",
+  "@5295543476218807664": {
+    "description": "Agent notification sound",
+    "x-files": [
+      "src/app/core/notifications/mention-sound.service.ts"
+    ]
+  },
+  "6388911622332896786": "Same as notification sound",
+  "@6388911622332896786": {
+    "description": "Agent notification sound",
+    "x-files": [
+      "src/app/core/notifications/mention-sound.service.ts"
+    ]
+  },
   "8983228988273096319": "You're offline. Reconnect to refresh notifications.",
   "@8983228988273096319": {
     "description": "Notifications load error while offline",
@@ -5556,6 +5584,18 @@
   "3865490984500059162": "Preview sound",
   "@3865490984500059162": {
     "description": "Button: preview notification sound",
+    "x-files": [
+      "src/app/features/account-settings/notifications/notifications.page.html"
+    ]
+  },
+  "5045197479855764681": "Agent sound",
+  "@5045197479855764681": {
+    "x-files": [
+      "src/app/features/account-settings/notifications/notifications.page.html"
+    ]
+  },
+  "7524061835509570560": "For assignments and mentions from AI agents, so you can tell their work apart by ear.",
+  "@7524061835509570560": {
     "x-files": [
       "src/app/features/account-settings/notifications/notifications.page.html"
     ]

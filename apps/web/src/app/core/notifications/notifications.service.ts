@@ -1411,7 +1411,8 @@ export class NotificationsService {
           }
         }
         if (visible && !alreadyKnown && !notification.readAt && this.shouldPlayAttentionSound(notification)) {
-          this.mentionSound.playMention();
+          // Agent (MCP) work gets its own motif; REST API keys and automations sound like people.
+          this.mentionSound.playMention(notification.activity?.actorKind === "agent" ? "agent" : "people");
         }
       },
       [SERVER_EVENTS.NOTIFICATION_UPDATED]: ({ notification }) => {
