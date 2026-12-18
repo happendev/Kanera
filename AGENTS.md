@@ -42,9 +42,10 @@ realtime delivery, notification suppression, automation side effects, coalescing
 - For API environment variables update `apps/api/src/env.ts`, `docker-compose.yml`,
   `.env.full.example`, `.env.example` if required, `DEPLOY.md` and `DOKPLOY_DEPLOY.md`.
   Compose only forwards listed variables.
-- Record substantial user-visible changes and fixes in `CHANGELOG.md`. For notable changes
-  also update `release-notes/unreleased.md` per the [release guide](release-notes/README.md)
-  and run `pnpm release-notes:check`.
+- Record substantial user-visible changes and fixes in `CHANGELOG.md`. Keep each entry to one
+  or two short sentences: what changed for users, not how it works, every case or why. Leave
+  details to the docs. For notable changes also update `release-notes/unreleased.md` per the
+  [release guide](release-notes/README.md) and run `pnpm release-notes:check`.
 - Before every MCP release, update and deploy Kanera-site per the [MCP release guide](docs/mcp-release.md).
 
 ## Verification

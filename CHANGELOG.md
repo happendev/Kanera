@@ -7,66 +7,65 @@ All notable changes to Kanera are documented here.
 ### Added
 
 - **Kanera plugin for Google Antigravity:** install the [plugin from a Kanera checkout](integrations/plugins/kanera/README.md) to get the Kanera skill and OAuth connection in one step.
-- **Single sign-on (OIDC) for organisations** (Pro on hosted; every self-hosted organisation): owners and admins connect an OpenID Connect identity provider such as Okta, Microsoft Entra ID, Google Workspace or Keycloak under Settings → Security, and verify their email domains with a DNS TXT record. People at a verified domain choose **Continue with SSO** on the sign-in page. Optionally, new people the identity provider signs in join as members automatically (if a seat is free), and members can be required to sign in through it. Owners, members with other addresses and board guests keep their password, so the organisation can't be locked out.
-- **See what an AI agent did in each run:** in a card's activity, everything an agent did during a run (its comments, its changes and the progress updates it posted) is grouped under that run's outcome, on a rail you can collapse. Your own comments and changes made while the run was going stay in the main feed. Progress updates are now kept as card history instead of being replaced by the next one; they never notify anyone.
-- **Reorder a whole list in one call:** AI agents and integrations can rank a board's list in one request, with the `lists.reorder_items` MCP tool, `kanera list reorder` in the CLI, `lists.reorder()` in the SDK, or `POST /api/v1/boards/{boardId}/lists/{listId}/reorder`. It works like dragging each card and separator you list to the top in turn: they lead the list in that order, everything else stays where it was, and nothing appears in card activity or triggers automations.
-- **Auto-queue Up next by due date:** due dates now sequence people's Up next for you. It's on for every workspace, new and existing; turn off **Auto-queue by due date** in a workspace's settings (General → Up next) where people order their queues entirely by hand. When one of the workspace's cards gets a due date, or someone is assigned to a dated card, it joins each assignee's Up next in due-date order: after the work they ordered by hand and any earlier-dated cards, before later-dated ones. On the day a queued card is due (in the queue owner's time zone), it moves up. Neither ever puts a card above one that is in progress or already due. A card dragged back down after moving up stays where it was put for that due date. Existing assignees who removed a card aren't given it back when someone else joins it, and a full queue (50 cards) isn't added to. The setting applies per workspace, so one person's queue can mix workspaces that use it and ones that don't.
-- **Curate Up next from Team overview's panels:** with everyone in view, each person's Up next section lists their whole queue, not just its first few cards, and you can change it right there: drag a card in from their In progress or Assigned cards, drag rows to reorder, and remove one with its ×. The card stays assigned and goes back to Assigned. Selecting one teammate now always shows their queue beside their panel, and **Everyone** puts it away. On phones the queue stays in their panel instead. My overview's Up next section works the same way for your own queue.
-
-- **Star your boards:** star the boards you use most with the star beside a board's name, or from a board's right-click menu in the sidebar. Starred boards get their own section at the top of the sidebar, above your workspaces, and you can drag them into the order you like. Stars are yours alone, follow you across your devices, and only show the boards you can open in the organisation you're in.
-- **Turn a checklist item into a card:** choose **Convert to card** from a checklist item's menu to give it a card of its own, placed directly below the card it came from in the same list. The new card takes the item's text, description, assignee and due date, and the item's nested checklists become the card's checklists. The item is removed from the original checklist.
-- **Kanera's MCP tools in Google Antigravity:** MCP hosts that only accept letters, digits, underscores and hyphens in tool names, such as Google Antigravity, can now enable every Kanera tool. Connect them to `https://mcp.kanera.app/mcp?tool_names=underscore` to get names like `cards_get` and `work_my_day` instead of `cards.get` and `work.my_day`. Kanera's OAuth details for that address name the address itself, which Antigravity requires before it offers **Authenticate**. Other hosts keep the usual names.
-- **Preview checklist item notes on hover:** rest the mouse on a checklist item that has notes, or on its notes icon, to see the notes in a floating preview beside the pointer, without opening the item.
+- **Single sign-on (OIDC) for organisations** (Pro on hosted; every self-hosted organisation): connect an identity provider such as Okta, Microsoft Entra ID or Google Workspace under Settings → Security, and people at your verified email domains sign in with **Continue with SSO**. Owners and guests keep their password.
+- **See what an AI agent did in each run:** in card activity, an agent's comments, changes and progress updates are grouped under the run's outcome, on a rail you can collapse.
+- **Reorder a whole list in one call:** agents and integrations can rank a list with the `lists.reorder_items` MCP tool, `kanera list reorder`, `lists.reorder()` in the SDK or `POST /api/v1/boards/{boardId}/lists/{listId}/reorder`.
+- **Auto-queue Up next by due date:** dated cards join their assignees' Up next in due-date order and move up on the day they're due, without passing work in progress or already due. Turn it off with **Auto-queue by due date** in a workspace's settings.
+- **Curate Up next from Team overview:** reorder, add and remove cards in each person's Up next right in their panel.
+- **Star your boards:** starred boards get their own section at the top of the sidebar, in the order you drag them into.
+- **Turn a checklist item into a card:** **Convert to card** in a checklist item's menu makes it a card below the one it came from, with its notes, assignee, due date and sub-checklists.
+- **Kanera's MCP tools in Google Antigravity:** hosts that reject dots in tool names can enable every tool by connecting to `https://mcp.kanera.app/mcp?tool_names=underscore`.
+- **Preview checklist item notes on hover:** rest the pointer on an item with notes to see them without opening it.
 
 ### Changed
 
-- **Card history you can scan:** every history row in a card's activity now has a small icon on the person's avatar showing what kind of change it was, such as a lock for a new blocker, a tick for completion or a calendar for a due date. Outcomes are coloured (green when work is done or unblocked, red when it's blocked, overdue or failed, amber for warnings) and routine edits stay grey. A card named in a dependency row, such as "blocked by DEV-12", appears as a chip in the same colour.
+- **Card history you can scan:** each change in card activity now has an icon showing what kind of change it was, coloured for outcomes such as completed, blocked or failed.
 - **A calmer automations page:** each automation reads as one **When** / **Then** row, with **Duplicate** and **Delete** in a **⋯** menu and a simpler editor.
-- **Long quotes in replies are collapsed:** when a comment opens with a long quote, such as the comment it replies to, the quote shows as a short preview in the card and in the notifications drawer, so the reply itself is visible straight away. Click **Show full quote** to read it all.
-- **Add a checklist in one click:** **Add checklist**, on a card or in a checklist item's details, now creates a checklist called "Checklist" straight away and puts the cursor in its first item, instead of asking for a title first. Click the title to rename it.
-- **The SDK and CLI are now Apache 2.0:** `@kanera/sdk` (was MIT) and `@kanera/cli` (was ELv2), including the MCP code bundled into the CLI. The server and web app stay ELv2.
-- **New look for people without a profile photo:** their generated avatar is now Kanera's own design, with brand-gradient colours, card-shaped characters and the odd smile. Everyone keeps a stable avatar of their own, and colours adjust to read well in every theme.
-- **Faster everyday work:** cards open sooner, because the text editor now loads in the background after the card appears; live board updates, notification badges, link previews, My Day, moving a whole list of cards and imports now need fewer database queries and requests. Notification badges load in one request and fall back to loading each count separately if that fails. MCP `work.my_day` is answered in one request instead of seven or eight. New database indexes speed up common lookups, and expired-data cleanup deletes in small batches.
-- **Endless scrolling and a crosshair on the Timeline:** the Timeline no longer stops a few weeks past your plan. Keep scrolling, dragging or zooming out and more calendar appears in either direction, up to five years beyond the planned work, without the chart jumping. With a mouse or pen, the day under the pointer is highlighted down the whole chart, and when the header shows weeks or months it also shows that day's date.
+- **Long quotes in replies are collapsed:** a long quote at the start of a comment shows as a short preview; click **Show full quote** to read it.
+- **Add a checklist in one click:** **Add checklist** creates a checklist called "Checklist" and puts the cursor in its first item. Click the title to rename it.
+- **The SDK and CLI are now Apache 2.0:** `@kanera/sdk` (was MIT) and `@kanera/cli` (was ELv2). The server and web app stay ELv2.
+- **New look for people without a profile photo:** a new Kanera-designed generated avatar that reads well in every theme.
+- **Faster everyday work:** cards open sooner, and live board updates, notification badges, link previews, My Day, list moves and imports need fewer requests and queries.
+- **Endless scrolling and a crosshair on the Timeline:** keep scrolling in either direction for more calendar, and the day under the pointer is highlighted down the chart.
 - MCP: fewer, broader tools (99, down from 106).
-- Self-hosted: the worker's database pool is now exactly `WORKER_PG_POOL_MAX` (default `5`, minimum `2`), including its shared listener connection. Previously it used `max(2, budget - 2)`; the default now allows four concurrent worker queries instead of two, still within the documented connection budget.
+- Self-hosted: the worker's database pool is now exactly `WORKER_PG_POOL_MAX` (default `5`, minimum `2`), including its listener connection.
 
 ### Fixed
 
-- **Edit a sub-checklist item by clicking it:** in a checklist item's detail, clicking a sub-checklist item's text now edits it in place, so its menu no longer needs **Rename**. Pressing Escape while renaming any checklist item now only cancels the rename; it used to also close the item's detail or the card.
-- **A checklist built in one go shows as one activity row:** when someone (often an AI agent) adds a checklist whose items already have their own sub-checklists, card activity now shows a single "added checklist …" row. It used to add another "added checklist" row for every sub-checklist, so a plan with seven phases looked like eight separate checklists. A sub-checklist added on its own, from a checklist item's detail or by an agent, now reads "added sub-checklist … on …" with the item it belongs to, in card activity and notifications, instead of looking like another top-level checklist.
-- **Swiping back from a checklist item returns to its card:** on phones, swiping back (or pressing the browser's back button) while a checklist item's detail is open now closes just that item and leaves the card open. It used to close the card as well and return to the board.
-- **Profile cards and Home agree on what you completed:** a profile card's **Done** tile now covers the last 28 days (**Done · 28d**), the same as Home's **Your progress**, so your own profile and Home show the same number. It was 30 days, which made the two look inconsistent.
-- **Work done filtered by person counts automated completions:** when a board completes cards with an automation (for example "entering Done marks the card complete"), filtering a board's or Team Cards' Work done to a person now shows those completions for the card's assignees, in both the activity strip and the list, as Home and profile cards already did.
-- **Card activity names every change in one edit:** when someone (often an AI agent) renames a card and edits its description in the same update, the activity row now says both, for example "renamed this card to … and updated the description", instead of only the rename. Its **View changes** button, which shows the description diff, now matches the line. Notifications for such edits name both changes too.
-- **One avatar per person, everywhere:** comments and changes an AI agent makes for someone (marked "via Claude" or similar) now show that person's own avatar, online dot and profile card in card activity, and their avatar and online dot in notifications, including when grouped by person. Integrations that use an API key, such as Trello Sync, now show the same avatar in notifications as in card activity, instead of the face of whoever created the key. In Work done, an agent's work shows the person's avatar too. People without a profile photo also get the same generated avatar in board and table group headings (including your own "Me" group), Work done, the dependency map and related cards, instead of a different one there.
-- **No overdue alert for a due date you just set in the past:** if you give a card a due date that has already passed, you no longer get an overdue notification, push or email about it. Everyone else watching the card or board, or assigned to it, is still told. A due date you set in the future still alerts you when it passes.
-- Board, board group, label and custom field names in workspace settings and onboarding can now be renamed from the keyboard: Tab to the name and press Enter or Space.
-- **No more empty space under short comments:** blank lines typed before or after a comment trimmed.
-- Shift+Enter line breaks no longer leave stray `\` characters after saving. Older text with stray backslashes is repaired the next time it's saved.
-- MCP hosts that leave out the `resource` parameter when refreshing an OAuth token, such as Google Antigravity, no longer disconnect when the access token expires.
-- PDF attachments now open in the preview where the browser has no built-in PDF viewer and showed a broken-file icon.
-- Leaving a board no longer stops live updates in My priorities or the sidebar for that board until the page is reloaded.
-- Dragging a list, board, board group, label, custom field, select option, checklist template or automation between two neighbours that had been reordered many times no longer sometimes drops it one place too far. Moving a list also now saves its new position, any renumbering and its activity entry together.
-- Removing someone from an organisation, suspending an organisation or ending a support session now also takes effect for workspace notes in search, the board-sync source picker, and connections the person already had open.
-- Removing an AI agent connection now stops it at once, even if it was refreshing its sign-in at the same moment.
-- The Timeline's month names now stay pinned to the left edge as you scroll. Before, a month's name scrolled out of view along with its first day, leaving the top header row blank.
-- Deleting an attachment a board guest uploaded now removes the file and its inline images, instead of leaving them behind.
-- Board guests from another organisation now see the host's images inside card descriptions and comments, along with images they uploaded themselves.
-- Duplicating, completing, moving or copying a card now shows an error when it fails, instead of the card silently snapping back.
-- One mistyped two-factor code after a lockout has expired no longer locks the account again straight away.
-- Board guests are no longer asked to set up two-factor authentication because of an archived board or a suspended host organisation.
-- Failed push notifications now wait before retrying instead of using up every retry at once.
-- Deleting a list now also removes files that board guests attached to its cards.
-- Self-hosted: an organisation admin can no longer replace or remove a GitHub App that other organisations are already using.
-- Public API: requests signed in with a session are no longer counted twice against the per-address limit, and OAuth clients can authenticate with HTTP Basic when refreshing tokens or polling a device code.
-- Server logs from the admin and public API processes now redact passwords, password-reset links, refresh tokens and two-factor setup secrets the same way the app API already did.
-- MCP: `MCP_TRUST_PROXY` accepts the number of proxies in front of the server, so the client address used for rate limiting can't be forged.
-- Self-hosted behind Cloudflare and another proxy (such as Dokploy's Traefik): rate limits now use each visitor's own address instead of putting everyone who reaches the same Cloudflare edge into one shared limit. The Dokploy guide now recommends proxy counts (`API_TRUST_PROXY=2`, `PUBLIC_API_TRUST_PROXY=1`, `MCP_TRUST_PROXY=1`) instead of `true`.
-- CLI: `kanera notes.add_link --url <link>` no longer treats the link as the API address (which sent your API key to that host); `kanera cards.get MKT-42`, flags such as `kanera --json whoami`, `null` to clear a field, filtered `kanera commands` and `kanera doctor --json` all work as documented.
-- SDK: file uploads are never retried automatically (a retry could attach the file twice), `signal` and `timeoutMs` now also apply to card-key lookups, and error messages are no longer empty over HTTP/2.
-- AI agents creating a card with relations, or setting a card's relations, no longer fail with a conflict when they pass an `idempotencyKey`.
-- SDK: `automations.executions()` now pages with `limit`/`offset` and returns the runs as an array (plus a new `iterateExecutions()`); `workspaces.get()` returns labels as `cardLabels`; the `Automation` type describes the real trigger fields; `lists.moveCards()` and `lists.archiveCards()` accept `boardId`, and `moveCards` no longer offers `atTop`, which the API never honoured; `notes.deleteAttachment()`, which the public API never served, is removed. The OpenAPI document now names an attachment's size `byteSize`, as the API returns it.
+- **Edit a sub-checklist item by clicking it:** clicking its text edits it in place, and Escape while renaming no longer closes the item or card.
+- **A checklist built in one go shows as one activity row:** sub-checklists no longer add their own "added checklist" rows, and a sub-checklist added on its own reads "added sub-checklist … on …".
+- **Swiping back from a checklist item returns to its card** on phones, instead of closing the card too.
+- **Profile cards and Home agree on what you completed:** a profile card's **Done** tile now covers 28 days, like Home.
+- **Work done filtered by person counts automated completions** for the card's assignees.
+- **Card activity names every change in one edit:** a rename plus a description edit now says both, in activity and notifications.
+- **One avatar per person, everywhere:** agent work done for someone shows that person's avatar and profile card, and API-key integrations show the same avatar in notifications as in activity.
+- **No overdue alert for a due date you just set in the past.** Others watching or assigned are still told.
+- Board, board group, label and custom field names in workspace settings and onboarding can be renamed from the keyboard.
+- **No more empty space under short comments:** blank lines before or after a comment are trimmed.
+- Shift+Enter line breaks no longer leave stray `\` characters after saving.
+- MCP hosts that leave out `resource` when refreshing a token, such as Google Antigravity, no longer disconnect.
+- PDF attachments open in the preview where the browser has no built-in PDF viewer.
+- Leaving a board no longer stops live updates for it in My priorities and the sidebar.
+- Dragging lists, labels, fields and other reorderable items no longer sometimes drops them one place too far.
+- Removing someone from an organisation, suspending an organisation or ending a support session now also cuts off workspace notes search, the board-sync source picker and open connections.
+- Removing an AI agent connection stops it at once, even mid-refresh.
+- The Timeline's month names stay pinned to the left edge as you scroll.
+- Deleting an attachment a board guest uploaded now removes the file and its inline images.
+- Board guests from another organisation now see the host's images in descriptions and comments.
+- Duplicating, completing, moving or copying a card now shows an error when it fails.
+- One mistyped two-factor code after a lockout has expired no longer locks the account again.
+- Board guests are no longer asked to set up two-factor authentication because of an archived board or suspended host organisation.
+- Failed push notifications now back off before retrying.
+- Deleting a list now also removes files board guests attached to its cards.
+- Self-hosted: an organisation admin can no longer replace or remove a GitHub App other organisations use.
+- Public API: session requests are no longer counted twice against the per-address limit, and OAuth clients can use HTTP Basic for refresh and device-code polling.
+- Admin and public API logs now redact passwords, reset links, refresh tokens and two-factor secrets.
+- MCP: `MCP_TRUST_PROXY` accepts a proxy count, so the client address used for rate limiting can't be forged.
+- Self-hosted behind Cloudflare and another proxy: rate limits now use each visitor's address. Use proxy counts (`API_TRUST_PROXY=2`, `PUBLIC_API_TRUST_PROXY=1`, `MCP_TRUST_PROXY=1`) instead of `true`.
+- CLI: `notes.add_link --url` no longer treats the link as the API address, which sent your API key to that host. Card keys, global flags, `null`, filtered `kanera commands` and `kanera doctor --json` work as documented.
+- SDK: file uploads are never retried automatically, `signal` and `timeoutMs` apply to card-key lookups, and HTTP/2 errors keep their message.
+- AI agents passing an `idempotencyKey` when setting card relations no longer get a conflict.
+- SDK (breaking): `automations.executions()` pages with `limit`/`offset` and returns an array (plus `iterateExecutions()`); `workspaces.get()` returns `cardLabels`; `lists.moveCards()` drops `atTop`; `notes.deleteAttachment()` is removed. OpenAPI names attachment size `byteSize`.
 
 ## [1.12.0] - 2026-12-07
 
