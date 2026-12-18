@@ -40,6 +40,21 @@
           </div>
         </div>
 
+        <div class="notification-sound-field">
+          <label for="agent-notification-sound" class="push-toggle-title" i18n>Agent sound</label>
+          <p id="agent-notification-sound-help" class="settings-section-help" i18n>For assignments and mentions from AI agents, so you can tell their work apart by ear.</p>
+          <div class="notification-sound-controls">
+            <select id="agent-notification-sound" aria-describedby="agent-notification-sound-help" [value]="settings.mentionSound.agentSound()" (change)="settings.setAgentNotificationSound($any($event.target).value)">
+              @for (option of settings.mentionSound.agentOptions; track option.value) {
+              <option [value]="option.value" [selected]="settings.mentionSound.agentSound() === option.value">{{ option.label }}</option>
+              }
+            </select>
+            <button type="button" class="ghost" [disabled]="!settings.mentionSound.agentEnabled()" (click)="settings.mentionSound.playMention('agent')">
+              <i aria-hidden="true" class="ti ti-robot"></i><span i18n="Button: preview agent notification sound">Preview sound</span>
+            </button>
+          </div>
+        </div>
+
         <label class="push-toggle-row">
           <input type="checkbox" [checked]="notificationSettings.watchedActivityOutbound" (change)="settings.setWatchedActivityOutbound($any($event.target).checked)" [disabled]="settings.notificationSettingsSaving()" />
           <span class="push-toggle-copy">

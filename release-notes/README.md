@@ -2,8 +2,9 @@
 
 Each Kanera release has one Markdown file here. These files are the source of the public
 changelog at <https://www.kanera.app/changelog> and of the GitHub release description, so write
-them for people who use Kanera, not for people who build it. `CHANGELOG.md` stays the complete,
-technical record; a release note is the edited story of the same release, with screenshots.
+them for people who use Kanera, not for people who build it. `CHANGELOG.md` stays the complete
+record, one short entry per change; a release note is the edited story of the same release, with
+screenshots.
 
 ```text
 release-notes/

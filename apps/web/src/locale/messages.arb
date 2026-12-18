@@ -3454,6 +3454,34 @@
       "src/app/features/global-work/global-work.page.ts"
     ]
   },
+  "741892530496074339": "Signal",
+  "@741892530496074339": {
+    "description": "Agent notification sound",
+    "x-files": [
+      "src/app/core/notifications/mention-sound.service.ts"
+    ]
+  },
+  "5046871534910543138": "Relay",
+  "@5046871534910543138": {
+    "description": "Agent notification sound",
+    "x-files": [
+      "src/app/core/notifications/mention-sound.service.ts"
+    ]
+  },
+  "5295543476218807664": "Circuit",
+  "@5295543476218807664": {
+    "description": "Agent notification sound",
+    "x-files": [
+      "src/app/core/notifications/mention-sound.service.ts"
+    ]
+  },
+  "6388911622332896786": "Same as notification sound",
+  "@6388911622332896786": {
+    "description": "Agent notification sound",
+    "x-files": [
+      "src/app/core/notifications/mention-sound.service.ts"
+    ]
+  },
   "8983228988273096319": "You're offline. Reconnect to refresh notifications.",
   "@8983228988273096319": {
     "description": "Notifications load error while offline",
@@ -5560,6 +5588,18 @@
       "src/app/features/account-settings/notifications/notifications.page.html"
     ]
   },
+  "5045197479855764681": "Agent sound",
+  "@5045197479855764681": {
+    "x-files": [
+      "src/app/features/account-settings/notifications/notifications.page.html"
+    ]
+  },
+  "7524061835509570560": "For assignments and mentions from AI agents, so you can tell their work apart by ear.",
+  "@7524061835509570560": {
+    "x-files": [
+      "src/app/features/account-settings/notifications/notifications.page.html"
+    ]
+  },
   "4896265485465279475": "Also notify me about boards and cards I watch",
   "@4896265485465279475": {
     "x-files": [
@@ -6171,6 +6211,7 @@
       "src/app/features/board/card-detail-checklists.component.html",
       "src/app/features/notes/note-editor.component.ts",
       "src/app/features/notes/note-tree-node.component.ts",
+      "src/app/features/workspace-settings/automations/automations.page.html",
       "src/app/features/workspace-settings/general/general.page.html",
       "src/app/features/workspace-settings/integrations/integrations.page.html",
       "src/app/shared/confirm-dialog.component.ts"
@@ -6552,8 +6593,7 @@
   "@3500458863157551898": {
     "description": "AI agent access option",
     "x-files": [
-      "src/app/features/account-settings/security/security.page.ts",
-      "src/app/features/workspace-settings/automations/automations.page.html"
+      "src/app/features/account-settings/security/security.page.ts"
     ]
   },
   "1621993587579675034": "Read and write",
@@ -14860,7 +14900,8 @@
     "x-files": [
       "src/app/features/board/select-picker.popover.ts",
       "src/app/features/scratchpad/scratchpad-panel.component.html",
-      "src/app/features/workspace-settings/automations/automation-action-fields.component.ts"
+      "src/app/features/workspace-settings/automations/automation-action-fields.component.ts",
+      "src/app/features/workspace-settings/automations/automations.page.html"
     ]
   },
   "2229901965265782112": "Edit separator",
@@ -22119,7 +22160,8 @@
   "@6621329748219109148": {
     "description": "Menu item: duplicate the note",
     "x-files": [
-      "src/app/features/notes/note-tree-node.component.ts"
+      "src/app/features/notes/note-tree-node.component.ts",
+      "src/app/features/workspace-settings/automations/automations.page.html"
     ]
   },
   "8801947059266638733": "No notes yet",
@@ -25914,8 +25956,7 @@
   "@8990769651805334695": {
     "description": "Field label: the fixed date",
     "x-files": [
-      "src/app/features/workspace-settings/automations/automation-action-fields.component.ts",
-      "src/app/features/workspace-settings/automations/automations.page.html"
+      "src/app/features/workspace-settings/automations/automation-action-fields.component.ts"
     ]
   },
   "2196686429077163962": "Set to",
@@ -27737,6 +27778,13 @@
       "src/app/features/workspace-settings/automations/automations.page.html"
     ]
   },
+  "3198123723060667787": "When",
+  "@3198123723060667787": {
+    "description": "Automation editor step heading: the trigger",
+    "x-files": [
+      "src/app/features/workspace-settings/automations/automations.page.html"
+    ]
+  },
   "6621654562568456245": "Unfinished actions are not saved and will not run",
   "@6621654562568456245": {
     "x-files": [
@@ -27769,22 +27817,16 @@
       "src/app/features/workspace-settings/automations/automations.page.html"
     ]
   },
-  "951413250883433612": "Duplicate automation",
-  "@951413250883433612": {
-    "x-files": [
-      "src/app/features/workspace-settings/automations/automations.page.html",
-      "src/app/features/workspace-settings/automations/automations.page.ts"
-    ]
-  },
-  "819676041843165973": "Delete automation",
-  "@819676041843165973": {
+  "449400160996766260": "{$START_TAG_STRONG}Last run failed.{$CLOSE_TAG_STRONG} {$REASON}",
+  "@449400160996766260": {
+    "description": "Banner; the failure reason follows",
     "x-files": [
       "src/app/features/workspace-settings/automations/automations.page.html"
     ]
   },
-  "449400160996766260": "{$START_TAG_STRONG}Last run failed.{$CLOSE_TAG_STRONG} {$REASON}",
-  "@449400160996766260": {
-    "description": "Banner; the failure reason follows",
+  "4620310062886462675": "Then",
+  "@4620310062886462675": {
+    "description": "Automation rule keyword before its actions, after When",
     "x-files": [
       "src/app/features/workspace-settings/automations/automations.page.html"
     ]
@@ -27795,15 +27837,8 @@
       "src/app/features/workspace-settings/automations/automations.page.html"
     ]
   },
-  "3198123723060667787": "When",
-  "@3198123723060667787": {
-    "description": "Automation editor step heading: the trigger",
-    "x-files": [
-      "src/app/features/workspace-settings/automations/automations.page.html"
-    ]
-  },
-  "6041468316894471491": "The event that starts this automation",
-  "@6041468316894471491": {
+  "8715990975347245796": "Choose an event",
+  "@8715990975347245796": {
     "x-files": [
       "src/app/features/workspace-settings/automations/automations.page.html"
     ]
@@ -27811,12 +27846,6 @@
   "3304972143698843178": "Event",
   "@3304972143698843178": {
     "description": "Field label: automation trigger event",
-    "x-files": [
-      "src/app/features/workspace-settings/automations/automations.page.html"
-    ]
-  },
-  "8715990975347245796": "Choose an event",
-  "@8715990975347245796": {
     "x-files": [
       "src/app/features/workspace-settings/automations/automations.page.html"
     ]
@@ -28071,15 +28100,8 @@
       "src/app/features/workspace-settings/automations/automations.page.html"
     ]
   },
-  "6408870772587289662": "Do",
-  "@6408870772587289662": {
-    "description": "Automation editor step heading: the actions",
-    "x-files": [
-      "src/app/features/workspace-settings/automations/automations.page.html"
-    ]
-  },
-  "6484372456332567948": "Applied in order, top to bottom",
-  "@6484372456332567948": {
+  "5631817834266852288": "Choose an action",
+  "@5631817834266852288": {
     "x-files": [
       "src/app/features/workspace-settings/automations/automations.page.html"
     ]
@@ -28087,12 +28109,6 @@
   "9216117865911519658": "Action",
   "@9216117865911519658": {
     "description": "Field label: automation action type",
-    "x-files": [
-      "src/app/features/workspace-settings/automations/automations.page.html"
-    ]
-  },
-  "5631817834266852288": "Choose an action",
-  "@5631817834266852288": {
     "x-files": [
       "src/app/features/workspace-settings/automations/automations.page.html"
     ]
@@ -28117,12 +28133,6 @@
   },
   "1144677856460178615": "Add at least one action — an automation with none cannot be enabled.",
   "@1144677856460178615": {
-    "x-files": [
-      "src/app/features/workspace-settings/automations/automations.page.html"
-    ]
-  },
-  "6565100255634017363": "Run history",
-  "@6565100255634017363": {
     "x-files": [
       "src/app/features/workspace-settings/automations/automations.page.html"
     ]

@@ -10,6 +10,7 @@ When an AI agent works on a card, its card activity now shows the work run by ru
 - [Onboarding] A short animated tour greets you by name the first time you sign in, and once for existing accounts after this update
 - [AI agents] Install the Kanera plugin in Google Antigravity to get the Kanera skill and sign in with OAuth
 - [AI agents] Card activity groups an agent's comments, changes and progress updates under each run
+- [AI agents] Mentions and assignments from AI agents play their own notification sound, with three to choose from under **Agent sound** in notification settings
 - [AI agents] Reorder a whole board list in one call with the new `lists.reorder_items` MCP tool, CLI command, SDK method and API endpoint
 - [Team Cards] Reorder, add and remove cards in each person's Up next right in Team overview
 - [Up next] Dated cards now join their assignees' Up next in due-date order and move up on the day they're due, without passing work already in progress or due. Turn off **Auto-queue by due date** in a workspace's settings to keep queues fully hand-ordered
@@ -20,6 +21,8 @@ When an AI agent works on a card, its card activity now shows the work run by ru
 
 ## Improvements
 
+- [Cards] Card history is easier to scan: each change has an icon on the person's avatar, with blockers, completions and failures in colour
+- [Automations] The automations page is easier to scan: each rule reads as When / Then in one list, with duplicate and delete in a ⋯ menu and a simpler editor
 - [SDK] The Kanera SDK and CLI are now licensed under Apache 2.0, so you can build them into any application or pipeline
 - [MCP] Agents choose from fewer, broader tools.
 - [AI agents] Google Antigravity and other MCP hosts that reject dots in tool names can enable every Kanera tool by connecting to `https://mcp.kanera.app/mcp?tool_names=underscore`
