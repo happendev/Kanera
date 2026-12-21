@@ -3,6 +3,7 @@ import { TestBed } from "@angular/core/testing";
 import type { WireBoardMemberUser } from "@kanera/shared/events";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ApiClient } from "../../core/api/api.client";
+import { loadCodeHighlighter } from "../../shared/code-highlight";
 import { DescriptionViewerComponent } from "./description-viewer.component";
 
 describe("DescriptionViewerComponent mentions", () => {
@@ -436,5 +437,92 @@ describe("DescriptionViewerComponent leading reply quote", () => {
     const description = await render(`${longQuote}\n\n${reply}`, false);
     expect(description.el.querySelector(".dv-quote-toggle")).toBeNull();
     expect(description.el.querySelector("blockquote")?.className).toBe("");
+  });
+});
+
+describe("DescriptionViewerComponent code blocks", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  async function render(value: string, changedFrom: string | null = null) {
+    TestBed.configureTestingModule({
+      imports: [DescriptionViewerComponent],
+      providers: [provideZonelessChangeDetection(), { provide: ApiClient, useValue: { post: vi.fn(async () => ({ links: {} })) } }],
+    });
+    const fixture = TestBed.createComponent(DescriptionViewerComponent);
+    fixture.componentRef.setInput("value", value);
+    fixture.componentRef.setInput("changedFrom", changedFrom);
+    fixture.detectChanges();
+    // The grammars are a lazy chunk; wait for it, then for the re-render it triggers.
+    await loadCodeHighlighter();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    return { el: fixture.nativeElement as HTMLElement, fixture };
+  }
+
+  it("highlights a fenced block in its language and gives it a copy button", async () => {
+    const { el } = await render("```ts\nconst answer: number = 42; // done\n```");
+
+    const block = el.querySelector(".k-code-block");
+    expect(block?.querySelector("pre > code.language-ts")?.textContent).toBe("const answer: number = 42; // done\n");
+    expect(block?.querySelector(".hljs-keyword")?.textContent).toBe("const");
+    expect(block?.querySelector(".hljs-number")?.textContent).toBe("42");
+    expect(block?.querySelector(".hljs-comment")?.textContent).toBe("// done");
+    const copy = block?.querySelector("button.k-code-copy");
+    expect(copy?.getAttribute("type")).toBe("button");
+    expect(copy?.getAttribute("aria-label")).toBe("Copy code");
+  });
+
+  it("leaves fences without a known language plain but still copyable", async () => {
+    const { el } = await render("```\nconst a = 1\n```\n\n```nosuchlang\nlet b = <i>2</i>\n```");
+
+    const codes = Array.from(el.querySelectorAll(".k-code-block code"));
+    expect(codes).toHaveLength(2);
+    expect(codes.map((code) => code.childElementCount)).toEqual([0, 0]);
+    expect(codes[1]?.textContent).toBe("let b = <i>2</i>\n");
+    expect(el.querySelectorAll("button.k-code-copy")).toHaveLength(2);
+  });
+
+  it("copies only that block's code without reaching the host, then resets its label", async () => {
+    const writeText = vi.fn(async () => undefined);
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
+    const { el } = await render("Intro\n\n```js\nconsole.log(\"hi\");\n```\n\n```py\nprint(1)\n```");
+    const hostClick = vi.fn();
+    el.addEventListener("click", hostClick);
+    vi.useFakeTimers();
+
+    const copy = el.querySelectorAll<HTMLButtonElement>("button.k-code-copy")[1]!;
+    copy.click();
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(writeText).toHaveBeenCalledWith("print(1)");
+    expect(hostClick).not.toHaveBeenCalled();
+    expect(copy.getAttribute("aria-label")).toBe("Copied");
+    expect(copy.classList.contains("is-copied")).toBe(true);
+    expect(copy.querySelector("i")?.className).toBe("ti ti-copy-check");
+
+    await vi.advanceTimersByTimeAsync(1400);
+    expect(copy.getAttribute("aria-label")).toBe("Copy code");
+    expect(copy.classList.contains("is-copied")).toBe(false);
+  });
+
+  it("does not claim a copy that the clipboard refused", async () => {
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: vi.fn(async () => Promise.reject(new Error("denied"))) } });
+    const { el } = await render("```ts\nx\n```");
+
+    const copy = el.querySelector<HTMLButtonElement>("button.k-code-copy")!;
+    copy.click();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(copy.getAttribute("aria-label")).toBe("Copy code");
+  });
+
+  it("leaves code plain in the change view so its marks survive", async () => {
+    const { el } = await render("```ts\nconst a = 2\n```", "```ts\nconst a = 1\n```");
+
+    expect(el.querySelector(".k-code-block")).toBeNull();
+    expect(el.querySelector(".hljs-keyword")).toBeNull();
   });
 });

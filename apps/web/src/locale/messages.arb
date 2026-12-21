@@ -7858,7 +7858,8 @@
       "src/app/features/onboarding/onboarding.page.html",
       "src/app/features/shared/board-members-menu.popover.ts",
       "src/app/features/workspace-settings/guests/guests.page.html",
-      "src/app/shared/agent-connect-card/agent-connect-card.component.ts"
+      "src/app/shared/agent-connect-card/agent-connect-card.component.ts",
+      "src/app/shared/code-highlight.ts"
     ]
   },
   "5946907078796323107": "Pending invites",
@@ -30413,6 +30414,13 @@
     "description": "Board tile tooltip on the \"+N\" member overflow",
     "x-files": [
       "src/app/shared/board-tile-summary.component.ts"
+    ]
+  },
+  "600600794960032570": "Copy code",
+  "@600600794960032570": {
+    "description": "Button on a code block - copies the code",
+    "x-files": [
+      "src/app/shared/code-highlight.ts"
     ]
   },
   "5786363460327756403": "Rose",

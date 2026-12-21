@@ -4370,6 +4370,7 @@
     "8886723139090848520": "{count, plural, =0 {Ingen åpne kort} one {# åpent} other {# åpne}}",
     "6084766080270264075": "Oppdatert {$time}",
     "6737089387506614204": "{count, plural, one {# medlem til} other {# medlemmer til}}",
+    "600600794960032570": "Kopier kode",
     "5786363460327756403": "Rosa",
     "4046446611860328467": "Rød",
     "8598918991528773310": "Oransje",

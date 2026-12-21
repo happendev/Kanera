@@ -4370,6 +4370,7 @@
     "8886723139090848520": "{count, plural, =0 {Aucune carte ouverte} one {# ouverte} other {# ouvertes}}",
     "6084766080270264075": "Mis à jour {$time}",
     "6737089387506614204": "{count, plural, one {# autre membre} other {# autres membres}}",
+    "600600794960032570": "Copier le code",
     "5786363460327756403": "Rose",
     "4046446611860328467": "Rouge",
     "8598918991528773310": "Orange",

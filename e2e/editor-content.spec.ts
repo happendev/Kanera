@@ -1,4 +1,4 @@
-import { json, execE2eSql } from "./support/helpers";
+import { createCardApi, json, execE2eSql } from "./support/helpers";
 import type { Locator } from "@playwright/test";
 import { expect, test } from "./support/fixtures";
 import { expectBoardLoaded, openCard, openBoard } from "./support/ui";
@@ -271,6 +271,49 @@ test("mermaid fences render as diagrams in full viewers and stay code in comment
 
   await page.goto(`/w/${testWorkspace.id}/notes?noteId=${note.id}`);
   await expect(page.locator("k-note-editor .dv-mermaid svg")).toContainText("Approved?");
+});
+
+test("typed code fences are highlighted and copyable while editing and after saving", async ({ page, apiAs, signIn, testWorkspace, uniqueName }) => {
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+  const api = await apiAs("amelia");
+  const title = uniqueName("E2E code card");
+  const card = await createCardApi(api, testWorkspace.boardId, testWorkspace.lists.get("Backlog")!, title);
+  await signIn(page, "amelia", `/b/${testWorkspace.boardId}`);
+  await expectBoardLoaded(page, testWorkspace.boardName);
+  const detail = await openCard(page, title);
+
+  await detail.locator(".description-viewer-wrap").click();
+  const editor = detail.locator("k-description-editor");
+  const document = editor.locator(".tiptap");
+  await document.click();
+  // The fence becomes a block at the third backtick; Enter after "ts" makes it the block's language.
+  await page.keyboard.type("```");
+  await page.keyboard.type("ts");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("const answer: number = 42;");
+
+  const editing = document.locator(".k-code-block");
+  await expect(editing.locator("code.language-ts")).toHaveText("const answer: number = 42;");
+  await expect(editing.locator(".hljs-keyword").first()).toHaveText("const");
+  await expect(editing.locator(".hljs-number")).toHaveText("42");
+  await expect(editing.getByRole("button", { name: "Copy code" })).toHaveCount(1);
+  await editor.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(editor).toHaveCount(0);
+
+  // Highlighting is display only: the stored Markdown is the plain fence.
+  const saved = await json<{ card: { description: string } }>(await api.get(`/api/cards/${card.id}/detail`));
+  expect(saved.card.description).toBe("```ts\nconst answer: number = 42;\n```");
+
+  const viewer = detail.locator(".description-viewer-wrap .k-code-block");
+  await expect(viewer.locator(".hljs-keyword").first()).toHaveText("const");
+  await expect(viewer.locator(".hljs-number")).toHaveText("42");
+  const copy = viewer.getByRole("button", { name: "Copy code" });
+  await viewer.hover();
+  await copy.click();
+  await expect(viewer.getByRole("button", { name: "Copied" })).toHaveCount(1);
+  await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe("const answer: number = 42;");
+  // Copying does not open the description editor that a click on the viewer otherwise opens.
+  await expect(editor).toHaveCount(0);
 });
 
 test("content submitted directly through the API cannot inject app chrome, active controls or scripts", async ({ page, apiAs, signIn, testWorkspace, uniqueName }) => {
