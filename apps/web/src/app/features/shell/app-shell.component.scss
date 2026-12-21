@@ -923,11 +923,11 @@ k-support-session-banner {
     color: var(--nav-text-strong);
 
     // The directive enables one pulse every 30 seconds, only while visible and motion is allowed.
-    .utility-badge.is-pulsing {
+    .utility-badge.is-pulsing::after {
       animation: utility-badge-breathe 4s ease-in-out 1;
     }
 
-    &:hover .utility-badge {
+    &:hover .utility-badge::after {
       animation-play-state: paused;
     }
   }
@@ -969,6 +969,20 @@ k-support-session-banner {
     background: var(--accent);
     box-shadow: 0 0 0 2px var(--surface);
     color: var(--accent-fg);
+  }
+
+  // The unread pulse's accent halo, painted once outside the 2px surface ring. Only its opacity and
+  // scale animate, which the compositor runs off the main thread. Animating box-shadow itself
+  // repainted the page on every frame of each 4s pulse, which on a 500-card board was most of an
+  // idle tab's CPU.
+  &::after {
+    content: "";
+    position: absolute;
+    inset: -2px;
+    border-radius: inherit;
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 35%, transparent);
+    opacity: 0;
+    pointer-events: none;
   }
 
   // Up next changed by someone else but now empty: nothing to count, still news.
@@ -1867,14 +1881,15 @@ k-support-session-banner {
   }
 }
 
-// The accent halo grows outside the badge's 2px surface ring, which holds throughout.
+// The accent halo (.utility-badge::after) swells and fades outside the badge's 2px surface ring,
+// which holds throughout. Opacity and transform only, so it stays on the compositor.
 @keyframes utility-badge-breathe {
-  0%, 100% { box-shadow: 0 0 0 2px var(--surface), 0 0 0 2px color-mix(in srgb, var(--accent) 0%, transparent); }
-  45% { box-shadow: 0 0 0 2px var(--surface), 0 0 0 5px color-mix(in srgb, var(--accent) 35%, transparent); }
+  0%, 100% { opacity: 0; transform: scale(0.85); }
+  45% { opacity: 1; transform: scale(1); }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .utility-btn.is-alert .utility-badge.is-pulsing {
+  .utility-btn.is-alert .utility-badge.is-pulsing::after {
     animation: none;
   }
 }

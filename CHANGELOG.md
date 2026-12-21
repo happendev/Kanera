@@ -33,6 +33,7 @@ All notable changes to Kanera are documented here.
 
 ### Fixed
 
+- **Lighter idle tabs:** the unread-notification pulse no longer redraws the whole page, so a large board left open uses far less CPU.
 - **Edit a sub-checklist item by clicking it:** clicking its text edits it in place, and Escape while renaming no longer closes the item or card.
 - **A checklist built in one go shows as one activity row:** sub-checklists no longer add their own "added checklist" rows, and a sub-checklist added on its own reads "added sub-checklist … on …".
 - **Swiping back from a checklist item returns to its card** on phones, instead of closing the card too.
