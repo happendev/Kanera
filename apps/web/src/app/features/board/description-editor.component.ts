@@ -38,6 +38,8 @@ import { AnchoredPanelDirective } from "../../shared/anchored-panel.directive";
 import { AvatarComponent } from "../../shared/avatar.component";
 import { hasMarkdownContent, stripEmptyTaskItems } from "@kanera/shared/markdown-content";
 import { TooltipDirective } from "../../shared/tooltip.directive";
+import { CODE_BLOCK_STYLES, loadCodeHighlighter, loadedCodeHighlighter } from "../../shared/code-highlight";
+import { HighlightedCodeBlock, refreshCodeHighlighting } from "./description-editor-code-block";
 import { DescriptionEditorToolbarComponent } from "./description-editor-toolbar.component";
 import { DESCRIPTION_EDITOR_ACCEPT, DescriptionEditorUploader, type AttachmentTarget } from "./description-editor-uploader.service";
 import { clipboardAttachmentFiles, hasDraggedFiles } from "../../shared/attachments/file-transfer";
@@ -612,7 +614,7 @@ function isMarkdownTableWrapperFalsePositive(error: Error): boolean {
       }
     </div>
   `,
-  styles: `
+  styles: [CODE_BLOCK_STYLES, `
     :host { display: block; }
 
     .de-shell {
@@ -748,8 +750,15 @@ function isMarkdownTableWrapperFalsePositive(error: Error): boolean {
       border-radius: var(--radius-sm, 4px);
       padding: 10px 12px;
       overflow-x: auto;
-      margin: 0 0 10px;
+      /* Spacing sits on the .k-code-block wrapper (code-highlight.ts). */
+      margin: 0;
       color: var(--text);
+    }
+    /* Keep the last characters reachable beside the always-visible touch copy button. */
+    @media (hover: none), (pointer: coarse), (any-pointer: coarse) {
+      .de-host .ProseMirror .k-code-block > pre {
+        padding-right: 46px;
+      }
     }
     .de-host .ProseMirror pre code {
       background: transparent;
@@ -1171,7 +1180,7 @@ function isMarkdownTableWrapperFalsePositive(error: Error): boolean {
     }
 
     .de-compact-spacer { flex: 1; }
-  `,
+  `],
 })
 export class DescriptionEditorComponent implements AfterViewInit, OnDestroy {
   protected readonly uploader = inject(DescriptionEditorUploader);
@@ -1282,7 +1291,7 @@ export class DescriptionEditorComponent implements AfterViewInit, OnDestroy {
         MarkdownStarterKit.configure({
           paragraph: false,
           horizontalRule: false,
-          codeBlock: { enableTabIndentation: true, tabSize: CODE_BLOCK_TAB_SIZE },
+          codeBlock: false,
           link: {
             openOnClick: false,
             autolink: true,
@@ -1291,6 +1300,7 @@ export class DescriptionEditorComponent implements AfterViewInit, OnDestroy {
           },
         }),
         MarkdownParagraph,
+        HighlightedCodeBlock.configure({ enableTabIndentation: true, tabSize: CODE_BLOCK_TAB_SIZE }),
         Image.configure({ inline: false, allowBase64: false }),
         MarkdownHorizontalRule,
         MarkdownTable.configure({ resizable: false }),
@@ -1362,6 +1372,14 @@ export class DescriptionEditorComponent implements AfterViewInit, OnDestroy {
     shell.addEventListener("drop", this.handleDrop, { capture: true });
     window.addEventListener("resize", this.handleViewportChange);
     window.addEventListener("scroll", this.handleViewportChange, true);
+
+    // The editor opens without waiting for the grammar chunk; highlight existing code once it lands.
+    if (!loadedCodeHighlighter()) {
+      void loadCodeHighlighter().then(
+        () => this.editor && refreshCodeHighlighting(this.editor),
+        () => undefined,
+      );
+    }
 
     // Tiptap's create callback runs after the editor is editable. Set the initial selection now
     // so a delayed autofocus cannot overwrite an early selection made by the user.

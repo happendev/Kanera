@@ -6,6 +6,7 @@ import type { WireBoardMemberUser, WireCardChecklist, WireCardChecklistItem, Wir
 import { describe, expect, it, vi } from "vitest";
 import { ApiError } from "../../core/api/api.client";
 import { STORAGE_KEYS } from "../../core/browser/browser-contracts";
+import { KeyboardShortcutsService } from "../../core/keyboard/keyboard-shortcuts.service";
 import { UnsavedWorkService } from "../../core/browser/unsaved-work.service";
 import { ConfirmService } from "../../shared/confirm.service";
 import { ToastService } from "../../shared/toast.service";
@@ -317,6 +318,30 @@ describe("CardDetailComponent realtime regressions", () => {
       "That board is read-only.",
       "That board is read-only.",
     ]);
+  });
+
+  it("registers next/previous list keys that move through the picker's path and stand down without edit access", async () => {
+    const { canEditLive } = mocks();
+    await useEmptyTemplate();
+    const fixture = createComponentFixture(CardDetailComponent);
+    fixture.componentRef.setInput("card", createCard());
+    fixture.componentRef.setInput("boardId", "board-1");
+    fixture.componentRef.setInput("customFields", []);
+    fixture.componentRef.setInput("customFieldValues", []);
+    fixture.componentRef.setInput("cardLabels", []);
+    fixture.componentRef.setInput("cardLabelIds", []);
+    fixture.componentRef.setInput("members", []);
+    fixture.detectChanges();
+    const move = vi.spyOn(fixture.componentInstance.metadataService, "moveToAdjacentList").mockImplementation(() => undefined);
+    const binding = (keys: string) => TestBed.inject(KeyboardShortcutsService).bindings().find((entry) => entry.keys === keys)!;
+
+    binding(">").run();
+    binding("<").run();
+    expect(move.mock.calls).toEqual([[1], [-1]]);
+    expect(binding(">").when?.()).toBe(true);
+    canEditLive.set(false);
+    expect(binding(">").when?.()).toBe(false);
+    expect(binding("<").when?.()).toBe(false);
   });
 
   it("lets only workspace admins create a label from the picker, then applies it to the card", async () => {

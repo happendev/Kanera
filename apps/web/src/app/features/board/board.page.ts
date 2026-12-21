@@ -8,7 +8,7 @@ import { FitLabelsDirective } from "../../shared/fit-labels.directive";
 import { Router } from "@angular/router";
 import { cardPath } from "@kanera/shared/card-links";
 import type { CompactCardCustomFieldValue, CompactCardSummary, ServerToClientEvents, WireAgentRun, WireBoardMemberUser, WireCard, WireCardSummary, WireChecklistTemplate, WireSeparator } from "@kanera/shared/events";
-import { expandCardCustomFieldValue, expandCardSummary, SERVER_EVENTS } from "@kanera/shared/events";
+import { expandCardCustomFieldValue, expandCardSummary, inProgressClockOf, SERVER_EVENTS } from "@kanera/shared/events";
 import type { ReportedInProgressClock } from "./time-in-progress.util";
 import type { BoardExportArchive, DependencyGraphCard, DependencyGraphEdge, DependencyGraphResponse, WorkDoneEventType } from "@kanera/shared/dto";
 import type { Board, BoardRole, BoardSeparator, Card, CardCustomFieldValue, CardLabel, CustomField, List } from "@kanera/shared/schema";
@@ -48,6 +48,7 @@ import { BoardState, type BoardLaneItem, type LaneAnchor } from "./board-state";
 import { BoardMenuCoordinator } from "./board-menu-coordinator.service";
 import { isCardInactive } from "@kanera/shared/card-timing";
 import { BulkCardActionsMenuPopover } from "./bulk-card-actions-menu.popover";
+import { cardIdBatchesByBoard } from "./bulk-card-batches.util";
 import { BulkCustomFieldsDialogComponent } from "./bulk-custom-fields.dialog";
 import { BoardCalendarViewComponent } from "./calendar-view/board-calendar-view.component";
 import { BoardTimelineViewComponent, type TimelineScheduleScope } from "./timeline-view/board-timeline-view.component";
@@ -1224,6 +1225,10 @@ export class BoardPage implements OnDestroy {
       ...views.map(([key, mode, label]) => ({ keys: key, label, when: () => ready() && this.viewAvailable(mode), run: () => this.setView(mode) })),
       { keys: "w", label: $localize`:Keyboard shortcut:Board watchers`, when: ready, run: () => this.toggleBoardWatcherPopover() },
       { keys: "shift+d", label: $localize`:Keyboard shortcut:Toggle compact cards`, when: () => ready() && this.effectiveView() === "board", run: () => this.toggleCompactCards() },
+      // Same keys as the open card's list step (card-detail.component.ts). They stand down while a card
+      // dialog is open, so there the card's own binding wins; here they act on the bulk selection.
+      { keys: ">", label: $localize`:Keyboard shortcut description:Move selected cards to the next list`, when: () => this.canStepSelection(), run: () => void this.moveSelectionToAdjacentList(1) },
+      { keys: "<", label: $localize`:Keyboard shortcut description:Move selected cards to the previous list`, when: () => this.canStepSelection(), run: () => void this.moveSelectionToAdjacentList(-1) },
     ], this.destroyRef);
     document.addEventListener("click", this.handleDocumentClick);
     document.addEventListener("keydown", this.handleDocumentKeydown);
@@ -2481,6 +2486,54 @@ export class BoardPage implements OnDestroy {
     if (this.bulkSelectedCount() === 0) return;
     this.closeBulkMenu();
     this.bulkCustomFieldsOpen.set(true);
+  }
+
+  /** Set while a keyboard list step is in flight, so a held key can't stack overlapping moves. */
+  private selectionStepInFlight = false;
+
+  private canStepSelection(): boolean {
+    // canEdit is false until the board and its socket are up, so it also covers the skeleton. No
+    // selection check here: the shortcuts sheet lists only bindings whose guard passes, and these
+    // belong on it whenever the Board view is editable. With nothing selected a press does nothing.
+    return this.state.canEdit() && this.effectiveView() === "board";
+  }
+
+  /**
+   * Keyboard `>` / `<` on the Board view: every selected card steps one list along from its own list,
+   * in the order the board renders its columns (`visibleLists`). Cards already at that end stay put.
+   * It is the bulk menu's move (same endpoint, so the same access check, activity and realtime
+   * events), one request per target list. The selection is kept so repeated presses keep stepping.
+   */
+  async moveSelectionToAdjacentList(step: 1 | -1): Promise<void> {
+    if (this.selectionStepInFlight) return;
+    const lists = this.state.visibleLists();
+    const listIndex = new Map(lists.map((list, index) => [list.id, index]));
+    const byTarget = new Map<string, AnyCard[]>();
+    for (const card of this.bulkSelectedCards()) {
+      const index = listIndex.get(card.listId);
+      // Stryker disable next-line ConditionalExpression: lists[undefined + step] is lists[NaN], also undefined
+      const target = index === undefined ? undefined : lists[index + step];
+      if (!target) continue;
+      byTarget.set(target.id, [...(byTarget.get(target.id) ?? []), card]);
+    }
+    // Stryker disable next-line ConditionalExpression: an empty map loops nothing; the early return only skips the flag
+    if (byTarget.size === 0) return;
+    this.selectionStepInFlight = true;
+    try {
+      for (const [listId, cards] of byTarget) {
+        // Board order, so the cards keep their relative order in the list they land in.
+        const ordered = [...cards].sort((a, b) => Number(a.position) - Number(b.position));
+        for (const [boardId, cardIds] of cardIdBatchesByBoard(ordered.map((card) => card.id), ordered, this.boardId())) {
+          const result = await this.api.post<{ cards: WireCard[] }>(`/boards/${boardId}/cards/bulk/move`, { cardIds, listId });
+          // Stryker disable next-line all: the endpoint always returns cards; the fallback matches the bulk menu
+          for (const card of result.cards ?? []) this.state.moveCard(card.id, card.listId, card.position, inProgressClockOf(card));
+        }
+      }
+    } catch {
+      this.toasts.error($localize`Couldn't update all selected cards. Refresh to see the current state.`);
+    } finally {
+      this.selectionStepInFlight = false;
+    }
   }
 
   clearBulkSelection() {

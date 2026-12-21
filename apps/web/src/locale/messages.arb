@@ -7858,7 +7858,8 @@
       "src/app/features/onboarding/onboarding.page.html",
       "src/app/features/shared/board-members-menu.popover.ts",
       "src/app/features/workspace-settings/guests/guests.page.html",
-      "src/app/shared/agent-connect-card/agent-connect-card.component.ts"
+      "src/app/shared/agent-connect-card/agent-connect-card.component.ts",
+      "src/app/shared/code-highlight.ts"
     ]
   },
   "5946907078796323107": "Pending invites",
@@ -10410,6 +10411,20 @@
       "src/app/features/board/board.page.ts"
     ]
   },
+  "4751749554116628346": "Move selected cards to the next list",
+  "@4751749554116628346": {
+    "description": "Keyboard shortcut description",
+    "x-files": [
+      "src/app/features/board/board.page.ts"
+    ]
+  },
+  "5407216487040921231": "Move selected cards to the previous list",
+  "@5407216487040921231": {
+    "description": "Keyboard shortcut description",
+    "x-files": [
+      "src/app/features/board/board.page.ts"
+    ]
+  },
   "2174284193609483488": "Preparing export…",
   "@2174284193609483488": {
     "x-files": [
@@ -10432,6 +10447,13 @@
       "src/app/features/board/board.page.ts",
       "src/app/features/board/table-view/table-export.service.ts",
       "src/app/features/completed-cards/completed-cards-panel.component.ts"
+    ]
+  },
+  "1607837845924070671": "Couldn't update all selected cards. Refresh to see the current state.",
+  "@1607837845924070671": {
+    "x-files": [
+      "src/app/features/board/board.page.ts",
+      "src/app/features/board/bulk-card-actions-menu.popover.ts"
     ]
   },
   "382903404265535081": "Couldn't move the card. Try again.",
@@ -10663,12 +10685,6 @@
   },
   "4742038089517866413": "Updating cards…",
   "@4742038089517866413": {
-    "x-files": [
-      "src/app/features/board/bulk-card-actions-menu.popover.ts"
-    ]
-  },
-  "1607837845924070671": "Couldn't update all selected cards. Refresh to see the current state.",
-  "@1607837845924070671": {
     "x-files": [
       "src/app/features/board/bulk-card-actions-menu.popover.ts"
     ]
@@ -13532,6 +13548,20 @@
   },
   "7528441140724145783": "Edit labels",
   "@7528441140724145783": {
+    "description": "Keyboard shortcut description",
+    "x-files": [
+      "src/app/features/board/card-detail.component.ts"
+    ]
+  },
+  "5917211254699849566": "Move to next list",
+  "@5917211254699849566": {
+    "description": "Keyboard shortcut description",
+    "x-files": [
+      "src/app/features/board/card-detail.component.ts"
+    ]
+  },
+  "422573120866000176": "Move to previous list",
+  "@422573120866000176": {
     "description": "Keyboard shortcut description",
     "x-files": [
       "src/app/features/board/card-detail.component.ts"
@@ -30413,6 +30443,13 @@
     "description": "Board tile tooltip on the \"+N\" member overflow",
     "x-files": [
       "src/app/shared/board-tile-summary.component.ts"
+    ]
+  },
+  "600600794960032570": "Copy code",
+  "@600600794960032570": {
+    "description": "Button on a code block - copies the code",
+    "x-files": [
+      "src/app/shared/code-highlight.ts"
     ]
   },
   "5786363460327756403": "Rose",

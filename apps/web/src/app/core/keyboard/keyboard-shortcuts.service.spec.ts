@@ -61,4 +61,21 @@ describe("KeyboardShortcutsService", () => {
     press("z", mod);
     expect(undo).toHaveBeenCalledOnce();
   });
+
+  // The card's next/previous-list keys. Layouts report Shift+. as ">" (US) or as "." with Shift
+  // set; both must move the card, and neither may fall through to the bare "." scratchpad key.
+  it("matches \">\" as typed or as an unshifted Shift+. report, without firing bare \".\"", () => {
+    const scratchpad = vi.fn();
+    const next = vi.fn();
+    service.register({ keys: ".", label: "Scratchpad", group: "Global", run: scratchpad });
+    service.register({ keys: ">", label: "Next list", group: "Card", run: next });
+    press(">", { shiftKey: true });
+    press(".", { shiftKey: true });
+    press(">");
+    expect(next).toHaveBeenCalledTimes(3);
+    expect(scratchpad).not.toHaveBeenCalled();
+    press(".");
+    expect(scratchpad).toHaveBeenCalledOnce();
+    expect(press(">", { altKey: true }).defaultPrevented).toBe(false);
+  });
 });
