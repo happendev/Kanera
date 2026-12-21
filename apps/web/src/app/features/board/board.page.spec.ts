@@ -2,11 +2,12 @@ import { provideZonelessChangeDetection, signal } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
 import { ToastService } from "../../shared/toast.service";
 import { Router } from "@angular/router";
-import type { WireBoardMemberUser, WireCardSummary } from "@kanera/shared/events";
+import type { WireBoardMemberUser, WireCard, WireCardSummary } from "@kanera/shared/events";
 import type { Board, List } from "@kanera/shared/schema";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { AnalyticsService } from "../../core/analytics/analytics.service";
 import { ApiClient, ApiError } from "../../core/api/api.client";
+import { KeyboardShortcutsService } from "../../core/keyboard/keyboard-shortcuts.service";
 import { AuthService } from "../../core/auth/auth.service";
 import { NotificationsService } from "../../core/notifications/notifications.service";
 import { OfflineCacheService } from "../../core/offline/offline-cache.service";
@@ -366,6 +367,134 @@ describe("BoardPage", () => {
     expect(state.cardById("card-2")?.listId).toBe("list-2");
     expect(state.cardById("card-3")?.listId).toBe("list-4");
     expect(api.post).toHaveBeenCalledTimes(2);
+  });
+
+  it("steps each selected card one list along from its own list with the list keys", async () => {
+    const fixture = createInitializedBoardPage();
+    const component = fixture.componentInstance;
+    const state = boardState(component);
+    await vi.waitFor(() => expect(state.canEdit()).toBe(true));
+    api.post.mockClear();
+    state.lists.set([
+      list({ id: "list-1", position: "1000" }),
+      list({ id: "list-2", position: "2000" }),
+      list({ id: "list-3", position: "3000" }),
+    ]);
+    state.cards.set([
+      card({ id: "card-1", listId: "list-1", position: "2000" }),
+      card({ id: "card-2", listId: "list-1", position: "1000" }),
+      card({ id: "card-3", listId: "list-2", position: "1000" }),
+      card({ id: "card-4", listId: "list-3", position: "1000" }),
+      card({ id: "card-5", listId: "list-2", position: "5000" }),
+    ]);
+    component.bulkSelectedCardIds.set(new Set(["card-1", "card-2", "card-3", "card-4"]));
+    api.post.mockImplementation((_path: string, body: { cardIds: string[]; listId: string }) =>
+      Promise.resolve({ cards: body.cardIds.map((id, index) => ({ ...card({ id, listId: body.listId }), position: String(9000 + index) })) }));
+
+    await component.moveSelectionToAdjacentList(1);
+
+    // One move per target list, each in board order; card-4 is already in the last list.
+    expect(api.post.mock.calls).toEqual([
+      ["/boards/board-1/cards/bulk/move", { cardIds: ["card-2", "card-1"], listId: "list-2" }],
+      ["/boards/board-1/cards/bulk/move", { cardIds: ["card-3"], listId: "list-3" }],
+    ]);
+    expect(["card-1", "card-2", "card-3", "card-4", "card-5"].map((id) => state.cardById(id)?.listId))
+      .toEqual(["list-2", "list-2", "list-3", "list-3", "list-2"]);
+    // The selection stays for the next press.
+    expect(component.bulkSelectedCount()).toBe(4);
+
+    api.post.mockClear();
+    component.bulkSelectedCardIds.set(new Set(["card-4"]));
+    state.cards.update((cards) => cards.map((c) => c.id === "card-4" ? { ...c, listId: "list-1" } : c));
+    await component.moveSelectionToAdjacentList(-1);
+    expect(api.post).not.toHaveBeenCalled();
+  });
+
+  it("binds > and < to the selection step on the Board view with edit access", async () => {
+    const fixture = createInitializedBoardPage();
+    const component = fixture.componentInstance;
+    const state = boardState(component);
+    await vi.waitFor(() => expect(state.canEdit()).toBe(true));
+    const step = vi.spyOn(component, "moveSelectionToAdjacentList").mockResolvedValue(undefined);
+    const binding = (keys: string) => TestBed.inject(KeyboardShortcutsService).bindings().find((entry) => entry.keys === keys)!;
+
+    expect(binding(">").label).toBe("Move selected cards to the next list");
+    expect(binding("<").label).toBe("Move selected cards to the previous list");
+    // Listed on an editable Board view even before anything is selected.
+    expect(binding(">").when?.()).toBe(true);
+    expect(binding("<").when?.()).toBe(true);
+    component.bulkSelectedCardIds.set(new Set(["card-1"]));
+    binding(">").run();
+    binding("<").run();
+    expect(step.mock.calls).toEqual([[1], [-1]]);
+    component.setView("table");
+    component.bulkSelectedCardIds.set(new Set(["card-1"]));
+    expect(binding(">").when?.()).toBe(false);
+    component.setView("board");
+    component.bulkSelectedCardIds.set(new Set(["card-1"]));
+    expect(binding(">").when?.()).toBe(true);
+    state.viewerRole.set("observer");
+    expect(binding(">").when?.()).toBe(false);
+  });
+
+  it("ignores list-key presses while a step is still saving, then accepts the next one", async () => {
+    const fixture = createInitializedBoardPage();
+    const component = fixture.componentInstance;
+    const state = boardState(component);
+    await vi.waitFor(() => expect(state.canEdit()).toBe(true));
+    api.post.mockClear();
+    state.lists.set([list({ id: "list-1", position: "1000" }), list({ id: "list-2", position: "2000" }), list({ id: "list-3", position: "3000" })]);
+    state.cards.set([card({ id: "card-1", listId: "list-1" })]);
+    component.bulkSelectedCardIds.set(new Set(["card-1"]));
+    const pending = deferred<{ cards: WireCard[] }>();
+    api.post.mockReturnValueOnce(pending.promise);
+
+    const first = component.moveSelectionToAdjacentList(1);
+    await component.moveSelectionToAdjacentList(1);
+    expect(api.post).toHaveBeenCalledTimes(1);
+    pending.resolve({ cards: [{ ...card({ id: "card-1", listId: "list-2" }), position: "1000" } as unknown as WireCard] });
+    await first;
+    expect(state.cardById("card-1")?.listId).toBe("list-2");
+
+    api.post.mockResolvedValueOnce({ cards: [] });
+    await component.moveSelectionToAdjacentList(1);
+    expect(api.post).toHaveBeenCalledTimes(2);
+    expect(api.post).toHaveBeenLastCalledWith("/boards/board-1/cards/bulk/move", { cardIds: ["card-1"], listId: "list-3" });
+  });
+
+  it("allows another list-key step after a failed one", async () => {
+    const fixture = createInitializedBoardPage();
+    const component = fixture.componentInstance;
+    const state = boardState(component);
+    await vi.waitFor(() => expect(state.canEdit()).toBe(true));
+    api.post.mockClear();
+    state.lists.set([list({ id: "list-1", position: "1000" }), list({ id: "list-2", position: "2000" })]);
+    state.cards.set([card({ id: "card-1", listId: "list-1" })]);
+    component.bulkSelectedCardIds.set(new Set(["card-1"]));
+    api.post.mockRejectedValueOnce(new Error("offline")).mockResolvedValueOnce({ cards: [] });
+
+    await component.moveSelectionToAdjacentList(1);
+    await component.moveSelectionToAdjacentList(1);
+    expect(api.post).toHaveBeenCalledTimes(2);
+  });
+
+  it("reports a failed list-key step and keeps the selection", async () => {
+    const fixture = createInitializedBoardPage();
+    const component = fixture.componentInstance;
+    const state = boardState(component);
+    await vi.waitFor(() => expect(state.canEdit()).toBe(true));
+    api.post.mockClear();
+    state.lists.set([list({ id: "list-1", position: "1000" }), list({ id: "list-2", position: "2000" })]);
+    state.cards.set([card({ id: "card-1", listId: "list-2" })]);
+    component.bulkSelectedCardIds.set(new Set(["card-1"]));
+    const toastError = vi.spyOn(TestBed.inject(ToastService), "error");
+    api.post.mockRejectedValueOnce(new Error("offline"));
+
+    await component.moveSelectionToAdjacentList(-1);
+
+    expect(toastError).toHaveBeenCalledWith("Couldn't update all selected cards. Refresh to see the current state.");
+    expect(state.cardById("card-1")?.listId).toBe("list-2");
+    expect(component.bulkSelectedCount()).toBe(1);
   });
 
   // Mobile drop-target settling moved with the rest of the card-drag plumbing into k-board; it is

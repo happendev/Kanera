@@ -412,6 +412,12 @@ export class CardDetailComponent {
       // "s" is taken by watch, so the planned start sits on the shifted due-date key.
       { keys: "shift+d", label: $localize`:Keyboard shortcut description:Set start date`, when: () => editable() && this.metadataService.timelineEnabled(), run: () => this.metadataService.startDatePickerOpen.update((v) => !v) },
       { keys: "m", label: $localize`:Keyboard shortcut description:Move to list`, when: editable, run: () => this.metadataService.openMoveToListFromKeyboard() },
+      // ">" and "<" read as right/left and are typed the same way on every layout that has them, so
+      // they match `event.key` directly; the registry also accepts US Shift+. / Shift+, reported
+      // unshifted. Mod+[ / Mod+] (Back/Forward in Mac browsers) and Alt+arrows (Back/Forward on
+      // Windows and Linux, word jumps in text) are avoided, and bare "[" already toggles the sidebar.
+      { keys: ">", label: $localize`:Keyboard shortcut description:Move to next list`, when: editable, run: () => this.metadataService.moveToAdjacentList(1) },
+      { keys: "<", label: $localize`:Keyboard shortcut description:Move to previous list`, when: editable, run: () => this.metadataService.moveToAdjacentList(-1) },
       { keys: "mod+enter", label: $localize`:Keyboard shortcut description:Mark complete or incomplete`, when: editable, run: () => void this.metadataService.toggleCompletion() },
       { keys: "s", label: $localize`:Keyboard shortcut description:Watch or unwatch card`, run: () => void this.toggleCardWatch() },
       { keys: "mod+shift+c", label: $localize`:Keyboard shortcut description:Copy card link`, run: () => void this.metadataService.copyCardLink() },

@@ -16,7 +16,9 @@ All notable changes to Kanera are documented here.
 - **Turn a checklist item into a card:** **Convert to card** in a checklist item's menu makes it a card below the one it came from, with its notes, assignee, due date and sub-checklists.
 - **Kanera's MCP tools in Google Antigravity:** hosts that reject dots in tool names can enable every tool by connecting to `https://mcp.kanera.app/mcp?tool_names=underscore`.
 - **Agent notification sounds:** mentions and assignments from AI agents now play their own sound (Signal, Relay or Circuit), so you can tell agent work from people's by ear. Change or mute it under **Agent sound** in notification settings.
+- **Highlighted code blocks:** code in descriptions, comments and notes is coloured by language (write it after the ``` fence) and has a **Copy code** button.
 - **Preview checklist item notes on hover:** rest the pointer on an item with notes to see them without opening it.
+- **Move cards to the next or previous list from the keyboard:** press **>** or **<** in an open card, or on a board with cards selected.
 
 ### Changed
 
@@ -33,6 +35,7 @@ All notable changes to Kanera are documented here.
 
 ### Fixed
 
+- **Lighter idle tabs:** the unread-notification pulse no longer redraws the whole page, so a large board left open uses far less CPU.
 - **Edit a sub-checklist item by clicking it:** clicking its text edits it in place, and Escape while renaming no longer closes the item or card.
 - **A checklist built in one go shows as one activity row:** sub-checklists no longer add their own "added checklist" rows, and a sub-checklist added on its own reads "added sub-checklist … on …".
 - **Swiping back from a checklist item returns to its card** on phones, instead of closing the card too.

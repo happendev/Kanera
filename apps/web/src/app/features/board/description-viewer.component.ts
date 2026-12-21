@@ -23,6 +23,7 @@ import { ApiClient, ApiError } from "../../core/api/api.client";
 import { MediaDownloadService } from "../../core/media/media-download.service";
 import { isSignedMediaUrlExpired, visibleSignedMediaUrl } from "../../core/media/signed-media-url";
 import { attachmentIconClass } from "../../shared/attachment-icons";
+import { CODE_BLOCK_STYLES, copyCodeBlock, createCodeCopyButton, highlightCodeElement, loadCodeHighlighter, loadedCodeHighlighter } from "../../shared/code-highlight";
 import { attachmentPreviewType, type AttachmentPreviewType } from "../../shared/attachment-preview";
 import { avatarFallbackColorStyle, avatarFallbackUri, documentThemeIsDark } from "../../shared/avatar.component";
 import { stripEmptyTaskItems, trimBlankMarkdown } from "@kanera/shared/markdown-content";
@@ -229,7 +230,7 @@ function normalizePlainText(value: string): string {
       </div>
     }
   `,
-  styles: `
+  styles: [CODE_BLOCK_STYLES, `
     :host { display: block; }
 
     .dv-shell {
@@ -243,7 +244,7 @@ function normalizePlainText(value: string): string {
     }
 
     /* Media-first content sits below copy instead of narrowing the entire block beside it. */
-    .dv-has-copy .dv-body > :is(table, pre, figure) {
+    .dv-has-copy .dv-body > :is(table, pre, figure, .k-code-block) {
       clear: right;
     }
 
@@ -609,6 +610,16 @@ function normalizePlainText(value: string): string {
       color: var(--text);
     }
 
+    .dv-body .k-code-block > pre {
+      margin: 0;
+    }
+    /* Keep the last characters reachable beside the always-visible touch copy button. */
+    @media (hover: none), (pointer: coarse), (any-pointer: coarse) {
+      .dv-body .k-code-block > pre {
+        padding-right: 46px;
+      }
+    }
+
     .dv-body pre code {
       background: transparent;
       border: none;
@@ -855,7 +866,7 @@ function normalizePlainText(value: string): string {
       outline-offset: 2px;
       border-radius: 3px;
     }
-  `,
+  `],
 })
 export class DescriptionViewerComponent {
   private readonly sanitizer = inject(DomSanitizer);
@@ -949,6 +960,8 @@ export class DescriptionViewerComponent {
    */
   private readonly diagramZoom = new Map<number, number>();
   private diagramPan: { frame: HTMLElement; pointerId: number; x: number; y: number; left: number; top: number; moved: boolean } | null = null;
+  /** Grammars for code blocks, loaded the first time a body with a code block renders. */
+  private readonly codeHighlighter = signal(loadedCodeHighlighter());
   /** Set when a drag-pan ends so the click that follows it doesn't reach the host (which opens the editor). */
   private swallowNextClick = false;
 
@@ -985,11 +998,14 @@ export class DescriptionViewerComponent {
     const hasAnchors = base.includes("<a");
     const hasMedia = base.includes("/api/media/");
     const hasDiagrams = sources.length > 0;
+    // The change view marks words inside code, and its copy would include removed text: leave it plain.
+    const hasCode = this.changedFrom() === null && base.includes("<pre");
+    const highlighter = this.codeHighlighter();
     // Cheap string check so ordinary comments skip the DOM parse; marked never emits leading space.
     // Stryker disable next-line StringLiteral,MethodExpression: widening the fast path only parses more bodies
     const hasLeadingQuote = this.collapseLeadingQuote() && base.trimStart().startsWith("<blockquote");
     const quoteExpanded = hasLeadingQuote && this.leadingQuoteExpanded();
-    if (!hasAnchors && !hasMedia && !hasDiagrams && !hasLeadingQuote) {
+    if (!hasAnchors && !hasMedia && !hasDiagrams && !hasCode && !hasLeadingQuote) {
       return this.sanitizer.bypassSecurityTrustHtml(base);
     }
     const doc = this.parseHtml(base);
@@ -1007,6 +1023,8 @@ export class DescriptionViewerComponent {
     }
     if (hasMedia && this.suppressExpiredMediaImagesInDocument(doc)) changed = true;
     if (hasDiagrams && this.insertDiagramsInDocument(doc, sources, theme, rendered)) changed = true;
+    // After diagrams, so a drawn ```mermaid fence is no longer a code block.
+    if (hasCode && this.decorateCodeBlocksInDocument(doc, highlighter)) changed = true;
     if (hasLeadingQuote && this.collapseLeadingQuoteInDocument(doc, quoteExpanded)) changed = true;
     return this.sanitizer.bypassSecurityTrustHtml(changed ? doc.body.innerHTML : base);
   });
@@ -1040,6 +1058,11 @@ export class DescriptionViewerComponent {
           .then((svg) => this.renderedDiagrams.update((all) => ({ ...all, [key]: svg })))
           .catch(() => undefined);
       }
+    });
+
+    effect(() => {
+      if (this.codeHighlighter() || !this.cleanHtml().includes("<pre")) return;
+      void loadCodeHighlighter().then((highlighter) => this.codeHighlighter.set(highlighter), () => undefined);
     });
 
     effect(() => {
@@ -1153,6 +1176,15 @@ export class DescriptionViewerComponent {
     if (target?.closest("blockquote.dv-reply-quote.is-collapsed") && !target.closest("a")) {
       event.stopPropagation();
       this.leadingQuoteExpanded.set(true);
+      return;
+    }
+    const codeCopy = target?.closest<HTMLButtonElement>("button.k-code-copy");
+    if (codeCopy) {
+      // Hosts open the editor (or a notification) on click; copying must not do either.
+      event.preventDefault();
+      event.stopPropagation();
+      // marked ends block code with a newline that is not part of the code.
+      void copyCodeBlock(codeCopy, (codeCopy.parentElement?.querySelector("pre")?.textContent ?? "").replace(/\n$/, ""));
       return;
     }
     const zoomButton = target?.closest<HTMLButtonElement>(".dv-mermaid-zoom button[data-zoom]");
@@ -1497,6 +1529,26 @@ export class DescriptionViewerComponent {
       this.applyDiagramZoom(figure, this.diagramZoom.get(index) ?? 1);
       pre.replaceWith(figure);
     });
+    return changed;
+  }
+
+  /**
+   * Wraps each code block with a copy button and, once the grammars have loaded, highlights it.
+   * Runs on the sanitised DOM: highlighting only adds spans built from the code's own text.
+   */
+  private decorateCodeBlocksInDocument(doc: Document, highlighter: ReturnType<typeof loadedCodeHighlighter>): boolean {
+    let changed = false;
+    for (const pre of Array.from(doc.querySelectorAll("pre"))) {
+      const code = pre.querySelector(":scope > code");
+      if (!(code instanceof HTMLElement)) continue;
+      const language = /(?:^|\s)language-(\S+)/.exec(code.className)?.[1] ?? null;
+      if (highlighter) highlightCodeElement(highlighter, code, language);
+      const wrapper = doc.createElement("div");
+      wrapper.className = "k-code-block";
+      pre.replaceWith(wrapper);
+      wrapper.append(pre, createCodeCopyButton(doc));
+      changed = true;
+    }
     return changed;
   }
 

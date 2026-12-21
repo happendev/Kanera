@@ -211,6 +211,19 @@ export class CardDetailMetadataService {
     this.moveToListOpen.set(true);
   }
 
+  /**
+   * Keyboard step to the neighbouring list, in the order the board renders its columns
+   * (`visibleLists`: unarchived, by position). Separators live inside lists, so there is nothing to
+   * skip. At either end, or for a card whose list is archived, this does nothing. It goes through
+   * `moveToList`, so it is the picker's own move: same permission guard, optimistic update and API call.
+   */
+  moveToAdjacentList(step: 1 | -1): void {
+    const lists = this.state.visibleLists();
+    const index = lists.findIndex((list) => list.id === this.host.card().listId);
+    const target = index === -1 ? undefined : lists[index + step];
+    if (target) void this.moveToList(target.id);
+  }
+
   toggleMoveToList(e: MouseEvent): void {
     const next = !this.moveToListOpen();
     if (next && e.currentTarget instanceof HTMLElement) this.moveToListAnchor.set(e.currentTarget);

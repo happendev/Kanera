@@ -218,15 +218,17 @@ interface ShortcutGroup {
       overflow: auto;
     }
 
+    /* Columns, not a grid: groups differ a lot in length, and grid rows left a tall group's
+       neighbours with gaps below them. Columns pack each group under the previous one. */
     .ks-groups {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
-      align-items: start;
-      gap: var(--space-4);
+      columns: 250px;
+      column-gap: var(--space-4);
       padding: var(--space-4) var(--space-5) var(--space-5);
     }
 
     .ks-group {
+      break-inside: avoid;
+      margin-bottom: var(--space-4);
       min-width: 0;
       padding: var(--space-3);
       background: var(--surface-2);
@@ -305,7 +307,7 @@ interface ShortcutGroup {
       }
 
       .ks-groups {
-        grid-template-columns: 1fr;
+        columns: 1;
         padding: var(--space-3) var(--space-4) var(--space-4);
       }
     }

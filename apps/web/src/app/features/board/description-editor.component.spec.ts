@@ -4,6 +4,9 @@ import { TestBed } from "@angular/core/testing";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiClient } from "../../core/api/api.client";
 import { UnsavedWorkService } from "../../core/browser/unsaved-work.service";
+import { closeHistory, undoDepth } from "@tiptap/pm/history";
+import { loadCodeHighlighter } from "../../shared/code-highlight";
+import { refreshCodeHighlighting } from "./description-editor-code-block";
 import { DescriptionEditorComponent } from "./description-editor.component";
 
 describe("DescriptionEditorComponent", () => {
@@ -577,6 +580,162 @@ describe("DescriptionEditorComponent", () => {
     expect(fixture.componentInstance.markdown()).toBe(
       "@[Ada Lovelace](kanera-user:123e4567-e89b-12d3-a456-426614174000) followed up",
     );
+  });
+
+  describe("code blocks", () => {
+    function editor() {
+      return fixture.componentInstance.editor!;
+    }
+
+    function typeText(text: string) {
+      for (const char of text) {
+        const view = editor().view;
+        const { from, to } = view.state.selection;
+        const handled = view.someProp("handleTextInput", (handle) => handle(view, from, to, char, () => view.state.tr.insertText(char, from, to)));
+        if (!handled) view.dispatch(view.state.tr.insertText(char, from, to));
+      }
+    }
+
+    function pressEnter() {
+      const view = editor().view;
+      view.someProp("handleKeyDown", (handle) => handle(view, new KeyboardEvent("keydown", { key: "Enter" })));
+    }
+
+    it("keeps fenced code Markdown unchanged and highlights it once the grammars load", async () => {
+      const fence = "```ts\nconst answer: number = 42;\n```";
+      editor().commands.setContent(fence);
+      await loadCodeHighlighter();
+      refreshCodeHighlighting(editor());
+
+      expect(fixture.componentInstance.markdown()).toBe(fence);
+      const block = root().querySelector(".ProseMirror .k-code-block");
+      expect(block?.querySelector("pre > code.language-ts")?.textContent).toBe("const answer: number = 42;");
+      expect(block?.querySelector(".hljs-keyword")?.textContent).toBe("const");
+      expect(block?.querySelector("button.k-code-copy")?.getAttribute("aria-label")).toBe("Copy code");
+      expect(editor().getJSON().content?.[0]).toMatchObject({ type: "codeBlock", attrs: { language: "ts" } });
+    });
+
+    it("re-highlights without a content change, so drafts and undo history are untouched", async () => {
+      editor().commands.setContent("```js\nlet a = 1\n```");
+      await loadCodeHighlighter();
+      const changes: string[] = [];
+      fixture.componentInstance.contentChange.subscribe((markdown) => changes.push(markdown));
+      const before = editor().state.doc;
+
+      refreshCodeHighlighting(editor());
+
+      expect(changes).toEqual([]);
+      expect(editor().state.doc.eq(before)).toBe(true);
+      expect(root().querySelector(".ProseMirror .hljs-keyword")?.textContent).toBe("let");
+    });
+
+    it("takes a language typed straight after the fence as the block's language", async () => {
+      await loadCodeHighlighter();
+      editor().commands.focus("end");
+      typeText("```");
+      typeText("ts");
+      pressEnter();
+      typeText("const a = 1");
+
+      expect(editor().getJSON().content?.[0]).toMatchObject({ type: "codeBlock", attrs: { language: "ts" } });
+      expect(fixture.componentInstance.markdown()).toBe("```ts\nconst a = 1\n```");
+      expect(root().querySelector(".ProseMirror .hljs-keyword")?.textContent).toBe("const");
+    });
+
+    it("keeps an unknown first word as code", async () => {
+      await loadCodeHighlighter();
+      editor().commands.focus("end");
+      typeText("```");
+      typeText("hello");
+      pressEnter();
+
+      expect(editor().getJSON().content?.[0]).toMatchObject({ type: "codeBlock", attrs: { language: null } });
+      expect(editor().state.doc.firstChild?.textContent).toBe("hello\n");
+    });
+
+    it("adopts a language only from the sole, complete first line of an unlabelled code block", async () => {
+      await loadCodeHighlighter();
+      const cases: { markdown: string; cursor?: number; language: string | null; text: string }[] = [
+        // Already labelled: Enter is a newline.
+        { markdown: "```py\nts\n```", language: "py", text: "ts\n" },
+        // Caret before the end of the word.
+        { markdown: "```\nts\n```", cursor: 2, language: null, text: "t\ns" },
+        // More than a bare language name.
+        { markdown: "```\nts x\n```", language: null, text: "ts x\n" },
+        { markdown: "```\nx ts\n```", language: null, text: "x ts\n" },
+      ];
+      for (const { markdown, cursor, language, text } of cases) {
+        editor().commands.setContent(markdown);
+        editor().commands.setTextSelection(cursor ?? editor().state.doc.firstChild!.nodeSize - 1);
+        pressEnter();
+        expect(editor().state.doc.firstChild?.attrs["language"], markdown).toBe(language);
+        expect(editor().state.doc.firstChild?.textContent, markdown).toBe(text);
+      }
+
+      editor().commands.setContent("ts");
+      editor().commands.focus("end");
+      pressEnter();
+      expect(editor().getJSON().content?.map((node) => node.type)).toEqual(["paragraph", "paragraph"]);
+    });
+
+    it("still leaves a code block on a third Enter at its end", async () => {
+      await loadCodeHighlighter();
+      editor().commands.setContent("```ts\nx\n```");
+      editor().commands.setTextSelection(editor().state.doc.firstChild!.nodeSize - 1);
+      pressEnter();
+      pressEnter();
+      pressEnter();
+
+      expect(editor().state.doc.firstChild?.textContent).toBe("x");
+      expect(editor().state.selection.$from.parent.type.name).toBe("paragraph");
+    });
+
+    it("keeps the code element's language class in step with the block", () => {
+      editor().commands.setContent("```\nx\n```");
+      const code = () => root().querySelector(".ProseMirror .k-code-block code")!;
+      expect(code().className).toBe("");
+
+      editor().commands.updateAttributes("codeBlock", { language: "py" });
+      expect(code().className).toBe("language-py");
+      editor().commands.setTextSelection(1);
+      editor().commands.updateAttributes("codeBlock", { language: "ts" });
+      expect(code().className).toBe("language-ts");
+    });
+
+    it("leaves the caret alone when the copy button is pressed", () => {
+      editor().commands.setContent("```\nx\n```");
+      const press = new MouseEvent("mousedown", { bubbles: true, cancelable: true });
+
+      root().querySelector(".ProseMirror button.k-code-copy")!.dispatchEvent(press);
+
+      expect(press.defaultPrevented).toBe(true);
+    });
+
+    it("re-highlights outside undo history and only touches code blocks", async () => {
+      editor().commands.setContent("Intro\n\n```js\nlet a = 1\n```");
+      await loadCodeHighlighter();
+      // End the setContent undo group so a recorded refresh would add its own entry.
+      editor().view.dispatch(closeHistory(editor().state.tr));
+      const depth = undoDepth(editor().state) as number;
+
+      refreshCodeHighlighting(editor());
+
+      expect(undoDepth(editor().state)).toBe(depth);
+      expect(root().querySelector(".ProseMirror p")?.textContent).toBe("Intro");
+    });
+
+    it("copies the block's code from its copy button", async () => {
+      const writeText = vi.fn(async () => undefined);
+      Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
+      editor().commands.setContent("Intro\n\n```py\nprint(1)\nprint(2)\n```");
+
+      const copy = root().querySelector<HTMLButtonElement>(".ProseMirror button.k-code-copy")!;
+      copy.click();
+      await vi.waitFor(() => expect(copy.getAttribute("aria-label")).toBe("Copied"));
+
+      expect(writeText).toHaveBeenCalledWith("print(1)\nprint(2)");
+      expect(fixture.componentInstance.markdown()).toBe("Intro\n\n```py\nprint(1)\nprint(2)\n```");
+    });
   });
 
   function editorDom(): HTMLElement {
