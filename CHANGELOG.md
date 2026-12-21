@@ -18,6 +18,7 @@ All notable changes to Kanera are documented here.
 - **Agent notification sounds:** mentions and assignments from AI agents now play their own sound (Signal, Relay or Circuit), so you can tell agent work from people's by ear. Change or mute it under **Agent sound** in notification settings.
 - **Highlighted code blocks:** code in descriptions, comments and notes is coloured by language (write it after the ``` fence) and has a **Copy code** button.
 - **Preview checklist item notes on hover:** rest the pointer on an item with notes to see them without opening it.
+- **Move cards to the next or previous list from the keyboard:** press **>** or **<** in an open card, or on a board with cards selected.
 
 ### Changed
 
