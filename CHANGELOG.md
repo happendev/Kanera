@@ -2,7 +2,9 @@
 
 All notable changes to Kanera are documented here.
 
-## [Unreleased]
+## [1.13.0] - 2026-12-22
+
+CLI 3.0.0, MCP 5.0.0 and SDK 1.13.0 ship with this release.
 
 ### Added
 
@@ -35,6 +37,7 @@ All notable changes to Kanera are documented here.
 
 ### Fixed
 
+- Self-hosting: the web, cache and monitoring images include upstream security fixes.
 - **Lighter idle tabs:** the unread-notification pulse no longer redraws the whole page, so a large board left open uses far less CPU.
 - **Edit a sub-checklist item by clicking it:** clicking its text edits it in place, and Escape while renaming no longer closes the item or card.
 - **A checklist built in one go shows as one activity row:** sub-checklists no longer add their own "added checklist" rows, and a sub-checklist added on its own reads "added sub-checklist … on …".

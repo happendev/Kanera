@@ -4,7 +4,7 @@
   "title": "Kanera",
   "description": "Manage Kanera boards, cards, dependencies, checklists, notes, automations, and reports.",
   "websiteUrl": "https://www.kanera.app",
-  "version": "4.4.0",
+  "version": "5.0.0",
   "icons": [
     {
       "src": "https://www.kanera.app/assets/favicon/android-chrome-512x512.png",
