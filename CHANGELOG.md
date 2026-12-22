@@ -38,6 +38,7 @@ All notable changes to Kanera are documented here.
 - **Lighter idle tabs:** the unread-notification pulse no longer redraws the whole page, so a large board left open uses far less CPU.
 - **Edit a sub-checklist item by clicking it:** clicking its text edits it in place, and Escape while renaming no longer closes the item or card.
 - **A checklist built in one go shows as one activity row:** sub-checklists no longer add their own "added checklist" rows, and a sub-checklist added on its own reads "added sub-checklist … on …".
+- **Your theme stays put when you pick it:** choosing a theme or accent colour no longer flashes back to the old one, and it's kept on the device if saving fails. Board and list icons are also easier to see on Light and Paper.
 - **Swiping back from a checklist item returns to its card** on phones, instead of closing the card too.
 - **Profile cards and Home agree on what you completed:** a profile card's **Done** tile now covers 28 days, like Home.
 - **Work done filtered by person counts automated completions** for the card's assignees.

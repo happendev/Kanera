@@ -492,6 +492,10 @@ k-autosave-status {
     border-top: none;
     padding-top: 0;
   }
+
+  &:last-of-type {
+    padding-bottom: 0;
+  }
 }
 
 .role-ref-name {
@@ -698,6 +702,12 @@ button.list-rename-trigger {
   border-radius: var(--radius);
   overflow: hidden;
   background: var(--surface);
+}
+
+// The list already draws the frame, so the empty state drops its own dashed one.
+.integration-list > k-empty-state,
+.guest-list > k-empty-state {
+  border: 0;
 }
 
 .integration-row,
@@ -1083,6 +1093,8 @@ button.list-rename-trigger {
       width: 100%;
       min-width: 0;
       margin-left: 0;
+      // Under the name, past the 16px grip column and its 8px gap.
+      padding-left: 24px;
       justify-content: flex-start;
       flex-wrap: wrap;
     }
@@ -1404,14 +1416,14 @@ button.list-rename-trigger {
       color: var(--accent, var(--text));
     }
   }
+}
 
-  // Label colour swatch sits between the check/plus and the name.
-  .label-dot {
-    width: 10px;
-    height: 10px;
-    border-radius: 50%;
-    flex-shrink: 0;
-  }
+// Label colour swatch, before the label's name: in the settings rows and in a label toggle.
+.label-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  flex-shrink: 0;
 }
 
 .member-check {
@@ -1467,72 +1479,6 @@ button.list-rename-trigger {
   &.cdk-drag-preview {
     box-shadow: var(--shadow-drag);
   }
-}
-
-// Custom-field tiles grow to hold a select field's options editor, so they
-// override the fixed-height row layout of the base .board-tile.
-.cf-field-tile {
-  flex-direction: column;
-  align-items: stretch;
-  height: auto;
-  padding: 8px 14px;
-  gap: 8px;
-
-  .cf-field-head {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-  }
-
-  .cf-options {
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-    padding-left: 26px;
-
-    [cdkDropList] {
-      display: flex;
-      flex-direction: column;
-      gap: 8px;
-    }
-  }
-
-  .cf-option-row,
-  .cf-option-add {
-    position: relative;
-    display: flex;
-    align-items: center;
-    gap: 8px;
-
-    &:focus-within {
-      z-index: 1;
-    }
-
-    k-color-picker {
-      flex: 0 0 auto;
-    }
-  }
-
-  .cf-option-input {
-    flex: 1;
-    min-width: 0;
-    height: 32px;
-    padding: 0 10px;
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: var(--radius);
-    color: var(--text);
-    font-size: var(--text-base);
-  }
-}
-
-.cf-multi-toggle {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-size: var(--text-base);
-  color: var(--text-muted);
-  white-space: nowrap;
 }
 
 @media (max-width: 600px) {

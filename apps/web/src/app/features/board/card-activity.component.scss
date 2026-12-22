@@ -140,8 +140,9 @@
 
 input.comment-search-input {
   width: 100%;
-  background: var(--surface-2);
-  border: 1px solid var(--border);
+  height: 34px;
+  background: var(--input-bg);
+  border: 1px solid var(--overlay-border);
   border-radius: var(--radius-sm);
   color: var(--text);
   padding: 6px 30px 6px 28px;
@@ -489,10 +490,11 @@ button.xs {
     color: #fff;
   }
 
-  &.is-accent { background-color: var(--accent); }
+  // Dark themes lighten both solids, so white on them fails contrast; --accent-fg is the ink that carries.
+  &.is-accent { background-color: var(--accent); color: var(--accent-fg); }
   &.is-success { background-color: color-mix(in srgb, var(--success) 82%, #000); }
   &.is-warning { background-color: color-mix(in srgb, var(--warning) 78%, #000); }
-  &.is-danger { background-color: var(--danger); }
+  &.is-danger { background-color: var(--danger); color: var(--accent-fg); }
 
   .run-member & {
     width: 14px;

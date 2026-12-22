@@ -94,7 +94,7 @@
         <span class="cmp-prop">
           <button type="button" class="cmp-chip" [class.is-open]="isPickerOpen('board')" [disabled]="busy()" (click)="togglePicker('board')">
             @if (selectedBoard(); as board) {
-            <i aria-hidden="true" [class]="'ti ti-' + (board.icon || 'layout-kanban')" [style.color]="board.color ? 'var(--color-' + board.color + ')' : null"></i>
+            <i aria-hidden="true" [class]="'ti ti-' + (board.icon || 'layout-kanban')" [style.color]="board.color | glyphColor"></i>
             <span>{{ board.label }}</span>
             } @else {
             <i aria-hidden="true" class="ti ti-layout-kanban"></i>
@@ -110,7 +110,7 @@
         <span class="cmp-prop">
           <button type="button" class="cmp-chip" [class.is-open]="isPickerOpen('list')" [disabled]="busy() || !lists().length" (click)="togglePicker('list')">
             @if (selectedList(); as list) {
-            <i aria-hidden="true" [class]="'ti ti-' + (list.icon || 'list')" [style.color]="list.color ? 'var(--color-' + list.color + ')' : null"></i>
+            <i aria-hidden="true" [class]="'ti ti-' + (list.icon || 'list')" [style.color]="list.color | glyphColor"></i>
             <span>{{ list.name }}</span>
             } @else {
             <i aria-hidden="true" class="ti ti-list"></i>

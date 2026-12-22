@@ -29,7 +29,7 @@
               autofocus />
             } @else {
             <button type="button" class="list-badge list-rename-trigger" [style.--list-color]="list.color ? 'var(--color-' + list.color + ')' : null" [class.has-color]="!!list.color" (click)="settings.startEditList(list)" [attr.aria-label]="renameLabel(list.name)" kTooltip="Click to rename" i18n-kTooltip>
-              @if (list.icon) { <i aria-hidden="true" [class]="'ti ti-' + list.icon" [style.color]="list.color ? 'var(--color-' + list.color + ')' : null"></i> }
+              @if (list.icon) { <i aria-hidden="true" [class]="'ti ti-' + list.icon" [style.color]="list.color | glyphColor"></i> }
               {{ list.name }}
             </button>
             }

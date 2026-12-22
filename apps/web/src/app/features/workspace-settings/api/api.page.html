@@ -161,7 +161,7 @@
 
       <div class="integration-section">
         <div class="integration-section-head"><i aria-hidden="true" class="ti ti-sparkles"></i><span i18n="Section heading">Unattended AI agents</span></div>
-        <p class="settings-section-help" i18n>Create an OAuth client for CI, cron, or a server-side custom agent. The secret is shown once.</p>
+        <p class="settings-section-hint" i18n>Create an OAuth client for CI, cron, or a server-side custom agent. The secret is shown once.</p>
         <k-docs-link path="ai-mcp-reference" label="Learn more about AI agent connections" i18n-label />
         @if (settings.serviceAgentsAllowed()) {
         <form class="integration-form" (submit)="settings.createAgentConnection($event)">
@@ -203,7 +203,7 @@
           @for (board of settings.boardList(); track board.id) {
           <div class="id-row board-id-row">
             <div class="board-id-name">
-              <i aria-hidden="true" [class]="'ti ti-' + (board.icon || 'layout-kanban')" [style.color]="board.iconColor ? 'var(--color-' + board.iconColor + ')' : (settings.accentColor() ? 'var(--color-' + settings.accentColor() + ')' : null)"></i>
+              <i aria-hidden="true" [class]="'ti ti-' + (board.icon || 'layout-kanban')" [style.color]="board.iconColor || settings.accentColor() | glyphColor"></i>
               <span>{{ board.name }}</span>
             </div>
             <code>{{ board.id }}</code>

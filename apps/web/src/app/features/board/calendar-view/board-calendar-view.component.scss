@@ -698,18 +698,24 @@ k-card-labels.cal-label-row {
 }
 
 @media (max-width: 480px) {
-  // One row: prev / Today / next / title, then the Month/Week switch, which goes icon-only on the
-  // phone layout (the template's showLabels) so the whole nav fits beside the title. The title is the
-  // part that ellipsises when a long month name meets a narrow phone.
+  // The month or week range sits on its own line above the buttons, so it never truncates; beside
+  // them it had about 60px and read "Decemb…". The Month/Week switch goes icon-only (the template's
+  // showLabels) so the buttons share one row.
   .calendar-toolbar {
     flex-wrap: nowrap;
+    align-items: flex-end;
     padding: 6px 10px;
     gap: 6px;
   }
 
+  .is-stacked .calendar-toolbar-right {
+    margin-left: auto;
+  }
+
   .calendar-toolbar-left {
     display: grid;
-    grid-template-columns: auto auto auto minmax(0, 1fr);
+    grid-template-columns: auto auto auto;
+    justify-content: start;
     flex: 1;
     min-width: 0;
   }
@@ -720,14 +726,14 @@ k-card-labels.cal-label-row {
   }
 
   .cal-toolbar-title {
-    font-size: var(--text-sm);
+    grid-area: 1 / 1 / auto / -1;
     padding: 0 2px;
     overflow: hidden;
     text-overflow: ellipsis;
   }
 
   .calendar-scroll {
-    padding: 8px;
+    padding: 10px;
     gap: 12px;
   }
 

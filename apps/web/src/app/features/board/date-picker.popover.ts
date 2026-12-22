@@ -367,6 +367,15 @@ type CalendarDay = {
         opacity: 0.45;
       }
     }
+
+    /* 44px month buttons for a finger; desktop keeps the compact header. */
+    @media (hover: none), (pointer: coarse), (any-pointer: coarse) {
+      .dp-head { grid-template-columns: 44px 1fr 44px; }
+      .dp-icon-btn {
+        width: 44px;
+        height: 44px;
+      }
+    }
   `,
   ],
 })

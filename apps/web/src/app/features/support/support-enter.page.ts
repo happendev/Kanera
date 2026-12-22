@@ -49,33 +49,25 @@ import { AuthService, type AuthUser } from "../../core/auth/auth.service";
       margin-bottom: 0.5rem;
     }
     .support-enter p {
-      color: var(--muted-foreground, #6b7280);
+      color: var(--text-muted);
       font-size: 0.875rem;
       margin-bottom: 1rem;
     }
     .support-enter textarea {
       width: 100%;
-      font-family: monospace;
+      font-family: var(--mono);
       font-size: 0.8125rem;
       padding: 0.5rem;
       border: 1px solid var(--border);
-      border-radius: 8px;
+      border-radius: var(--radius);
       resize: vertical;
     }
     .support-enter__error {
-      color: #dc2626;
+      color: var(--danger);
       margin: 0.5rem 0;
     }
     .support-enter button {
       margin-top: 0.75rem;
-      padding: 0.5rem 1rem;
-      border-radius: 8px;
-      border: 1px solid var(--border);
-      cursor: pointer;
-    }
-    .support-enter button:disabled {
-      opacity: 0.6;
-      cursor: default;
     }
     `,
   ],

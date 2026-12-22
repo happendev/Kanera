@@ -47,7 +47,7 @@
       <span class="storage-breakdown-label">{{ category.label }}</span>
       <span class="storage-breakdown-count" i18n>{ category.count, plural, =1 {1 file} other {{{ category.count }} files} }</span>
       <span class="storage-breakdown-bytes">{{ formatBytes(category.bytes) }}</span>
-      <span class="storage-bar" aria-hidden="true"><span [style.width.%]="category.share"></span></span>
+      <span class="storage-bar" aria-hidden="true">@if (category.share > 0) { <span [style.width.%]="category.share"></span> }</span>
     </div>
     }
   </div>

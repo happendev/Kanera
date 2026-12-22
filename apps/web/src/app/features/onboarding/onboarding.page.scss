@@ -142,7 +142,7 @@
   .ob-subtext {
     margin-top: 6px;
     font-size: var(--text-sm);
-    color: var(--text-subtle, var(--text-muted));
+    color: var(--text-muted);
     opacity: 0.75;
   }
 }
@@ -596,7 +596,8 @@
   flex-direction: column;
   align-items: stretch;
   gap: 8px;
-  padding: 8px 12px;
+  // 28px picker + 10px padding + the border: the 40px of the list and label rows.
+  padding: 5px 12px;
 
   > span:first-of-type {
     flex: initial;
@@ -607,6 +608,15 @@
   display: flex;
   align-items: center;
   gap: 10px;
+
+  > k-icon-picker {
+    --icon-picker-size: 28px;
+  }
+
+  .ob-field-actions button.icon {
+    width: 28px;
+    height: 28px;
+  }
 
   .ob-item-meta {
     margin-left: 0;
@@ -642,7 +652,7 @@
   display: flex;
   flex-direction: column;
   gap: 8px;
-  padding-left: 26px;
+  padding: 0 0 5px 26px;
 
   [cdkDropList] {
     display: flex;
@@ -663,8 +673,14 @@
   }
 
   k-color-picker {
+    --color-picker-size: 32px;
     flex: 0 0 auto;
   }
+}
+
+// No grip on the add row: indent past where one would be so it lines up with the options above.
+.ob-option-add {
+  padding-left: 23px;
 }
 
 .ob-option-input {
@@ -701,9 +717,10 @@
   }
 }
 
-.ob-add-icon-button {
+.ob-add-row .ob-add-icon-button {
   width: 36px;
   min-width: 36px;
+  height: 36px;
   padding: 0;
   border-color: var(--accent);
   background: var(--accent);

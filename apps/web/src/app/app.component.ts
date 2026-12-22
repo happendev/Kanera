@@ -1,6 +1,6 @@
 import { ToastService } from "./shared/toast.service";
 import { ToastStackComponent } from "./shared/toast-stack.component";
-import { ChangeDetectionStrategy, Component, computed, effect, inject, signal } from "@angular/core";
+import { ChangeDetectionStrategy, Component, computed, effect, inject, signal, untracked } from "@angular/core";
 import { toSignal } from "@angular/core/rxjs-interop";
 import { NavigationEnd, Router, RouterOutlet } from "@angular/router";
 import { filter, map } from "rxjs";
@@ -72,12 +72,14 @@ export class AppComponent {
     // Appearance lives on the account, so the session is what carries it: this covers first load,
     // a refreshed session and an organisation switch alike. The effect re-fires on every unrelated
     // change to the user (unread counts, entitlements), which is why hydrate() is idempotent and
-    // writes nothing back — see ThemeService.hydrate().
+    // writes nothing back — see ThemeService.hydrate(). Untracked because hydrate() reads the current
+    // theme and accent: tracking them re-ran this on every pick and put the account's old value back
+    // until the save landed, and for good if it failed.
     effect(() => {
       const user = this.auth.user();
       if (user) {
         this.hadSession = true;
-        this.theme.hydrate(user.id, user.theme ?? null, user.accent ?? null);
+        untracked(() => this.theme.hydrate(user.id, user.theme ?? null, user.accent ?? null));
         return;
       }
       // The session ended — an explicit log out, a cross-tab log out, or a refresh that failed.

@@ -21,6 +21,7 @@ import { appLocale } from "../../core/i18n/locale";
 import { icu } from "../../core/i18n/icu";
 import { ActivityWeekGridComponent } from "./activity-week-grid.component";
 import { UserProfileCardService, type UserProfileAction, type UserProfileRequest } from "./user-profile-card.service";
+import { glyphColor } from "../glyph-color";
 
 /**
  * Skeleton width only. Once loaded the grid takes its week count from the response, so the server's
@@ -323,6 +324,6 @@ export class UserProfilePopoverComponent implements OnInit, AfterViewInit {
   }
 
   boardIconColor(token: string | null): string | null {
-    return token ? `var(--color-${token})` : null;
+    return glyphColor(token);
   }
 }

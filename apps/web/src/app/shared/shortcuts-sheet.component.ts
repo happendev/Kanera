@@ -263,6 +263,11 @@ interface ShortcutGroup {
       flex: none;
     }
 
+    /* Key caps are hidden on touch-only devices (.k-kbd in styles.scss), so their "then" goes too. */
+    @media (any-hover: none) and (pointer: coarse) {
+      .ks-keys { display: none; }
+    }
+
     .ks-then {
       margin: 0 3px;
       color: var(--text-muted);

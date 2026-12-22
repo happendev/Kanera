@@ -99,7 +99,7 @@
     <i aria-hidden="true" class="ti ti-adjustments-horizontal"></i>
     <span i18n="Section heading - optional planning features a workspace can switch off">Planning features</span>
   </div>
-  <p class="board-linking-help field-help" i18n="Help text under the Planning features heading">Turn off what this team does not use. A feature that is off is hidden everywhere, including from agents and the API. Nothing is deleted, so turning it back on restores it.</p>
+  <p class="settings-section-hint" i18n="Help text under the Planning features heading">Turn off what this team does not use. A feature that is off is hidden everywhere, including from agents and the API. Nothing is deleted, so turning it back on restores it.</p>
   @if (!settings.isStandalone()) {
   <label class="board-linking-toggle">
     <input type="checkbox" aria-label="Enable time in progress" i18n-aria-label [checked]="settings.effectiveFeatures().inProgress" (change)="settings.updateFeatureEnabled('inProgress', $any($event.target).checked, $any($event.target))"

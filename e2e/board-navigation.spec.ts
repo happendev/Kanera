@@ -1,6 +1,6 @@
 import { createCardApi } from "./support/helpers";
 import { expect, test } from "./support/fixtures";
-import type { APIRequestContext, Page } from "@playwright/test";
+import type { APIRequestContext, Locator, Page } from "@playwright/test";
 import { openBoard, expectBoardLoaded } from "./support/ui";
 
 test("overview filters retain overdue, unassigned and inactive drill-downs", async ({ page, signIn, apiAs, uniqueName }, testInfo) => {
@@ -59,6 +59,24 @@ test("overview filters retain overdue, unassigned and inactive drill-downs", asy
     const bounds = await overview.boundingBox();
     return bounds !== null && bounds.x >= 0 && bounds.x + bounds.width <= 390;
   }).toBe(true);
+  // On a phone Board overview and Watch board open from the board menu, so they sit below its button
+  // rather than over the header.
+  const boardMenu = page.getByRole("button", { name: "Board menu", exact: true });
+  const gapBelowMenu = async (panel: Locator) => {
+    const [bounds, trigger] = [await panel.boundingBox(), await boardMenu.boundingBox()];
+    return bounds && trigger ? bounds.y - (trigger.y + trigger.height) : -1;
+  };
+  await expect.poll(() => gapBelowMenu(overview)).toBeGreaterThanOrEqual(0);
+  await boardMenu.click();
+  await expect(overview).toBeHidden();
+  await page.getByRole("menuitem", { name: "Watch board", exact: true }).click();
+  const watchers = page.locator("k-watcher-popover");
+  await expect.poll(() => gapBelowMenu(watchers)).toBeGreaterThanOrEqual(0);
+  await page.screenshot({ path: testInfo.outputPath("phone-watchers-below-header.png") });
+  await boardMenu.click();
+  await expect(watchers).toBeHidden();
+  await page.getByRole("menuitem", { name: "Board overview", exact: true }).click();
+  await expect.poll(() => gapBelowMenu(overview)).toBeGreaterThanOrEqual(0);
   const tiles = page.locator("k-card");
   await overdue.click();
   await expect(tiles).toHaveCount(1);

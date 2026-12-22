@@ -321,7 +321,7 @@
       @for (list of lists(); track $index; let index = $index) {
       <div cdkDrag class="ob-item">
         <i aria-hidden="true" class="ti ti-grip-vertical ob-grip" cdkDragHandle></i>
-        <i aria-hidden="true" [class]="'ob-icon ti ti-' + (list.icon || 'list')" [style.color]="list.color ? 'var(--color-' + list.color + ')' : null"></i>
+        <i aria-hidden="true" [class]="'ob-icon ti ti-' + (list.icon || 'list')" [style.color]="list.color | glyphColor"></i>
         <span>{{ list.name }}</span>
         @if (inProgressEnabled()) {
         <button

@@ -60,6 +60,7 @@ import { byPosition } from "../../shared/position-sort";
 import { applyPositions, withPosition } from "../../shared/positions";
 import { icu } from "../../core/i18n/icu";
 import { appLocale } from "../../core/i18n/locale";
+import { glyphColor } from "../../shared/glyph-color";
 
 function sortBoards<T extends { position: string }>(boards: T[]): T[] {
   return [...boards].sort(byPosition);
@@ -1808,7 +1809,7 @@ export class AppShellComponent implements OnInit, OnDestroy {
    * colours are swatch tones; amber and green sat near 2:1 on the light sidebar.
    */
   navGlyphColor(color: string | null | undefined): string | null {
-    return color ? `var(--color-${color}-accent, var(--color-${color}))` : null;
+    return glyphColor(color);
   }
 
   isBoardGroupCollapsed(workspaceId: string, groupId: string): boolean {

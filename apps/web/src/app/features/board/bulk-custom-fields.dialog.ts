@@ -70,7 +70,7 @@ function formatFieldNumber(value: number | string): string {
             <h3 class="title" i18n>Edit custom fields</h3>
             <p class="sub" i18n>{ cardIds().length, plural, one {{{ cardIds().length }} card selected} other {{{ cardIds().length }} cards selected} }</p>
           </div>
-          <button type="button" class="icon-btn" (click)="dismiss()" aria-label="Close" i18n-aria-label [disabled]="saving()"><i aria-hidden="true" class="ti ti-x"></i></button>
+          <button type="button" class="ghost icon" (click)="dismiss()" aria-label="Close" i18n-aria-label [disabled]="saving()"><i aria-hidden="true" class="ti ti-x"></i></button>
         </header>
 
         @if (saving()) {
@@ -219,17 +219,6 @@ function formatFieldNumber(value: number | string): string {
     }
     .title { font-size: 15px; font-weight: 600; color: var(--text); margin: 0; }
     .sub { font-size: var(--text-sm); color: var(--text-muted); margin: 2px 0 0; }
-    .icon-btn {
-      border: none;
-      background: transparent;
-      color: var(--text-muted);
-      cursor: pointer;
-      font-size: var(--text-lg);
-      padding: 2px;
-      border-radius: var(--radius-sm);
-    }
-    .icon-btn:hover { background: var(--surface-hover); color: var(--text); }
-    .icon-btn:disabled { opacity: 0.5; cursor: not-allowed; }
     .saving-state {
       min-height: 220px;
       padding: 32px 20px;
@@ -293,7 +282,7 @@ function formatFieldNumber(value: number | string): string {
       cursor: pointer;
     }
     .seg button + button, .scope button + button { border-left: 1px solid var(--border); }
-    .seg button.on, .scope button.on { background: var(--accent, var(--surface-2)); color: #fff; }
+    .seg button.on, .scope button.on { background: var(--accent); color: var(--accent-fg); }
     .scope.disabled { opacity: 0.5; }
     .rows { display: flex; flex-direction: column; gap: 2px; max-height: 190px; overflow-y: auto; }
     .row {

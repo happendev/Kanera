@@ -68,7 +68,7 @@ const DEFAULT_TEMPLATE = LOCALIZED_TEMPLATES.find((template) => template.id === 
   `,
   styles: [`
     :host { display: block; width: min(440px, calc(100vw - 32px)); }
-    .create-board-dialog { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; box-shadow: 0 20px 50px rgb(0 0 0 / 18%); padding: 20px; }
+    .create-board-dialog { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg); box-shadow: 0 20px 50px rgb(0 0 0 / 18%); padding: 20px; }
     header { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; margin-bottom: 20px; }
     h2 { font-size: 18px; margin: 0 0 4px; }
     p { color: var(--muted-foreground); font-size: var(--text-base); margin: 0; }

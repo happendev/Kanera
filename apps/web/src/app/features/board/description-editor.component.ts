@@ -725,7 +725,8 @@ function isMarkdownTableWrapperFalsePositive(error: Error): boolean {
     .de-host .ProseMirror li[data-type="taskItem"] input[type="checkbox"] {
       width: 14px;
       height: 14px;
-      margin: 4px 0 0;
+      margin: 0;
+      vertical-align: 3px;
       accent-color: var(--accent);
     }
     .de-host .ProseMirror li[data-type="taskItem"] > div {
@@ -836,9 +837,9 @@ function isMarkdownTableWrapperFalsePositive(error: Error): boolean {
 
     .de-error {
       padding: 6px 12px;
-      background: rgba(220, 38, 38, 0.08);
+      background: var(--danger-soft);
       border-top: 1px solid var(--border);
-      color: #dc2626;
+      color: var(--danger);
       font-size: var(--text-sm);
     }
 
@@ -901,7 +902,7 @@ function isMarkdownTableWrapperFalsePositive(error: Error): boolean {
       background: var(--accent);
       border: 1px solid var(--accent);
       border-radius: var(--radius-sm, 4px);
-      color: #fff;
+      color: var(--accent-fg);
       cursor: pointer;
       white-space: nowrap;
       &:hover { opacity: 0.9; }
@@ -921,7 +922,7 @@ function isMarkdownTableWrapperFalsePositive(error: Error): boolean {
       border: 1px solid var(--overlay-border);
       border-radius: var(--radius-md, 8px);
       background: var(--surface-overlay);
-      box-shadow: 0 14px 36px rgba(15, 23, 42, 0.18);
+      box-shadow: var(--shadow-pop);
     }
 
     .de-bubble-menu .de-toolbar {
@@ -948,17 +949,17 @@ function isMarkdownTableWrapperFalsePositive(error: Error): boolean {
       height: var(--h-md);
       flex: 1;
       min-width: 0;
-      border: 1px solid var(--border);
-      border-radius: var(--radius);
-      background: var(--bg);
+      border: 1px solid var(--overlay-border);
+      border-radius: var(--radius-sm);
+      background: var(--input-bg);
       color: var(--text-muted);
       overflow: hidden;
       transition: border-color 0.12s, box-shadow 0.12s;
     }
 
     .de-emoji-search:focus-within {
-      border-color: var(--border-strong);
-      box-shadow: 0 0 0 1px var(--border-strong);
+      border-color: var(--accent);
+      box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 18%, transparent);
     }
 
     .de-emoji-search > i {
@@ -971,7 +972,8 @@ function isMarkdownTableWrapperFalsePositive(error: Error): boolean {
       pointer-events: none;
     }
 
-    .de-emoji-search input {
+    /* [type] outranks the global input reset, which otherwise restores its height and padding. */
+    .de-emoji-popover .de-emoji-search input[type] {
       min-width: 0;
       flex: 1;
       align-self: center;

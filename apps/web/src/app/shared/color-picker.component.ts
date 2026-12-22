@@ -134,6 +134,7 @@ const COLOR_LABELS: Record<ColorToken, string> = {
     .cp-cell {
       width: 28px;
       height: 28px;
+      padding: 0; /* the global button padding stretched the circles into ovals */
       border-radius: 50%;
       border: 2px solid transparent;
       cursor: pointer;

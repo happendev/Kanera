@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input, output } from "@angular/core";
-import { ANCHORED_PANEL_STYLES } from "./anchored-panel";
+import { ANCHORED_PANEL_STYLES, PICKER_PANEL_STYLES } from "./anchored-panel";
 import { AnchoredPanelDirective } from "./anchored-panel.directive";
 import { PickerListComponent, type PickerGroup } from "./picker-list.component";
 
@@ -34,25 +34,7 @@ import { PickerListComponent, type PickerGroup } from "./picker-list.component";
   `,
   styles: [
     ANCHORED_PANEL_STYLES,
-    `
-    k-picker-list {
-      min-height: 0;
-      /* Search sits a step in from the rows, level with the title. */
-      --pl-search-inset: 4px;
-    }
-
-    /* The .k-menu inset: rows reach to 4px from the edge, so a picker's highlight lines up with a
-       menu's when the two are open side by side. The title keeps its own inset to align with the
-       row text. */
-    .ap-panel { padding: 4px; }
-    .ap-head { padding: 4px 4px 6px 8px; }
-    .ap-head.is-plain { padding-bottom: 0; }
-
-    @media (hover: none), (pointer: coarse), (any-pointer: coarse) {
-      /* Keep the 44px close target inside the panel now that the head sits 4px from its edge. */
-      .ap-head .ap-icon-button { margin-right: -4px; }
-    }
-    `,
+    PICKER_PANEL_STYLES,
   ],
 })
 export class AnchoredPickerPopover {

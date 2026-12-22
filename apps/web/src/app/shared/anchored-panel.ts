@@ -267,6 +267,8 @@ export const ANCHORED_PANEL_STYLES = `
     gap: 8px;
     max-height: var(--ap-max-height, 420px);
     padding: 10px;
+    /* Rendered inside its trigger's container, so a centred empty state would centre it too. */
+    text-align: start;
     background: var(--surface-overlay);
     /* The same edge and elevation as .k-menu, so a picker and a menu opened side by side read as one
        family. --border-strong was a different edge in dark mode. */
@@ -324,6 +326,28 @@ export const ANCHORED_PANEL_STYLES = `
     }
   }
 
+`;
+
+/**
+ * The `.k-menu` inset for a titled panel around `k-picker-list`: rows reach to 4px from the edge, so a
+ * picker's highlight lines up with a menu's when the two are open side by side. The title and search
+ * keep their own inset to align with the row text. Add after ANCHORED_PANEL_STYLES.
+ */
+export const PICKER_PANEL_STYLES = `
+  k-picker-list {
+    min-height: 0;
+    /* Search sits a step in from the rows, level with the title. */
+    --pl-search-inset: 4px;
+  }
+
+  .ap-panel { padding: 4px; }
+  .ap-head { padding: 4px 4px 6px 8px; }
+  .ap-head.is-plain { padding-bottom: 0; }
+
+  @media (hover: none), (pointer: coarse), (any-pointer: coarse) {
+    /* Keep the 44px close target inside the panel now that the head sits 4px from its edge. */
+    .ap-head .ap-icon-button { margin-right: -4px; }
+  }
 `;
 
 /**

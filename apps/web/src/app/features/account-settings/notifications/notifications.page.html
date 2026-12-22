@@ -129,7 +129,7 @@
           <section class="workspace-rule-picker" aria-label="Choose a workspace rule" i18n-aria-label>
             <div class="workspace-rule-picker-heading">
               <div><strong i18n>Choose where to add an exception</strong><small i18n>You can change or remove it later.</small></div>
-              <button type="button" class="icon-btn" aria-label="Close workspace picker" i18n-aria-label (click)="settings.closeWorkspaceRuleEditor()"><i aria-hidden="true" class="ti ti-x"></i></button>
+              <button type="button" class="ghost icon" aria-label="Close workspace picker" i18n-aria-label (click)="settings.closeWorkspaceRuleEditor()"><i aria-hidden="true" class="ti ti-x"></i></button>
             </div>
             <div class="workspace-rule-rows">
               @for (group of settings.inheritedWorkspaceRuleGroups(); track group.workspaceId) {
@@ -189,7 +189,7 @@
               </div>
               <span class="workspace-rule-editor-heading-actions">
                 <k-autosave-status [state]="settings.workspaceRuleAutosave.state()" />
-                <button type="button" class="icon-btn" aria-label="Close workspace rule editor" i18n-aria-label (click)="settings.closeWorkspaceRuleEditor()"><i aria-hidden="true" class="ti ti-x"></i></button>
+                <button type="button" class="ghost icon" aria-label="Close workspace rule editor" i18n-aria-label (click)="settings.closeWorkspaceRuleEditor()"><i aria-hidden="true" class="ti ti-x"></i></button>
               </span>
             </div>
 

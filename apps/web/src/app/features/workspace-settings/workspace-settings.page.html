@@ -5,7 +5,7 @@
         variant="page"
         class="settings-header"
         [icon]="icon()"
-        [iconColor]="accentColor() ? 'var(--color-' + accentColor() + ')' : null"
+        [iconColor]="accentColor() | glyphColor"
         [iconBadge]="true"
         [title]="pageTitle()"
       />

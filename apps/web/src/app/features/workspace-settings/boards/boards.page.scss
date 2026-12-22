@@ -45,7 +45,7 @@
     padding: 0 8px;
     height: 32px;
     font-size: 0.8125rem;
-    color: var(--muted-foreground, #64748b);
+    color: var(--text-muted);
   }
 }
 
@@ -64,6 +64,9 @@
 }
 
 .board-name {
+  // Room to read the name: below this the action cluster wraps to its own line instead of squeezing it
+  // (a docked scratchpad narrows the row without narrowing the viewport).
+  flex-basis: 160px;
   cursor: pointer;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -92,6 +95,8 @@
   .board-row .row-actions {
     flex: 1 1 100%;
     min-width: 0;
+    // Under the toggle and counts, past the grip.
+    padding-left: 26px;
     flex-wrap: wrap;
   }
 }
@@ -101,8 +106,14 @@
   align-items: center;
   gap: 8px;
   flex: none;
+  // Leads the right-hand cluster, so the two stay together when they wrap under the name.
+  margin-left: auto;
   font-size: var(--text-sm);
   cursor: pointer;
+}
+
+.board-tile.board-row .row-actions {
+  margin-left: 0;
 }
 
 .board-progress-toggle input {

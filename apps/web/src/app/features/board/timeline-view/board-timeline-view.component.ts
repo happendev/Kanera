@@ -68,6 +68,7 @@ import {
   type TimelineRow,
 } from "./timeline-layout";
 import { readTimelinePreference, writeTimelinePreference, type TimelinePreference } from "./timeline-preferences";
+import { GlyphColorPipe } from "../../../shared/glyph-color";
 
 /** Below this host width the name pane narrows and bars show no inline text. */
 const NARROW_MAX_WIDTH = 640;
@@ -150,7 +151,7 @@ function scopeKey(scope: TimelineScheduleScope): string {
 @Component({
   selector: "k-board-timeline-view",
   standalone: true,
-  imports: [AvatarComponent, CardActionsMenuPopover, CardLabelsComponent, EmptyStateComponent, FitLabelsDirective, TooltipDirective],
+  imports: [GlyphColorPipe, AvatarComponent, CardActionsMenuPopover, CardLabelsComponent, EmptyStateComponent, FitLabelsDirective, TooltipDirective],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: "./board-timeline-view.component.html",
   styleUrl: "./board-timeline-view.component.scss",

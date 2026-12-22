@@ -1155,7 +1155,7 @@ k-support-session-banner {
   border: 1px solid var(--overlay-border);
   border-radius: var(--radius-md);
   box-shadow: var(--shadow-pop);
-  padding: 6px;
+  padding: var(--space-1);
   display: flex;
   flex-direction: column;
   // Groups own their own vertical rhythm so labelled sections read as separate
@@ -1329,46 +1329,15 @@ k-support-session-banner {
   overscroll-behavior: contain;
 }
 
-// Create/Join are actions, not more organisations. They sit below a hairline as outlined
-// buttons with centred labels so they never read as another switchable row in the list.
+// Create/Join are actions, not more organisations, so a hairline sets them apart from the
+// switchable rows. The rows themselves are ordinary menu items.
 .organisation-actions {
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  margin-top: 8px;
-  padding-top: 8px;
-  border-top: 1px solid var(--border);
-}
-
-.organisation-action {
-  justify-content: center;
-  gap: 7px;
-  min-height: 32px;
-  padding: 0 10px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm, 4px);
-  color: var(--text-muted);
-  font-size: var(--text-sm);
-  font-weight: 500;
-
-  // Centred content, so drop the fixed leading slot that aligns list rows and the label's fill.
-  > span {
-    flex: none;
-  }
-
-  > i:first-child {
-    width: auto;
-    font-size: var(--text-lg);
-  }
-
-  &:hover:not(:disabled) {
-    background: var(--surface-2);
-    color: var(--text);
-  }
-
-  &:disabled {
-    opacity: 0.6;
-  }
+  gap: 1px;
+  margin-top: 4px;
+  padding-top: 4px;
+  border-top: 1px solid var(--overlay-separator);
 }
 
 // Explicit flex: the shared .k-menu-item rule gives every direct <span> flex: 1 so labels fill the
@@ -1382,6 +1351,8 @@ k-support-session-banner {
   border-radius: 6px;
   object-fit: contain;
   flex-shrink: 0;
+  // Takes the 16px of a menu icon, so its label starts on the same line as every other row's.
+  margin-inline: -3px;
 
   &.fallback {
     display: inline-flex;
@@ -1454,9 +1425,8 @@ k-support-session-banner {
   flex: none;
   width: 13px;
   height: 13px;
-  // Centred in the 22px slot of the organisation avatar on the row below, so both labels start
-  // on the same line.
-  margin: 1.5px 4.5px;
+  // Centred in the 16px slot of a menu icon, so every label in the menu starts on the same line.
+  margin: 1.5px;
   border-radius: 50%;
   background: conic-gradient(var(--accent) calc(var(--gs-progress, 0) * 1%), var(--border-strong) 0);
   mask: radial-gradient(farthest-side, transparent calc(100% - 3px), #000 calc(100% - 2.5px));
@@ -1704,10 +1674,6 @@ k-support-session-banner {
 (any-pointer: coarse) {
   .popover-item {
     min-height: 42px;
-  }
-
-  .organisation-action {
-    min-height: 38px;
   }
 
   .user-popover .getting-started-remove {

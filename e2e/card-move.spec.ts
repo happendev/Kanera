@@ -190,14 +190,28 @@ test("next and previous list keys step every selected card from its own list and
     if (request.method() === "POST" && request.url().endsWith("/cards/bulk/move")) moves.push(request.postData() ?? "");
   });
 
+  // A press is ignored while the previous step is still saving, and the live update can paint a card
+  // before its request returns, so the lanes alone do not say the next press will be taken.
+  let saved = 0;
+  page.on("requestfinished", (request) => {
+    if (request.method() === "POST" && request.url().endsWith("/cards/bulk/move")) saved += 1;
+  });
+  const stepSaved = async (total: number) => {
+    await expect.poll(() => saved).toBe(total);
+    // One frame for the page to handle the last response and accept the next press.
+    await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve))));
+  };
+
   // Each card steps from its own list: Backlog → Wishlist and Wishlist → In Progress.
   await page.keyboard.press(">");
   await expect(lane("Wishlist", first)).toHaveCount(1);
   await expect(lane("In Progress", second)).toHaveCount(1);
+  await stepSaved(2);
   // The selection stays, so the next press keeps stepping; a card already in the first list stays put.
   await page.keyboard.press("<");
   await expect(lane("Backlog", first)).toHaveCount(1);
   await expect(lane("Wishlist", second)).toHaveCount(1);
+  await stepSaved(4);
   await page.keyboard.press("<");
   await expect(lane("Backlog", second)).toHaveCount(1);
   await expect(lane("Backlog", first)).toHaveCount(1);

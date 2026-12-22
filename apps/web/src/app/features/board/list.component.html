@@ -1,5 +1,5 @@
 <div class="list-header">
-  <h3 [class.has-color]="!!list().color" [style.--list-color]="list().color ? 'var(--color-' + list().color + ')' : null">
+  <h3 [class.has-color]="!!list().color" [style.--list-color]="list().color ? 'var(--color-' + list().color + ')' : null" [style.--list-ink]="list().color | glyphColor">
     <i aria-hidden="true" [class]="'ti ti-' + (list().icon || 'list')"></i>
     {{ list().name }}
     @if (state.inProgressEnabled() && list().inProgress) {
@@ -44,7 +44,7 @@
         <div class="menu-sub-panel" kAnchoredPanel [apAnchor]="moveListBtn" [apPlacement]="moveListPlacement" (apDismissed)="showMoveListPicker.set(false)">
           @for (l of otherLists(); track l.id) {
           <button class="k-menu-item" (click)="moveAllCards(l.id)" [disabled]="movingCards()">
-            <i aria-hidden="true" [class]="'ti ti-' + (l.icon || 'list')" [style.color]="l.color ? 'var(--color-' + l.color + ')' : null"></i>
+            <i aria-hidden="true" [class]="'ti ti-' + (l.icon || 'list')" [style.color]="l.color | glyphColor"></i>
             <span>{{ l.name }}</span>
           </button>
           }

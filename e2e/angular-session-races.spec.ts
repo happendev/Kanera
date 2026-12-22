@@ -127,3 +127,42 @@ test("appearance realtime subscriptions work after logout and same-document logi
     await owner.patch("/api/auth/me", { data: { theme: original.theme, accent: original.accent } });
   }
 });
+
+test("a picked theme holds while its save is pending and after the save fails", async ({ page, signIn, apiAs }, testInfo) => {
+  const owner = await apiAs("amelia");
+  const original = await result<{ theme: string | null; accent: string | null }>(await owner.get("/api/me"));
+  const release = deferred();
+  try {
+    // The account needs a stored theme: without one there is no old value to flash back to.
+    await result(await owner.patch("/api/auth/me", { data: { theme: "light", accent: "default" } }));
+    await page.route("**/api/auth/me", async (route) => {
+      if (route.request().method() !== "PATCH") return route.fallback();
+      await release.promise;
+      await route.abort();
+    });
+    await signIn(page, "amelia");
+    await page.goto("/settings");
+    const html = page.locator("html");
+    await expect(html).toHaveAttribute("data-theme", "light");
+    await html.evaluate((root) => {
+      const seen: string[] = [];
+      (window as unknown as { seenThemes: string[] }).seenThemes = seen;
+      new MutationObserver(() => seen.push(root.dataset.theme ?? "")).observe(root, { attributes: true, attributeFilter: ["data-theme"] });
+    });
+    const save = page.waitForRequest((request) => request.method() === "PATCH" && request.url().endsWith("/api/auth/me"));
+    await page.locator("k-theme-picker").getByText("Carbon", { exact: true }).click();
+    await save;
+    await expect(html).toHaveAttribute("data-theme", "carbon");
+    const failed = page.waitForEvent("requestfailed", (request) => request.method() === "PATCH" && request.url().endsWith("/api/auth/me"));
+    release.resolve();
+    await failed;
+    await expect(html).toHaveAttribute("data-theme", "carbon");
+    // Every theme stamped since the click, so a flash back to the old one fails even if it recovers.
+    const seen = await page.evaluate(() => (window as unknown as { seenThemes: string[] }).seenThemes);
+    expect(new Set(seen)).toEqual(new Set(["carbon"]));
+    await page.screenshot({ path: testInfo.outputPath("picked-theme-kept.png"), fullPage: true });
+  } finally {
+    release.resolve();
+    await owner.patch("/api/auth/me", { data: { theme: original.theme, accent: original.accent } });
+  }
+});

@@ -566,7 +566,7 @@ input[type="text"],
   padding: 18px;
 
   > i {
-    color: var(--color-green);
+    color: var(--color-green-accent, var(--color-green));
     font-size: 24px;
   }
 

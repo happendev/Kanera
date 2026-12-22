@@ -3,6 +3,7 @@ import type { HomeItem } from "@kanera/shared/dto";
 import { CardKeyDisplayService } from "../../shared/card-key-display.service";
 import { CardLabelsComponent } from "../board/card-labels.component";
 import { formatDueDate } from "../board/due-date.util";
+import { glyphColor } from "../../shared/glyph-color";
 
 /**
  * One agenda row: a card, or a checklist item shown with its parent card.
@@ -68,8 +69,7 @@ export class AgendaItemRowComponent {
   readonly boardIcon = computed(() => this.item().boardIcon || "layout-kanban");
 
   readonly boardColor = computed(() => {
-    const token = this.item().boardIconColor;
-    return token ? `var(--color-${token})` : "var(--text-muted)";
+    return glyphColor(this.item().boardIconColor) ?? "var(--text-muted)";
   });
 
   readonly dueText = computed(() => {
