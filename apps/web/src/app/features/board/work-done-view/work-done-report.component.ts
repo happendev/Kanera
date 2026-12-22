@@ -9,6 +9,7 @@ import { StatusBarComponent, type StatusBarSegment } from "../../../shared/statu
 import { TooltipDirective } from "../../../shared/tooltip.directive";
 import { ATTENTION_CARD_LIMIT, type ReportAttentionGroup, type ReportAttentionKind, type ReportPerson, type WorkDoneReport } from "./work-done-report";
 import { AgentIconPipe } from "../../../shared/agent-icon.pipe";
+import { GlyphColorPipe } from "../../../shared/glyph-color";
 
 /** Assignee avatars shown on an attention row before the rest roll into "+n". */
 const MAX_ROW_ASSIGNEES = 3;
@@ -26,7 +27,7 @@ const MAX_ROW_ASSIGNEES = 3;
 @Component({
   selector: "k-work-done-report",
   standalone: true,
-  imports: [AgentIconPipe, AvatarComponent, CardLabelsComponent, StatTileComponent, StatusBarComponent, TooltipDirective],
+  imports: [GlyphColorPipe, AgentIconPipe, AvatarComponent, CardLabelsComponent, StatTileComponent, StatusBarComponent, TooltipDirective],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: "./work-done-report.component.html",
   styleUrl: "./work-done-report.component.scss",

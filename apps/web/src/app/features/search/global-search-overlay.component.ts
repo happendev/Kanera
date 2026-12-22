@@ -16,6 +16,7 @@ import { GettingStartedService } from "../../core/getting-started/getting-starte
 import { AuthService } from "../../core/auth/auth.service";
 import { ThemeService } from "../../core/theme/theme.service";
 import { CardKeyDisplayService } from "../../shared/card-key-display.service";
+import { GlyphColorPipe } from "../../shared/glyph-color";
 
 type PaletteCommand = Omit<PaletteAction, "detail" | "keys"> & { kind: "command"; detail: string; keys: string[][] | null };
 
@@ -30,7 +31,7 @@ type FlatResult =
   selector: "k-global-search-overlay",
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [CdkTrapFocus],
+  imports: [GlyphColorPipe, CdkTrapFocus],
   template: `
     @if (search.isOpen()) {
       <div class="backdrop" (click)="search.close()">
@@ -116,7 +117,7 @@ type FlatResult =
                   >
                     <span class="row-icon">
                       <i aria-hidden="true" [class]="'ti ti-' + (c.boardIcon || 'layout-kanban')"
-                         [style.color]="c.boardColor ? 'var(--color-' + c.boardColor + ')' : null"></i>
+                         [style.color]="c.boardColor | glyphColor"></i>
                     </span>
                     <span class="row-main">
                       <span class="row-title">{{ c.cardTitle }}@if (showCardKeys()) { <span class="card-key"> {{ c.cardKey }}</span> }</span>
@@ -144,7 +145,7 @@ type FlatResult =
                     <span class="row-icon">
                       @if (n.boardId) {
                         <i aria-hidden="true" [class]="'ti ti-' + (n.boardIcon || 'layout-kanban')"
-                           [style.color]="n.boardColor ? 'var(--color-' + n.boardColor + ')' : null"></i>
+                           [style.color]="n.boardColor | glyphColor"></i>
                       } @else {
                         <i aria-hidden="true" class="ti ti-notebook"></i>
                       }
@@ -173,7 +174,7 @@ type FlatResult =
                   >
                     <span class="row-icon">
                       <i aria-hidden="true" [class]="'ti ti-' + (c.boardIcon || 'layout-kanban')"
-                         [style.color]="c.boardColor ? 'var(--color-' + c.boardColor + ')' : null"></i>
+                         [style.color]="c.boardColor | glyphColor"></i>
                     </span>
                     <span class="row-main">
                       <span class="row-title">{{ c.cardTitle }}@if (showCardKeys()) { <span class="card-key"> {{ c.cardKey }}</span> }</span>
@@ -199,7 +200,7 @@ type FlatResult =
                   >
                     <span class="row-icon">
                       <i aria-hidden="true" [class]="'ti ti-' + (a.boardIcon || 'layout-kanban')"
-                         [style.color]="a.boardColor ? 'var(--color-' + a.boardColor + ')' : null"></i>
+                         [style.color]="a.boardColor | glyphColor"></i>
                     </span>
                     <span class="row-main">
                       <span class="row-title">{{ a.fileName }}</span>

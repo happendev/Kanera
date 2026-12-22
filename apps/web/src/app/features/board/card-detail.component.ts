@@ -96,11 +96,12 @@ import { DatePickerPopover } from "./date-picker.popover";
 import { DescriptionEditorComponent } from "./description-editor.component";
 import { DescriptionViewerComponent } from "./description-viewer.component";
 import { MemberPickerPopover } from "./member-picker.popover";
+import { GlyphColorPipe } from "../../shared/glyph-color";
 
 @Component({
   selector: "k-card-detail",
   standalone: true,
-  imports: [
+  imports: [GlyphColorPipe,
     AgentIconPipe,
     SegmentedComponent,
     CardDetailAttachmentsComponent,

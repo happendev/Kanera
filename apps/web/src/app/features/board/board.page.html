@@ -66,8 +66,8 @@
   @if (state.board(); as board) {
   <span phIcons class="board-icon-cluster">
     <!-- On a phone the overview and watch triggers move into the board menu so New card and the menu
-         stay on the title's row; their panels still anchor to these (then empty) wrappers, which sit
-         directly beside the menu trigger. -->
+         stay on the title's row. These wrappers are then empty and have no height, so the panels
+         anchor to the menu trigger instead: anchored here they opened over the header. -->
     <span class="menu-anchor" #overviewAnchor>
       @if (!phoneHeader()) {
       <button type="button" class="k-toolbar-icon-btn is-ghost board-overview-trigger" [class.is-open]="overviewOpen()" (click)="toggleOverview()" aria-label="Board overview" i18n-aria-label [attr.aria-expanded]="overviewOpen()" kTooltip="Board overview" i18n-kTooltip>
@@ -75,7 +75,7 @@
       </button>
       }
       @if (overviewOpen()) {
-      <section class="board-overview" kAnchoredPanel [apAnchor]="overviewAnchor" [apPlacement]="overviewPlacement" (apDismissed)="overviewOpen.set(false)" aria-label="Board overview" i18n-aria-label>
+      <section class="board-overview" kAnchoredPanel [apAnchor]="foldedPanelAnchor() ?? overviewAnchor" [apPlacement]="overviewPlacement" (apDismissed)="overviewOpen.set(false)" aria-label="Board overview" i18n-aria-label>
         @let overview = boardOverview();
         <div class="board-overview-head">
           <div><strong i18n="Panel heading">Board overview</strong><span i18n>Card counts and upcoming work</span></div>
@@ -117,7 +117,7 @@
       </button>
       }
       @if (watcherPopoverOpen()) {
-      <k-watcher-popover kind="board" [entityId]="boardId()" [workspaceId]="board.workspaceId" (dismissed)="watcherPopoverOpen.set(false)" />
+      <k-watcher-popover kind="board" [anchor]="foldedPanelAnchor()" [entityId]="boardId()" [workspaceId]="board.workspaceId" (dismissed)="watcherPopoverOpen.set(false)" />
       }
     </span>
     <!-- Secondary board actions live behind one menu. Export, mirrors and background each used to be

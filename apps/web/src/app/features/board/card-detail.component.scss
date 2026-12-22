@@ -2784,14 +2784,16 @@ button.checklist-hide-toggle {
     line-height: 1;
   }
 
+  // Same inks as the tile's due chip (shared/_chip.scss): the bare tones fall under 4.5:1 on their
+  // own wash in the light themes.
   &.overdue {
-    color: var(--danger);
+    color: var(--danger-chip-ink);
     background: var(--danger-soft);
     border-color: color-mix(in srgb, var(--danger) 30%, transparent);
   }
 
   &.due-soon {
-    color: var(--warning);
+    color: color-mix(in srgb, var(--warning) 72%, var(--text));
     background: var(--warning-soft);
     border-color: color-mix(in srgb, var(--warning) 30%, transparent);
   }
@@ -2815,7 +2817,7 @@ button.checklist-hide-toggle {
 
   &.due-soon:hover,
   &.due-soon.is-active {
-    color: var(--warning);
+    color: color-mix(in srgb, var(--warning) 72%, var(--text));
     background: var(--warning-soft);
     border-color: color-mix(in srgb, var(--warning) 30%, transparent);
   }
@@ -3107,7 +3109,7 @@ button.checklist-hide-toggle {
   // Open work past its workspace's in-progress alert: the amber of a due-soon date, not the red of
   // overdue. It is a prompt to ask about the card, not a missed commitment.
   &.is-alert {
-    color: var(--warning);
+    color: color-mix(in srgb, var(--warning) 72%, var(--text));
     background: var(--warning-soft);
     border-color: color-mix(in srgb, var(--warning) 30%, transparent);
   }

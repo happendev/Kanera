@@ -92,6 +92,7 @@ import { icu } from "../../core/i18n/icu";
 import { appLocale } from "../../core/i18n/locale";
 import { localDateKey } from "../../shared/day-key.util";
 import { byPosition } from "../../shared/position-sort";
+import { glyphColor } from "../../shared/glyph-color";
 
 type GlobalCard = WireCardSummary & { workspaceId: string };
 type ChecklistGroup = {
@@ -2391,14 +2392,13 @@ export class GlobalWorkPage implements OnInit, OnDestroy {
   }
 
   // Board and workspace icons/colours mirror the sidebar rendering so a card's source reads the
-  // same everywhere. Colours resolve to the shared --color-* tokens; a null colour inherits.
+  // same everywhere. Icon colours go through glyphColor(); a list colour stays the raw --color-* token because its chip mixes it. A null colour inherits.
   boardIconClass(boardId: string): string {
     return `ti ti-${this.boardsById().get(boardId)?.icon || "layout-kanban"}`;
   }
 
   boardIconColor(boardId: string): string | null {
-    const color = this.boardsById().get(boardId)?.iconColor;
-    return color ? `var(--color-${color})` : null;
+    return glyphColor(this.boardsById().get(boardId)?.iconColor);
   }
 
   workspaceIconClass(workspaceId: string): string {
@@ -2406,8 +2406,7 @@ export class GlobalWorkPage implements OnInit, OnDestroy {
   }
 
   workspaceIconColor(workspaceId: string): string | null {
-    const color = this.workspacesById().get(workspaceId)?.accentColor;
-    return color ? `var(--color-${color})` : null;
+    return glyphColor(this.workspacesById().get(workspaceId)?.accentColor);
   }
 
   listIconClass(listId: string): string {

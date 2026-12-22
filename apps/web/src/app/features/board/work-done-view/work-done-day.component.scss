@@ -355,15 +355,15 @@
   font-weight: 600;
 
   &.wd-verb--created {
-    color: color-mix(in srgb, var(--color-blue) 65%, var(--text-muted));
+    color: color-mix(in srgb, var(--color-blue-accent, var(--color-blue)) 65%, var(--text-muted));
   }
 
   &.wd-verb--moved {
-    color: color-mix(in srgb, var(--color-violet) 65%, var(--text-muted));
+    color: color-mix(in srgb, var(--color-violet-accent, var(--color-violet)) 65%, var(--text-muted));
   }
 
   &.wd-verb--completed {
-    color: color-mix(in srgb, var(--color-green) 65%, var(--text-muted));
+    color: color-mix(in srgb, var(--color-green-accent, var(--color-green)) 65%, var(--text-muted));
   }
 
   &.wd-verb--checklistItemCompleted {

@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, input } from "@angular/core";
+import { glyphColor } from "./glyph-color";
 
 /**
  * A board's identity as a tinted tile: its Tabler icon on a soft wash of its own colour, the same
@@ -62,8 +63,5 @@ export class BoardIconComponent {
     return token ? `var(--color-${token})` : null;
   });
 
-  protected readonly inkValue = computed(() => {
-    const token = this.color();
-    return token ? `var(--color-${token}-accent, var(--color-${token}))` : null;
-  });
+  protected readonly inkValue = computed(() => glyphColor(this.color()));
 }

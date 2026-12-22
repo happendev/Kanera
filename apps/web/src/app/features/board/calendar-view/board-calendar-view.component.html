@@ -377,7 +377,7 @@
     }
     @if (boardSummaryFor(card); as board) {
     <span class="cal-board" [kTooltip]="board.name">
-      <i aria-hidden="true" [class]="'ti ti-' + (board.icon || 'layout-kanban')" [style.color]="board.iconColor ? 'var(--color-' + board.iconColor + ')' : null"></i>
+      <i aria-hidden="true" [class]="'ti ti-' + (board.icon || 'layout-kanban')" [style.color]="board.iconColor | glyphColor"></i>
       <span class="cal-board-name">{{ board.name }}</span>
     </span>
     }

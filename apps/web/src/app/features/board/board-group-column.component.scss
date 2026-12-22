@@ -75,7 +75,7 @@ h3 {
   &.has-color {
     background: color-mix(in srgb, var(--group-color) 22%, transparent);
 
-    i { color: var(--group-color); }
+    i { color: var(--group-ink); }
   }
 }
 

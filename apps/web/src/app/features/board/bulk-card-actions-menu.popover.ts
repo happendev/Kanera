@@ -17,6 +17,7 @@ import { ANCHORED_HOST_STYLES, type AnchoredPanelPlacement } from "../../shared/
 import { AnchoredPanelDirective } from "../../shared/anchored-panel.directive";
 import { MenuDirective } from "../../shared/menu.directive";
 import { byPosition } from "../../shared/position-sort";
+import { GlyphColorPipe } from "../../shared/glyph-color";
 
 type AnyCard = Card | WireCard | WireCardSummary;
 type AnyList = List | WireList;
@@ -26,7 +27,7 @@ const BULK_MENU_WIDTH = 232;
 @Component({
   selector: "k-bulk-card-actions-menu",
   standalone: true,
-  imports: [AnchoredPanelDirective, AvatarComponent, BoardPickerPopover, DatePickerPopover, MenuDirective],
+  imports: [GlyphColorPipe, AnchoredPanelDirective, AvatarComponent, BoardPickerPopover, DatePickerPopover, MenuDirective],
   hostDirectives: [AnchoredPanelDirective],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
@@ -131,7 +132,7 @@ const BULK_MENU_WIDTH = 232;
           <div class="bcam-picker" kAnchoredPanel [apAnchor]="listsTrigger" [apPlacement]="submenuPlacement" (apDismissed)="listsOpen.set(false)">
             @for (list of lists(); track list.id) {
               <button type="button" class="k-menu-item bcam-picker-row" (click)="moveToList(list.id)" [disabled]="saving()">
-                <i aria-hidden="true" [class]="'ti ti-' + (list.icon || 'list')" [style.color]="list.color ? 'var(--color-' + list.color + ')' : null"></i>
+                <i aria-hidden="true" [class]="'ti ti-' + (list.icon || 'list')" [style.color]="list.color | glyphColor"></i>
                 <span>{{ list.name }}</span>
               </button>
             }

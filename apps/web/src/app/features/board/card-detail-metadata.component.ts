@@ -7,11 +7,12 @@ import { LabelPickerPopover } from "./label-picker.popover";
 import { MemberPickerPopover } from "./member-picker.popover";
 
 import type { CardDetailMetadataModel } from "./card-detail-view-model";
+import { GlyphColorPipe } from "../../shared/glyph-color";
 
 @Component({
   selector: "k-card-detail-metadata",
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [AvatarComponent, BoardIconComponent, MemberPickerPopover, LabelPickerPopover, DatePickerPopover, TooltipDirective],
+  imports: [GlyphColorPipe, AvatarComponent, BoardIconComponent, MemberPickerPopover, LabelPickerPopover, DatePickerPopover, TooltipDirective],
   templateUrl: "./card-detail-metadata.component.html",
   styles: ":host { display: contents; }",
 })

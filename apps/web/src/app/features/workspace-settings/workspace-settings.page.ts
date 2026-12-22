@@ -11,6 +11,7 @@ import { PageHeaderComponent } from "../../shared/page-header.component";
 import { TabStripDirective } from "../../shared/tab-strip.directive";
 import { WorkspaceSettingsContext } from "./workspace-settings.context";
 import { isWorkspaceSettingsTab, type WorkspaceSettingsTab } from "./workspace-settings.types";
+import { GlyphColorPipe } from "../../shared/glyph-color";
 
 function parseWorkspaceSettingsTabFromUrl(url: string): string | undefined {
   const path = url.split(/[?#]/, 1)[0] ?? "";
@@ -21,7 +22,7 @@ function parseWorkspaceSettingsTabFromUrl(url: string): string | undefined {
 @Component({
   selector: "k-workspace-settings",
   standalone: true,
-  imports: [PageHeaderComponent, RouterLink, RouterOutlet, TabStripDirective, HoldHeightOnSwitchDirective],
+  imports: [GlyphColorPipe, PageHeaderComponent, RouterLink, RouterOutlet, TabStripDirective, HoldHeightOnSwitchDirective],
   providers: [WorkspaceSettingsContext],
   changeDetection: ChangeDetectionStrategy.OnPush,
   encapsulation: ViewEncapsulation.None,

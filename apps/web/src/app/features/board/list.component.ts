@@ -26,6 +26,7 @@ import { BoardState, committedItemOrderForDrop, laneItemAnchor, laneItemKey, sam
 import { suppressDropCommitTransitions } from "./drop-commit-transition";
 import { SeparatorComponent } from "./separator.component";
 import { ViewportDropTargetDirective } from "./viewport-drop-target.directive";
+import { GlyphColorPipe } from "../../shared/glyph-color";
 
 // Catalog-backed consolidated boards intentionally carry only presentation fields. Keeping this
 // shape here lets them use the same list/card renderer without inventing fake timestamps.
@@ -109,7 +110,7 @@ export interface BulkListSelectionPayload {
 @Component({
   selector: "k-list",
   standalone: true,
-  imports: [CdkDropList, CdkDrag, CdkDragPreview, CloseCardChecklistsBeforeDragDirective, CardComponent, SeparatorComponent, AnchoredPanelDirective, MenuDirective, TooltipDirective, ViewportDropTargetDirective],
+  imports: [GlyphColorPipe, CdkDropList, CdkDrag, CdkDragPreview, CloseCardChecklistsBeforeDragDirective, CardComponent, SeparatorComponent, AnchoredPanelDirective, MenuDirective, TooltipDirective, ViewportDropTargetDirective],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: {
     "[class.is-drop-target]": "receiving()",

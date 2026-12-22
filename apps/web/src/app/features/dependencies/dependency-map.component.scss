@@ -313,18 +313,19 @@
   font-weight: 500;
   white-space: nowrap;
 
+  // Ink mixed toward --text, as the shared chip does, so the text clears its own wash on light themes.
   &.is-blocked {
-    color: var(--dm-blocked);
+    color: color-mix(in srgb, var(--dm-blocked) 72%, var(--text));
     background: color-mix(in srgb, var(--dm-blocked) 12%, transparent);
   }
 
   &.is-risk {
-    color: var(--dm-risk);
+    color: color-mix(in srgb, var(--dm-risk) 72%, var(--text));
     background: color-mix(in srgb, var(--dm-risk) 14%, transparent);
   }
 
   &.is-critical {
-    color: var(--dm-critical);
+    color: color-mix(in srgb, var(--dm-critical) 72%, var(--text));
     background: color-mix(in srgb, var(--dm-critical) 14%, transparent);
   }
 }

@@ -489,10 +489,10 @@
 }
 
 .tone-progress { --section-tone: var(--accent); }
-.tone-recent { --section-tone: var(--color-blue); }
-.tone-next { --section-tone: var(--color-violet); }
-.tone-assigned { --section-tone: var(--color-teal); }
-.tone-done { --section-tone: var(--color-green); }
+.tone-recent { --section-tone: var(--color-blue-accent, var(--color-blue)); }
+.tone-next { --section-tone: var(--color-violet-accent, var(--color-violet)); }
+.tone-assigned { --section-tone: var(--color-teal-accent, var(--color-teal)); }
+.tone-done { --section-tone: var(--color-green-accent, var(--color-green)); }
 .tone-overdue { --section-tone: var(--danger); }
 
 // A lone panel at full width stretched short rows across ~800px, mostly empty. Once it has room for

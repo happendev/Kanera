@@ -601,7 +601,7 @@
                            `--tv-status-color`, which a list-grouped run sets on the whole block, so a
                            board pill would silently take the status's colour. -->
                       <button type="button" class="tv-cell-trigger tv-source-link tv-row-stop" [kTooltip]="text.openNamed(board.name)" (click)="$event.stopPropagation(); boardOpened.emit(board.id)">
-                        <i aria-hidden="true" [class]="'ti ti-' + (board.icon ?? 'layout-kanban')" [style.color]="board.iconColor ? 'var(--color-' + board.iconColor + ')' : null"></i>
+                        <i aria-hidden="true" [class]="'ti ti-' + (board.icon ?? 'layout-kanban')" [style.color]="board.iconColor | glyphColor"></i>
                         <span>{{ board.name }}</span>
                       </button>
                     } @else {

@@ -203,7 +203,7 @@
           @for (board of settings.boardList(); track board.id) {
           <div class="id-row board-id-row">
             <div class="board-id-name">
-              <i aria-hidden="true" [class]="'ti ti-' + (board.icon || 'layout-kanban')" [style.color]="board.iconColor ? 'var(--color-' + board.iconColor + ')' : (settings.accentColor() ? 'var(--color-' + settings.accentColor() + ')' : null)"></i>
+              <i aria-hidden="true" [class]="'ti ti-' + (board.icon || 'layout-kanban')" [style.color]="board.iconColor || settings.accentColor() | glyphColor"></i>
               <span>{{ board.name }}</span>
             </div>
             <code>{{ board.id }}</code>

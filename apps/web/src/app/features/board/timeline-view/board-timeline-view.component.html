@@ -133,7 +133,7 @@
           <button type="button" class="tl-name tl-group-name" (click)="toggleGroup(row.key); $event.stopPropagation()" [attr.aria-expanded]="!row.collapsed">
             <i class="ti tl-chevron" [class.ti-chevron-down]="!row.collapsed" [class.ti-chevron-right]="row.collapsed" aria-hidden="true"></i>
             @if (row.icon) {
-            <i class="ti tl-group-icon" [class]="'ti ti-' + row.icon + ' tl-group-icon'" [style.color]="tokenColor(row.color)" aria-hidden="true"></i>
+            <i class="ti tl-group-icon" [class]="'ti ti-' + row.icon + ' tl-group-icon'" [style.color]="row.color | glyphColor" aria-hidden="true"></i>
             }
             <span class="tl-group-label">{{ row.label }}</span>
             <span class="tl-group-count">{{ groupCountLabel(row.count) }}</span>
@@ -161,7 +161,7 @@
             } @else if (groupBy() !== 'list') {
             <!-- Grouped by list, the group heading already carries the list's icon and hue. -->
             @if (listFor(row.card); as list) {
-            <i class="ti tl-list-icon" [class]="'ti ti-' + (list.icon || 'list') + ' tl-list-icon'" [style.color]="listColor(row.card)" [kTooltip]="list.name" aria-hidden="true"></i>
+            <i class="ti tl-list-icon" [class]="'ti ti-' + (list.icon || 'list') + ' tl-list-icon'" [style.color]="list.color | glyphColor" [kTooltip]="list.name" aria-hidden="true"></i>
             }
             }
             <span class="tl-name-text">
