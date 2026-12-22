@@ -39,6 +39,7 @@ import { viewerTimeZone } from "../../shared/day-key.util";
 import { clipboardAttachmentFiles, fileDragActiveSignal, hasDraggedFiles } from "../../shared/attachments/file-transfer";
 import { toggleId } from "../../shared/toggle-id";
 import { byPosition } from "../../shared/position-sort";
+import { GlyphColorPipe } from "../../shared/glyph-color";
 
 type AnyCard = Card | WireCard | WireCardSummary;
 // Structural rather than the schema rows: the composer only reads these fields, so both a board's
@@ -96,7 +97,7 @@ interface PendingAttachment {
 @Component({
   selector: "k-card-composer",
   standalone: true,
-  imports: [CdkTrapFocus, 
+  imports: [GlyphColorPipe, CdkTrapFocus, 
     AnchoredPanelDirective,
     AnchoredPickerPopover,
     AutofocusDirective,

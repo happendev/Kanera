@@ -267,7 +267,6 @@ button.workspace-rule-picker-row {
   justify-content: center;
   border-color: var(--border-strong, var(--border));
   background: var(--surface);
-  box-shadow: var(--shadow-xs, none);
 
   i {
     font-size: var(--text-md);
@@ -377,7 +376,7 @@ button.workspace-rule-picker-row {
 }
 
 .workspace-matrix-unavailable {
-  color: var(--text-faint, var(--text-muted));
+  color: var(--text-muted);
 }
 
 .workspace-rule-field-help {

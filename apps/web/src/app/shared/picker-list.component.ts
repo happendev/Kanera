@@ -5,6 +5,7 @@ import { AvatarComponent } from "./avatar.component";
 import { BoardIconComponent } from "./board-icon.component";
 import { ListboxNav } from "./listbox-nav";
 import { MatchHighlightComponent } from "./match-highlight.component";
+import { GlyphColorPipe } from "./glyph-color";
 
 /** One selectable row. Icons/colours/avatars mirror how the entity renders elsewhere in the app. */
 export interface PickerOption {
@@ -77,7 +78,7 @@ export interface PickerGroup {
 @Component({
   selector: "k-picker-list",
   standalone: true,
-  imports: [AvatarComponent, BoardIconComponent, MatchHighlightComponent],
+  imports: [GlyphColorPipe, AvatarComponent, BoardIconComponent, MatchHighlightComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (showSearch()) {
@@ -105,7 +106,7 @@ export interface PickerGroup {
         @if (group.showParent && group.parent; as parent) {
           <div class="pl-parent" role="presentation">
             @if (parent.icon) {
-              <i aria-hidden="true" class="ti ti-{{ parent.icon }}" [style.color]="colorToken(parent.color)"></i>
+              <i aria-hidden="true" class="ti ti-{{ parent.icon }}" [style.color]="parent.color | glyphColor"></i>
             }
             <span>{{ parent.label }}</span>
           </div>
@@ -113,7 +114,7 @@ export interface PickerGroup {
         @if (group.label) {
           <div class="pl-group" role="presentation" [class.has-parent]="!!group.parent">
             @if (group.icon) {
-              <i aria-hidden="true" class="ti ti-{{ group.icon }}" [style.color]="colorToken(group.color)"></i>
+              <i aria-hidden="true" class="ti ti-{{ group.icon }}" [style.color]="group.color | glyphColor"></i>
             }
             <span>{{ group.label }}</span>
           </div>
@@ -152,7 +153,7 @@ export interface PickerGroup {
             } @else if (option.dot) {
               <span class="pl-dot" [style.background]="colorToken(option.color) ?? 'var(--border-strong)'"></span>
             } @else if (option.icon) {
-              <i aria-hidden="true" class="ti ti-{{ option.icon }} pl-icon" [style.color]="colorToken(option.color)"></i>
+              <i aria-hidden="true" class="ti ti-{{ option.icon }} pl-icon" [style.color]="option.color | glyphColor"></i>
             }
             <span class="pl-text">
               @if (option.overline) { <small class="pl-overline">{{ option.overline }}</small> }
@@ -445,7 +446,6 @@ export interface PickerGroup {
          list. Same 10px the card tile and the Up next row give it. */
       font-size: 10px;
       font-variant-numeric: tabular-nums;
-      opacity: 0.75;
     }
 
     .pl-trailing {

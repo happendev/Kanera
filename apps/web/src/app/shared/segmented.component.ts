@@ -459,18 +459,18 @@ export class SegmentedComponent<T extends string = string> implements AfterViewI
     // Absent under the unit-test DOM, where layout is not real anyway; the switch stays icon-only.
     if (typeof ResizeObserver === "undefined") return;
     const host = this.host.nativeElement;
-    this.resizeObserver = new ResizeObserver(() => this.measureFit());
+    this.resizeObserver = new ResizeObserver(() => this.refit());
     this.resizeObserver.observe(host);
     // New options, or a label changing language, need not resize the stretched host.
     if (typeof MutationObserver !== "undefined") {
-      this.mutationObserver = new MutationObserver(() => this.measureFit());
+      this.mutationObserver = new MutationObserver(() => this.refit());
       this.mutationObserver.observe(host, { childList: true, subtree: true, characterData: true });
     }
     host.querySelector(".sg-track")?.addEventListener("scroll", this.onTrackScroll, { passive: true });
     this.measureFit();
     // Label widths are measured text; a web font arriving after the first pass changes them without
     // resizing the host.
-    void document.fonts?.ready.then(() => this.measureFit());
+    void document.fonts?.ready.then(() => this.refit());
   }
 
   ngOnDestroy(): void {
@@ -479,6 +479,15 @@ export class SegmentedComponent<T extends string = string> implements AfterViewI
     this.mutationObserver?.disconnect();
     this.mutationObserver = null;
     this.host.nativeElement.querySelector(".sg-track")?.removeEventListener("scroll", this.onTrackScroll);
+  }
+
+  /**
+   * Re-measures after the row, the options or the label widths change, any of which can move the
+   * selection off screen: opening Work done directly on a 360px phone left its tab cut in half.
+   */
+  private refit(): void {
+    this.measureFit();
+    if (this.scrolling()) this.scrollActiveIntoView();
   }
 
   /**

@@ -12,6 +12,7 @@ import { DecimalPipe } from "@angular/common";
 import type { ColorToken } from "@kanera/shared/colors";
 import { AnchoredPanelDirective } from "./anchored-panel.directive";
 import { TooltipDirective } from "./tooltip.directive";
+import { GlyphColorPipe } from "./glyph-color";
 
 const POPULAR_ICONS = [
   "rocket", "briefcase", "briefcase-2", "building", "building-community", "buildings",
@@ -25,12 +26,12 @@ const POPULAR_ICONS = [
 @Component({
   selector: "k-icon-picker",
   standalone: true,
-  imports: [AnchoredPanelDirective, DecimalPipe, TooltipDirective],
+  imports: [GlyphColorPipe, AnchoredPanelDirective, DecimalPipe, TooltipDirective],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="ip-wrapper">
       <button #trigger type="button" class="ip-trigger" [kTooltip]="title()" [disabled]="disabled()" (click)="toggle()">
-        <i aria-hidden="true" class="ti ti-{{ value() }}" [style.color]="color() ? 'var(--color-' + color() + ')' : null"></i>
+        <i aria-hidden="true" class="ti ti-{{ value() }}" [style.color]="color() | glyphColor"></i>
       </button>
 
       @if (open()) {

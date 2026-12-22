@@ -27,6 +27,7 @@ import { formatDate, formatDateRange } from "../../../shared/date-format";
 import { boardStateCardStore, TABLE_CARD_STORE, type TableCardStore } from "../table-view/table-card-store";
 import { localDateKey, parseDateKey, startOfLocalDay } from "../../../shared/day-key.util";
 import { icu } from "../../../core/i18n/icu";
+import { GlyphColorPipe } from "../../../shared/glyph-color";
 
 type AnyCard = Card | WireCard | WireCardSummary;
 type AnyList = List | WireList;
@@ -118,7 +119,7 @@ function readCalendarSlim(): boolean {
 @Component({
   selector: "k-board-calendar-view",
   standalone: true,
-  imports: [CdkDrag, CdkDropList, CdkDropListGroup, CdkScrollable, NgTemplateOutlet, AvatarComponent, CardActionsMenuPopover, CardLabelsComponent, SegmentedComponent, TooltipDirective],
+  imports: [GlyphColorPipe, CdkDrag, CdkDropList, CdkDropListGroup, CdkScrollable, NgTemplateOutlet, AvatarComponent, CardActionsMenuPopover, CardLabelsComponent, SegmentedComponent, TooltipDirective],
   // The stacked view is a block in a page that scrolls itself, so the host must stop claiming the
   // pane height and clipping its own overflow. Bound here because :host styles cannot be switched by
   // a class on a child element.

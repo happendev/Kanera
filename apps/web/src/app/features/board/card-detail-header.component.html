@@ -141,7 +141,7 @@
     @if (vm.canEditRole()) {
     <div class="move-list-wrap">
       <button type="button" class="move-list-btn" [class.is-active]="vm.moveToListOpen()" [disabled]="!vm.canEdit()" (click)="vm.toggleMoveToList($event)" kTooltip="Move to a different list" i18n-kTooltip>
-        <i aria-hidden="true" [class]="'ti ti-' + (vm.currentList()?.icon || 'list')" [style.color]="vm.currentList()?.color ? 'var(--color-' + vm.currentList()?.color + ')' : null"></i>
+        <i aria-hidden="true" [class]="'ti ti-' + (vm.currentList()?.icon || 'list')" [style.color]="vm.currentList()?.color | glyphColor"></i>
         <span class="move-list-name">{{ vm.currentList()?.name ?? '…' }}</span>
       </button>
     </div>
@@ -165,7 +165,7 @@
   >
     @for (list of vm.otherLists(); track list.id) {
     <button type="button" class="move-list-option" (click)="vm.moveToList(list.id)">
-      <i aria-hidden="true" [class]="'ti ti-' + (list.icon || 'list')" [style.color]="list.color ? 'var(--color-' + list.color + ')' : null"></i>
+      <i aria-hidden="true" [class]="'ti ti-' + (list.icon || 'list')" [style.color]="list.color | glyphColor"></i>
       {{ list.name }}
     </button>
     }

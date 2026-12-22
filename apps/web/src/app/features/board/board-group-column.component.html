@@ -1,5 +1,5 @@
 <div class="gc-header">
-  <h3 [class.has-color]="!!group().color" [style.--group-color]="colorToken()">
+  <h3 [class.has-color]="!!group().color" [style.--group-color]="colorToken()" [style.--group-ink]="group().color | glyphColor">
     @if (group().avatarUrl !== undefined && !group().icon) {
     <k-avatar [url]="group().avatarUrl ?? null" [name]="group().label" [size]="20" [userId]="group().avatarUserId ?? null" [workspaceId]="workspaceId()" />
     } @else {

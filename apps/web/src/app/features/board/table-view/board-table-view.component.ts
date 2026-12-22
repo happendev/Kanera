@@ -123,6 +123,7 @@ import {
   writeSortBy,
   type ColumnWidths,
 } from "./view-preference";
+import { GlyphColorPipe } from "../../../shared/glyph-color";
 
 export type { HostedTableCardReorder, TableRunGroup, TableSummaryRow };
 
@@ -132,7 +133,7 @@ const EMPTY_STATUS_GROUPS: PickerGroup[] = [{ id: "lists", options: [] }];
 @Component({
   selector: "k-board-table-view",
   standalone: true,
-  imports: [
+  imports: [GlyphColorPipe,
     NgTemplateOutlet,
     MenuDirective,
     AnchoredPanelDirective,

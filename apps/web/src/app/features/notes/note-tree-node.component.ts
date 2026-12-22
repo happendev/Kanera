@@ -5,6 +5,8 @@ import { MenuDirective } from "../../shared/menu.directive";
 import type { AnchoredPanelPlacement, AnchorPoint } from "../../shared/anchored-panel";
 import { TooltipDirective } from "../../shared/tooltip.directive";
 import type { NoteTreeNode } from "./notes.types";
+import { GlyphColorPipe } from "../../shared/glyph-color";
+import { glyphColor } from "../../shared/glyph-color";
 
 export interface TreeDragState {
   draggingId: string | null;
@@ -22,7 +24,7 @@ export interface TreeDragState {
 @Component({
   selector: "k-note-tree-node",
   standalone: true,
-  imports: [AnchoredPanelDirective, MenuDirective, TooltipDirective],
+  imports: [GlyphColorPipe, AnchoredPanelDirective, MenuDirective, TooltipDirective],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div
@@ -50,7 +52,7 @@ export interface TreeDragState {
       </button>
       <a class="nt-link" [href]="noteHref(node().id)" (click)="onLinkClick($event)" draggable="false">
         <i aria-hidden="true" class="nt-icon ti ti-{{ node().icon || 'file-text' }}"
-          [style.color]="node().color ? 'var(--color-' + node().color + ')' : 'var(--accent)'"></i>
+          [style.color]="(node().color | glyphColor) ?? 'var(--accent)'"></i>
         <span class="nt-title">{{ node().title || untitledLabel }}</span>
         @if (node().editingUserId && node().editingUserId !== currentUserId()) {
           <i aria-hidden="true" class="nt-lock ti ti-lock" kTooltip="Being edited" i18n-kTooltip="Tooltip on a lock icon: another person is editing this note"></i>
@@ -250,7 +252,7 @@ export class NoteTreeNodeComponent {
     ].join(";");
     const icon = document.createElement("i");
     icon.className = `ti ti-${node.icon || "file-text"}`;
-    icon.style.color = node.color ? `var(--color-${node.color})` : "var(--accent)";
+    icon.style.color = glyphColor(node.color) ?? "var(--accent)";
     const title = document.createElement("span");
     title.style.cssText = "overflow:hidden;text-overflow:ellipsis;";
     title.textContent = node.title || this.untitledLabel;

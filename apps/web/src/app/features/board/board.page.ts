@@ -92,6 +92,7 @@ import { addDays, localDateKey } from "../../shared/day-key.util";
 import { applyAccentScope } from "../../shared/accent-scope";
 import { byPosition } from "../../shared/position-sort";
 import { isInProgressRunning, isInProgressTooLong } from "./time-in-progress.util";
+import { glyphColor } from "../../shared/glyph-color";
 
 type AnyCard = Card | WireCard | WireCardSummary;
 
@@ -254,8 +255,7 @@ export class BoardPage implements OnDestroy {
 
   /** The board accent as a CSS colour, for the header's lead icon. */
   readonly boardIconColor = computed(() => {
-    const color = this.boardAccentColor();
-    return color ? `var(--color-${color})` : null;
+    return glyphColor(this.boardAccentColor());
   });
   // Derived, not stored: the route's card id is its only source. As a signal fed by an effect it
   // also scheduled a second change-detection pass on every navigation for no reason.
@@ -392,11 +392,15 @@ export class BoardPage implements OnDestroy {
   readonly mirrorMenuAvailable = computed(() =>
     this.state.canEditRole() && this.boardLinkingEnabled() && (this.boardSyncAvailable() || this.state.hasMirrorsAtHydration()));
   /**
-   * Compact width ($bp-compact). The title row cannot hold the title, members, New card and four icons,
+   * Phones and tablets. The title row cannot hold the title, members, New card and four icons,
    * so it wrapped the actions onto a row of their own; folding overview and watch into the board
-   * menu keeps everything on one row.
+   * menu keeps everything on one row. Up to $bp-collapse, past $bp-compact, because a tablet's single row
+   * also holds the view switch, which left the board name about two letters.
    */
-  readonly phoneHeader = mediaQuerySignal("(max-width: 720px)");
+  readonly phoneHeader = mediaQuerySignal("(max-width: 1024px)");
+  private readonly boardMenuTriggerRef = viewChild<ElementRef<HTMLElement>>("boardMenuTrigger");
+  /** Where Board overview and Watch board open while their own triggers are folded into the board menu. */
+  readonly foldedPanelAnchor = computed(() => this.phoneHeader() ? this.boardMenuTriggerRef()?.nativeElement ?? null : null);
   /** The menu renders only when at least one of its sections would; an empty menu is worse than none. */
   readonly boardMenuAvailable = computed(() =>
     this.state.board() !== null

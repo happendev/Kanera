@@ -16,6 +16,7 @@ import { CardComponent, type CardAssigneePresentation, type CardBulkMenuIntent, 
 import { CardMotionService } from "./card-motion.service";
 import type { BulkCardMenuPayload, BulkCardSelectionPayload } from "./list.component";
 import type { CardGroup } from "./table-view/table-view.types";
+import { GlyphColorPipe } from "../../shared/glyph-color";
 
 type AnyCard = Card | WireCard | WireCardSummary;
 // Shared empty sentinels. These feed OnPush `k-card` inputs, so returning a fresh `[]` per call
@@ -57,7 +58,7 @@ export interface GroupCardDropPayload {
 @Component({
   selector: "k-board-group-column",
   standalone: true,
-  imports: [CdkDropList, CdkDrag, CdkDragPreview, AvatarComponent, CardComponent, TooltipDirective],
+  imports: [GlyphColorPipe, CdkDropList, CdkDrag, CdkDragPreview, AvatarComponent, CardComponent, TooltipDirective],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: {
     "[class.is-drop-target]": "receiving()",

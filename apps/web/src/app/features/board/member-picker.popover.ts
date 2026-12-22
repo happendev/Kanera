@@ -105,7 +105,7 @@ const ME_LABEL = $localize`:The viewer, in a list of people:Me`;
 
     .mp-title {
       font-size: var(--text-sm);
-      font-weight: 600;
+      font-weight: 700;
       color: var(--text);
     }
 

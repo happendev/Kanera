@@ -85,10 +85,10 @@ import { AvatarComponent } from "../../shared/avatar.component";
     }
 
     .wp-title {
-      margin: 10px 4px 4px;
-      color: var(--text-muted);
+      margin: 10px 6px 4px;
+      color: var(--text-3);
       font-size: var(--text-xs);
-      font-weight: 700;
+      font-weight: 600;
     }
 
     .wp-list {
@@ -137,6 +137,7 @@ export class WatcherPopoverComponent implements OnInit {
 
   constructor() {
     this.panel.configure({
+      anchor: () => this.anchor(),
       placement: () => ({ align: "end", width: 280, maxHeight: 340 }),
       onDismiss: () => this.dismissed.emit(),
     });
@@ -146,6 +147,8 @@ export class WatcherPopoverComponent implements OnInit {
   readonly entityId = input.required<string>();
   readonly workspaceId = input<string | null>(null);
   readonly showToggle = input(true);
+  /** Set when the popover opens from a menu elsewhere; otherwise it anchors to its wrapper. */
+  readonly anchor = input<HTMLElement | null>(null);
   readonly dismissed = output<void>();
 
   readonly loading = signal(false);

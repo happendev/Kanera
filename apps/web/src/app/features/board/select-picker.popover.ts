@@ -105,7 +105,7 @@ import { byPosition } from "../../shared/position-sort";
 
     .lp-title {
       font-size: var(--text-sm);
-      font-weight: 600;
+      font-weight: 700;
       color: var(--text);
     }
 
@@ -169,6 +169,7 @@ import { byPosition } from "../../shared/position-sort";
         height: auto;
         min-height: 44px;
       }
+      .lp-clear { min-height: 44px; }
     }
 
     .lp-dot {

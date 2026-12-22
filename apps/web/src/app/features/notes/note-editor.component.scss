@@ -266,11 +266,11 @@
   }
 
   .ne-meta-chip.personal i {
-    color: var(--color-violet);
+    color: var(--color-violet-accent, var(--color-violet));
   }
 
   .ne-meta-chip.team i {
-    color: var(--color-teal);
+    color: var(--color-teal-accent, var(--color-teal));
   }
 }
 

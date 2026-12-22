@@ -18,7 +18,7 @@
 
   // One palette for statuses, so a tile, its pill, the step list and the summary agree.
   --dm-blocked: var(--danger);
-  --dm-risk: var(--color-amber, #b45309);
+  --dm-risk: var(--color-amber-accent, var(--color-amber));
   --dm-ready: var(--success);
   --dm-starter: var(--accent);
   --dm-critical: var(--color-violet, #7c3aed);
@@ -313,18 +313,19 @@
   font-weight: 500;
   white-space: nowrap;
 
+  // Ink mixed toward --text, as the shared chip does, so the text clears its own wash on light themes.
   &.is-blocked {
-    color: var(--dm-blocked);
+    color: color-mix(in srgb, var(--dm-blocked) 72%, var(--text));
     background: color-mix(in srgb, var(--dm-blocked) 12%, transparent);
   }
 
   &.is-risk {
-    color: var(--dm-risk);
+    color: color-mix(in srgb, var(--dm-risk) 72%, var(--text));
     background: color-mix(in srgb, var(--dm-risk) 14%, transparent);
   }
 
   &.is-critical {
-    color: var(--dm-critical);
+    color: color-mix(in srgb, var(--dm-critical) 72%, var(--text));
     background: color-mix(in srgb, var(--dm-critical) 14%, transparent);
   }
 }
@@ -682,6 +683,9 @@
     color: color-mix(in srgb, var(--option-color) 75%, var(--text));
     background: color-mix(in srgb, var(--option-color) 16%, transparent);
   }
+
+  /* An uncoloured chip shares its fill with a step row; the outline keeps it reading as a chip. */
+  &:not(.has-color) { box-shadow: inset 0 0 0 1px var(--border-strong); }
 }
 
 /* In the step list the same pieces flow and wrap freely. */
@@ -1027,7 +1031,7 @@
 
 /* Last, so these override the base rules above at equal specificity. */
 @media (max-width: 640px) {
-  :host { padding: var(--space-3) var(--space-3) var(--space-5); }
+  :host { padding: var(--space-3) 10px var(--space-5); }
 
   /* One sideways-scrolling row of counts instead of three wrapped rows above the first chain. */
   .dm-stats {

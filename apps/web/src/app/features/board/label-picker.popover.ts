@@ -124,7 +124,7 @@ const CREATE_KEY = "__create__";
 
     .lp-title {
       font-size: var(--text-sm);
-      font-weight: 600;
+      font-weight: 700;
       color: var(--text);
     }
 

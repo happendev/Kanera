@@ -33,7 +33,7 @@
   font-variant-numeric: tabular-nums;
 
   &.is-danger {
-    color: var(--danger);
+    color: var(--danger-chip-ink);
     background: var(--danger-bg);
     border-color: color-mix(in srgb, var(--danger) 35%, var(--border));
   }

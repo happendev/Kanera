@@ -170,8 +170,6 @@ k-empty-state.board-empty {
 
 .board-overview-actions {
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 6px;
   margin-top: 12px;
   padding-top: 10px;
   border-top: 1px solid var(--ov-tile-border);

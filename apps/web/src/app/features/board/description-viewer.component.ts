@@ -341,13 +341,16 @@ function normalizePlainText(value: string): string {
     .dv-body li:has(> input[type="checkbox"]) {
       list-style: none;
       margin-left: -20px;
+      /* Room for the box, which hangs into it, so a wrapped line starts under the text. */
+      padding-left: 21px;
     }
 
     .dv-body input[type="checkbox"] {
       width: 14px;
       height: 14px;
-      margin: 0 7px 0 0;
-      vertical-align: -2px;
+      /* 3px plus the space Markdown leaves after the box fills the 21px. */
+      margin: 0 3px 0 -21px;
+      vertical-align: 2px;
       accent-color: var(--accent);
       pointer-events: none;
     }
@@ -574,8 +577,8 @@ function normalizePlainText(value: string): string {
       background: var(--surface);
     }
 
-    .dv-body .github-link-additions { color: #047857; }
-    .dv-body .github-link-deletions { color: #dc2626; }
+    .dv-body .github-link-additions { color: var(--success); }
+    .dv-body .github-link-deletions { color: var(--danger); }
 
     .dv-body .internal-link-title,
     .dv-body .internal-link-hint {

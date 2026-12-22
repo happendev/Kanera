@@ -49,6 +49,7 @@ import { appLocale } from "../../core/i18n/locale";
 import { viewerTimeZone } from "../../shared/day-key.util";
 import { clipboardAttachmentFiles, dragTargetElement, fileDragActiveSignal, hasDraggedFiles, isEditablePasteTarget, isEditorDropTarget } from "../../shared/attachments/file-transfer";
 import { openAttachmentPreview, toLightboxAttachments } from "../../shared/attachments/attachment-lightbox";
+import { GlyphColorPipe } from "../../shared/glyph-color";
 
 const LOCK_HEARTBEAT_MS = 30_000; // 30 seconds
 const OFFLINE_DRAFT_MESSAGE = $localize`:Error banner when a note edit is interrupted by going offline:You're offline - your draft was preserved. Reconnect before editing notes.`;
@@ -67,7 +68,7 @@ const SIZE_FORMAT_OPTIONS: Intl.NumberFormatOptions = { minimumFractionDigits: 1
 @Component({
   selector: "k-note-editor",
   standalone: true,
-  imports: [EmptyStateComponent, DescriptionEditorComponent, DescriptionViewerComponent, DraftBannerComponent, IconPickerComponent, ColorPickerComponent, TooltipDirective, AttachmentUploadListComponent, AvatarComponent],
+  imports: [GlyphColorPipe, EmptyStateComponent, DescriptionEditorComponent, DescriptionViewerComponent, DraftBannerComponent, IconPickerComponent, ColorPickerComponent, TooltipDirective, AttachmentUploadListComponent, AvatarComponent],
   // Component-scoped so each open note has its own upload queue.
   providers: [AttachmentUploadQueue],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -175,7 +176,7 @@ const SIZE_FORMAT_OPTIONS: Intl.NumberFormatOptions = { minimumFractionDigits: 1
                   @for (link of backlinks(); track link.kind + ':' + link.id) {
                     <a class="ne-backlink" [href]="backlinkHref(link)" (click)="openBacklink($event, link)">
                       <i aria-hidden="true" [class]="'ti ti-' + backlinkIcon(link)"
-                        [style.color]="backlinkColor(link) ? 'var(--color-' + backlinkColor(link) + ')' : null"></i>
+                        [style.color]="backlinkColor(link) | glyphColor"></i>
                       <span class="ne-backlink-title">{{ link.title || untitledLabel }}</span>
                       <span class="ne-backlink-hint">{{ backlinkHint(link) }}</span>
                     </a>

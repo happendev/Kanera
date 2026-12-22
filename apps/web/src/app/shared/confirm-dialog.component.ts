@@ -105,6 +105,13 @@ import { Subject } from "rxjs";
       border-color: var(--danger);
       color: var(--accent-fg);
       &:hover { opacity: 0.9; }
+      /* The neutral fill of every other disabled action: muted text on the red was unreadable. */
+      &:disabled {
+        opacity: 1;
+        border-color: transparent;
+        background: var(--surface-3);
+        color: var(--text-muted);
+      }
     }
 
     @keyframes slide-in { from { opacity: 0; transform: scale(0.96) translateY(-4px) } to { opacity: 1; transform: none } }

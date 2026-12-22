@@ -4,11 +4,12 @@ import { DocsLinkComponent } from "../../../shared/docs-link.component";
 import { TooltipDirective } from "../../../shared/tooltip.directive";
 import { WorkspaceSettingsContext } from "../workspace-settings.context";
 import { ApiSettingsService } from "./api-settings.service";
+import { GlyphColorPipe } from "../../../shared/glyph-color";
 
 @Component({
   selector: "k-workspace-settings-api",
   standalone: true,
-  imports: [EmptyStateComponent, DocsLinkComponent, TooltipDirective],
+  imports: [GlyphColorPipe, EmptyStateComponent, DocsLinkComponent, TooltipDirective],
   providers: [ApiSettingsService],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: "./api.page.html",

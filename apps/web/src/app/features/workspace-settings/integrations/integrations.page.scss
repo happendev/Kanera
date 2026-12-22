@@ -1,6 +1,7 @@
 .chat-integrations-page { display: grid; gap: 1rem; }
 .chat-destination-form, .chat-destination-card { border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); }
 .chat-destination-form { display: grid; gap: 1rem; padding: 1rem; }
+.chat-destination-form > button[type="submit"] { justify-self: start; }
 .provider-picker { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .5rem; }
 .provider-picker button { display: flex; align-items: center; justify-content: center; gap: .45rem; min-height: 2.75rem; border: 1px solid var(--border); border-radius: .6rem; background: transparent; color: var(--foreground); }
 .provider-picker button.is-selected { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
