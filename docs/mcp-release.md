@@ -7,8 +7,10 @@ Every MCP release must update Kanera-site in the same release process.
    and discovery catalog.
 2. Review the MCP guides for changed behavior and regenerate translations with `npm run i18n:generate`.
 3. Run `npm run docs:mcp-check`, `npm run i18n:check`, and `npm run test:agent-discovery`.
-4. Commit, merge, and deploy the site changes alongside the MCP service before publishing the
-   `mcp-vX.Y.Z` registry release.
+4. Commit and merge the site changes to Kanera-site `main`. Push the same reviewed commit to
+   Kanera-site `production` to trigger deployment. Deploy the MCP service alongside the site.
+   Publish the `mcp-vX.Y.Z` registry release after the deployed site serves the matching metadata
+   and inventory.
 
 Publishing checks the public deployed metadata and inventory against the release source
 (`node scripts/check-mcp-site.mjs` in Kanera; `KANERA_SITE_URL` supports local verification). Site CI
