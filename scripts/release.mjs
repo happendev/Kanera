@@ -303,7 +303,7 @@ async function main() {
     if (shouldCreateTag) {
       console.log(`git push origin ${tagName}`);
       console.log(`node scripts/release-notes.mjs github ${nextVersion} > /tmp/kanera-${tagName}.md`);
-      console.log(`gh release create ${tagName} --title "Kanera ${tagName}" --notes-file /tmp/kanera-${tagName}.md --verify-tag`);
+      console.log(`gh release create ${tagName} --title "Kanera ${tagName}" --notes-file /tmp/kanera-${tagName}.md --verify-tag --latest=false`);
       console.log("\nThen publish the changelog: in Kanera-site run npm run changelog:sync, commit and deploy.");
       console.log("\nPublishing the release triggers .github/workflows/publish-npm.yml, which");
       console.log("publishes @kanera/cli and @kanera/sdk to npm. See RELEASING.md.");

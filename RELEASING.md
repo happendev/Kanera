@@ -13,7 +13,7 @@ hosted application itself is documented in [DEPLOY.md](DEPLOY.md).
 | `@kanera/sdk` | npm | workspace version (`vX.Y.Z` tags) | `publish-npm.yml` |
 | Self-host images and standalone `docker-compose.yml` | GHCR (`ghcr.io/happendev/kanera-*`) and GitHub release assets | workspace version (`vX.Y.Z` tags) | `publish-images.yml` |
 | MCP server metadata | MCP registry | independent (`mcp-vX.Y.Z` tags) | `publish-mcp.yml` |
-| OpenAI Kanera plugin | OpenAI universal Plugins Directory | MCP version (`mcp-vX.Y.Z` tags) | manual review and publish through the OpenAI plugin portal |
+| OpenAI Kanera plugin | OpenAI universal Plugins Directory | MCP version for coordinated releases | manual review and publish through the OpenAI plugin portal |
 | Antigravity Kanera plugin | Google Antigravity Marketplace | independent | partner intake form and Google review |
 | Kanera Agent Skill | GitHub and `www.kanera.app` | source snapshot | merge this repo, then deploy Kanera-site |
 | Published Claude connector | Claude connector directory | live MCP server | deploy MCP; update the directory listing only when its public metadata or connection changes |
@@ -57,7 +57,8 @@ For a change that touches agent routing, the CLI, or public setup guidance, rele
    `apps/mcp/package.json`, `apps/mcp/server.json`, and
    `integrations/plugins/kanera/.codex-plugin/plugin.json` to the same version as part of that
    release.
-6. Scan, submit, and publish the OpenAI plugin when its MCP metadata or bundled skill changed.
+6. Check OpenAI's MCP scan after hosted tool changes. Submit and publish a new plugin package
+   when its listing metadata or bundled skill changes.
 7. Verify the published Claude connector against the deployed server. Its listing does not need a
    new submission for an implementation-only MCP deployment.
 
@@ -120,11 +121,12 @@ Then push and create the GitHub release:
 git push origin main
 git push origin vX.Y.Z
 node scripts/release-notes.mjs github X.Y.Z > /tmp/kanera-vX.Y.Z.md
-gh release create vX.Y.Z --title "Kanera vX.Y.Z" --notes-file /tmp/kanera-vX.Y.Z.md --verify-tag
+gh release create vX.Y.Z --title "Kanera vX.Y.Z" --notes-file /tmp/kanera-vX.Y.Z.md --verify-tag --latest=false
 ```
 
-The description's screenshots load from the pushed tag, so push the tag first. Then publish the
-changelog: in Kanera-site run `npm run changelog:sync`, commit the generated changes, and deploy.
+The description's screenshots load from the pushed tag, so push the tag first. To publish the
+changelog, run `npm run changelog:sync` in Kanera-site, commit the generated changes on `main`, and
+push the reviewed commit to Kanera-site `production`.
 Start the next release with a fresh `release-notes/unreleased.md`.
 
 Publishing the release starts `publish-images.yml`, which builds `kanera-api`, `kanera-web`,
@@ -134,10 +136,10 @@ attaches `docker-compose.yml`, `docker-compose.https.yml`, `install.sh`, `env.ex
 all five are attached before announcing the release. Rerun it for an existing tag from the Actions
 tab (workflow_dispatch with the tag).
 
-Self-hosted install and update instructions download from `releases/latest/download/...`, so the
-newest `vX.Y.Z` release must keep GitHub's **Latest** badge. `publish-images.yml` claims it for the
-highest workspace tag, but a CLI or MCP release created afterwards would take it back and break those
-links. Create `cli-vX.Y.Z` and `mcp-vX.Y.Z` releases with `--latest=false`:
+Self-hosted install and update instructions download from `releases/latest/download/...`. Create
+the workspace release with `--latest=false` so those links keep working while images and assets build.
+`publish-images.yml` promotes the highest workspace tag to **Latest** after attaching its installer
+assets. Check that the promotion succeeded. Also use `--latest=false` for CLI and MCP releases:
 
 ```bash
 gh release create mcp-vX.Y.Z --title "MCP vX.Y.Z" --generate-notes --verify-tag --latest=false
@@ -195,33 +197,44 @@ metadata and the Codex plugin manifest.
 
 ## Publishing the OpenAI Kanera plugin
 
-`integrations/plugins/kanera` is the source package for the installed Kanera plugin. It references
-the registered Kanera app and bundles the canonical Kanera skill, so app tools and routing guidance
-arrive together. `pnpm test:integrations` prevents the bundled skill from drifting from
-`integrations/skills/kanera`. The plugin manifest tracks the MCP release version so installed
-clients can correlate its bundled guidance with the server catalog. A skill-only plugin submission
-does not require an MCP Registry release, but the next MCP release still bumps the plugin manifest
-in lockstep.
+`integrations/plugins/kanera` is the source for the `kanera-projects` listing. The directory
+package declares the hosted MCP server and OAuth settings, and bundles its own copy of the Kanera
+skill. Run `pnpm test:integrations` to check the package and skill parity against
+`integrations/skills/kanera`. Keep the repository plugin manifest and the MCP Registry versions
+in lockstep for MCP releases. A directory-only submission has its own review and publication.
 
-After changing the app metadata, skill, or MCP catalog:
+1. Test OAuth and tool discovery against a test deployment. Deploy the hosted MCP service in the
+   release order above when it changes.
+2. Package the reviewed Git ref as a complete ZIP with the manifest, MCP configuration, icons, and
+   bundled skill at the ZIP root. Use the tracked OpenAI files for the current listing layout.
 
-1. Run `pnpm test:integrations` and validate `integrations/plugins/kanera` with the bundled Codex
-   `plugin-creator` validator.
-2. Deploy the production MCP server and confirm its OAuth flow and tool scan succeed.
-3. Open `https://platform.openai.com/plugins` and create or update the **With MCP** submission.
-4. Use the universal MCP URL `https://mcp.kanera.app/mcp`, select the verified publisher identity,
-   complete domain verification if requested, and select **Scan Tools**.
-5. Upload the final `integrations/skills/kanera` directory as the skill bundle.
-6. Review the tool annotations, add realistic starter prompts, and supply at least five positive
-   and three negative test cases with reviewer-ready credentials when authentication is required.
-7. Complete the public listing, privacy, terms, support, availability, and release-note fields,
-   then submit it for review.
-8. After approval, publish it from the portal. Approval alone does not make the plugin public.
-9. Install the published version and test it in a new ChatGPT conversation and a new Codex task.
+   ```bash
+   release_ref=vX.Y.Z
+   git archive --format=zip --output=/tmp/kanera-projects-X.Y.Z.zip \
+     "${release_ref}:integrations/plugins/kanera" .codex-plugin .mcp.json assets skills
+   unzip -t /tmp/kanera-projects-X.Y.Z.zip
+   ```
 
-The portal submission is the public release. The local plugin directory is the validated source
-package used for development and review; committing it alone does not replace an installed remote
-plugin or its reviewed skill snapshot.
+   Keep the package name `kanera-projects` and the MCP URL `https://mcp.kanera.app/mcp`. The
+   submission uses the URL and OAuth settings in `.mcp.json`. OpenAI blocks public submission of
+   packages with an `.app.json` reference to an existing app. Follow the
+   [OpenAI submission guide](https://developers.openai.com/plugins/deploy/submission) for
+   authentication metadata and enter any private reviewer credentials in the dashboard.
+3. In the [OpenAI plugin portal](https://platform.openai.com/plugins), open the existing Kanera
+   listing under Happen Software and select **Upload new version**. In **Metadata & skills**,
+   confirm the draft version and review the findings. Check the listing links, release notes, and
+   review cases, then submit with the publisher's attestations.
+4. Open the approved version, select **Publish**, and publish **Metadata & skills** when the
+   MCP connection is unchanged. Confirm that the portal marks the intended version **Published**.
+   For hosted tool changes at the same URL with the same authentication, see OpenAI's
+   [MCP scan guidance](https://developers.openai.com/plugins/deploy/submission#manage-mcp-tool-updates).
+
+If publication returns **Invalid plugin bundle** after approval, download both the submitted ZIP
+and the live ZIP from **More version actions**. Compare their entry paths and contents, including
+the manifest, MCP URL and authentication, skill references, and assets. During Kanera 1.13,
+the portal returned this error for both the portable package and the ZIP rebuilt from the live
+4.4.1 layout. Record the plugin ID, release version, and exact error for OpenAI support if the
+portal gives no field-level finding.
 
 ## Publishing the Antigravity Kanera plugin
 
