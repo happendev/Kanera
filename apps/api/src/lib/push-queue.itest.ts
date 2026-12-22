@@ -297,6 +297,10 @@ void test("personal channel adapters send provider contracts, sign webhooks, can
 
     await db.update(notificationSettings).set({ ntfyEnabled: false }).where(eq(notificationSettings.userId, user!.id));
     const cancelled = await enqueuePersonalNotification(db, { clientId: client!.id, userId: user!.id, reason: "mentioned", channel: "ntfy", payload });
+    // PostgreSQL's enqueue timestamp has sub-millisecond precision. Make the fixtures due
+    // explicitly so an immediate sweep using JavaScript's millisecond clock can claim them.
+    const due = new Date(0);
+    await db.update(pushQueue).set({ nextAttemptAt: due }).where(eq(pushQueue.id, cancelled.id));
     assert.equal(await runPushQueueSweep({ db, log: app.log }), 1);
     const [cancelledRow] = await db.select().from(pushQueue).where(eq(pushQueue.id, cancelled.id)).limit(1);
     assert.equal(cancelledRow?.status, "cancelled");
@@ -307,10 +311,10 @@ void test("personal channel adapters send provider contracts, sign webhooks, can
     // A failed attempt waits out its backoff rather than being re-claimed by the same drain, so a
     // briefly unavailable endpoint gets time to recover before the next attempt.
     for (let attempt = 1; attempt <= 3; attempt += 1) {
+      await db.update(pushQueue).set({ nextAttemptAt: due }).where(eq(pushQueue.id, failing.id));
       assert.equal(await runPushQueueSweep({ db, log: app.log }), 1);
       assert.equal(requests.filter((request) => request.url === "/failing").length, attempt);
       assert.equal(await runPushQueueSweep({ db, log: app.log }), 0);
-      await db.update(pushQueue).set({ nextAttemptAt: new Date() }).where(eq(pushQueue.id, failing.id));
     }
     const [failedRow] = await db.select().from(pushQueue).where(eq(pushQueue.id, failing.id)).limit(1);
     assert.equal(failedRow?.status, "error");
