@@ -37,7 +37,7 @@ const dir = await mkdtemp(join(tmpdir(), 'kanera-replica-alert-'));
 try {
   await chmod(dir, 0o755);
   await writeFile(join(dir, 'tests.yml'), JSON.stringify(fixture));
-  const run = spawnSync('docker', ['run', '--rm', '--entrypoint', '/bin/promtool', '-v', `${dir}:/tests:ro,Z`, 'prom/prometheus:v3.15.1', 'test', 'rules', '/tests/tests.yml'], { stdio: 'inherit' });
+  const run = spawnSync('docker', ['run', '--rm', '--entrypoint', '/bin/promtool', '-v', `${dir}:/tests:ro,Z`, 'prom/prometheus:v3.17.0', 'test', 'rules', '/tests/tests.yml'], { stdio: 'inherit' });
   assert.equal(run.status, 0, 'Prometheus replica alert regressions');
 } finally {
   await rm(dir, { recursive: true, force: true });

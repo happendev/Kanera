@@ -1,4 +1,4 @@
-FROM grafana/grafana:13.3.0
+FROM grafana/grafana:13.4.0
 # Dokploy replaces its checkout on deployment. Directory bind mounts on an unchanged container
 # keep the deleted directories, so package provisioning with the image instead.
 # The non-root entrypoint renders the desired replica counts into the alert query on startup.
