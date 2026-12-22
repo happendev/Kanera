@@ -567,8 +567,8 @@
   i { font-size: var(--text-sm); }
 
   &.is-blocked {
-    color: var(--color-amber, #b45309);
-    background: color-mix(in srgb, var(--color-amber, #b45309) 14%, transparent);
+    color: var(--warning);
+    background: color-mix(in srgb, var(--warning) 14%, transparent);
     animation: none;
   }
 }

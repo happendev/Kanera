@@ -313,17 +313,17 @@
   // Per-type accent so the day's milestones are scannable at a glance.
   &.wd-icon--created {
     background: color-mix(in srgb, var(--color-blue) 14%, transparent);
-    color: var(--color-blue);
+    color: var(--color-blue-accent, var(--color-blue));
   }
 
   &.wd-icon--moved {
     background: color-mix(in srgb, var(--color-violet) 14%, transparent);
-    color: var(--color-violet);
+    color: var(--color-violet-accent, var(--color-violet));
   }
 
   &.wd-icon--completed {
     background: color-mix(in srgb, var(--color-green) 14%, transparent);
-    color: var(--color-green);
+    color: var(--color-green-accent, var(--color-green));
   }
 
   &.wd-icon--checklistItemCompleted {
@@ -451,7 +451,7 @@
   }
 
   &.wd-chip--created > i {
-    color: var(--color-blue);
+    color: var(--color-blue-accent, var(--color-blue));
   }
 
   // Item text truncates (the tooltip names every item) rather than pushing the row's trailing column
@@ -663,8 +663,10 @@
     margin-right: 6px;
   }
 
+  // Trailing margins, not leading: when the key or board wraps, it starts flush with the title.
   .wd-card-title {
     display: inline;
+    margin-right: 6px;
     overflow: visible;
     text-overflow: clip;
     white-space: normal;
@@ -672,13 +674,12 @@
   }
 
   .wd-card-key {
-    margin-left: 6px;
+    margin-right: 6px;
   }
 
   // Stays inline-flex so its icon and name keep their own alignment, but it is now an inline-level box
   // in the title's text run, so it wraps after the key instead of claiming a line of its own.
   .wd-board {
-    margin-left: 6px;
     max-width: 100%;
   }
 

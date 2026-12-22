@@ -152,10 +152,10 @@ const SUPPORTS_FIELD_SIZING = typeof CSS !== "undefined" && CSS.supports("field-
 
     .cqe-title-input {
       min-height: 32px;
-      /* The shared panel field (PANEL_INPUT_STYLES): --surface-2 well, overlay edge. */
+      /* The shared panel field (PANEL_INPUT_STYLES): app field fill, overlay edge. */
       border: 1px solid var(--overlay-border);
       border-radius: var(--radius-sm);
-      background: var(--surface-2);
+      background: var(--input-bg);
       color: var(--text);
       padding: 7px 8px;
       font-size: var(--text-base);
@@ -271,6 +271,12 @@ const SUPPORTS_FIELD_SIZING = typeof CSS !== "undefined" && CSS.supports("field-
         background: var(--surface-hover);
         border-color: var(--border-strong);
       }
+    }
+
+    /* 44px rows for a finger; desktop keeps the dense list. */
+    @media (hover: none), (pointer: coarse), (any-pointer: coarse) {
+      .cqe-row,
+      .cqe-due-btn { min-height: 44px; }
     }
   `,
   ],

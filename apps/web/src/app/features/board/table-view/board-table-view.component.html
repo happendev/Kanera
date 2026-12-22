@@ -258,7 +258,7 @@
             <i aria-hidden="true" class="ti ti-refresh"></i><span i18n>Reset table layout</span>
           </button>
           @if (canEditRole()) {
-            <p class="tv-panel-hint tv-export-scope" i18n="Export menu note, e.g. Export 12 cards in this view">Export {{ exportScopeLabel() // i18n(ph="cards") }}</p>
+            <p class="k-menu-heading tv-export-scope" i18n="Export menu note, e.g. Export 12 cards in this view">Export {{ exportScopeLabel() // i18n(ph="cards") }}</p>
             <button type="button" class="k-menu-item tv-menu-row" role="menuitem" (click)="exportExcel()">
               <i aria-hidden="true" class="ti ti-file-spreadsheet"></i><span i18n="Export format menu item">Excel workbook</span>
             </button>

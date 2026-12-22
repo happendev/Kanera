@@ -110,7 +110,7 @@ const GRADIENT_LABELS: Record<GradientToken, string> = {
 
     .bg-title {
       font-size: var(--text-sm);
-      font-weight: 600;
+      font-weight: 700;
       color: var(--text);
     }
 

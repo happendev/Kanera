@@ -273,10 +273,13 @@
   height: 18px;
 }
 
-@media (max-width: 768px) {
+@media (max-width: 640px) {
   :host {
-    --wd-gutter: 12px;
+    --wd-gutter: 10px;
   }
+}
+
+@media (max-width: 768px) {
 
   // Two rows, never more: the presets with the copy action at their end, then the period navigator
   // across the full width. The range label is the one thing on this screen that must never truncate

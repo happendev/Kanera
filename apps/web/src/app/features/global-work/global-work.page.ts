@@ -320,7 +320,7 @@ export class GlobalWorkPage implements OnInit, OnDestroy {
         : option("overview", "user-circle", $localize`:Display option:My overview`, $localize`:Short display option:Overview`),
       option("board", "layout-kanban", $localize`:Display option:Board view`, $localize`:Short display option:Board`),
       option("table", "table", $localize`:Display option:Table view`, $localize`:Short display option:Table`),
-      option("calendar", "calendar", $localize`:Display option:Calendar view`, $localize`:Short display option:Calendar`),
+      option("calendar", "calendar-week", $localize`:Display option:Calendar view`, $localize`:Short display option:Calendar`),
       // Only while some board in reach has start dates and the Timeline on; the preference
       // normaliser drops a remembered timeline display on the same condition.
       ...(this.timelineEnabled()

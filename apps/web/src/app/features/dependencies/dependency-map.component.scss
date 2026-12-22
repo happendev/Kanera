@@ -18,7 +18,7 @@
 
   // One palette for statuses, so a tile, its pill, the step list and the summary agree.
   --dm-blocked: var(--danger);
-  --dm-risk: var(--color-amber, #b45309);
+  --dm-risk: var(--color-amber-accent, var(--color-amber));
   --dm-ready: var(--success);
   --dm-starter: var(--accent);
   --dm-critical: var(--color-violet, #7c3aed);
@@ -682,6 +682,9 @@
     color: color-mix(in srgb, var(--option-color) 75%, var(--text));
     background: color-mix(in srgb, var(--option-color) 16%, transparent);
   }
+
+  /* An uncoloured chip shares its fill with a step row; the outline keeps it reading as a chip. */
+  &:not(.has-color) { box-shadow: inset 0 0 0 1px var(--border-strong); }
 }
 
 /* In the step list the same pieces flow and wrap freely. */
@@ -1027,7 +1030,7 @@
 
 /* Last, so these override the base rules above at equal specificity. */
 @media (max-width: 640px) {
-  :host { padding: var(--space-3) var(--space-3) var(--space-5); }
+  :host { padding: var(--space-3) 10px var(--space-5); }
 
   /* One sideways-scrolling row of counts instead of three wrapped rows above the first chain. */
   .dm-stats {

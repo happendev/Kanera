@@ -53,6 +53,13 @@
   }
 }
 
+// Same phone gutter as the page header above it (page-header.component.scss).
+@media (max-width: 640px) {
+  .pt-bar {
+    padding-inline: var(--pt-gutter, 10px);
+  }
+}
+
 // The query controls wrap inside their own track, so a second line of controls never moves the tail.
 .pt-main {
   display: flex;
@@ -161,19 +168,33 @@
     align-items: start;
   }
 
-  :host ::ng-deep .pt-search > :has(> k-segmented) {
-    flex-wrap: wrap;
-    row-gap: var(--space-2);
+  // The boxes around the field and switch step aside so both sit on the bar's own grid: the field
+  // beside the ⚙, the switch across the whole row beneath instead of stopping short of the ⚙.
+  .pt-bar:has(.pt-search k-segmented:not(.pt-inline-switch)) {
+    .pt-main,
+    .pt-search {
+      display: contents;
+    }
+
+    .pt-tail {
+      grid-area: 1 / 2;
+    }
+  }
+
+  :host ::ng-deep .pt-search > :has(> k-segmented:not(.pt-inline-switch)) {
+    display: contents;
 
     > k-search-field {
-      flex: 1 1 100%;
+      grid-area: 1 / 1;
+      min-width: 0;
     }
 
     // 1 1 auto, not 1 1 0: each segment starts from its own label's width and shares only the room
     // left over, so a longer name ("By week" beside "Map") is never cut at its right edge to keep
     // the segments equal.
     > k-segmented {
-      flex: 1 1 100%;
+      grid-area: 2 / 1 / auto / -1;
+      min-width: 0;
       margin: 0;
       --sg-fill-width: 100%;
       --sg-fill-flex: 1 1 auto;

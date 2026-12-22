@@ -172,7 +172,6 @@ const BULK_MENU_WIDTH = 232;
         }
       </div>
 
-      <div class="bcam-sep"></div>
       @if (confirmArchive()) {
         <div class="bcam-confirm">
           <span i18n="Confirmation before archiving the selected cards">Archive selected?</span>
@@ -180,6 +179,7 @@ const BULK_MENU_WIDTH = 232;
           <button type="button" class="bcam-confirm-cancel" (click)="hideArchiveConfirmation($event)" i18n>Cancel</button>
         </div>
       } @else {
+        <div class="bcam-sep"></div>
         <button type="button" class="k-menu-item bcam-item bcam-danger" (click)="showArchiveConfirmation($event)" [disabled]="saving()">
           <i aria-hidden="true" class="ti ti-archive"></i>
           <span i18n="Bulk card menu item">Archive cards</span>
@@ -208,7 +208,7 @@ const BULK_MENU_WIDTH = 232;
     }
 
     .bcam-head {
-      padding: 6px 10px;
+      padding: 6px 8px;
       font-size: var(--text-sm);
       font-weight: 700;
       color: var(--text-muted);
@@ -234,7 +234,7 @@ const BULK_MENU_WIDTH = 232;
       gap: 8px;
       width: 100%;
       min-height: 32px;
-      padding: 7px 10px;
+      padding: 6px 8px;
       border-radius: var(--radius-sm);
       font-size: var(--text-base);
       color: var(--text);
@@ -273,7 +273,7 @@ const BULK_MENU_WIDTH = 232;
 
     .bcam-chev {
       margin-left: auto;
-      font-size: var(--text-sm);
+      font-size: var(--text-md);
     }
 
     .bcam-panel,
@@ -401,24 +401,40 @@ const BULK_MENU_WIDTH = 232;
       }
     }
 
+    /* Taller than the row it replaces. Pinned to the panel's bottom edge, or a menu already at its
+       height cap scrolled the buttons out of view. */
     .bcam-confirm {
+      position: sticky;
+      bottom: -4px;
+      flex: none;
       display: flex;
+      flex-wrap: wrap;
       align-items: center;
       gap: 6px;
-      padding: 6px;
+      margin: 4px -4px -4px;
+      padding: 8px 12px 10px;
+      border-top: 1px solid var(--overlay-separator);
+      border-radius: 0 0 var(--radius-md) var(--radius-md);
+      background: var(--surface-overlay);
       font-size: var(--text-sm);
       color: var(--text-muted);
 
       span {
-        flex: 1;
+        flex: 1 0 100%;
       }
     }
 
     .bcam-confirm-yes,
     .bcam-confirm-cancel {
+      height: var(--h-sm);
       border: none;
       border-radius: var(--radius-sm);
-      padding: 4px 7px;
+      padding: 0 10px;
+
+      @media (hover: none), (pointer: coarse), (any-pointer: coarse) {
+        height: 44px;
+      }
+
       cursor: pointer;
       font-size: var(--text-sm);
     }
@@ -447,6 +463,13 @@ const BULK_MENU_WIDTH = 232;
         background: var(--surface-hover);
         color: var(--text);
       }
+    }
+
+    /* 44px rows for a finger; desktop keeps the dense list. */
+    @media (hover: none), (pointer: coarse), (any-pointer: coarse) {
+      .bcam-item,
+      .bcam-picker-row,
+      .cqe-row { min-height: 44px; }
     }
   `,
   ],

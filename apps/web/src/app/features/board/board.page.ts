@@ -392,11 +392,12 @@ export class BoardPage implements OnDestroy {
   readonly mirrorMenuAvailable = computed(() =>
     this.state.canEditRole() && this.boardLinkingEnabled() && (this.boardSyncAvailable() || this.state.hasMirrorsAtHydration()));
   /**
-   * Compact width ($bp-compact). The title row cannot hold the title, members, New card and four icons,
+   * Phones and tablets. The title row cannot hold the title, members, New card and four icons,
    * so it wrapped the actions onto a row of their own; folding overview and watch into the board
-   * menu keeps everything on one row.
+   * menu keeps everything on one row. Up to $bp-collapse, past $bp-compact, because a tablet's single row
+   * also holds the view switch, which left the board name about two letters.
    */
-  readonly phoneHeader = mediaQuerySignal("(max-width: 720px)");
+  readonly phoneHeader = mediaQuerySignal("(max-width: 1024px)");
   /** The menu renders only when at least one of its sections would; an empty menu is worse than none. */
   readonly boardMenuAvailable = computed(() =>
     this.state.board() !== null

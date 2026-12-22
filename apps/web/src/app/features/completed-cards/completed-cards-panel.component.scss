@@ -143,20 +143,29 @@
   box-shadow: var(--shadow-pop);
 }
 
+// The shared menu row metrics (.k-menu-item).
 .completed-export-item {
   display: flex;
   align-items: center;
+  justify-content: flex-start;
   gap: 8px;
   width: 100%;
-  padding: 7px 8px;
+  height: auto;
+  min-height: 32px;
+  padding: 6px 8px;
   border: 0;
   border-radius: var(--radius-sm);
   background: transparent;
   color: var(--text);
   font: inherit;
   font-size: var(--text-base);
+  font-weight: 500;
   text-align: left;
   cursor: pointer;
+
+  @media (hover: none), (pointer: coarse), (any-pointer: coarse) {
+    min-height: 44px;
+  }
 
   i {
     color: var(--text-muted);

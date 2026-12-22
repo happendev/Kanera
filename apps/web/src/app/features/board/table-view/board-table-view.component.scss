@@ -224,9 +224,10 @@
 }
 
 .tv-export-scope {
-  margin-top: var(--space-1);
-  padding-block: 4px 6px;
-  border-bottom: 1px solid var(--overlay-separator);
+  // Heads the export rows below it, so the rule goes above.
+  margin: var(--space-1) 0 0;
+  padding-top: 8px;
+  border-top: 1px solid var(--overlay-separator);
 }
 
 // The heading stays put and the list beneath it scrolls (see .tv-columns-list).
@@ -239,8 +240,8 @@
 // Two stacked sections of option rows, so the gap between them is the section break rather than a
 // rule: the panel already has enough lines in it.
 .tv-group-menu {
-  gap: 2px;
-  padding: 6px;
+  gap: 1px;
+  padding: var(--space-1);
 }
 
 // Type and inset come from the global .k-menu-heading; this only keeps the heading from shrinking.
@@ -657,8 +658,14 @@
 }
 
 .tv-completed-icon {
+  flex: none;
   color: var(--success);
   font-size: 15px;
+}
+
+// After the title in the grid, like the unread dot, so completed and open rows start on one edge.
+@media (min-width: 641px) {
+  .tv-completed-icon { order: 1; }
 }
 
 // The Up next queue position — the same rank pill as the Up next panel, so the number means the

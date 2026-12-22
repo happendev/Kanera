@@ -28,7 +28,7 @@ import { MenuDirective } from "./menu.directive";
          kAnchoredPanel [apAnchor]="trigger" [apPlacement]="placement()" (apDismissed)="open.set(false)">
       @for (option of options; track option.value) {
       <button type="button" class="k-menu-item lm-item" role="menuitemradio" [attr.aria-checked]="option.value === value()"
-              [class.is-current]="option.value === value()" (click)="pick(option.value)">
+              [class.is-selected]="option.value === value()" (click)="pick(option.value)">
         <span class="lm-names">
           <span class="lm-native" [attr.lang]="option.value">{{ option.native }}</span>
           @if (option.translated) { <span class="lm-translated">{{ option.translated }}</span> }
@@ -113,7 +113,6 @@ import { MenuDirective } from "./menu.directive";
       font-weight: 400;
       text-overflow: ellipsis;
     }
-    .lm-item.is-current .lm-native { font-weight: 600; }
     .k-menu-item > .lm-check { color: var(--accent); }
     @media (hover: none), (pointer: coarse), (any-pointer: coarse) {
       .lm-trigger, .lm-item { min-height: 44px; }
