@@ -91,7 +91,7 @@ export {
 } from "./resources/cards.js";
 export { Comments } from "./resources/comments.js";
 export { Notes, type CreateNoteInput, type NoteTarget, type UpdateNoteInput } from "./resources/notes.js";
-export { Runs, type StartRunInput, type UpdateRunInput } from "./resources/runs.js";
+export { Runs, type RunStepInput, type StartRunInput, type UpdateRunInput } from "./resources/runs.js";
 export { Search, type SearchInput } from "./resources/search.js";
 export {
   Separators,

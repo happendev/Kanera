@@ -1,5 +1,6 @@
 import type { CardRelationsResponse } from "@kanera/shared/dto";
 import type { WireAgentRun, WireCard, WireCardSummary } from "@kanera/shared/events";
+import type { AgentRunStepStatus } from "@kanera/shared/schema";
 import { STORAGE_KEYS } from "../../core/browser/browser-contracts";
 import { icu } from "../../core/i18n/icu";
 import { appLocale } from "../../core/i18n/locale";
@@ -86,12 +87,12 @@ export function formatAttachmentBytes(n: number): string {
 
 export function agentRunStatusLabel(run: WireAgentRun): string {
   switch (run.status) {
-    case "running": return $localize`:AI agent run status:Working`;
-    case "blocked": return $localize`:AI agent run status - the agent needs input from a person:Waiting on you`;
+    case "running": return $localize`:AI agent run status:Running`;
+    case "blocked": return $localize`:AI agent run status - the agent needs input from a person:Needs you`;
     case "succeeded": return $localize`:AI agent run status:Finished`;
     case "failed": return $localize`:AI agent run status:Failed`;
     case "cancelled": return $localize`:AI agent run status:Cancelled`;
-    case "stalled": return $localize`:AI agent run status - the agent stopped reporting progress:Stalled (no heartbeat)`;
+    case "stalled": return $localize`:AI agent run status - the agent stopped reporting progress:Stalled`;
   }
 }
 
@@ -102,11 +103,11 @@ export function agentRunStartedLabel(run: WireAgentRun): string {
 export function agentRunStatusIcon(run: WireAgentRun): string {
   switch (run.status) {
     case "running": return "loader-2";
-    case "blocked": return "hand-stop";
-    case "succeeded": return "circle-check";
-    case "failed": return "alert-circle";
+    case "blocked": return "message-question";
+    case "succeeded": return "check";
+    case "failed": return "x";
     case "cancelled": return "circle-x";
-    case "stalled": return "plug-connected-x";
+    case "stalled": return "clock-pause";
   }
 }
 
@@ -206,4 +207,24 @@ export function focusableElements(root: HTMLElement): HTMLElement[] {
     const style = getComputedStyle(el);
     return style.visibility !== "hidden" && style.display !== "none";
   });
+}
+
+export function agentRunStepIcon(status: AgentRunStepStatus): string {
+  switch (status) {
+    case "running": return "loader-2";
+    case "done": return "circle-check";
+    case "failed": return "circle-x";
+    case "skipped": return "circle-minus";
+    case "pending": return "circle-dashed";
+  }
+}
+
+export function agentRunStepStatusLabel(status: AgentRunStepStatus): string {
+  switch (status) {
+    case "running": return $localize`:Status of one step in an AI agent run:Running`;
+    case "done": return $localize`:Status of one step in an AI agent run:Done`;
+    case "failed": return $localize`:Status of one step in an AI agent run:Did not pass`;
+    case "skipped": return $localize`:Status of one step in an AI agent run:Skipped`;
+    case "pending": return $localize`:Status of one step in an AI agent run:Not started`;
+  }
 }

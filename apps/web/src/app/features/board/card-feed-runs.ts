@@ -4,8 +4,9 @@ export interface FeedRunGroup {
   runId: string;
   /** Null when the run's start row is not loaded yet (older feed page) or was never recorded. */
   startedAt: number | null;
-  endedAt: number;
-  /** Rows the run produced, in feed order. */
+  /** Null while the run is live. */
+  endedAt: number | null;
+  /** Rows the run produced, in feed order, without the header row. */
   members: CardFeedItem[];
 }
 
@@ -36,12 +37,7 @@ function payloadRunId(item: CardFeedItem): string | null {
  * share a run.
  */
 function writerKey(item: CardFeedItem): string | null {
-  if (item.type === "comment") {
-    const c = item.data;
-    if (c.authorKind === "agent") return `agent|${c.authorId}|${c.agentName ?? ""}`;
-    if (c.authorKind === "apiKey" && c.apiKeyId) return `apiKey|${c.apiKeyId}`;
-    return null;
-  }
+  if (item.type === "comment") return null;
   const a = item.data;
   if (a.actorKind === "agent") return `agent|${a.actorId ?? ""}|${a.agentName ?? ""}`;
   if (a.actorKind === "apiKey" && a.apiKeyId) return `apiKey|${a.apiKeyId}`;
@@ -56,13 +52,13 @@ function findWindow(windows: readonly RunWindow[], item: CardFeedItem): RunWindo
 }
 
 /**
- * Folds the rows an agent run produced under that run's outcome row.
+ * Folds the rows an agent run produced under one row for the run: its outcome once it has ended, or
+ * its newest progress note while it is live.
  *
  * Activity rows do not carry a run id. A run's start and end rows do (payload.runId), and they are
  * recorded with the same attribution as everything else the agent writes in that session, so a
- * row belongs to a run when the same writer produced it between the run's start and end. Only
- * ended runs group: while a run is live the run block above the fields already shows it, and the
- * feed stays flat until the outcome row arrives.
+ * row belongs to an ended run when the same writer produced it between the run's start and end. A
+ * live run folds only its own progress notes, which name it.
  *
  * A row matching two windows (the same agent running twice at once for the same person on one
  * card) goes to the run that ended first. With no start row loaded, the window reaches back
@@ -71,9 +67,9 @@ function findWindow(windows: readonly RunWindow[], item: CardFeedItem): RunWindo
  * `all` must include rows the feed hides (agentRun:started), since start times come from them.
  * Progress notes (agentRun:progress) carry their run id and join that run directly.
  *
- * Card moves never join a run. A run starts collapsed, and a card changing list is the one change a
- * person following the card must always see, whoever made it; the move stays in the main feed at
- * its own time.
+ * Card moves and comments never join a run. A run starts collapsed, and these are what a person
+ * following the card must always see, whoever made them: the card changing list, and the agent's
+ * question or outcome addressed to them. They stay in the main feed at their own time.
  */
 export function arrangeFeedRuns(visible: readonly CardFeedItem[], all: readonly CardFeedItem[]): FeedRunArrangement[] {
   const startRows = new Map<string, CardFeedItem>();
@@ -96,16 +92,27 @@ export function arrangeFeedRuns(visible: readonly CardFeedItem[], all: readonly 
     if (!key) continue;
     windows.push({ runId, key, startedAt: start ? time(start.data.createdAt) : null, endedAt: time(end.data.createdAt) });
   }
-  if (!windows.length) return visible.map((item) => ({ item, role: "plain" }));
   windows.sort((a, b) => a.endedAt - b.endedAt);
 
   const members = new Map<string, CardFeedItem[]>();
   const memberOf = new Map<CardFeedItem, string>();
   const windowById = new Map(windows.map((w) => [w.runId, w]));
+  // `visible` is newest first, so the first progress note of a live run becomes its header.
+  const liveHeaders = new Map<string, CardFeedItem>();
   for (const item of visible) {
+    if (item.type === "comment") continue;
     const ownRunId = payloadRunId(item);
-    if (ownRunId && item.type === "activity" && item.data.action !== "agentRun:progress") continue;
-    if (item.type === "activity" && item.data.action === "moved") continue;
+    if (ownRunId && item.data.action === "agentRun:progress" && !endRows.has(ownRunId)) {
+      if (!liveHeaders.has(ownRunId)) {
+        liveHeaders.set(ownRunId, item);
+        continue;
+      }
+      memberOf.set(item, ownRunId);
+      members.set(ownRunId, [...(members.get(ownRunId) ?? []), item]);
+      continue;
+    }
+    if (ownRunId && item.data.action !== "agentRun:progress") continue;
+    if (item.data.action === "moved") continue;
     // Progress notes name their run, so they need no time matching.
     const run = ownRunId ? windowById.get(ownRunId) : findWindow(windows, item);
     if (!run) continue;
@@ -117,7 +124,10 @@ export function arrangeFeedRuns(visible: readonly CardFeedItem[], all: readonly 
   for (const item of visible) {
     if (memberOf.has(item)) continue;
     const runId = payloadRunId(item);
-    const window = runId && item.type === "activity" && item.data.action === "agentRun:ended" ? windowById.get(runId) : undefined;
+    const start = runId ? startRows.get(runId) : undefined;
+    const window = !runId ? undefined
+      : liveHeaders.get(runId) === item ? { runId, startedAt: start ? time(start.data.createdAt) : null, endedAt: null }
+      : item.type === "activity" && item.data.action === "agentRun:ended" ? windowById.get(runId) : undefined;
     if (!window) {
       arranged.push({ item, role: "plain" });
       continue;

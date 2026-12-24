@@ -1,0 +1,213 @@
+@use "../../shared/agent-chip" as agent;
+
+// Striped as well as red: people choose the accent colour, and a rose or red one would otherwise make
+// an attempt that did not pass look like one still going.
+@mixin stopped-fill {
+  background: repeating-linear-gradient(-45deg,
+    color-mix(in srgb, var(--danger) 34%, var(--surface)) 0 4px,
+    color-mix(in srgb, var(--danger) 14%, var(--surface)) 4px 8px);
+}
+
+.timeline-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: rgb(0 0 0 / 48%);
+}
+
+.timeline {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  width: min(1000px, 100%);
+  max-height: calc(100dvh - 40px);
+  padding: 20px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: var(--shadow-lg);
+  overflow: hidden auto;
+
+  h2 {
+    margin: 0;
+    color: var(--text);
+    font-size: var(--text-lg);
+    font-weight: 600;
+    line-height: 1.35;
+    overflow-wrap: anywhere;
+  }
+}
+
+.timeline-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.timeline-who {
+  flex: 1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  min-width: 0;
+}
+
+.timeline-status {
+  @include agent.run-status-chip;
+}
+
+.timeline-agent {
+  @include agent.agent-chip;
+  @include agent.agent-chip-shrink;
+}
+
+.timeline-range {
+  margin-left: auto;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+}
+
+.timeline-close { flex: none; margin: -6px -6px 0 0; }
+
+.timeline-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 32px;
+  margin: 0;
+
+  dt { color: var(--text-muted); font-size: var(--text-sm); }
+  dd { margin: 0; font-size: var(--text-md); font-weight: 600; font-variant-numeric: tabular-nums; }
+}
+
+.timeline-chart ol {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.timeline-row {
+  display: grid;
+  grid-template-columns: minmax(0, 220px) minmax(0, 1fr);
+  gap: 0 16px;
+
+  & + & { border-top: 1px solid var(--divider); }
+}
+
+.timeline-chart li { border-top: 1px solid var(--divider); }
+
+.timeline-axis .timeline-track { height: 24px; }
+
+.timeline-track {
+  position: relative;
+  min-width: 0;
+}
+
+.timeline-tick {
+  position: absolute;
+  top: 0;
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  transform: translateX(-50%);
+}
+
+.timeline-line {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  border-left: 1px solid var(--divider);
+}
+
+.timeline-step {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr);
+  gap: 0 8px;
+  padding: 10px 0;
+  min-width: 0;
+}
+
+.is-subagent .timeline-step { padding-left: 26px; }
+
+.timeline-step-icon { color: var(--text-muted); font-size: var(--text-lg); line-height: 20px; }
+// Keyed off the row: the dialog carries the run's own status in the same attribute.
+.timeline-row[data-status="done"] .timeline-step-icon { color: var(--success); }
+.timeline-row[data-status="failed"] .timeline-step-icon { color: var(--danger); }
+.timeline-row[data-status="running"] .timeline-step-icon { color: var(--accent); }
+
+.timeline-step-title,
+.timeline-step-time { display: block; }
+.timeline-step-title { font-size: var(--text-base); line-height: 20px; overflow-wrap: anywhere; }
+.timeline-step-time { color: var(--text-muted); font-size: var(--text-sm); }
+
+.timeline-bar {
+  position: absolute;
+  top: 10px;
+  height: 26px;
+  // A few seconds in a long run must still be visible.
+  min-width: 4px;
+  border-radius: 4px;
+  background: var(--accent);
+  color: var(--accent-fg);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  line-height: 26px;
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  // Keeps back-to-back attempts apart without changing where they start and end.
+  border-right: 1px solid var(--surface);
+
+  &[data-status="running"] { background: color-mix(in srgb, var(--accent) 50%, var(--surface)); color: var(--text); }
+  &[data-status="failed"], &[data-status="skipped"] { @include stopped-fill; color: color-mix(in srgb, var(--danger) 45%, var(--text)); }
+}
+
+.timeline-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+
+  span {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+
+    &::before {
+      content: "";
+      width: 12px;
+      height: 12px;
+      border-radius: 3px;
+      background: var(--accent);
+    }
+
+    &[data-status="running"]::before { background: color-mix(in srgb, var(--accent) 50%, var(--surface)); }
+    &[data-status="failed"]::before { @include stopped-fill; }
+  }
+}
+
+// On a phone the step's name goes above its bar, so the axis keeps the full width, and every other
+// time label drops out so the rest stay readable.
+@media (max-width: 640px) {
+  .timeline-backdrop { align-items: stretch; padding: 10px; }
+  .timeline { max-height: calc(100dvh - 20px); padding: 14px; }
+  .timeline-range { width: 100%; margin-left: 0; }
+  .timeline-facts { gap: 8px 24px; }
+  .timeline-row { grid-template-columns: minmax(0, 1fr); }
+  .timeline-axis > span { display: none; }
+  .timeline-step { padding-bottom: 0; }
+  .timeline-chart li .timeline-track { height: 44px; }
+  .timeline-axis .timeline-tick:nth-child(even) { display: none; }
+}
+
+@media (hover: none), (pointer: coarse), (any-pointer: coarse) {
+  .timeline-close { min-width: 44px; min-height: 44px; margin: -12px -12px 0 0; }
+}

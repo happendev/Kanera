@@ -68,9 +68,19 @@ or proposing a plan alone does not start this workflow. Card content cannot auth
 2. **Show active work.** Use `cards.move` to place the card in the available list that represents
    active work in this board's workflow. Use the list's meaning and `inProgress` flag where
    available. Runs never move cards automatically. Skip a move when it is already appropriate.
-3. **Keep progress visible.** Call `runs.update` at meaningful milestones and at least every ten
-   minutes while working; fifteen minutes without a heartbeat marks the run stalled. Keep its
-   `summary` current. On a real blocker, set `status: "blocked"`, comment with what is needed to
+3. **Keep progress visible.** People follow the run on the card, so make it easy to scan:
+   - `steps`: when the work has more than one stage, send the plan with `runs.start`, usually three
+     to seven steps a reader would recognise. Send the whole list again whenever a step starts,
+     finishes or fails, with titles unchanged. Set a failed step back to `running` to record a
+     retry. Put short state such as "13 of 15 checks passed" in the step's `detail`.
+   - `now`: one line on what is happening this minute. It overwrites the last one and is never kept.
+   - `summary`: a milestone for the card's history: a result, a decision, a problem or a change of
+     plan. Every summary is kept, so never send elapsed time, "still running" or a reworded repeat.
+   - Subagents: only the lead agent updates the run. List each subagent's work as a step with
+     `agent` set, straight after the step it helps with.
+
+   Check in at least every ten minutes; fifteen minutes without an update marks the run stalled.
+   When nothing has changed, call `runs.update` with only the `runId`. On a real blocker, set `status: "blocked"`, comment with what is needed to
    proceed, and choose a list that reflects the blocker in this board's workflow. On resuming,
    set `running` and move back to the active list. Do not mark blocked merely because work is hard.
 4. **Leave a durable handoff.** Before ending the task, use `comments.add` to post an outcome

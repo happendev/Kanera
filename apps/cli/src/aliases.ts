@@ -91,7 +91,7 @@ export const COMMAND_ALIASES: CommandAlias[] = [
   // detail, activity), so it gets the same one-line ergonomics as card commands.
   { path: ["runs"], tool: "runs.list", summary: "List a card's agent runs, to avoid working a card another agent holds", positionals: ["cardId"], group: "Agent runs" },
   { path: ["run", "start"], tool: "runs.start", summary: "Show a live \"agent working\" chip on a card", positionals: ["cardId", "title"], group: "Agent runs" },
-  { path: ["run", "update"], tool: "runs.update", summary: "Report progress, a heartbeat, or --status blocked", positionals: ["runId"], group: "Agent runs" },
+  { path: ["run", "update"], tool: "runs.update", summary: "Check in, or report --now, --steps, a --summary milestone or --status blocked", positionals: ["runId"], group: "Agent runs" },
   { path: ["run", "done"], tool: "runs.update", summary: "End a run as succeeded with a one-line outcome", positionals: ["runId", "summary"], defaults: { status: "succeeded" }, group: "Agent runs" },
 ];
 

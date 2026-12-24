@@ -102,7 +102,7 @@ An agent opens a run before multi-step work and updates it with a short progress
 
 ![Kanera card detail showing a live Claude run, an agent-attributed comment, and the All, Comments and Agents activity filters](docs/readme-assets/agent-runs.jpg?v=20261105refresh2)
 
-When the run ends, its outcome and closing summary stay in the card's activity. Runs that stop reporting are marked stalled after fifteen minutes, so an interrupted agent does not leave work looking active. A blocked run makes the wait visible; the agent should also comment with its question so watchers and assignees are notified.
+While it works, the card's **Agents** tab shows what the agent is doing now, its steps with any retries and subagents, and a timeline of the run. When the run ends, its outcome and closing summary stay in the card's activity. Runs that stop reporting are marked stalled after fifteen minutes, so an interrupted agent does not leave work looking active. A blocked run makes the wait visible; the agent should also comment with its question so watchers and assignees are notified.
 
 ### Follow your agent's work without losing attribution
 

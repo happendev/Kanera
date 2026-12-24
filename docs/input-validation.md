@@ -1,6 +1,6 @@
 # External input validation
 
-The operation matrix is [input-validation.json](input-validation.json): 470 HTTP registrations
+The operation matrix is [input-validation.json](input-validation.json): 471 HTTP registrations
 (including app/public shared routes and admin routes), 99 MCP tools, and four client Socket.IO
 operations. Each HTTP row declares path, query, body, headers and cookies; signature webhooks also
 declare raw bytes. The keys identify the source module, method and route. Repeated registrations

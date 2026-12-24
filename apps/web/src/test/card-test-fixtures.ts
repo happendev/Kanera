@@ -1,7 +1,7 @@
 import type { CardAttachmentRow } from "@kanera/shared/dto";
 import { provideZonelessChangeDetection, signal } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
-import type { ActivityFeedEvent, WireCard, WireCardDetail, WireCardLabel, WireChecklistTemplate, WireComment } from "@kanera/shared/events";
+import type { ActivityFeedEvent, WireAgentRun, WireCard, WireCardDetail, WireCardLabel, WireChecklistTemplate, WireComment } from "@kanera/shared/events";
 import { afterEach, beforeEach, vi } from "vitest";
 import { ApiClient } from "../app/core/api/api.client";
 import type { AuthUser } from "../app/core/auth/auth.service";
@@ -325,6 +325,7 @@ export function useCardTestBed() {
             detailForCard: vi.fn((_cardId: string) => boardStateDetail()),
             detailSnapshotForCard: vi.fn((cardId: string) => TestBed.inject(BoardState).detailForCard(cardId)),
             liveAgentRunsForCard: vi.fn(() => []),
+            agentRunsForCard: vi.fn((): WireAgentRun[] => []),
             mergeAgentRuns: vi.fn(),
             setCardDetail: vi.fn((detail: WireCardDetail) => boardStateDetail.set(detail)),
             beginCardDetailRead: vi.fn(() => ({
