@@ -19,9 +19,9 @@ Kanban, Table, Calendar, Timeline, and dependency views over one set of cards. M
 
 </div>
 
-![Kanera Autumn Campaign Launch board showing cards organised into shared lists](docs/readme-assets/board.jpg?v=20261105refresh2)
+![Kanera Autumn Campaign Launch board showing cards organised into shared lists](docs/readme-assets/board.jpg?v=20261224green)
 
-![Kanera card detail showing owners, dates, labels, custom fields, checklists with sub-items and owners, and comments](docs/readme-assets/card-detail.jpg?v=20261126checklists1)
+![Kanera card detail showing owners, dates, labels, custom fields, checklists with sub-items and owners, and comments](docs/readme-assets/card-detail.jpg?v=20261224green)
 
 ## Why Kanera
 
@@ -100,15 +100,15 @@ Use Claude, ChatGPT, Codex, Cursor, or another agent you already work with to pi
 
 An agent opens a run before multi-step work and updates it with a short progress note. Everyone viewing the board sees a live chip on the card; it turns amber when the agent is waiting on a person. Open the card to see the agent, its current work, and when it last reported. A pull request or session link can take you straight to the result.
 
-![Kanera card detail showing a live Claude run, an agent-attributed comment, and the All, Comments and Agents activity filters](docs/readme-assets/agent-runs.jpg?v=20261105refresh2)
+![Kanera card detail showing a live Claude run, an agent-attributed comment, and the All, Comments and Agents activity filters](docs/readme-assets/agent-runs.jpg?v=20261224green)
 
-When the run ends, its outcome and closing summary stay in the card's activity. Runs that stop reporting are marked stalled after fifteen minutes, so an interrupted agent does not leave work looking active. A blocked run makes the wait visible; the agent should also comment with its question so watchers and assignees are notified.
+While it works, the card's **Agents** tab shows what the agent is doing now, its steps with any retries and subagents, and a timeline of the run. When the run ends, its outcome and closing summary stay in the card's activity. Runs that stop reporting are marked stalled after fifteen minutes, so an interrupted agent does not leave work looking active. A blocked run makes the wait visible; the agent should also comment with its question so watchers and assignees are notified.
 
 ### Follow your agent's work without losing attribution
 
 With an OAuth connection, comments and changes show the person the agent acted for plus a **via Claude**, **via Codex**, or other agent badge. That includes browser sign-in through the CLI: name the agent with `kanera auth login --agent "Claude Code"`. Personal API keys attribute actions to their owner without a via badge; workspace and board keys use the key's name.
 
-![Kanera notification drawer on the Agent tab showing a comment on the campaign tracking card attributed to Amelia Hart via Codex](docs/readme-assets/agent-notifications.jpg?v=20261105refresh2)
+![Kanera notification drawer on the Agent tab showing a comment on the campaign tracking card attributed to Amelia Hart via Codex](docs/readme-assets/agent-notifications.jpg?v=20261224green)
 
 Your agent's changes can notify you even though it acts on your behalf. The **Agent** tab brings those updates together, and **Work Done** distinguishes agent output from your own actions. Agents still operate within the connected person's current board permissions, and read-only credentials prevent writes at the server.
 
@@ -136,7 +136,7 @@ Read-only credentials are enforced by the server, and self-hosted Kanera exposes
 
 Start with the **Agent Workflow** template: **Backlog → Agent Working → Waiting on Me → Review → Done**. Describe the task on a card, then ask your agent to pick it up. Following Kanera's agent instructions, it moves the card as work starts, needs your input, or finishes. You review the result and decide when it belongs in Done.
 
-![Kanera Agent Workflow board with Backlog, Agent Working, Waiting on Me, Review, and Done lists, including live agent run chips](docs/readme-assets/agent-workflow.jpg?v=20261105refresh2)
+![Kanera Agent Workflow board with Backlog, Agent Working, Waiting on Me, Review, and Done lists, including live agent run chips](docs/readme-assets/agent-workflow.jpg?v=20261224green)
 
 The workflow combines ordinary cards with **agent runs**. Runs track a working session; card moves remain explicit actions by the agent or a person, so starting or finishing a run does not silently move the card.
 
@@ -146,13 +146,13 @@ The workflow combines ordinary cards with **agent runs**. Runs track a working s
 
 Start with overdue work, items due today, the next seven days, and recent progress in one focused view. Jump back into active boards and scan the week without opening each project separately.
 
-![Kanera Home showing Amelia's focus tiles, recent progress, ranked Up next queue, recent boards, and activity in dark mode](docs/readme-assets/home.jpg?v=20261105refresh2)
+![Kanera Home showing Amelia's focus tiles, recent progress, ranked Up next queue, recent boards, and activity in dark mode](docs/readme-assets/home.jpg?v=20261224green)
 
 ### Boards and shared lists keep the workflow visible
 
 Move cards through lists while keeping labels, assignees, due dates, checklist progress, and visual covers in view. Boards in a workspace share the same ordered lists, so stages such as Intake, In progress, Review, and Done remain consistent across related projects.
 
-![Kanera Autumn Campaign Launch board showing cards organised into shared lists](docs/readme-assets/board.jpg?v=20261105refresh2)
+![Kanera Autumn Campaign Launch board showing cards organised into shared lists](docs/readme-assets/board.jpg?v=20261224green)
 
 ### Keyboard shortcuts keep routine actions close
 
@@ -164,7 +164,7 @@ Press `?` to open a shortcut sheet that reflects the current screen. Use two-key
 
 Build one ranked queue from cards assigned to you across every accessible board. Reorder it as priorities change, keep source boards and due dates visible, and see the same order on Home, My Cards, board cards, and Table. Dated cards join their assignees' queues in due-date order and move up on the day they're due, without passing work already in progress or due; a workspace admin can turn **Auto-queue by due date** off in settings.
 
-![Kanera My Cards showing a ranked Up next queue beside assigned work](docs/readme-assets/my-cards-up-next.jpg?v=20261126checklists1)
+![Kanera My Cards showing a ranked Up next queue beside assigned work](docs/readme-assets/my-cards-up-next.jpg?v=20261224green)
 
 
 
@@ -180,11 +180,11 @@ Export the filtered result to Excel as a multi-sheet workbook containing card ro
 
 Open **Overview** in **Team Cards** to see everyone’s work across boards. One panel per teammate answers "what is each person working on, and what is next?" without opening each board in turn: their In progress cards longest-running first with time in progress, what they recently moved or created themselves, their whole Up next queue, their other assigned cards by due date, and what they finished this week. Open, In progress, Overdue, and Done counts expand into the full list, in-progress work with no assignee gets its own panel, and folding a section folds it for everyone.
 
-![Kanera Team overview with panels for Ben Ortega, Grace Liu, and Henry Walsh showing their In progress cards with time in progress, recent activity, Up next, and assigned work](docs/readme-assets/team-overview.jpg?v=20261210overview)
+![Kanera Team overview with panels for Ben Ortega, Grace Liu, and Henry Walsh showing their In progress cards with time in progress, recent activity, Up next, and assigned work](docs/readme-assets/team-overview.jpg?v=20261224green)
 
 Curate anyone's Up next right in their panel: drag a card in from their In progress or Assigned work, drag to reorder, and remove a card with its ×. Pick one teammate to see just their panel with their queue docked beside it, where you can also queue what they should do next from the open cards they have not queued yet, listed soonest due first.
 
-![Kanera Team overview focused on Ben Ortega with his ranked Up next queue and the open cards not yet queued docked beside his panel](docs/readme-assets/team-overview-up-next.jpg?v=20261210overview)
+![Kanera Team overview focused on Ben Ortega with his ranked Up next queue and the open cards not yet queued docked beside his panel](docs/readme-assets/team-overview-up-next.jpg?v=20261224green)
 
 ### Dependencies show what can move next
 
@@ -192,11 +192,11 @@ Connect cards with **Blocks**, **Blocked by**, or **Relates to** relationships, 
 
 Open **Dependencies** on a board, in **My Cards**, or in **Team Cards**. Follow the chain in **Map**, compare due weeks in **Timeline**, or read a numbered **Steps** list that adapts to your phone. On a workspace board, switch between the board's chains and the wider workspace while keeping each card's source and permissions intact.
 
-![Kanera Dependencies Map showing connected prerequisites, blocked cards, owners, and filters for Blocked, At risk, Start here, and Ready](docs/readme-assets/dependency-map.jpg?v=20261126checklists1)
+![Kanera Dependencies Map showing connected prerequisites, blocked cards, owners, and filters for Blocked, At risk, Start here, and Ready](docs/readme-assets/dependency-map.jpg?v=20261224green)
 
 Find **Blocked**, **At risk**, **Start here**, and **Ready** work without losing the chain around it. The biggest bottleneck points to the card holding up the most open work; **Critical path** highlights the longest routes by number of open cards. Timeline aligns every chain to shared due-week columns and marks prerequisites due after their dependents in amber.
 
-![Kanera Dependencies Timeline aligning connected cards by due week and marking scheduling risks in amber](docs/readme-assets/dependency-timeline.jpg?v=20261126checklists1)
+![Kanera Dependencies Timeline aligning connected cards by due week and marking scheduling risks in amber](docs/readme-assets/dependency-timeline.jpg?v=20261224green)
 
 In Map or Timeline, drag from a card's **+** handle to add a blocking link, or select a connector to remove it. Tap-to-link and keyboard controls work too, with **Undo** and **Redo** for your map edits. Changes update live, and agents can inspect the same chains through MCP, the CLI, SDK, or REST API.
 
@@ -206,7 +206,7 @@ Read the [Dependencies view, timeline, and editing guide](https://www.kanera.app
 
 Give a card a start date next to its due date and the board's **Timeline** view draws it as a bar on a Gantt-style chart, grouped by list, assignee or label. Drag a bar to reschedule it (its working-day length is kept), pull an end to change its length, click an empty lane to place an unscheduled card, and drag from one bar's end to another to make the second wait on the first. **Critical path** runs a working-day schedule over the board's blocking links, highlights the chain with no slack, fades the rest and shows how far each other card could slip. Cards whose prerequisite is planned to finish after they start are flagged as scheduling conflicts.
 
-![Kanera campaign Timeline with start-to-finish bars grouped by list and connected by dependency wires](docs/readme-assets/timeline.jpg?v=20261111views1)
+![Kanera campaign Timeline with start-to-finish bars grouped by list and connected by dependency wires](docs/readme-assets/timeline.jpg?v=20261224green)
 
 Read the [Timeline and Start Dates guide](https://www.kanera.app/docs/timeline) for working-day scheduling, desktop and phone controls, [MCP planning examples](https://www.kanera.app/docs/ai-mcp-examples#review-a-timeline-and-propose-a-reschedule), and [schedule events](https://www.kanera.app/docs/ai-mcp-events#schedule-transitions).
 
@@ -236,7 +236,7 @@ Public repository previews work without a GitHub App connection. Connect the App
 
 Review mentions, assignments, comments, due-date changes, and other updates without losing the board context behind them. Group the feed by day, board, or person, narrow it to one board or one colleague, and search it by card, board, or list.
 
-![Kanera notification drawer over a project board](docs/readme-assets/notifications.jpg?v=20261105refresh)
+![Kanera notification drawer over a project board](docs/readme-assets/notifications.jpg?v=20261224green)
 
 Then decide where each notification type reaches you: email, browser push, ntfy, Gotify, or a signed webhook of your own. Per-workspace rules pause or narrow a single noisy workspace without weakening your account defaults, and the in-app drawer always keeps the complete history regardless of what is switched off elsewhere.
 
@@ -244,25 +244,25 @@ Then decide where each notification type reaches you: email, browser push, ntfy,
 
 Descriptions, custom fields, checklists, due dates, comments, attachments, and activity all live in one focused card view.
 
-![Kanera card detail showing owners, dates, labels, custom fields, checklists with sub-items and owners, and comments](docs/readme-assets/card-detail.jpg?v=20261126checklists1)
+![Kanera card detail showing owners, dates, labels, custom fields, checklists with sub-items and owners, and comments](docs/readme-assets/card-detail.jpg?v=20261224green)
 
 ### Team Cards brings assigned work together across boards
 
 See the whole visible team or focus on one teammate without losing each card's board, list, fields, or permissions. Switch between Board, Team overview, Table, Calendar, Dependencies, and Work Done views to review ownership, workload, and execution order across projects.
 
-![Kanera Team Cards focused on Ben Ortega with his ranked Up next queue beside assigned work across accessible boards](docs/readme-assets/team-cards.jpg?v=20261126checklists1)
+![Kanera Team Cards focused on Ben Ortega with his ranked Up next queue beside assigned work across accessible boards](docs/readme-assets/team-cards.jpg?v=20261224green)
 
 ### Automations keep routine work moving
 
 Build automations from a **When** trigger and ordered **Do** actions. Triggers can respond when cards enter or leave lists, a custom field changes to a selected value, a due date approaches or arrives, a start date arrives, assignments and labels change, checklists or cards complete, or a card reaches the configured inactivity period. Kanera can then add labels, assign people, apply checklist templates, set due dates and custom fields, move cards, or mark work complete. Automations can belong to one standalone board or run across every board in a workspace.
 
-![Kanera automation builder showing a trigger and ordered card actions](docs/readme-assets/automations.jpg?v=20261105refresh2)
+![Kanera automation builder showing a trigger and ordered card actions](docs/readme-assets/automations.jpg?v=20261224green)
 
 ### Work Done shows what actually moved forward
 
 Review a daily history of cards created, moved, and completed, plus finished checklist items. Use it on a board, My Cards, or Team Cards for standups, async updates, progress reviews, and client check-ins.
 
-![Kanera Work Done view showing a daily history of card and checklist progress](docs/readme-assets/work-done.jpg?v=20261105refresh2)
+![Kanera Work Done view showing a daily history of card and checklist progress](docs/readme-assets/work-done.jpg?v=20261224green)
 
 ### Fully functional on mobile and installable as a PWA
 

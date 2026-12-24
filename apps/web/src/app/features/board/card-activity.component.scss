@@ -1,3 +1,4 @@
+@use "../../shared/agent-chip" as agent;
 @use "../../shared/list-chip" as chip;
 @use "../../shared/reactions";
 @use "../../shared/chip" as state-chip;
@@ -566,21 +567,9 @@ button.xs {
 // "via <agent>" marker on agent-authored comments and activity. Sits inline after the name so the
 // person stays the subject of the sentence and the agent reads as the instrument.
 .via-agent {
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
+  @include agent.agent-chip;
   margin: 0 4px;
-  padding: 0 6px;
-  border-radius: 10px;
-  font-size: var(--text-xs);
-  font-weight: 500;
-  line-height: 18px;
-  color: var(--accent);
-  background: color-mix(in srgb, var(--accent) 12%, transparent);
-  white-space: nowrap;
   vertical-align: baseline;
-
-  i { font-size: var(--text-sm); }
 }
 
 :host ::ng-deep {
@@ -1137,7 +1126,7 @@ button.xs {
   content-visibility: visible;
 }
 
-// Agent run rail. An ended run's rows hang off its outcome row on a vertical rule that starts under
+// Agent run rail. A run's rows hang off its header row on a vertical rule that starts under
 // the header avatar, with a short branch to each row's (smaller) avatar. The rule's offsets span the
 // feed's 16px row gap so consecutive rows read as one line. The rail is structure, not content, so
 // it takes each theme's page hairline (--border) rather than --border-strong, which read as a hard
@@ -1188,7 +1177,6 @@ button.xs {
     height: 30px;
   }
 
-  .comment-avatar,
   .activity-avatar {
     width: 24px;
     height: 24px;
@@ -1232,3 +1220,85 @@ button.xs {
 .run-toggle-duration {
   color: var(--text-3);
 }
+
+.runs {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.runs-heading {
+  margin: 8px 0 0;
+  color: var(--text-3);
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+.earlier-runs {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+
+  li { border-bottom: 1px solid var(--divider); }
+}
+
+.earlier-run {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr) 16px;
+  align-items: start;
+  justify-content: stretch;
+  gap: 0 8px;
+  width: 100%;
+  height: auto;
+  min-height: 44px;
+  padding: 9px 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--text-muted);
+  text-align: left;
+  white-space: normal;
+
+  &:hover:not(:disabled) { background: transparent; }
+  &:hover:not(:disabled) .earlier-run-title { color: var(--accent); }
+
+  > i { font-size: var(--text-lg); line-height: 20px; }
+}
+
+.earlier-run-icon {
+  &[data-status="succeeded"] { color: var(--success); }
+  &[data-status="failed"], &[data-status="stalled"] { color: var(--danger); }
+}
+
+.earlier-run-text {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.earlier-run-title {
+  color: var(--text);
+  font-size: var(--text-base);
+  font-weight: 500;
+  line-height: 20px;
+  overflow-wrap: anywhere;
+}
+
+.earlier-run-agent {
+  @include agent.agent-chip;
+  @include agent.agent-chip-shrink;
+}
+
+.earlier-run-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 6px;
+  margin-top: 2px;
+  font-size: var(--text-sm);
+  font-weight: 400;
+}
+
+.earlier-run-body { padding-left: 26px; }

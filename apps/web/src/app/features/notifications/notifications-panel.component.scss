@@ -1,3 +1,4 @@
+@use "../../shared/agent-chip" as agent;
 @use "../../shared/drawer-chrome";
 @use "../../shared/card-key" as key;
 @use "../../shared/reactions";
@@ -1680,18 +1681,6 @@
 // "via <agent>" marker beside the actor name on agent-attributed rows: same treatment as the card
 // activity feed so agent work reads identically everywhere it appears.
 .via-agent {
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-  padding: 0 6px;
-  border-radius: 10px;
-  font-size: var(--text-xs);
-  font-weight: 500;
-  line-height: 18px;
-  color: var(--accent);
-  background: color-mix(in srgb, var(--accent) 12%, transparent);
-  white-space: nowrap;
+  @include agent.agent-chip;
   vertical-align: baseline;
-
-  i { font-size: var(--text-sm); }
 }

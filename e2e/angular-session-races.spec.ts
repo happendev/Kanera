@@ -157,9 +157,12 @@ test("a picked theme holds while its save is pending and after the save fails", 
     release.resolve();
     await failed;
     await expect(html).toHaveAttribute("data-theme", "carbon");
-    // Every theme stamped since the click, so a flash back to the old one fails even if it recovers.
+    // Bootstrap can stamp light again while Playwright waits for the picker to be clickable.
+    // From the first Carbon render onward, any flash back to the old theme must fail the test.
     const seen = await page.evaluate(() => (window as unknown as { seenThemes: string[] }).seenThemes);
-    expect(new Set(seen)).toEqual(new Set(["carbon"]));
+    const firstPick = seen.indexOf("carbon");
+    expect(firstPick).toBeGreaterThanOrEqual(0);
+    expect(new Set(seen.slice(firstPick))).toEqual(new Set(["carbon"]));
     await page.screenshot({ path: testInfo.outputPath("picked-theme-kept.png"), fullPage: true });
   } finally {
     release.resolve();

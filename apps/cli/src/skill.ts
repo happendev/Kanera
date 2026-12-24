@@ -22,13 +22,20 @@ kanera run start MKT-42 "Fix the login redirect" --quiet
 2. Move the card to the available list that represents active work in this board's workflow.
    Runs never move cards automatically. Skip a move if it is already appropriate.
    Discover the move anchor arguments with \`kanera help cards.move\`.
-3. Update at milestones and at least every ten minutes; fifteen minutes without a heartbeat marks
-   the run stalled. If genuinely waiting on a decision or access, set blocked, comment what you
+3. Check in at least every ten minutes; fifteen minutes without an update marks the run stalled.
+   With nothing new to say, run the update with only the run id. Use --now for what is happening this
+   minute (overwritten, never kept) and --steps for the plan: send the whole list whenever a step
+   starts, finishes or fails, with titles unchanged, and set a failed step back to running to record
+   a retry. Give a subagent's step an "agent", straight after the step it helps with. Use --summary
+   only for a result, decision, problem or change of plan. Every summary is kept on the card, so never
+   send elapsed time or "still running". If genuinely waiting on a decision or access, set blocked, comment what you
    need, and choose a list that reflects the blocker in this board's workflow. On resuming, set running and move
    back to the active list.
 
 \`\`\`bash
-kanera run update <runId> --summary "Fix implemented; running checks"
+kanera run update <runId> --steps '[{"title":"Fix the redirect","status":"done"},{"title":"Pass the checks","status":"running"}]' --now "Running the API tests"
+kanera run update <runId> --summary "Redirect fixed; it was dropping the return path"
+kanera run update <runId>
 kanera run update <runId> --status blocked --summary "Need the expected redirect target"
 kanera comment MKT-42 "Blocked: which redirect target should signed-in users see?"
 kanera run update <runId> --status running --summary "Target confirmed; applying the fix"

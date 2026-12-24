@@ -2,6 +2,17 @@
 
 All notable changes to Kanera are documented here.
 
+## [Unreleased]
+
+### Added
+
+- **Follow an agent run step by step:** the Agents tab on a card shows what an agent is doing now, its steps with retries and subagents, and a timeline of the whole run.
+- **Steps on agent runs:** agents can send `steps` and a `now` line through MCP, the CLI, the SDK and the API, and read a run's notes from `GET /agent-runs/{runId}/updates`.
+
+### Changed
+
+- **Quieter agent activity:** a running agent's older progress updates fold under its newest one, and the Kanera skill and MCP server now tell agents to post milestones only.
+
 ## [1.13.0] - 2026-12-22
 
 CLI 3.0.0, MCP 5.0.0 and SDK 1.13.0 ship with this release.

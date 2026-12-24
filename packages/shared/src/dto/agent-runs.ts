@@ -1,8 +1,18 @@
 import { z } from "zod";
-import { AGENT_RUN_STATUSES, AGENT_RUN_TERMINAL_STATUSES, type AgentRun } from "../schema/agent-run.js";
+import { AGENT_RUN_STATUSES, AGENT_RUN_STEP_STATUSES, AGENT_RUN_TERMINAL_STATUSES, type AgentRun } from "../schema/agent-run.js";
 
 const runTitle = z.string().trim().min(1).max(200);
 const runSummary = z.string().trim().max(4000);
+const runNow = z.string().trim().max(300);
+const runStep = z.object({
+  title: z.string().trim().min(1).max(120),
+  status: z.enum(AGENT_RUN_STEP_STATUSES),
+  agent: z.string().trim().min(1).max(80).nullable().optional(),
+  detail: z.string().trim().max(200).nullable().optional(),
+});
+// Always the whole list: partial step patches would need ids and make an agent's retry ambiguous.
+const runSteps = z.array(runStep).max(30);
+export type AgentRunStepInput = z.infer<typeof runStep>;
 const runExternalUrl = z.url({ protocol: /^https?$/ }).max(2000);
 
 /**
@@ -13,6 +23,8 @@ const runExternalUrl = z.url({ protocol: /^https?$/ }).max(2000);
 export const startAgentRunBody = z.object({
   title: runTitle,
   summary: runSummary.optional(),
+  now: runNow.nullable().optional(),
+  steps: runSteps.optional(),
   externalUrl: runExternalUrl.nullable().optional(),
 });
 export type StartAgentRunBody = z.infer<typeof startAgentRunBody>;
@@ -23,6 +35,8 @@ export const updateAgentRunBody = z.object({
   status: z.enum(AGENT_RUN_STATUSES).optional(),
   title: runTitle.optional(),
   summary: runSummary.nullable().optional(),
+  now: runNow.nullable().optional(),
+  steps: runSteps.optional(),
   externalUrl: runExternalUrl.nullable().optional(),
 });
 export type UpdateAgentRunBody = z.infer<typeof updateAgentRunBody>;
@@ -40,3 +54,16 @@ export function isTerminalAgentRunStatus(status: AgentRun["status"]): boolean {
 }
 
 export type AgentRunRow = AgentRun;
+
+/** One milestone note from a run's log. `stepId` is the step it was reported against, when there was one. */
+export interface AgentRunUpdateRow {
+  id: string;
+  summary: string;
+  /** The run's status when it sent the note, so a reader can see since when it has been blocked. */
+  status: AgentRun["status"];
+  stepId: string | null;
+  createdAt: string;
+}
+export interface AgentRunUpdatesResponse {
+  updates: AgentRunUpdateRow[];
+}

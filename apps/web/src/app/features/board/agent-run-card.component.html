@@ -1,0 +1,179 @@
+<article class="run-card" [class.is-nested]="nested()" [attr.data-status]="run().status">
+  @if (!nested()) {
+  <header class="run-head">
+    <span class="run-status" [attr.data-status]="run().status"><i aria-hidden="true" [class]="'ti ti-' + statusIcon()"></i>{{ statusLabel() }}</span>
+    <span class="run-agent"><i aria-hidden="true" class="ti" [class]="run().agentName | agentIcon"></i><span>{{ run().agentName }}</span></span>
+    <span class="run-time" [kTooltip]="startedLabel()">{{ timeText() }}</span>
+    @if (run().externalUrl; as url) {
+    <a class="run-link" [href]="url" target="_blank" rel="noopener noreferrer" kTooltip="Open run" i18n-kTooltip="Tooltip on a link to where an AI agent run can be watched (a pull request, a session log)" aria-label="Open run" i18n-aria-label="Accessible name of a link to where an AI agent run can be watched (a pull request, a session log)"><i aria-hidden="true" class="ti ti-external-link"></i></a>
+    }
+  </header>
+  <h3 class="run-title">{{ run().title }}</h3>
+  }
+
+  @if (headline(); as box) {
+  <div class="run-box" [class.is-question]="box.kind === 'question'">
+    @if (box.kind !== 'question') {
+    <div class="run-box-head">
+      @if (box.kind === 'now') {
+      <span i18n="Label above what an AI agent is doing at this moment">Now</span>
+      <span class="run-box-time">{{ checkedInText() }}</span>
+      } @else {
+      <span i18n="Label above an AI agent's newest progress note">Latest update</span>
+      <span class="run-box-time">{{ latestNoteTime() }}</span>
+      }
+    </div>
+    }
+    @if (box.kind === 'now') {
+    <p class="run-now">{{ box.text }}</p>
+    } @else {
+    <k-description-viewer [value]="box.text" [compact]="true" [workspaceId]="workspaceId()" [mentionMembers]="members()" />
+    }
+  </div>
+  }
+  @if (run().status === 'stalled') {
+  <p class="run-message">
+    <ng-container i18n="Shown on an AI agent run that went silent">No check-in for 15 minutes.</ng-container>
+    @if (stalledStep(); as at) {
+    &ngsp;<ng-container i18n="Where an AI agent run was when it went silent; title is the step's name">It was on step {{ at.number // i18n(ph="number") }} of {{ at.total // i18n(ph="total") }}: <strong>{{ at.title // i18n(ph="title") }}</strong></ng-container>
+    }
+  </p>
+  }
+  @if (!live() && run().summary; as summary) {
+  <div class="run-summary">
+    <k-description-viewer [value]="summary" [compact]="true" [workspaceId]="workspaceId()" [mentionMembers]="members()" />
+  </div>
+  }
+
+  @if (groups().length && (run().status === 'running' || run().status === 'stalled')) {
+  <div class="run-progress" role="img" [attr.aria-label]="progressText()">
+    @for (group of groups(); track group.step.id) {
+    <span [attr.data-status]="group.step.status"></span>
+    }
+  </div>
+  }
+
+  @if (showTabs()) {
+  <div class="run-tabs">
+    <button type="button" class="run-tab" [attr.aria-pressed]="!logOpen()" (click)="logOpen.set(false)"><ng-container i18n="Button on an AI agent run: show its steps">Steps</ng-container>&ngsp;<span>{{ progressText() }}</span></button>
+    <button type="button" class="run-tab" [attr.aria-pressed]="logOpen()" (click)="logOpen.set(true)"><ng-container i18n="Button on an AI agent run: show every note it sent">Full log</ng-container>&ngsp;<span>{{ notes().length }}</span></button>
+  </div>
+  }
+
+  @if (showSteps() && !(showTabs() && logOpen())) {
+  <ol class="run-steps">
+    @for (view of steps(); track view.id) {
+    <li class="run-step" [attr.data-status]="view.step.status">
+      @if (view.expandable) {
+      <button type="button" class="run-step-row" [attr.aria-expanded]="view.open" (click)="toggleStep(view)">
+        <ng-container [ngTemplateOutlet]="stepRow" [ngTemplateOutletContext]="{ $implicit: view }" />
+        <i aria-hidden="true" class="ti run-step-chevron" [class.ti-chevron-down]="view.open" [class.ti-chevron-right]="!view.open"></i>
+      </button>
+      } @else {
+      <div class="run-step-row">
+        <ng-container [ngTemplateOutlet]="stepRow" [ngTemplateOutletContext]="{ $implicit: view }" />
+        <span class="run-step-chevron"></span>
+      </div>
+      }
+      @if (view.open) {
+      @if (view.subagents.length) {
+      <ul class="run-subagents">
+        @for (sub of view.subagents; track sub.step.id) {
+        <li class="run-subagent" [attr.data-status]="sub.step.status">
+          <i aria-hidden="true" class="ti run-subagent-mark" [class]="run().agentName | agentIcon"></i>
+          <span class="run-subagent-text"><strong>{{ sub.step.agent }}</strong>&ngsp;{{ sub.step.title }}@if (sub.step.detail) { <span class="run-subagent-detail">&ngsp;· {{ sub.step.detail }}</span>}</span>
+          <span class="run-step-time">{{ sub.duration }}</span>
+          <i role="img" [attr.aria-label]="sub.statusLabel" class="run-step-icon" [class]="'ti ti-' + sub.icon"></i>
+        </li>
+        }
+      </ul>
+      }
+      @if (view.notes.length) {
+      <div class="run-step-notes">
+        <ng-container [ngTemplateOutlet]="noteList" [ngTemplateOutletContext]="{ $implicit: view.notes }" />
+        @if (view.earlierNotes) {
+        <button type="button" class="run-more" (click)="logOpen.set(true)"><i aria-hidden="true" class="ti ti-chevron-down"></i>{{ earlierText(view.earlierNotes) }}</button>
+        }
+      </div>
+      }
+      }
+    </li>
+    }
+  </ol>
+  }
+  @if (waitingText() && !groups().length) {
+  <p class="run-message is-waiting">{{ waitingText() }}</p>
+  }
+
+  @if (latestNotes().length && !logOpen()) {
+  <ng-container [ngTemplateOutlet]="noteList" [ngTemplateOutletContext]="{ $implicit: latestNotes() }" />
+  }
+  @if (!groups().length && live() && earlierNotes() && !logOpen()) {
+  <button type="button" class="run-more" (click)="logOpen.set(true)"><i aria-hidden="true" class="ti ti-chevron-down"></i>{{ earlierText(earlierNotes()) }}</button>
+  }
+
+  @if (run().status === 'blocked' && canReply()) {
+  <button type="button" class="run-reply" (click)="reply.emit(run().summary ?? '')"><i aria-hidden="true" class="ti ti-arrow-back-up"></i>&ngsp;<ng-container i18n="Button: answer an AI agent's question with a comment">Reply</ng-container></button>
+  }
+
+  @let logToggle = !showTabs() && (groups().length > 0 || !live()) && notes().length > 0;
+  @if (hasOutcomeComment() || logToggle || showTimeline() || (nested() && run().externalUrl)) {
+  <footer class="run-foot">
+    @if (hasOutcomeComment()) {
+    <button type="button" class="run-action" (click)="openOutcomeComment.emit()"><i aria-hidden="true" class="ti ti-message-circle"></i><ng-container i18n="Button: jump to the comment an AI agent left about its result">Outcome comment</ng-container></button>
+    }
+    @if (logToggle) {
+    <button type="button" class="run-action" [attr.aria-expanded]="logOpen()" (click)="logOpen.set(!logOpen())"><i aria-hidden="true" class="ti ti-list-details"></i><ng-container i18n="Button on an AI agent run: show every note it sent">Full log</ng-container>&ngsp;<span>{{ notes().length }}</span></button>
+    }
+    @if (showTimeline()) {
+    <button type="button" class="run-action" aria-haspopup="dialog" (click)="timelineOpen.set(true)"><i aria-hidden="true" class="ti ti-timeline"></i><ng-container i18n="Button: show an AI agent run's steps on a time axis">Timeline</ng-container></button>
+    }
+    @if (nested() && run().externalUrl; as url) {
+    <a class="run-action" [href]="url" target="_blank" rel="noopener noreferrer"><i aria-hidden="true" class="ti ti-external-link"></i><ng-container i18n="Link to where an AI agent run can be watched (a pull request, a session log)">Open run</ng-container></a>
+    }
+  </footer>
+  }
+
+  @if (logOpen() && notes().length) {
+  <div class="run-log">
+    <ng-container [ngTemplateOutlet]="noteList" [ngTemplateOutletContext]="{ $implicit: log() }" />
+    @if (logRemaining()) {
+    <button type="button" class="run-more" (click)="showMoreLog()"><i aria-hidden="true" class="ti ti-chevron-down"></i>{{ earlierText(logRemaining()) }}</button>
+    }
+  </div>
+  }
+  @if (notesFailed()) {
+  <p class="run-message"><ng-container i18n>Couldn't load all updates.</ng-container>&ngsp;<button type="button" class="run-retry" (click)="retryNotes()" i18n="Button: load an AI agent run's notes again">Retry</button></p>
+  }
+</article>
+
+<ng-template #stepRow let-view>
+  <i role="img" [attr.aria-label]="view.statusLabel" class="run-step-icon" [class]="'ti ti-' + view.icon"></i>
+  <span class="run-step-text">
+    <span class="run-step-title">{{ view.step.title }}</span>
+    @if (run().status === 'blocked' && view.step.status === 'running' && waitingText()) {
+    <span class="run-step-line is-waiting">{{ waitingText() }}</span>
+    } @else if (view.line) {
+    <span class="run-step-line">{{ view.line }}</span>
+    }
+    @if (view.subagentText) {
+    <span class="run-step-line">{{ view.subagentText }}</span>
+    }
+  </span>
+  <span class="run-step-time">{{ view.duration }}</span>
+</ng-template>
+
+<ng-template #noteList let-notes>
+  <ul class="run-notes">
+    @for (note of notes; track note.id) {
+    <li class="run-note">
+      <time [attr.datetime]="note.createdAt" [kTooltip]="noteFullTime(note)">{{ noteTime(note) }}</time>
+      <k-description-viewer [value]="note.summary" [compact]="true" [workspaceId]="workspaceId()" [mentionMembers]="members()" />
+    </li>
+    }
+  </ul>
+</ng-template>
+
+@if (timelineOpen()) {
+<k-agent-run-timeline [run]="run()" [updateCount]="notes().length" (closed)="timelineOpen.set(false)" />
+}

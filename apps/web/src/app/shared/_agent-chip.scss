@@ -1,0 +1,57 @@
+// How an AI agent and its run read wherever they are named: card activity, Home, notifications, the
+// card's live runs, run cards and the run timeline. Surfaces add only layout on top.
+
+// The agent as a pill in the accent colour, so agent work is recognised by the same mark everywhere.
+@mixin agent-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 0 6px;
+  border-radius: 10px;
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  font-size: var(--text-xs);
+  font-weight: 500;
+  line-height: 18px;
+  white-space: nowrap;
+
+  > i { flex: none; font-size: var(--text-sm); }
+}
+
+// For a row with limited room: the pill gives way and trims the name, never the icon. The name
+// needs its own <span>.
+@mixin agent-chip-shrink {
+  min-width: 0;
+  max-width: 100%;
+
+  > span {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}
+
+// A run's status, on an element carrying `data-status`. Two pixels taller than the agent pill
+// because it is the first thing to read. The spinner is left to each surface, as keyframes are
+// scoped to their component.
+@mixin run-status-chip {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  padding: 0 7px;
+  border-radius: 999px;
+  color: var(--text-3);
+  background: var(--surface-2);
+  font-size: var(--text-xs);
+  font-weight: 500;
+  line-height: 20px;
+  white-space: nowrap;
+
+  > i { font-size: var(--text-sm); }
+
+  &[data-status="running"] { color: var(--accent); background: var(--accent-soft); }
+  &[data-status="blocked"] { color: var(--warning); background: var(--warning-soft); }
+  &[data-status="succeeded"] { color: var(--success); background: var(--success-soft); }
+  &:is([data-status="failed"], [data-status="stalled"]) { color: var(--danger); background: var(--danger-soft); }
+}

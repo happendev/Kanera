@@ -28,10 +28,10 @@ function fencedCommandLines(document: string): string[] {
   return lines;
 }
 
-/** Split like a shell would for the simple grammar the examples use: bare words and "quoted". */
+/** Split like a shell would for the simple grammar the examples use: bare words, "quoted" and 'quoted'. */
 function shellTokens(line: string): string[] {
-  return (line.match(/"[^"]*"|\S+/gu) ?? []).map((token) =>
-    token.startsWith('"') ? token.slice(1, -1) : token,
+  return (line.match(/"[^"]*"|'[^']*'|\S+/gu) ?? []).map((token) =>
+    /^["']/u.test(token) ? token.slice(1, -1) : token,
   );
 }
 

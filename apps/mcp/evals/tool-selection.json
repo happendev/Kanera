@@ -425,7 +425,7 @@
       ],
       "expectedArguments": {
         "runs.start": "Before substantive implementation, only after checking for another live run; retain runId.",
-        "runs.update": "Milestone progress, heartbeats for long work, then succeeded for implementation ready for review.",
+        "runs.update": "steps and now while working, summary only for milestones, bare runId check-ins when nothing changed, then succeeded for implementation ready for review.",
         "comments.add": "Before final reply, publish a concise, plain-language outcome comment for everyone on the card (plus PR link and optional brief technical details); a run summary does not replace it.",
         "cards.move": "Active list when starting, Review when ready; use resolved list IDs and a valid anchor.",
         "cards.get": "Re-read after tracking writes; verify the saved outcome comment and run result and report resulting state.",
