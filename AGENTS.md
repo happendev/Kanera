@@ -36,7 +36,9 @@ realtime delivery, notification suppression, automation side effects, coalescing
 - Change contracts in `@kanera/shared` first (`/schema`, `/dto`, `/events`) and update both
   server and client together. After schema edits run `pnpm db:generate` and apply new
   migrations locally with `pnpm db:migrate:local`.
-- Translate all user-facing text into every supported locale. For web copy run
+- Translate all user-facing text into every supported locale, but only as the last step, once the
+  functionality is thoroughly tested and checked in a real browser. Until then work in the source
+  locale only. After translating, rerun the affected checks. For web copy run
   `pnpm i18n:extract` and follow the [translation guide](apps/web/src/locale/README.md).
   Server translations live in `apps/api/src/lib/i18n/`. Check changed emails with `pnpm email:preview`.
 - For API environment variables update `apps/api/src/env.ts`, `docker-compose.yml`,

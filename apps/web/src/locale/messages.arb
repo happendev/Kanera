@@ -5829,6 +5829,8 @@
     "description": "Button: close the editor",
     "x-files": [
       "src/app/features/account-settings/notifications/notifications.page.html",
+      "src/app/features/board/agent-run-timeline.component.html",
+      "src/app/features/board/card-detail-text.util.ts",
       "src/app/features/dependencies/dependency-map.component.ts",
       "src/app/features/dependencies/dependency-scene.component.ts",
       "src/app/features/workspace-settings/integrations/integrations.page.html"
@@ -8956,6 +8958,7 @@
     "x-files": [
       "src/app/features/board-mirrors/board-mirrors.dialog.ts",
       "src/app/features/board-mirrors/mirror-create.dialog.ts",
+      "src/app/features/board/agent-run-timeline.component.html",
       "src/app/features/board/board-picker.popover.ts",
       "src/app/features/board/bulk-custom-fields.dialog.ts",
       "src/app/features/board/card-activity.component.html",
@@ -9386,6 +9389,235 @@
       "src/app/features/board-mirrors/mirror-scene.component.ts",
       "src/app/features/onboarding/workspace-model-scene.component.ts",
       "src/app/features/workspace-settings/guests/guest-access-scene.component.ts"
+    ]
+  },
+  "4664158616510971459": "Open run",
+  "@4664158616510971459": {
+    "description": "Tooltip on a link to where an AI agent run can be watched (a pull request, a session log)",
+    "x-files": [
+      "src/app/features/board/agent-run-card.component.html",
+      "src/app/features/board/card-detail.component.html"
+    ]
+  },
+  "8235805970201248247": "Now",
+  "@8235805970201248247": {
+    "description": "Label above what an AI agent is doing at this moment",
+    "x-files": [
+      "src/app/features/board/agent-run-card.component.html"
+    ]
+  },
+  "4915667673980407083": "Latest update",
+  "@4915667673980407083": {
+    "description": "Label above an AI agent's newest progress note",
+    "x-files": [
+      "src/app/features/board/agent-run-card.component.html"
+    ]
+  },
+  "7474367904170377974": "No check-in for 15 minutes.",
+  "@7474367904170377974": {
+    "description": "Shown on an AI agent run that went silent",
+    "x-files": [
+      "src/app/features/board/agent-run-card.component.html"
+    ]
+  },
+  "4271025215008881475": "It was on step {$NUMBER} of {$TOTAL}: {$START_TAG_STRONG}{$TITLE}{$CLOSE_TAG_STRONG}",
+  "@4271025215008881475": {
+    "description": "Where an AI agent run was when it went silent; title is the step's name",
+    "x-files": [
+      "src/app/features/board/agent-run-card.component.html"
+    ]
+  },
+  "1534367694207535197": "Steps",
+  "@1534367694207535197": {
+    "description": "Button on an AI agent run: show its steps",
+    "x-files": [
+      "src/app/features/board/agent-run-card.component.html",
+      "src/app/features/board/agent-run-timeline.component.html",
+      "src/app/features/dependencies/dependency-layout.ts"
+    ]
+  },
+  "578932051822203205": "Full log",
+  "@578932051822203205": {
+    "description": "Button on an AI agent run: show every note it sent",
+    "x-files": [
+      "src/app/features/board/agent-run-card.component.html"
+    ]
+  },
+  "4502286564339177240": "Reply",
+  "@4502286564339177240": {
+    "description": "Button: answer an AI agent's question with a comment",
+    "x-files": [
+      "src/app/features/board/agent-run-card.component.html",
+      "src/app/features/board/card-activity.component.html"
+    ]
+  },
+  "1867869771514409527": "Outcome comment",
+  "@1867869771514409527": {
+    "description": "Button: jump to the comment an AI agent left about its result",
+    "x-files": [
+      "src/app/features/board/agent-run-card.component.html"
+    ]
+  },
+  "6814295386768519176": "Timeline",
+  "@6814295386768519176": {
+    "description": "Button: show an AI agent run's steps on a time axis",
+    "x-files": [
+      "src/app/features/board/agent-run-card.component.html",
+      "src/app/features/board/board.page.ts",
+      "src/app/features/global-work/global-work.page.ts"
+    ]
+  },
+  "4489488639529696337": "Couldn't load all updates.",
+  "@4489488639529696337": {
+    "x-files": [
+      "src/app/features/board/agent-run-card.component.html"
+    ]
+  },
+  "7934833136974560675": "Retry",
+  "@7934833136974560675": {
+    "description": "Button: load an AI agent run's notes again",
+    "x-files": [
+      "src/app/features/board/agent-run-card.component.html",
+      "src/app/features/board/card-activity.component.html",
+      "src/app/features/board/card-detail.component.html",
+      "src/app/features/board/table-view/board-table-view.component.html",
+      "src/app/features/completed-cards/completed-cards-panel.component.html",
+      "src/app/shared/attachments/attachment-upload-list.component.ts"
+    ]
+  },
+  "5287333956437239387": "Last seen {$time}",
+  "@5287333956437239387": {
+    "description": "Time an AI agent run that went silent last reported",
+    "x-files": [
+      "src/app/features/board/agent-run-card.component.ts"
+    ]
+  },
+  "3395175711755377316": "Waiting for your answer.",
+  "@3395175711755377316": {
+    "description": "Shown on an AI agent run that needs a person but left no message",
+    "x-files": [
+      "src/app/features/board/agent-run-card.component.ts"
+    ]
+  },
+  "219198031773293103": "Checked in {$time}",
+  "@219198031773293103": {
+    "description": "When an AI agent last reported on its run, e.g. \"Checked in 2m ago\"",
+    "x-files": [
+      "src/app/features/board/agent-run-card.component.ts"
+    ]
+  },
+  "4627594311225237322": "Waiting {$duration} for an answer",
+  "@4627594311225237322": {
+    "description": "How long an AI agent has been waiting for a person's answer",
+    "x-files": [
+      "src/app/features/board/agent-run-card.component.ts"
+    ]
+  },
+  "8907176939647512668": "{$done} of {$total}",
+  "@8907176939647512668": {
+    "description": "How many of an AI agent run's steps are finished, e.g. \"3 of 4\"",
+    "x-files": [
+      "src/app/features/board/agent-run-card.component.ts",
+      "src/app/features/board/agent-run-timeline.component.ts"
+    ]
+  },
+  "7944861288005205031": "{count, plural, one {# earlier update} other {# earlier updates}}",
+  "@7944861288005205031": {
+    "description": "Button on an AI agent run that shows its older notes",
+    "x-files": [
+      "src/app/features/board/agent-run-card.component.ts"
+    ]
+  },
+  "2822829927570121091": "Passed on attempt {$number}",
+  "@2822829927570121091": {
+    "description": "Under a finished step of an AI agent run that needed retries",
+    "x-files": [
+      "src/app/features/board/agent-run-card.component.ts"
+    ]
+  },
+  "8504368370885724768": "Attempt {$number}",
+  "@8504368370885724768": {
+    "description": "Under a step of an AI agent run that is being retried",
+    "x-files": [
+      "src/app/features/board/agent-run-card.component.ts",
+      "src/app/features/board/agent-run-timeline.component.ts"
+    ]
+  },
+  "3110104657970235287": "{count, plural, one {# subagent} other {# subagents}}",
+  "@3110104657970235287": {
+    "description": "How many helper AI agents are on a step",
+    "x-files": [
+      "src/app/features/board/agent-run-card.component.ts"
+    ]
+  },
+  "4022946394997575567": "{count, plural, one {# working} other {# working}}",
+  "@4022946394997575567": {
+    "description": "How many helper AI agents are busy",
+    "x-files": [
+      "src/app/features/board/agent-run-card.component.ts"
+    ]
+  },
+  "445709551098446644": "{count, plural, one {# finished} other {# finished}}",
+  "@445709551098446644": {
+    "description": "How many helper AI agents are done",
+    "x-files": [
+      "src/app/features/board/agent-run-card.component.ts"
+    ]
+  },
+  "7948593994108847805": "Time",
+  "@7948593994108847805": {
+    "description": "Fact label: how long an AI agent run took, not a time of day",
+    "x-files": [
+      "src/app/features/board/agent-run-timeline.component.html"
+    ]
+  },
+  "2493028618517661638": "Retries",
+  "@2493028618517661638": {
+    "description": "Fact label: how often an AI agent had to redo a step",
+    "x-files": [
+      "src/app/features/board/agent-run-timeline.component.html"
+    ]
+  },
+  "8842123318392393416": "Updates",
+  "@8842123318392393416": {
+    "description": "Fact label: how many notes an AI agent sent during a run",
+    "x-files": [
+      "src/app/features/board/agent-run-timeline.component.html"
+    ]
+  },
+  "4016774570903735270": "Working",
+  "@4016774570903735270": {
+    "description": "Legend on an AI agent run's timeline: work that is still going",
+    "x-files": [
+      "src/app/features/board/agent-run-timeline.component.html"
+    ]
+  },
+  "3221190222618239285": "Stopped or did not pass",
+  "@3221190222618239285": {
+    "description": "Legend on an AI agent run's timeline: an attempt that ended without success",
+    "x-files": [
+      "src/app/features/board/agent-run-timeline.component.html"
+    ]
+  },
+  "4471209270189436130": "Since {$time}",
+  "@4471209270189436130": {
+    "description": "When an AI agent run that is still going started",
+    "x-files": [
+      "src/app/features/board/agent-run-timeline.component.ts"
+    ]
+  },
+  "8737262321526305236": "{$start} to {$end}",
+  "@8737262321526305236": {
+    "description": "When an AI agent run started and ended",
+    "x-files": [
+      "src/app/features/board/agent-run-timeline.component.ts"
+    ]
+  },
+  "6503010849619209607": "{$number} passed",
+  "@6503010849619209607": {
+    "description": "On a timeline bar, the attempt number that succeeded, e.g. \"9 passed\"",
+    "x-files": [
+      "src/app/features/board/agent-run-timeline.component.ts"
     ]
   },
   "7225188300874994693": "Sunrise",
@@ -10208,14 +10440,6 @@
   "3825802286872185103": "Calendar",
   "@3825802286872185103": {
     "description": "Short view switch label",
-    "x-files": [
-      "src/app/features/board/board.page.ts",
-      "src/app/features/global-work/global-work.page.ts"
-    ]
-  },
-  "6814295386768519176": "Timeline",
-  "@6814295386768519176": {
-    "description": "Short view switch label for the Gantt-style view",
     "x-files": [
       "src/app/features/board/board.page.ts",
       "src/app/features/global-work/global-work.page.ts"
@@ -11262,22 +11486,25 @@
       "src/app/features/board/card-activity.component.html"
     ]
   },
+  "7977707707828745456": "Earlier runs",
+  "@7977707707828745456": {
+    "description": "Heading above an AI agent's older runs on a card",
+    "x-files": [
+      "src/app/features/board/card-activity.component.html"
+    ]
+  },
+  "3967670061428837298": "Comments and changes",
+  "@3967670061428837298": {
+    "description": "Heading above comments and field changes made by AI agents",
+    "x-files": [
+      "src/app/features/board/card-activity.component.html"
+    ]
+  },
   "4566441654627416894": "Couldn't load activity.",
   "@4566441654627416894": {
     "x-files": [
       "src/app/features/board/card-activity.component.html",
       "src/app/features/global-work/team-overview.component.html"
-    ]
-  },
-  "7934833136974560675": "Retry",
-  "@7934833136974560675": {
-    "description": "Button: reload the activity feed",
-    "x-files": [
-      "src/app/features/board/card-activity.component.html",
-      "src/app/features/board/card-detail.component.html",
-      "src/app/features/board/table-view/board-table-view.component.html",
-      "src/app/features/completed-cards/completed-cards-panel.component.html",
-      "src/app/shared/attachments/attachment-upload-list.component.ts"
     ]
   },
   "3989379065234245537": "No activity yet.",
@@ -11336,13 +11563,6 @@
     "x-files": [
       "src/app/features/board/card-activity.component.html",
       "src/app/features/notifications/notifications-panel.component.ts"
-    ]
-  },
-  "4502286564339177240": "Reply",
-  "@4502286564339177240": {
-    "description": "Button: reply to this comment",
-    "x-files": [
-      "src/app/features/board/card-activity.component.html"
     ]
   },
   "3605270062108788791": "Board mirror activity",
@@ -11431,6 +11651,34 @@
   "6729916752786542046": "Agents",
   "@6729916752786542046": {
     "description": "Activity feed filter - show only comments, changes and run outcomes from AI agents",
+    "x-files": [
+      "src/app/features/board/card-activity.component.ts"
+    ]
+  },
+  "2256050724047773206": "Finished {$date}",
+  "@2256050724047773206": {
+    "description": "When an AI agent run ended",
+    "x-files": [
+      "src/app/features/board/card-activity.component.ts"
+    ]
+  },
+  "7857457533772315101": "Failed {$date}",
+  "@7857457533772315101": {
+    "description": "When an AI agent run ended",
+    "x-files": [
+      "src/app/features/board/card-activity.component.ts"
+    ]
+  },
+  "9054920593435601283": "Stalled {$date}",
+  "@9054920593435601283": {
+    "description": "When an AI agent run went silent",
+    "x-files": [
+      "src/app/features/board/card-activity.component.ts"
+    ]
+  },
+  "6848371678109709974": "Cancelled {$date}",
+  "@6848371678109709974": {
+    "description": "When an AI agent run ended",
     "x-files": [
       "src/app/features/board/card-activity.component.ts"
     ]
@@ -13303,15 +13551,15 @@
       "src/app/features/board/card-detail-text.util.ts"
     ]
   },
-  "4016774570903735270": "Working",
-  "@4016774570903735270": {
+  "2956098160626271284": "Running",
+  "@2956098160626271284": {
     "description": "AI agent run status",
     "x-files": [
       "src/app/features/board/card-detail-text.util.ts"
     ]
   },
-  "4638901914414812121": "Waiting on you",
-  "@4638901914414812121": {
+  "4739192041642658545": "Needs you",
+  "@4739192041642658545": {
     "description": "AI agent run status - the agent needs input from a person",
     "x-files": [
       "src/app/features/board/card-detail-text.util.ts"
@@ -13338,8 +13586,8 @@
       "src/app/features/board/card-detail-text.util.ts"
     ]
   },
-  "1724877908160976079": "Stalled (no heartbeat)",
-  "@1724877908160976079": {
+  "8782469084196761379": "Stalled",
+  "@8782469084196761379": {
     "description": "AI agent run status - the agent stopped reporting progress",
     "x-files": [
       "src/app/features/board/card-detail-text.util.ts"
@@ -13362,6 +13610,27 @@
   "7279359510491840239": "{count, plural, one {Related to 1 card} other {Related to # cards}}",
   "@7279359510491840239": {
     "description": "Card detail status chip - cards related to this one without an order",
+    "x-files": [
+      "src/app/features/board/card-detail-text.util.ts"
+    ]
+  },
+  "8395996459119326267": "Did not pass",
+  "@8395996459119326267": {
+    "description": "Status of one step in an AI agent run",
+    "x-files": [
+      "src/app/features/board/card-detail-text.util.ts"
+    ]
+  },
+  "7611487429832462405": "Skipped",
+  "@7611487429832462405": {
+    "description": "Status of one step in an AI agent run",
+    "x-files": [
+      "src/app/features/board/card-detail-text.util.ts"
+    ]
+  },
+  "2827276519893025325": "Not started",
+  "@2827276519893025325": {
+    "description": "Status of one step in an AI agent run",
     "x-files": [
       "src/app/features/board/card-detail-text.util.ts"
     ]
@@ -13446,13 +13715,6 @@
   "1118578891930839262": "Agent runs",
   "@1118578891930839262": {
     "description": "Card detail section heading: AI agents currently working on the card",
-    "x-files": [
-      "src/app/features/board/card-detail.component.html"
-    ]
-  },
-  "4664158616510971459": "Open run",
-  "@4664158616510971459": {
-    "description": "Tooltip on a link to where an AI agent run can be watched (a pull request, a session log)",
     "x-files": [
       "src/app/features/board/card-detail.component.html"
     ]
@@ -17558,13 +17820,6 @@
   "3680189942827029952": "By week",
   "@3680189942827029952": {
     "description": "Dependencies view layout - cards placed in columns by the week they are due",
-    "x-files": [
-      "src/app/features/dependencies/dependency-layout.ts"
-    ]
-  },
-  "1534367694207535197": "Steps",
-  "@1534367694207535197": {
-    "description": "Dependencies view layout - chains listed step by step",
     "x-files": [
       "src/app/features/dependencies/dependency-layout.ts"
     ]

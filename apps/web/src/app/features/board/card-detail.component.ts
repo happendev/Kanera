@@ -764,7 +764,7 @@ export class CardDetailComponent {
    */
   private refreshAgentRuns(cardId: string) {
     if (!this.sockets.displayedOnline()) return;
-    void this.api.get<{ runs: WireAgentRun[] }>(`/cards/${cardId}/agent-runs`)
+    void this.api.get<{ runs: WireAgentRun[] }>(`/cards/${cardId}/agent-runs?includeEnded=true`)
       .then((payload) => { if (cardId === this.cardId()) this.state.mergeAgentRuns(payload.runs); })
       .catch(() => undefined);
   }

@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { check, index, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
+import { check, index, jsonb, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
 import { valueIn } from "./_value-check.js";
 import { boards } from "./board.js";
 import { cards } from "./card.js";
@@ -18,6 +18,32 @@ export const AGENT_RUN_STATUSES = ["running", "blocked", "succeeded", "failed", 
 export type AgentRunStatus = (typeof AGENT_RUN_STATUSES)[number];
 export const AGENT_RUN_LIVE_STATUSES = ["running", "blocked"] as const satisfies readonly AgentRunStatus[];
 export const AGENT_RUN_TERMINAL_STATUSES = ["succeeded", "failed", "cancelled"] as const satisfies readonly AgentRunStatus[];
+
+/** Lifecycle of one step in a run's plan. `skipped` means the agent decided the step was not needed. */
+export const AGENT_RUN_STEP_STATUSES = ["pending", "running", "done", "failed", "skipped"] as const;
+export type AgentRunStepStatus = (typeof AGENT_RUN_STEP_STATUSES)[number];
+
+/** One stretch of work on a step. A step that failed and was started again has more than one. */
+export interface AgentRunStepAttempt {
+  startedAt: string;
+  endedAt: string | null;
+  status: Exclude<AgentRunStepStatus, "pending">;
+}
+
+/**
+ * A step as Kanera stores it. Agents send only title, status, agent and detail, always as the whole
+ * list; ids and attempt times are stamped here so a run's timings never depend on an agent's clock.
+ */
+export interface AgentRunStep {
+  id: string;
+  title: string;
+  status: AgentRunStepStatus;
+  /** Set when a subagent does this step. It belongs to the nearest earlier step without an agent. */
+  agent: string | null;
+  /** Short state of the step, e.g. "13 of 15 checks passed". */
+  detail: string | null;
+  attempts: AgentRunStepAttempt[];
+}
 
 export const agentRuns = pgTable(
   "agent_run",
@@ -44,8 +70,12 @@ export const agentRuns = pgTable(
     agentName: text("agent_name").notNull(),
     status: text("status", { enum: AGENT_RUN_STATUSES }).notNull().default("running"),
     title: text("title").notNull(),
-    // Free-text progress or outcome note the agent maintains; shown under the title in card detail.
+    // Free-text milestone or outcome note. Every distinct note is kept as card activity.
     summary: text("summary"),
+    // What the agent is doing this minute. Overwritten in place and never written to card activity,
+    // so an agent can keep it fresh without filling the card's history.
+    now: text("now_note"),
+    steps: jsonb("steps").$type<AgentRunStep[]>().notNull().default(sql`'[]'::jsonb`),
     // Where a person can watch or resume the run (a PR, a session log, a chat thread).
     externalUrl: text("external_url"),
     startedAt: timestamp("started_at", { withTimezone: true }).notNull().defaultNow(),

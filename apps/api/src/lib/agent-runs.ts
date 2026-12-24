@@ -1,6 +1,7 @@
+import type { dto } from "@kanera/shared";
 import { SERVER_EVENTS, type WireAgentRun } from "@kanera/shared/events";
-import { ACTIVITY_ACTION, agentRuns, AGENT_RUN_LIVE_STATUSES, cards, type AgentRun } from "@kanera/shared/schema";
-import { and, inArray, lt, sql } from "drizzle-orm";
+import { ACTIVITY_ACTION, activityEvents, agentRuns, AGENT_RUN_LIVE_STATUSES, cards, type AgentRun } from "@kanera/shared/schema";
+import { and, desc, eq, gte, inArray, lt, sql } from "drizzle-orm";
 import type { FastifyBaseLogger } from "fastify";
 import { db } from "../db.js";
 import { emitToBoard } from "../realtime/emit.js";
@@ -17,7 +18,7 @@ export function toWireAgentRun(run: AgentRun): WireAgentRun {
 }
 
 /** Card-scoped activity for a run transition. `recordActivity` derives the actor kind from request context. */
-export async function recordAgentRunActivity(run: AgentRun, action: typeof ACTIVITY_ACTION.AGENT_RUN_STARTED | typeof ACTIVITY_ACTION.AGENT_RUN_PROGRESS | typeof ACTIVITY_ACTION.AGENT_RUN_ENDED, options?: { actorKind?: "system" }) {
+export async function recordAgentRunActivity(run: AgentRun, action: typeof ACTIVITY_ACTION.AGENT_RUN_STARTED | typeof ACTIVITY_ACTION.AGENT_RUN_PROGRESS | typeof ACTIVITY_ACTION.AGENT_RUN_ENDED, options?: { actorKind?: "system"; stepId?: string | null }) {
   const activity = await recordActivity(db, {
     boardId: run.boardId,
     workspaceId: run.workspaceId,
@@ -32,6 +33,7 @@ export async function recordAgentRunActivity(run: AgentRun, action: typeof ACTIV
       agentName: run.agentName,
       externalUrl: run.externalUrl,
       summary: run.summary,
+      ...(options?.stepId ? { stepId: options.stepId } : {}),
     },
     ...(options?.actorKind ? { actorKind: options.actorKind } : {}),
   });
@@ -39,6 +41,29 @@ export async function recordAgentRunActivity(run: AgentRun, action: typeof ACTIV
   // what the agent actually did (comments, moves, completion) notifies through its own activity.
   await emitActivityFeedItem(run.boardId, run.cardId, activity, { notify: false });
   return activity;
+}
+
+const MAX_RUN_UPDATES = 500;
+
+/** Every note a run reported before it ended, newest first, including the one it started with. */
+export async function listAgentRunUpdates(run: AgentRun): Promise<dto.AgentRunUpdateRow[]> {
+  const summary = sql<string>`${activityEvents.payload}->>'summary'`;
+  const rows = await db
+    .select({ id: activityEvents.id, summary, status: sql<AgentRun["status"]>`${activityEvents.payload}->>'status'`, stepId: sql<string | null>`${activityEvents.payload}->>'stepId'`, createdAt: activityEvents.createdAt })
+    .from(activityEvents)
+    .where(and(
+      eq(activityEvents.entityType, "card"),
+      eq(activityEvents.entityId, run.cardId),
+      inArray(activityEvents.action, [ACTIVITY_ACTION.AGENT_RUN_STARTED, ACTIVITY_ACTION.AGENT_RUN_PROGRESS]),
+      eq(activityEvents.feedVisible, true),
+      // Keeps the card index range to this run's lifetime; the run id alone is not indexed.
+      gte(activityEvents.createdAt, run.startedAt),
+      sql`${activityEvents.payload}->>'runId' = ${run.id}`,
+      sql`${summary} <> ''`,
+    ))
+    .orderBy(desc(activityEvents.createdAt), desc(activityEvents.id))
+    .limit(MAX_RUN_UPDATES);
+  return rows.map((row) => ({ ...row, createdAt: row.createdAt.toISOString() }));
 }
 
 /**

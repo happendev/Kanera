@@ -11,6 +11,7 @@ concurrent request bursts do not replace deterministic database race tests.
 | Spec | Coverage |
 |---|---|
 | [agent-files](agent-files.spec.ts) | Agent scratchpad capture and uploaded files reaching an open browser through realtime. |
+| [agent-runs](agent-runs.spec.ts) | An open card following a run's steps, retries, notes, question, reply and outcome live, its timeline, and runs without steps staying folded. |
 | [angular-editor-races](angular-editor-races.spec.ts) | Pending or rejected saves preserving newer drafts, selections, uploads, note locks, and editor usability across navigation and backgrounding. |
 | [angular-session-races](angular-session-races.spec.ts) | Logout isolating queues, late identity responses, offline identity, and appearance subscriptions between accounts. |
 | [angular-settings-races](angular-settings-races.spec.ts) | Ordered automation saves, scratchpad reconnect convergence, caret preservation, and keyboard submission. |

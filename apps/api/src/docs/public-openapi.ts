@@ -562,7 +562,7 @@ export const publicOpenApiDocument: Record<string, unknown> = {
       },
       AgentRun: {
         type: "object",
-        required: ["id", "workspaceId", "boardId", "cardId", "userId", "agentGrantId", "agentName", "status", "title", "summary", "externalUrl", "startedAt", "heartbeatAt", "endedAt", "createdAt", "updatedAt"],
+        required: ["id", "workspaceId", "boardId", "cardId", "userId", "agentGrantId", "agentName", "status", "title", "summary", "now", "steps", "externalUrl", "startedAt", "heartbeatAt", "endedAt", "createdAt", "updatedAt"],
         properties: {
           id: uuid,
           workspaceId: uuid,
@@ -573,13 +573,57 @@ export const publicOpenApiDocument: Record<string, unknown> = {
           agentName: { type: "string" },
           status: { type: "string", enum: ["running", "blocked", "succeeded", "failed", "cancelled", "stalled"], description: "running/blocked are live; succeeded/failed/cancelled are terminal and immutable; stalled is set by Kanera when a live run stops heartbeating and may still be finished." },
           title: { type: "string" },
-          summary: nullable({ type: "string" }),
+          summary: nullable({ type: "string", description: "Latest milestone note, or the outcome once the run has ended." }),
+          now: nullable({ type: "string", description: "What the agent is doing right now. Overwritten in place, never kept as history, and cleared by a newer summary, a status change or the end of the run." }),
+          steps: arrayOf(ref("AgentRunStep")),
           externalUrl: nullable({ type: "string", format: "uri" }),
           startedAt: dateTime,
           heartbeatAt: dateTime,
           endedAt: nullable(dateTime),
           createdAt: dateTime,
           updatedAt: dateTime,
+        },
+      },
+      AgentRunStep: {
+        type: "object",
+        required: ["id", "title", "status", "agent", "detail", "attempts"],
+        properties: {
+          id: uuid,
+          title: { type: "string" },
+          status: { type: "string", enum: ["pending", "running", "done", "failed", "skipped"] },
+          agent: nullable({ type: "string", description: "The subagent doing this step. The step belongs to the nearest earlier step without an agent." }),
+          detail: nullable({ type: "string" }),
+          attempts: arrayOf({
+            type: "object",
+            required: ["startedAt", "endedAt", "status"],
+            properties: {
+              startedAt: dateTime,
+              endedAt: nullable(dateTime),
+              status: { type: "string", enum: ["running", "done", "failed", "skipped"] },
+            },
+          }),
+        },
+        description: "Kanera stamps ids and attempt times. Restarting a failed step adds an attempt.",
+      },
+      AgentRunStepInput: {
+        type: "object",
+        required: ["title", "status"],
+        properties: {
+          title: { type: "string", minLength: 1, maxLength: 120, description: "Keep the title unchanged between updates; it identifies the step." },
+          status: { type: "string", enum: ["pending", "running", "done", "failed", "skipped"] },
+          agent: nullable({ type: "string", minLength: 1, maxLength: 80, description: "Name of the subagent doing this step, listed after the step it helps with." }),
+          detail: nullable({ type: "string", maxLength: 200, description: "Short state, such as \"13 of 15 checks passed\"." }),
+        },
+      },
+      AgentRunUpdatesResponse: {
+        type: "object",
+        required: ["updates"],
+        properties: {
+          updates: arrayOf({
+            type: "object",
+            required: ["id", "summary", "status", "stepId", "createdAt"],
+            properties: { id: uuid, summary: { type: "string" }, status: { type: "string", enum: ["running", "blocked", "succeeded", "failed", "cancelled", "stalled"] }, stepId: nullable(uuid), createdAt: dateTime },
+          }),
         },
       },
       AgentRunsResponse: {
@@ -593,6 +637,8 @@ export const publicOpenApiDocument: Record<string, unknown> = {
         properties: {
           title: { type: "string", minLength: 1, maxLength: 200 },
           summary: { type: "string", maxLength: 4000 },
+          now: nullable({ type: "string", maxLength: 300 }),
+          steps: { type: "array", maxItems: 30, items: ref("AgentRunStepInput") },
           externalUrl: nullable({ type: "string", format: "uri", maxLength: 2000, description: "Where a person can watch or resume the work (a PR, session log, chat thread)." }),
         },
       },
@@ -613,7 +659,9 @@ export const publicOpenApiDocument: Record<string, unknown> = {
         properties: {
           status: { type: "string", enum: ["running", "blocked", "succeeded", "failed", "cancelled", "stalled"] },
           title: { type: "string", minLength: 1, maxLength: 200 },
-          summary: nullable({ type: "string", maxLength: 4000 }),
+          summary: nullable({ type: "string", maxLength: 4000, description: "A milestone for the card's history. Each changed summary is kept, so send one only when something changed." }),
+          now: nullable({ type: "string", maxLength: 300, description: "What is happening right now. Replaces the previous value and is never kept as history." }),
+          steps: { type: "array", maxItems: 30, items: ref("AgentRunStepInput"), description: "The whole step list; replaces the previous one." },
           externalUrl: nullable({ type: "string", format: "uri", maxLength: 2000 }),
         },
       },
@@ -3036,12 +3084,18 @@ export const publicOpenApiDocument: Record<string, unknown> = {
       }),
       patch: operation({
         tags: ["Agent Runs"], summary: "Update, heartbeat, or finish an agent run", operationId: "updateAgentRun",
-        description: "Every PATCH is a heartbeat, so `{}` keeps a long run alive. A terminal status (succeeded, failed, cancelled) ends the run and records a card-activity row; ended runs reject further updates with 409. Use blocked while waiting on a person.",
+        description: "Every PATCH is a heartbeat, so `{}` keeps a long run alive and adds nothing to the card. Each changed summary is kept in card activity; use now and steps for state that changes often. A terminal status (succeeded, failed, cancelled) ends the run and records a card-activity row; ended runs reject further updates with 409. Use blocked while waiting on a person.",
         parameters: [idParam(), idempotencyKeyHeader()],
         requestBody: jsonBody(ref("UpdateAgentRunBody")),
         responses: authedResponses({ "200": ok(ref("AgentRun")), "409": { $ref: "#/components/responses/Conflict" } }),
       }),
     },
+    "/agent-runs/{id}/updates": pathItem("get", operation({
+      tags: ["Agent Runs"], summary: "List an agent run's milestone notes", operationId: "listAgentRunUpdates",
+      description: "The summaries a run reported while it was working, newest first, up to 500. Each names the step it was reported against, when there was one.",
+      parameters: [idParam()],
+      responses: authedResponses({ "200": ok(ref("AgentRunUpdatesResponse")) }),
+    })),
     "/feedback": pathItem("post", operation({
       tags: ["Feedback"], summary: "Send feedback to the Kanera team", operationId: "reportFeedback",
       description: "Kanera Cloud only; self-hosted installs return 404. Emails the report to the Kanera team together with the reporting user's name, email and organisation. Limited to 10 reports per user per hour. Returns 503 when the report could not be delivered.",
