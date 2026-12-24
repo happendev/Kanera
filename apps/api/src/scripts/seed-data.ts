@@ -235,7 +235,7 @@ type SeedBoard = {
   name: string;
   description: string;
   icon: string;
-  iconColor: ColorToken;
+  iconColor: ColorToken | null;
   createdBy: SeedUserKey;
   members?: SeedMember[];
   notes?: SeedNote[];
@@ -247,7 +247,7 @@ type SeedWorkspace = {
   key: SeedWorkspaceKey;
   name: string;
   icon: string;
-  accentColor: ColorToken;
+  accentColor: ColorToken | null;
   createdBy: SeedUserKey;
   members: SeedMember[];
   lists: SeedList[];
@@ -3010,7 +3010,8 @@ function buildMarketingWorkspace(reference: Date): SeedWorkspace {
     key: "marketing",
     name: "Marketing & Creative",
     icon: "speakerphone",
-    accentColor: "rose",
+    // Uncoloured boards inherit this, so null lets Autumn Campaign Launch show the default accent.
+    accentColor: null,
     createdBy: "amelia",
     members: [
       { user: "amelia", role: "owner" },
@@ -3207,7 +3208,7 @@ utm_medium   = email | social | referral | paid
         name: "Autumn Campaign Launch",
         description: "Main campaign board for a coordinated, deadline-driven autumn launch.",
         icon: "rocket",
-        iconColor: "rose",
+        iconColor: null,
         createdBy: "ben",
         notes: [
           {
