@@ -6,6 +6,7 @@ import { CdkDrag, CdkDragPreview, CdkDropList } from "@angular/cdk/drag-drop";
 import type { OnDestroy} from "@angular/core";
 import { ChangeDetectionStrategy, Component, ElementRef, computed, effect, inject, input, output, signal, untracked, viewChild } from "@angular/core";
 import type { CardAttachmentRow, WireCard, WireCardSummary, WireList } from "@kanera/shared/events";
+import type { MoveListCardsResponse } from "@kanera/shared/dto";
 import type { Card, CardCustomFieldValue, List } from "@kanera/shared/schema";
 import { ApiClient } from "../../core/api/api.client";
 import { visibleSignedMediaUrl } from "../../core/media/signed-media-url";
@@ -556,8 +557,23 @@ export class ListComponent implements OnDestroy {
     const targetName = this.allLists().find((list) => list.id === targetListId)?.name ?? $localize`:Stand-in when the destination list is unknown:the selected list`;
     this.movingCards.set(true);
     try {
-      await this.api.post(`/lists/${this.list().id}/cards/move`, { targetListId, boardId: this.boardId() });
-      this.toasts.success($localize`Cards in ${sourceName}:sourceList: moved to ${targetName}:targetList:.`, "arrows-transfer-down");
+      const sourceListId = this.list().id;
+      const boardId = this.boardId();
+      // The move includes cards this board isn't showing (finished ones), so Undo restores the cards
+      // the server reports, to the positions they left.
+      const { cards } = await this.api.post<MoveListCardsResponse>(`/lists/${sourceListId}/cards/move`, { targetListId, boardId, includeCards: true });
+      const message = $localize`Cards in ${sourceName}:sourceList: moved to ${targetName}:targetList:.`;
+      if (cards?.length) {
+        this.toasts.undoable({
+          message,
+          icon: "arrows-transfer-down",
+          undo: async () => {
+            await this.api.post(`/lists/${targetListId}/cards/move`, { targetListId: sourceListId, boardId, cards });
+          },
+        });
+      } else {
+        this.toasts.success(message, "arrows-transfer-down");
+      }
       this.menuOpen.set(false);
       this.showMoveListPicker.set(false);
     } finally {

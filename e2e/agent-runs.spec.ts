@@ -35,14 +35,17 @@ test("an agent's steps, notes and question update live on the open card, then se
   // Everything below arrives over the socket: the page is never reloaded.
   await patch({ now: "Timing empty frames" });
   await expect(runCard.locator(".run-now")).toHaveText("Timing empty frames");
+  await expect(section.locator(".run-step")).toHaveCount(1);
+  await expect(section.locator(".run-step")).toContainText("Find the cause");
   await patch({
     summary: "The parser runs twice",
     steps: [{ title: "Find the cause", status: "done" }, { title: "Pass the checks", status: "running" }, { title: "Time failed scans", status: "running", agent: "Profiler" }],
   });
   await expect(runCard).toContainText("Latest update");
-  // The section above the description is the same card, so it follows along without its steps.
+  // The section above the description is the same card, so it follows along with only the current step.
   await expect(section.locator(".run-box")).toContainText("The parser runs twice");
-  await expect(section.locator(".run-step")).toHaveCount(0);
+  await expect(section.locator(".run-step")).toHaveCount(1);
+  await expect(section.locator(".run-step")).toContainText("Pass the checks");
   await expect(runCard.locator(".run-subagent")).toContainText("Profiler Time failed scans");
   await expect(runCard.getByRole("button", { name: "Steps 1 of 2" })).toHaveAttribute("aria-pressed", "true");
   await patch({ steps: [{ title: "Find the cause", status: "done" }, { title: "Pass the checks", status: "failed", detail: "13 of 15 passed" }] });

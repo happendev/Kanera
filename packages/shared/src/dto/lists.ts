@@ -20,10 +20,25 @@ export const updateListBody = z.object({
 });
 export type UpdateListBody = z.infer<typeof updateListBody>;
 
+// Matches the numeric(20,10) position columns.
+const movedListCard = z.object({ id: z.uuid(), position: z.string().regex(/^-?\d{1,10}(\.\d{1,10})?$/) });
+export type MovedListCard = z.infer<typeof movedListCard>;
+
 export const moveListCardsBody = z.object({
   targetListId: z.uuid(),
   boardId: z.uuid().optional(),
+  /** Return the moved cards with the positions they left, in the shape `cards` accepts to undo the move. */
+  includeCards: z.boolean().optional(),
+  /**
+   * Move only these cards, to these exact positions, instead of the whole list to the target's top.
+   * Undoes an earlier move: cards that have since left the list, or been archived, are skipped.
+   */
+  cards: z.array(movedListCard).min(1).max(10_000).optional(),
 });
+export interface MoveListCardsResponse {
+  moved: number;
+  cards?: MovedListCard[];
+}
 export type MoveListCardsBody = z.infer<typeof moveListCardsBody>;
 
 export const archiveListCardsBody = z.object({
