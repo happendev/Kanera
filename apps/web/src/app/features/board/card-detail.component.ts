@@ -11,6 +11,7 @@ import {
   DestroyRef,
   effect,
   inject,
+  Injector,
   input,
   output,
   signal,
@@ -51,11 +52,10 @@ import { OfflineCacheService } from "../../core/offline/offline-cache.service";
 import { registerSocketHandlers } from "../../core/realtime/socket-handlers";
 import { SocketService } from "../../core/realtime/socket.service";
 import { WorkspaceService } from "../../core/workspace/workspace.service";
-import { AgentIconPipe } from "../../shared/agent-icon.pipe";
 import { AttachmentUploadQueue } from "../../shared/attachments/attachment-upload-queue.service";
 import { AvatarComponent } from "../../shared/avatar.component";
 import { CardKeyDisplayService } from "../../shared/card-key-display.service";
-import { formatDateTime, formatFeedTime } from "../../shared/date-format";
+import { formatDateTime } from "../../shared/date-format";
 import { DraftBannerComponent } from "../../shared/draft-banner.component";
 import { EmptyStateComponent } from "../../shared/empty-state.component";
 import { EditorPendingComponent } from "./editor-pending.component";
@@ -64,6 +64,8 @@ import { ToastService } from "../../shared/toast.service";
 import { TooltipDirective } from "../../shared/tooltip.directive";
 import { BoardMirrorsService } from "../board-mirrors/board-mirrors.service";
 import { BoardState, type AnyCustomField } from "./board-state";
+import { AgentRunCardComponent } from "./agent-run-card.component";
+import { openRuns } from "./agent-run-view";
 import { CardActivityComponent } from "./card-activity.component";
 import { CardDetailAttachmentsComponent } from "./card-detail-attachments.component";
 import { CardDetailAttachmentsService } from "./card-detail-attachments.service";
@@ -80,9 +82,6 @@ import { CardDetailMetadataService } from "./card-detail-metadata.service";
 import { CardDetailPersistence } from "./card-detail-persistence.service";
 import { CardDetailRequest } from "./card-detail-request";
 import {
-  agentRunStartedLabel,
-  agentRunStatusIcon,
-  agentRunStatusLabel,
   CARD_DETAIL_LABELS,
   CARD_DETAIL_TAB_OPTIONS,
   computeDependencyChips,
@@ -102,7 +101,7 @@ import { GlyphColorPipe } from "../../shared/glyph-color";
   selector: "k-card-detail",
   standalone: true,
   imports: [GlyphColorPipe,
-    AgentIconPipe,
+    AgentRunCardComponent,
     SegmentedComponent,
     CardDetailAttachmentsComponent,
     CardDetailChecklistsComponent,
@@ -143,6 +142,8 @@ import { GlyphColorPipe } from "../../shared/glyph-color";
   host: { class: "card-detail-root" },
 })
 export class CardDetailComponent {
+  private readonly injector = inject(Injector);
+  private readonly activitySection = viewChild(CardActivityComponent);
   private readonly checklistsSection = viewChild(CardDetailChecklistsComponent);
   private readonly descriptionSection = viewChild(CardDetailDescriptionComponent);
   private readonly headerSection = viewChild(CardDetailHeaderComponent);
@@ -307,13 +308,18 @@ export class CardDetailComponent {
   readonly relations = computed(() => this.state.detailForCard(this.card().id)?.relations ?? []);
   readonly hiddenBlockerCount = computed(() => this.state.detailForCard(this.card().id)?.hiddenBlockerCount ?? 0);
   readonly dependencyChips = computed(() => computeDependencyChips(this.card(), this.relations(), this.hiddenBlockerCount()));
-  // Runs live on BoardState (the tile chip reads them too); detail projects only the card's live
-  // slice. Finished, failed, cancelled, and stalled runs are history, and history belongs in the
-  // activity feed (the agentRun:ended row), not in a second list above the fields.
-  readonly liveAgentRuns = computed(() => this.state.liveAgentRunsForCard(this.card().id));
-  readonly agentRunStatusLabel = agentRunStatusLabel;
-  readonly agentRunStartedLabel = agentRunStartedLabel;
-  readonly agentRunStatusIcon = agentRunStatusIcon;
+  readonly cardClosed = computed(() => !!(this.card().completedAt || this.card().archivedAt));
+  // Runs live on BoardState (the tile chip reads them too); detail projects only the open ones.
+  // Finished, failed and cancelled runs are history, and history belongs in the activity feed (the
+  // agentRun:ended row), not in a second list above the fields.
+  readonly openAgentRuns = computed(() => openRuns(this.state.agentRunsForCard(this.card().id), this.cardClosed()));
+  // Held until the activity pane exists: in the tab layout it only renders once its tab is opened.
+  private readonly requestedRunId = signal<string | null>(null);
+
+  showAgentRun(runId: string) {
+    this.activeTab.set("comments");
+    this.requestedRunId.set(runId);
+  }
 
   private closeTimer: ReturnType<typeof setTimeout> | null = null;
   private readonly previouslyFocusedElement = document.activeElement instanceof HTMLElement ? document.activeElement : null;
@@ -391,6 +397,14 @@ export class CardDetailComponent {
     this.viewModel = createCardDetailViewModel(this);
 
     let lastDetail: WireCardDetail | null = null;
+    effect(() => {
+      const runId = this.requestedRunId();
+      const activity = this.activitySection();
+      if (!runId || !activity) return;
+      this.requestedRunId.set(null);
+      // A pane that has just been created still resets its own filter to All in this pass.
+      afterNextRender(() => activity.showRun(runId), { injector: this.injector });
+    });
     effect((onCleanup) => {
       const cardId = this.cardId();
       onCleanup(() => { void this.persistence.closeCard(cardId); });
@@ -739,10 +753,6 @@ export class CardDetailComponent {
   linkedItemMeta(item: LinkedInternalSummary): string {
     if (item.kind === "card") return `${item.boardName} - ${item.listName}`;
     return item.boardName || (item.scope === "personal" ? $localize`:Linked item hint:Private note` : $localize`:Linked item hint:Team note`);
-  }
-
-  formatFeedTime(createdAt: string | Date): string {
-    return formatFeedTime(createdAt);
   }
 
   private refreshMirrorStatus(cardId: string) {

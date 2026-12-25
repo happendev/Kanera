@@ -43,7 +43,7 @@ describe("arrangeFeedRuns", () => {
       activity(3, "agentRun:ended", claude, { runId: "r1" }), // a4
     ];
     // The comment is the agent talking to people, so a folded run must not hide it.
-    expect(shape(items)).toEqual(["header:a4", "member:a2", "plain:c3"]);
+    expect(shape(items)).toEqual(["header:a4", "plain:c3"]);
   });
 
   it("keeps a person's own edits during the run and the agent's later writes in the main feed", () => {
@@ -55,7 +55,7 @@ describe("arrangeFeedRuns", () => {
       activity(3, "agentRun:ended", claude, { runId: "r1" }), // a4
       activity(4, "moved", claude), // a5: after the run ended
     ];
-    expect(shape(items)).toEqual(["plain:a5", "header:a4", "member:a3", "plain:a2"]);
+    expect(shape(items)).toEqual(["plain:a5", "header:a4", "plain:a2"]);
   });
 
   it("keeps the agent's card moves in the main feed, so a collapsed run never hides them", () => {
@@ -66,7 +66,7 @@ describe("arrangeFeedRuns", () => {
       activity(2, "moved", claude, { fromListId: "l1", toListId: "l2" }), // a3
       activity(3, "agentRun:ended", claude, { runId: "r1" }), // a4
     ];
-    expect(shape(items)).toEqual(["header:a4", "member:a2", "plain:a3"]);
+    expect(shape(items)).toEqual(["header:a4", "plain:a3"]);
   });
 
   it("does not mix two agents' runs that overlap in time", () => {
@@ -80,7 +80,7 @@ describe("arrangeFeedRuns", () => {
       activity(4, "agentRun:ended", codex, { runId: "r2" }), // a5
       activity(5, "agentRun:ended", claude, { runId: "r1" }), // a6
     ];
-    expect(shape(items)).toEqual(["header:a6", "member:a3", "header:a5", "member:a4"]);
+    expect(shape(items)).toEqual(["header:a6", "header:a5"]);
   });
 
   it("groups a stalled run, whose end row the system recorded, by its start row's writer", () => {
@@ -90,10 +90,10 @@ describe("arrangeFeedRuns", () => {
       activity(1, "updated", claude), // a2
       activity(20, "agentRun:ended", { kind: "system" }, { runId: "r1", status: "stalled" }), // a3
     ];
-    expect(shape(items)).toEqual(["header:a3", "member:a2"]);
+    expect(shape(items)).toEqual(["header:a3"]);
   });
 
-  it("folds a live run's notes under the newest one, and leaves its other rows in the feed", () => {
+  it("shows a live run as one row at its newest note, and leaves its other rows in the feed", () => {
     seq = 0;
     const items = [
       activity(0, "agentRun:started", claude, { runId: "r1" }), // a1
@@ -102,7 +102,7 @@ describe("arrangeFeedRuns", () => {
       activity(3, "agentRun:progress", claude, { runId: "r1", summary: "Two" }), // a4
       activity(4, "agentRun:progress", claude, { runId: "r1", summary: "Three" }), // a5
     ];
-    expect(shape(items)).toEqual(["header:a5", "member:a4", "member:a2", "plain:a3"]);
+    expect(shape(items)).toEqual(["header:a5", "plain:a3"]);
     const [header] = arrangeFeedRuns(newestFirst(items.slice(1)), newestFirst(items));
     expect(header?.role === "header" && header.run).toMatchObject({ runId: "r1", startedAt: Date.UTC(2026, 0, 1, 9, 0), endedAt: null });
   });
@@ -127,18 +127,18 @@ describe("arrangeFeedRuns", () => {
       activity(3, "agentRun:ended", claude, { runId: "r1" }), // a4
       activity(4, "agentRun:ended", claude, { runId: "r2" }), // a5
     ];
-    expect(shape(items)).toEqual(["header:a5", "member:a3", "header:a4"]);
+    expect(shape(items)).toEqual(["header:a5", "header:a4"]);
   });
 
-  it("marks only the oldest member as the end of the run", () => {
+  it("stands a run reported under a person's own sign-in on its named rows alone", () => {
     seq = 0;
+    const person = { kind: "user" as const };
     const items = [
-      activity(0, "agentRun:started", claude, { runId: "r1" }),
-      activity(1, "updated", claude),
-      activity(2, "updated", claude),
-      activity(3, "agentRun:ended", claude, { runId: "r1" }),
+      activity(0, "agentRun:started", person, { runId: "r1" }), // a1
+      activity(1, "agentRun:progress", person, { runId: "r1", summary: "One" }), // a2
+      activity(2, "updated", person), // a3: may be the person's own edit
+      activity(3, "agentRun:ended", person, { runId: "r1" }), // a4
     ];
-    const rows = arrangeFeedRuns(newestFirst(items.slice(1)), newestFirst(items));
-    expect(rows.map((row) => (row.role === "member" ? row.last : null))).toEqual([null, false, true]);
+    expect(shape(items)).toEqual(["header:a4", "plain:a3"]);
   });
 });

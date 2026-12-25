@@ -11,7 +11,8 @@ All notable changes to Kanera are documented here.
 
 ### Changed
 
-- **Quieter agent activity:** a running agent's older progress updates fold under its newest one, and the Kanera skill and MCP server now tell agents to post milestones only.
+- **Agent runs section matches the Agents tab:** it shows a running agent's latest two updates, with **View more** to open the full run. A stalled agent now stays there too, and the Agents tab shows whether an agent is working, stalled or waiting for you.
+- **Quieter agent activity:** in card activity, a running agent is one row naming its task, with **View more** to open the whole run. The Kanera skill and MCP server now tell agents to post milestones only.
 
 ## [1.13.0] - 2026-12-22
 
