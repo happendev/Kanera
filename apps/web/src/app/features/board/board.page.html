@@ -126,7 +126,7 @@
     @if (boardMenuAvailable()) {
     <span class="menu-anchor board-menu-wrap">
       <button #boardMenuTrigger type="button" class="k-toolbar-icon-btn is-ghost board-menu-trigger" [class.is-open]="boardMenuOpen()" (click)="toggleBoardMenu()" aria-label="Board menu" i18n-aria-label [attr.aria-expanded]="boardMenuOpen()" [attr.aria-haspopup]="'menu'" kTooltip="Board menu" i18n-kTooltip>
-        <i aria-hidden="true" [class]="exportLoading() ? 'ti ti-loader-2 spin' : 'ti ti-dots'"></i>
+        <i aria-hidden="true" [class]="exportLoading() ? 'ti ti-loader-2' : 'ti ti-dots'"></i>
       </button>
       @if (boardMenuOpen()) {
       <div kMenu class="board-export-menu board-menu k-scroll-fade" role="menu" aria-label="Board menu" i18n-aria-label kAnchoredPanel [apAnchor]="boardMenuTrigger" [apPlacement]="boardMenuPlacement" (apDismissed)="boardMenuOpen.set(false)">

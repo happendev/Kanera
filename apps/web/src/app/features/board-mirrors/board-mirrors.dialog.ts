@@ -77,7 +77,7 @@ const MIRROR_STATUS = {
     <div class="backdrop" (click)="dismissed.emit()">
       <section class="dialog" role="dialog" cdkTrapFocus [cdkTrapFocusAutoCapture]="true" aria-modal="true" aria-label="Board mirrors" i18n-aria-label="Dialog name" (click)="$event.stopPropagation()">
         <header><div><h2 i18n="Dialog heading">Board mirrors</h2><p i18n>Manage incoming copies and outbound governance.</p></div><button type="button" class="icon" (click)="dismissed.emit()" aria-label="Close" i18n-aria-label="Button: close the dialog"><i aria-hidden="true" class="ti ti-x"></i></button></header>
-        @if (loading()) { <p class="loading"><i aria-hidden="true" class="ti ti-loader-2 kanera-spin"></i> <ng-container i18n>Loading mirrors…</ng-container></p> }
+        @if (loading()) { <p class="loading"><i aria-hidden="true" class="ti ti-loader-2"></i> <ng-container i18n>Loading mirrors…</ng-container></p> }
         @else {
           @if (inbound().length > 0 && outbound().length > 0) {
             <div class="topology-banner danger" role="alert"><i aria-hidden="true" class="ti ti-alert-triangle"></i><div><strong i18n>Invalid mirror direction detected</strong><span i18n>This board is configured as both a mirror source and a mirror target. Delete one side before re-enabling any mirror.</span></div></div>

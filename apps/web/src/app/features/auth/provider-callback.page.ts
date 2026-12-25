@@ -84,7 +84,7 @@ function safeReturnUrl(value: string | null | undefined): string | null {
 
         @switch (step().kind) {
           @case ("working") {
-            <p class="callback-status"><i aria-hidden="true" class="ti ti-loader-2 kanera-spin"></i></p>
+            <p class="callback-status"><i aria-hidden="true" class="ti ti-loader-2"></i></p>
           }
           @case ("code") {
             <form (submit)="submitCode($event)">
@@ -95,7 +95,7 @@ function safeReturnUrl(value: string | null | undefined): string | null {
               </div>
               @if (formError()) { <div class="error-banner"><i aria-hidden="true" class="ti ti-alert-circle"></i> {{ formError() }}</div> }
               <button type="submit" class="submit-btn" [disabled]="busy()">
-                @if (busy()) { <i aria-hidden="true" class="ti ti-loader-2 kanera-spin"></i> }
+                @if (busy()) { <i aria-hidden="true" class="ti ti-loader-2"></i> }
                 <ng-container i18n="Button">Continue</ng-container>
               </button>
             </form>
@@ -119,7 +119,7 @@ function safeReturnUrl(value: string | null | undefined): string | null {
         <a href="https://www.kanera.app/privacy" target="_blank" rel="noopener">Privacy Policy</a>.
       </p>
               <button type="submit" class="submit-btn" [disabled]="busy()">
-                @if (busy()) { <i aria-hidden="true" class="ti ti-loader-2 kanera-spin"></i> }
+                @if (busy()) { <i aria-hidden="true" class="ti ti-loader-2"></i> }
                 <ng-container i18n="Button">Create account</ng-container>
               </button>
             </form>

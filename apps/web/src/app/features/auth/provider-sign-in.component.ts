@@ -72,7 +72,7 @@ function providerButtonLabel(provider: SignInProvider): string {
         @for (provider of providers(); track provider) {
           <button type="button" class="provider-btn" [disabled]="busy() !== null" (click)="begin(provider)">
             @if (busy() === provider) {
-              <i aria-hidden="true" class="ti ti-loader-2 kanera-spin"></i>
+              <i aria-hidden="true" class="ti ti-loader-2"></i>
             } @else {
               <i aria-hidden="true" [class]="'ti ' + icons[provider]"></i>
             }
@@ -87,7 +87,7 @@ function providerButtonLabel(provider: SignInProvider): string {
                 <input #ssoEmailInput id="sso-email" type="email" autocomplete="email" placeholder="you@company.com" i18n-placeholder="Example work email address"
                   [value]="ssoEmail()" (input)="ssoEmail.set($any($event.target).value)" />
                 <button type="submit" class="sso-continue" [disabled]="busy() !== null">
-                  @if (busy() === "sso") { <i aria-hidden="true" class="ti ti-loader-2 kanera-spin"></i> }
+                  @if (busy() === "sso") { <i aria-hidden="true" class="ti ti-loader-2"></i> }
                   <ng-container i18n="Button - continue to the organisation's identity provider">Continue</ng-container>
                 </button>
               </div>

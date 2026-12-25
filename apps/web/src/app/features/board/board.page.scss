@@ -408,16 +408,6 @@ k-empty-state.board-empty {
   }
 }
 
-.spin {
-  animation: spin 1s linear infinite;
-}
-
-@keyframes spin {
-  to {
-    transform: rotate(360deg);
-  }
-}
-
 // ─── Bulk selection chip ──────────────────────────────────────────────────────
 
 .bulk-selection-bar {

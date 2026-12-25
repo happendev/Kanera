@@ -25,7 +25,7 @@ export type SegmentedOption<T extends string = string> = {
    */
   shortLabel?: string;
   disabled?: boolean;
-  /** Colours the icon by what is behind this segment: "busy" also turns it while something is under way. */
+  /** Colours the icon by what is behind this segment. */
   iconTone?: "busy" | "warning" | "danger";
   /** Read out after the name, for what an icon beside a visible label says only by sight. */
   description?: string;
@@ -158,18 +158,7 @@ export type SegmentedOption<T extends string = string> = {
       .sg-btn i[data-tone="warning"] { color: var(--warning); }
       .sg-btn i[data-tone="danger"] { color: var(--danger); }
 
-      .sg-btn i[data-tone="busy"] {
-        color: var(--accent);
-        animation: sg-spin 1.1s linear infinite;
-      }
-
-      @keyframes sg-spin {
-        to { transform: rotate(360deg); }
-      }
-
-      @media (prefers-reduced-motion: reduce) {
-        .sg-btn i[data-tone="busy"] { animation: none; }
-      }
+      .sg-btn i[data-tone="busy"] { color: var(--accent); }
 
       /* autoLabels: the label is always rendered but collapsed to zero width, so the host can measure
          its natural width (scrollWidth) to decide whether there is room, and reveal it with one rule

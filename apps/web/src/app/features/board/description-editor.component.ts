@@ -591,7 +591,7 @@ function isMarkdownTableWrapperFalsePositive(error: Error): boolean {
             }
             <button type="button" class="primary sm" (click)="onSave()" [disabled]="saving() || uploader.uploading()">
               @if (saving()) {
-                <i aria-hidden="true" class="ti ti-loader-2 kanera-spin"></i>
+                <i aria-hidden="true" class="ti ti-loader-2"></i>
               } @else {
                 {{ submitLabel() }}
               }
@@ -605,7 +605,7 @@ function isMarkdownTableWrapperFalsePositive(error: Error): boolean {
           }
           <button type="button" class="primary sm" (click)="onSave()" [disabled]="saving() || uploader.uploading()">
             @if (saving()) {
-              <i aria-hidden="true" class="ti ti-loader-2 kanera-spin"></i>&ngsp;<ng-container i18n="Button label while saving">Saving…</ng-container>
+              <i aria-hidden="true" class="ti ti-loader-2"></i>&ngsp;<ng-container i18n="Button label while saving">Saving…</ng-container>
             } @else {
               {{ submitLabel() }}
             }

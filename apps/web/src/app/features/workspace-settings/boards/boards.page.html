@@ -58,7 +58,7 @@
               }
               }
               <button class="ghost icon danger" (click)="settings.deleteBoard(board.id)" [disabled]="!!settings.deletionPreviewKey()" aria-label="Delete board" i18n-aria-label kTooltip="Delete board" i18n-kTooltip>
-                <i aria-hidden="true" [class]="settings.deletionPreviewKey() === 'board:' + board.id ? 'ti ti-loader-2 spin' : 'ti ti-trash'"></i>
+                <i aria-hidden="true" [class]="settings.deletionPreviewKey() === 'board:' + board.id ? 'ti ti-loader-2' : 'ti ti-trash'"></i>
               </button>
             </div>
             <k-board-tile-summary class="board-counts" [summary]="settings.boardTileSummaries().get(board.id) ?? null" />
