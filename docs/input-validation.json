@@ -3373,7 +3373,7 @@
     "apps/api/src/modules/integrations/webhook-endpoint.routes.ts": "49a859431c0139634b24bb556938887bad63bf712e929ab42a5d2630aef44d3c",
     "apps/api/src/modules/internal-links/routes.ts": "0f8c1d735d382cb6959314f09f88f2da9f7fa0f2e3816b29019495e9b4c08420",
     "apps/api/src/modules/invites/routes.ts": "e7992a1352240ea260ec221cc05d1da0602c537b261d12181ec6173fa3e1e316",
-    "apps/api/src/modules/lists/routes.ts": "84c4bc9bfd55a63e7ef07e8f72bde84b46ecfdc2ddc8ca3aa463d8cc2756b499",
+    "apps/api/src/modules/lists/routes.ts": "a94dab848994b280bb5d8b54c9459c2eebadee0a5a3ef34d61cf0eca11779349",
     "apps/api/src/modules/media/routes.ts": "f75c31cfcd20c3d80272b7f829237d90dae4c1a6e0a5cdb812a1f5df3d86929d",
     "apps/api/src/modules/notes/routes.ts": "6a36cea7ae8bb4347fe4aa17c8740156b4a9f5a62d460a8ad378a1df4662d2a5",
     "apps/api/src/modules/notifications/follow.routes.ts": "b138e76da7214eac30b68d6505295f468ddee323b91b5d171344080d9b220ce8",
@@ -3429,7 +3429,7 @@
     "packages/shared/src/dto/index.ts": "ff731b4f47fe7bc35acd1f9de9ef5daea4546e762b63d635af427de9314637c9",
     "packages/shared/src/dto/internal-links.ts": "efc5d2f210c878566baa2961f11de4470da808c74da38ecf6a256dd02b2e720f",
     "packages/shared/src/dto/invites.ts": "5792f134ce0e7bbd9cc6b58748ffbe7e78cd7a8dc8b2bd3e0ec23ce5c5e65588",
-    "packages/shared/src/dto/lists.ts": "59dd5e41a6b349186e013f23db13406be9ce4d69dee9c9511fa881a9560dc608",
+    "packages/shared/src/dto/lists.ts": "b7af5b58071396cd275f4c73060b08c6fcc6b199e3e90c6f7ba120db63248bfc",
     "packages/shared/src/dto/mcp-events.ts": "a6d266411489f8edadc0d59a666f208ba9b1250bc7222959163d1793899353aa",
     "packages/shared/src/dto/name-limits.ts": "b8af469bf8ac4935efa894113c84083a6ae74d755aface053b2ef5873e6fa2b4",
     "packages/shared/src/dto/note-attachments.ts": "4cac31a4600812a995b3f3ec498cc48a9b560e750a723914d1d54bc8f7447fea",
@@ -6313,7 +6313,7 @@
       "cookies": "v66f21e980a63"
     },
     "apps/api/src/modules/lists/routes.ts#http:POST /lists/:id/cards/move": {
-      "handlerSha256": "232d399f102e4f901b27ad4f76c328779abf524530f1fc83190496bfe00843f4",
+      "handlerSha256": "2283449656cd1e6c262ec788ed1881f151df96e071ec25997c3cb3bc3845f224",
       "params": "va558c4a1f3f9",
       "query": "v322750628d67",
       "body": "v463497c20871",

@@ -1,4 +1,4 @@
-<article class="run-card" [class.is-nested]="nested()" [attr.data-status]="run().status">
+<article class="run-card" [class.is-compact]="compact()" [class.is-nested]="nested()" [attr.data-status]="run().status">
   @if (!nested()) {
   <header class="run-head">
     <span class="run-status" [attr.data-status]="run().status"><i aria-hidden="true" [class]="'ti ti-' + statusIcon()"></i>{{ statusLabel() }}</span>
@@ -72,7 +72,9 @@
       } @else {
       <div class="run-step-row">
         <ng-container [ngTemplateOutlet]="stepRow" [ngTemplateOutletContext]="{ $implicit: view }" />
+        @if (!compact()) {
         <span class="run-step-chevron"></span>
+        }
       </div>
       }
       @if (view.open) {

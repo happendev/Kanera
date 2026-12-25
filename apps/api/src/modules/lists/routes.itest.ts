@@ -162,6 +162,21 @@ void test("a guest editor can move all cards on their board without moving other
   assert.equal(movedGuestCard?.listId, targetList.id);
   assert.equal(untouchedOtherCard?.listId, sourceList.id);
 
+  // The undo form names its cards, which must not widen the caller's reach to other boards.
+  const reach = await app.inject({
+    method: "POST",
+    url: `/lists/${sourceList.id}/cards/move`,
+    headers: { authorization: `Bearer ${guest.accessToken}` },
+    payload: {
+      targetListId: targetList.id, boardId: guestBoard.id, includeCards: true,
+      cards: [{ id: otherCard.id, position: "1000.0000000000" }],
+    },
+  });
+  assert.equal(reach.statusCode, 200);
+  assert.deepEqual(reach.json(), { moved: 0, cards: [] });
+  const [stillUntouched] = await db.select({ listId: cards.listId }).from(cards).where(eq(cards.id, otherCard.id));
+  assert.equal(stillUntouched?.listId, sourceList.id);
+
   const [guestArchiveCard] = await db.insert(cards).values({
     listId: sourceList.id,
     boardId: guestBoard.id,

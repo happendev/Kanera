@@ -59,7 +59,7 @@ export class AgentRunCardComponent {
   readonly run = input.required<WireAgentRun>();
   /** Drops the heading and frame, for a run opened under its own row in the list of earlier runs. */
   readonly nested = input(false);
-  /** Only the state, title and latest notes, for the card's Agent runs section. The rest is behind `viewMore`. */
+  /** Only the state, title, current step and latest notes, for the card's Agent runs section. The rest is behind `viewMore`. */
   readonly compact = input(false);
   readonly canReply = input(false);
   readonly hasOutcomeComment = input(false);
@@ -127,15 +127,17 @@ export class AgentRunCardComponent {
     const group = this.groups()[index];
     return group ? { number: index + 1, total: this.groups().length, title: group.step.title } : null;
   });
-  readonly showSteps = computed(() => this.groups().length > 0 && this.run().status !== "stalled" && !this.compact());
+  readonly showSteps = computed(() => this.groups().length > 0 && this.run().status !== "stalled");
   readonly steps = computed((): StepView[] => {
     const run = this.run();
     const endMs = runEndMs(run, this.now());
     const toggled = this.toggledSteps();
     const notes = this.unboxedNotes();
-    return this.groups().map((group) => {
+    // The compact card shows only the step being worked on, and leaves what is inside it to the full run.
+    const compact = this.compact();
+    return this.groups().filter(({ step }) => !compact || step.status === "running").map((group) => {
       const own = notes.filter((note) => note.stepId === group.step.id);
-      const expandable = own.length > 0 || group.subagents.length > 0;
+      const expandable = !compact && (own.length > 0 || group.subagents.length > 0);
       return {
         id: group.step.id,
         step: group.step,
