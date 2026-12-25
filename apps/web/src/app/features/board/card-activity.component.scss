@@ -496,14 +496,6 @@ button.xs {
   &.is-success { background-color: color-mix(in srgb, var(--success) 82%, #000); }
   &.is-warning { background-color: color-mix(in srgb, var(--warning) 78%, #000); }
   &.is-danger { background-color: var(--danger); color: var(--accent-fg); }
-
-  .run-member & {
-    width: 14px;
-    height: 14px;
-    left: -4px;
-    bottom: -3px;
-    font-size: 9px;
-  }
 }
 
 .activity-mirror-icon {
@@ -1126,65 +1118,7 @@ button.xs {
   content-visibility: visible;
 }
 
-// Agent run rail. A run's rows hang off its header row on a vertical rule that starts under
-// the header avatar, with a short branch to each row's (smaller) avatar. The rule's offsets span the
-// feed's 16px row gap so consecutive rows read as one line. The rail is structure, not content, so
-// it takes each theme's page hairline (--border) rather than --border-strong, which read as a hard
-// bar beside the comment bodies.
-.run-open,
-.run-member {
-  --run-rail: var(--border);
-
-  position: relative;
-
-  &::before {
-    content: "";
-    position: absolute;
-    left: 15px;
-    width: 2px;
-    border-radius: 1px;
-    background: var(--run-rail);
-  }
-}
-
-.run-open::before {
-  top: 37px;
-  bottom: -16px;
-}
-
-.run-member {
-  padding-left: 30px;
-
-  &::before {
-    top: -16px;
-    bottom: 0;
-  }
-
-  // Branch from the rail to the 24px avatar's centre (1px top margin + 12px).
-  &::after {
-    content: "";
-    position: absolute;
-    left: 15px;
-    top: 12px;
-    width: 11px;
-    height: 2px;
-    border-radius: 1px;
-    background: var(--run-rail);
-  }
-
-  &.run-last::before {
-    bottom: auto;
-    height: 30px;
-  }
-
-  .activity-avatar {
-    width: 24px;
-    height: 24px;
-    font-size: var(--text-xs);
-  }
-}
-
-.run-toggle {
+.run-open {
   align-self: flex-start;
   display: inline-flex;
   align-items: center;
@@ -1217,7 +1151,7 @@ button.xs {
   }
 }
 
-.run-toggle-duration {
+.run-open-duration {
   color: var(--text-3);
 }
 

@@ -9395,8 +9395,7 @@
   "@4664158616510971459": {
     "description": "Tooltip on a link to where an AI agent run can be watched (a pull request, a session log)",
     "x-files": [
-      "src/app/features/board/agent-run-card.component.html",
-      "src/app/features/board/card-detail.component.html"
+      "src/app/features/board/agent-run-card.component.html"
     ]
   },
   "8235805970201248247": "Now",
@@ -9446,6 +9445,14 @@
   "4502286564339177240": "Reply",
   "@4502286564339177240": {
     "description": "Button: answer an AI agent's question with a comment",
+    "x-files": [
+      "src/app/features/board/agent-run-card.component.html",
+      "src/app/features/board/card-activity.component.html"
+    ]
+  },
+  "6253319173643840363": "View more",
+  "@6253319173643840363": {
+    "description": "Button on an AI agent run: open the Agents tab, which shows the whole run",
     "x-files": [
       "src/app/features/board/agent-run-card.component.html",
       "src/app/features/board/card-activity.component.html"
@@ -11683,9 +11690,16 @@
       "src/app/features/board/card-activity.component.ts"
     ]
   },
-  "5063452986273386254": "{count, plural, one {# update} other {# updates}}",
-  "@5063452986273386254": {
-    "description": "Button on an AI agent's run in card activity that shows or hides what the run did",
+  "3047279390279980871": "is waiting for an answer: {$title}",
+  "@3047279390279980871": {
+    "description": "Card activity after an AI agent's name; title is the task it cannot continue without a person's answer",
+    "x-files": [
+      "src/app/features/board/card-activity.component.ts"
+    ]
+  },
+  "6868373283871844897": "is working on: {$title}",
+  "@6868373283871844897": {
+    "description": "Card activity after an AI agent's name; title is the task it is doing right now",
     "x-files": [
       "src/app/features/board/card-activity.component.ts"
     ]

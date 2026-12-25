@@ -95,37 +95,20 @@
         Agent runs: the live "someone is working on this now" signal. Only in-flight runs render
         here, above the description: a long description would otherwise push them below the fold. A
         run that ends becomes an activity-feed row instead, so this section disappears when the
-        agent is done. Runs do not depend on /cards/:id/detail, so they render outside that gate.
+        agent is done. The same run card as the Agents tab, cut to the latest updates. Runs do not depend on /cards/:id/detail, so they render outside that gate.
       -->
-      @if (liveAgentRuns().length) {
+      @if (openAgentRuns().length) {
       <section class="detail-section agent-runs card-detail-section">
         <div class="section-label card-detail-section-label">
           <i aria-hidden="true" class="ti ti-sparkles"></i>
           &ngsp;<ng-container i18n="Card detail section heading: AI agents currently working on the card">Agent runs</ng-container>
-          <span class="count card-detail-count">{{ liveAgentRuns().length }}</span>
+          <span class="count card-detail-count">{{ openAgentRuns().length }}</span>
         </div>
-        <ul class="agent-run-list">
-          @for (run of liveAgentRuns(); track run.id) {
-          <li class="agent-run" [attr.data-status]="run.status">
-            <!-- Who and what state come first, as chips, so the title can take the full width
-                 instead of fighting a wrapped meta line for space. -->
-            <div class="agent-run-head">
-              <span class="agent-run-status" [attr.data-status]="run.status">
-                <i aria-hidden="true" [class]="'ti ti-' + agentRunStatusIcon(run)"></i>{{ agentRunStatusLabel(run) }}
-              </span>
-              <span class="agent-run-agent"><i aria-hidden="true" class="ti" [class]="run.agentName | agentIcon"></i><span>{{ run.agentName }}</span></span>
-              <span class="agent-run-time" [kTooltip]="agentRunStartedLabel(run)">{{ formatFeedTime(run.heartbeatAt) }}</span>
-              @if (run.externalUrl) {
-              <a class="agent-run-link" [href]="run.externalUrl" target="_blank" rel="noopener noreferrer" kTooltip="Open run" i18n-kTooltip="Tooltip on a link to where an AI agent run can be watched (a pull request, a session log)" aria-label="Open run" i18n-aria-label="Accessible name of a link to where an AI agent run can be watched (a pull request, a session log)"><i aria-hidden="true" class="ti ti-external-link"></i></a>
-              }
-            </div>
-            <p class="agent-run-title">{{ run.title }}</p>
-            @if (run.now ?? run.summary; as latest) {
-            <p class="agent-run-summary">{{ latest }}</p>
-            }
-          </li>
+        <div class="agent-run-list">
+          @for (run of openAgentRuns(); track run.id) {
+          <k-agent-run-card [run]="run" [compact]="true" [workspaceId]="card().workspaceId" [members]="members()" (viewMore)="showAgentRun(run.id)" />
           }
-        </ul>
+        </div>
       </section>
       }
 
@@ -154,7 +137,7 @@
       <k-card-detail-checklists [model]="viewModel.checklists" />
 
       <k-card-relations [cardId]="card().id" [workspaceId]="card().workspaceId" [relations]="relations()" [hiddenBlockerCount]="hiddenBlockerCount()" [statusShownAbove]="true"
-        [cardClosed]="!!(card().completedAt || card().archivedAt)"
+        [cardClosed]="cardClosed()"
         [canEdit]="canEdit()" [canEditRole]="canEditRole()" (changed)="refreshRelations()" (openCard)="openRelatedCard($event)" />
 
       <k-card-github-pulls [cardId]="card().id" />
@@ -186,7 +169,7 @@
 
     <div class="col-comments" [class.tab-hidden]="activeTab() !== 'comments'">
       @defer (when shouldRenderActivity()) {
-      <k-card-activity [cardId]="card().id" [canEdit]="canEditRole()" [members]="members()" [pendingDeletedAttachmentIds]="attachmentsService.pendingDeletedAttachmentIds()" />
+      <k-card-activity [cardClosed]="cardClosed()" [cardId]="card().id" [canEdit]="canEditRole()" [members]="members()" [pendingDeletedAttachmentIds]="attachmentsService.pendingDeletedAttachmentIds()" />
       }
     </div>
 

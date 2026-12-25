@@ -1,7 +1,7 @@
 import { createComponentFixture } from "../../../test/component-fixture";
 import { TestBed } from "@angular/core/testing";
 import { By } from "@angular/platform-browser";
-import type { CardFeedItem } from "@kanera/shared/events";
+import type { CardFeedItem, WireAgentRun } from "@kanera/shared/events";
 import { describe, expect, it, vi } from "vitest";
 import { STORAGE_KEYS } from "../../core/browser/browser-contracts";
 import { AvatarComponent } from "../../shared/avatar.component";
@@ -636,6 +636,39 @@ describe("CardActivityComponent realtime regressions", () => {
     expect(key!.showPresence()).toBe(false);
     expect(guest!.userId()).toBe("user-9");
     expect(guest!.showPresence()).toBe(false);
+  });
+
+  it("lists in the Agents tab every change a finished run stands in for in All", async () => {
+    TestBed.overrideComponent(CardActivityComponent, { set: { template: "", imports: [] } });
+    await TestBed.compileComponents();
+    const at = (minute: number) => new Date(Date.UTC(2026, 0, 5, 9, minute));
+    vi.mocked(TestBed.inject(BoardState).agentRunsForCard).mockReturnValue(["r1", "r2"].map((id) => ({
+      id, cardId: "card-1", title: id, status: "succeeded", agentName: "Claude", createdAt: at(0), updatedAt: at(9), heartbeatAt: at(9), startedAt: at(0), endedAt: at(9),
+    }) as unknown as WireAgentRun));
+    const fixture = createComponentFixture(CardActivityComponent);
+    const component = fixture.componentInstance;
+    fixture.componentRef.setInput("cardId", "card-1");
+    fixture.componentRef.setInput("canEdit", false);
+    fixture.componentRef.setInput("members", []);
+    await fixture.whenStable();
+    const agent = { actorKind: "agent" as const, agentName: "Claude" };
+    const key = { actorKind: "apiKey" as const, apiKeyId: "key-1" };
+    const row = (id: string, minute: number, overrides: Parameters<typeof createActivity>[0]) =>
+      ({ type: "activity" as const, data: createActivity({ id, createdAt: at(minute), ...overrides }) });
+    component.feedItems.set([
+      row("key-end", 9, { ...key, action: "agentRun:ended", payload: { runId: "r2" } }),
+      row("agent-end", 8, { ...agent, action: "agentRun:ended", payload: { runId: "r1" } }),
+      row("person-edit", 5, {}),
+      row("key-edit", 4, key),
+      row("agent-edit", 3, agent),
+      row("key-start", 2, { ...key, action: "agentRun:started", payload: { runId: "r2" } }),
+      row("agent-start", 1, { ...agent, action: "agentRun:started", payload: { runId: "r1" } }),
+    ]);
+    const keys = () => component.feedViewItems().filter((item) => item.kind !== "day").map((item) => item.key);
+
+    expect(keys()).toEqual(["key-end", "agent-end", "person-edit"]);
+    component.showRun("r1");
+    expect(keys()).toEqual(["key-edit", "agent-edit"]);
   });
 
   it("replaces and removes realtime activity feed items by id", async () => {

@@ -1,5 +1,5 @@
 import type { AgentRunUpdateRow } from "@kanera/shared/dto";
-import type { WireAgentRun } from "@kanera/shared/events";
+import type { CardFeedItem, WireAgentRun } from "@kanera/shared/events";
 import type { AgentRunStep, AgentRunStepAttempt } from "@kanera/shared/schema";
 import { toTimestampMs } from "../../shared/day-key.util";
 
@@ -11,6 +11,15 @@ export interface RunStepGroup {
 
 export function isLiveRun(run: WireAgentRun): boolean {
   return run.status === "running" || run.status === "blocked";
+}
+
+/**
+ * The runs a reader still has to know about: those in flight, and a stalled one, which someone may need
+ * to restart. Nobody can close a stalled run by hand, so it stops counting once a newer run starts or
+ * the card is completed or archived. `runs` is newest first.
+ */
+export function openRuns(runs: readonly WireAgentRun[], cardClosed: boolean): WireAgentRun[] {
+  return runs.filter((run, index) => isLiveRun(run) || (run.status === "stalled" && index === 0 && !cardClosed));
 }
 
 /**
@@ -53,7 +62,16 @@ export function stepDurationMs(step: AgentRunStep, endMs: number): number | null
   return step.attempts.reduce((total, attempt) => total + Math.max(0, attemptEndMs(attempt, endMs) - (toTimestampMs(attempt.startedAt) ?? endMs)), 0);
 }
 
-/** Joins the notes fetched for a run with those that arrived in the live feed since, newest first. */
+/** The run's note a card feed row carries, or null for any other row. */
+export function runNoteFromFeed(item: CardFeedItem, runId: string): AgentRunUpdateRow | null {
+  if (item.type !== "activity" || (item.data.action !== "agentRun:progress" && item.data.action !== "agentRun:started")) return null;
+  const payload = item.data.payload as Record<string, unknown>;
+  const { summary, status, stepId } = payload;
+  if (payload["runId"] !== runId || typeof summary !== "string" || !summary) return null;
+  return { id: item.data.id, summary, status: status as WireAgentRun["status"], stepId: typeof stepId === "string" ? stepId : null, createdAt: String(item.data.createdAt) };
+}
+
+/** Joins the notes fetched for a run with those that arrived over the socket since, newest first. */
 export function mergeRunNotes(fetched: readonly AgentRunUpdateRow[], live: readonly AgentRunUpdateRow[]): AgentRunUpdateRow[] {
   const byId = new Map([...fetched, ...live].map((note) => [note.id, note]));
   return [...byId.values()].sort((a, b) => (toTimestampMs(b.createdAt) ?? 0) - (toTimestampMs(a.createdAt) ?? 0) || b.id.localeCompare(a.id));

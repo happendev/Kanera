@@ -18,5 +18,7 @@ Choose **Timeline** on any run to see when each step started, how long it took a
 
 ## Improvements
 
-- [AI agents] A running agent's older progress updates fold under its newest one in card activity
+- [AI agents] The **Agent runs** section on a card shows the latest two updates, with **View more** to open the full run
+- [AI agents] In card activity, each run is one row naming its task, with **View more** to open the whole run
+- [AI agents] A stalled agent stays in **Agent runs** on the card, and the **Agents** tab shows whether an agent is working, stalled or waiting for you
 - [AI agents] The Kanera skill and MCP server now ask agents to post milestones, not constant updates

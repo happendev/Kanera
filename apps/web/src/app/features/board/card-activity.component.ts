@@ -6,6 +6,8 @@ import {
   ChangeDetectionStrategy,
   Component,
   DestroyRef,
+  Injector,
+  afterNextRender,
   computed,
   effect,
   inject,
@@ -14,7 +16,7 @@ import {
   untracked,
   viewChild,
 } from "@angular/core";
-import type { AgentRunUpdateRow, CardAttachmentRow, CardFeedPage, CommentReactionSummary, ReactionType, ReactionUserSummary } from "@kanera/shared/dto";
+import type { CardAttachmentRow, CardFeedPage, CommentReactionSummary, ReactionType, ReactionUserSummary } from "@kanera/shared/dto";
 import { SERVER_EVENTS, type ActivityFeedEvent, type CardFeedItem, type CommentRow, type ServerToClientEvents, type WireAgentRun, type WireBoardMemberUser } from "@kanera/shared/events";
 import { ApiClient } from "../../core/api/api.client";
 import { AuthService } from "../../core/auth/auth.service";
@@ -47,8 +49,8 @@ import { icu } from "../../core/i18n/icu";
 import { appLocale } from "../../core/i18n/locale";
 import { formatTrackedDuration } from "./time-in-progress.util";
 import { AgentRunCardComponent } from "./agent-run-card.component";
-import { isLiveRun, runDurationMs } from "./agent-run-view";
-import { agentRunStepIcon } from "./card-detail-text.util";
+import { isLiveRun, openRuns, runDurationMs } from "./agent-run-view";
+import { agentRunStatusIcon, agentRunStatusLabel, agentRunStepIcon } from "./card-detail-text.util";
 import { arrangeFeedRuns, type FeedRunGroup } from "./card-feed-runs";
 import { AgentIconPipe } from "../../shared/agent-icon.pipe";
 
@@ -88,37 +90,32 @@ function isAgentFeedItem(item: CardFeedItem): boolean {
 // and the relative time are pure functions of immutable item data, so deriving them once in a
 // computed avoids re-running the ~170-line activityText switch / Date parsing for every row on
 // every change detection pass (keystrokes, hovers, popover toggles).
-// Header of an ended agent run whose rows are folded under it (see arrangeFeedRuns).
+// The row that stands for an agent run in the feed (see arrangeFeedRuns).
 interface FeedRunHeaderView {
   runId: string;
-  count: number;
-  countText: string;
   durationText: string | null;
-  collapsed: boolean;
 }
-
-// A row an agent run produced, drawn indented on the run's rail. "last" ends the rail.
-type FeedRunMemberView = "middle" | "last" | null;
 
 type CardFeedView =
   | { kind: "comment"; key: string; data: CommentRow; timeText: string; isMirror: boolean }
   | { kind: "day"; key: string; label: string }
-  | {
-      kind: "activity";
-      key: string;
-      data: ActivityFeedEvent;
-      timeText: string;
-      isSystem: boolean;
-      isMirror: boolean;
-      actorText: string | null;
-      glyph: ActivityGlyph;
-      html: string;
-      hasDescriptionChanges: boolean;
-      attachmentPreview: ActivityAttachmentPreview | null;
-      runSummary: string | null;
-      runHeader: FeedRunHeaderView | null;
-      runMember: FeedRunMemberView;
-    };
+  | ActivityFeedView;
+
+interface ActivityFeedView {
+  kind: "activity";
+  key: string;
+  data: ActivityFeedEvent;
+  timeText: string;
+  isSystem: boolean;
+  isMirror: boolean;
+  actorText: string | null;
+  glyph: ActivityGlyph;
+  html: string;
+  hasDescriptionChanges: boolean;
+  attachmentPreview: ActivityAttachmentPreview | null;
+  runSummary: string | null;
+  runHeader: FeedRunHeaderView | null;
+}
 
 /** The tint of an activity row's action badge. Mirrors the chip tones in shared/_chip.scss. */
 type ActivityTone = "neutral" | "accent" | "success" | "warning" | "danger";
@@ -242,11 +239,14 @@ export class CardActivityComponent {
   private readonly unsavedDraftSource = Symbol("comment-draft");
   private readonly persistence = inject(CardDetailPersistence);
   private readonly offlineCache = inject(OfflineCacheService);
+  private readonly injector = inject(Injector);
   private readonly sockets = inject(SocketService);
   private readonly state = inject(BoardState);
   readonly imageLightbox = inject(ImageLightboxService);
 
   readonly cardId = input.required<string>();
+  /** Completed or archived, so a stalled run no longer needs anyone. */
+  readonly cardClosed = input(false);
   // Role-based permission only (connectivity-independent). Drives structural @if gating so the
   // composer/edit/reaction controls stay mounted across offline blips instead of flashing.
   readonly canEdit = input.required<boolean>();
@@ -325,11 +325,23 @@ export class CardActivityComponent {
   readonly showAgentsFilter = computed(() => this.runs().length > 0 ||
     this.renderableFeedItems().some((item) => item.type === "comment" && item.data.authorKind === "agent"),
   );
+  private readonly openRuns = computed(() => openRuns(this.runs(), this.cardClosed()));
+  /** The Agents tab carries the state that most needs a person, so it is seen from All and Comments too. */
+  private readonly agentsTabState = computed((): Partial<SegmentedOption> => {
+    const runs = this.openRuns();
+    const run = runs.find(({ status }) => status === "blocked") ?? runs.find(({ status }) => status === "stalled") ?? runs[0];
+    if (!run) return {};
+    return {
+      icon: agentRunStatusIcon(run),
+      iconTone: run.status === "blocked" ? "warning" : run.status === "stalled" ? "danger" : "busy",
+      description: agentRunStatusLabel(run),
+    };
+  });
   readonly feedFilterOptions = computed((): SegmentedOption<"all" | "comments" | "agents">[] => [
     { id: "all", label: $localize`:Activity feed filter - show comments and history:All` },
     { id: "comments", label: $localize`:Activity feed filter - show only comments:Comments` },
     ...(this.showAgentsFilter()
-      ? [{ id: "agents" as const, label: $localize`:Activity feed filter - show only comments, changes and run outcomes from AI agents:Agents` }]
+      ? [{ label: $localize`:Activity feed filter - show only comments, changes and run outcomes from AI agents:Agents`, ...this.agentsTabState(), id: "agents" as const }]
       : []),
   ]);
   readonly activeFeedFilter = computed(() =>
@@ -342,8 +354,7 @@ export class CardActivityComponent {
     const visibleItems = filter === "comments"
       ? renderableItems.filter((item) => item.type === "comment")
       : filter === "agents"
-        // Run cards above the feed already show each known run's start, notes and outcome.
-        ? renderableItems.filter((item) => isAgentFeedItem(item) && !this.isKnownRunRow(item))
+        ? this.agentFeedItems(renderableItems)
         : renderableItems;
     if (!q) return visibleItems;
     return visibleItems.filter((item) => item.type === "comment" && item.data.body.toLowerCase().includes(q));
@@ -355,49 +366,39 @@ export class CardActivityComponent {
   // Rows are banded by local day (Today / Yesterday / This week / Earlier): a heading row is
   // emitted where the band changes, so a feed that is all from today carries one heading and a
   // long history reads as four. The feed is newest-first, so bands run in that order too.
-  // An agent run's notes and changes fold under its own row, and open on a rail, in that row's day band, so one run
-  // reads as one unit even when a person commented in between.
+  // An agent run is one row, whatever it did; its notes and changes are in the Agents tab.
   readonly feedViewItems = computed<CardFeedView[]>(() => {
     const now = new Date();
-    const expandedRuns = this.expandedFeedRuns();
     const rows: CardFeedView[] = [];
     let group: FeedDayGroup | null = null;
-    for (const row of arrangeFeedRuns(this.filteredFeedItems(), this.feedItems())) {
-      if (row.role === "member") {
-        if (!expandedRuns.has(row.runId)) continue;
-        const member = this.feedRowFor(row.item);
-        if (member.kind === "activity") rows.push({ ...member, runMember: row.last ? "last" : "middle" });
-        continue;
-      }
+    const items = this.filteredFeedItems();
+    // The Agents tab lists what a run's row in All stands in for, so nothing is taken out there.
+    const arranged = this.activeFeedFilter() === "agents"
+      ? items.map((item) => ({ item, role: "plain" as const }))
+      : arrangeFeedRuns(items, this.feedItems());
+    for (const row of arranged) {
       const itemGroup = feedDayGroup(row.item.data.createdAt, now);
       if (itemGroup !== group) {
         group = itemGroup;
         rows.push({ kind: "day", key: `day:${itemGroup}`, label: feedDayGroupLabel(itemGroup) });
       }
-      const view = this.feedRowFor(row.item);
-      rows.push(row.role === "header" && view.kind === "activity"
-        ? { ...view, runHeader: this.runHeaderView(row.run, !expandedRuns.has(row.run.runId)) }
-        : view);
+      let view = this.feedRowFor(row.item);
+      if (row.role === "header" && view.kind === "activity") {
+        if (row.run.endedAt === null) view = this.liveRunRow(view, row.run.runId);
+        view = { ...view, runHeader: this.runHeaderView(row.run) };
+      }
+      rows.push(view);
     }
     return rows;
   });
-  /** Runs the viewer unfolded in the feed. Per card visit: a run's notes can run to hundreds, so each starts folded. */
-  readonly expandedFeedRuns = signal<ReadonlySet<string>>(new Set());
-
-  toggleRun(runId: string): void {
-    const next = new Set(this.expandedFeedRuns());
-    if (!next.delete(runId)) next.add(runId);
-    this.expandedFeedRuns.set(next);
-  }
-
   // ── Agents tab: run cards ─────────────────────────────────────────────────
   /** Every run on the card, newest first. Kept live by board state; ended ones load with the card. */
   readonly runs = computed(() => this.state.agentRunsForCard(this.cardId()));
   private readonly runIds = computed(() => new Set(this.runs().map((run) => run.id)));
-  // Shown in full: everything in flight, or the latest run when nothing is.
+  // Shown in full: every open run, or the latest one when none is.
   readonly currentRuns = computed(() => {
-    const live = this.runs().filter(isLiveRun);
-    return live.length ? live : this.runs().slice(0, 1);
+    const open = this.openRuns();
+    return open.length ? open : this.runs().slice(0, 1);
   });
   readonly earlierRuns = computed(() => {
     const current = new Set(this.currentRuns());
@@ -409,27 +410,15 @@ export class CardActivityComponent {
   });
   readonly showRuns = computed(() => this.activeFeedFilter() === "agents" && !this.commentSearchQuery().trim() && this.runs().length > 0);
   readonly openEarlierRuns = signal<ReadonlySet<string>>(new Set());
-  /** Each run's notes as they arrive in the feed, for the run cards to add to what they loaded. */
-  private readonly runFeedNotes = computed(() => {
-    const notes = new Map<string, AgentRunUpdateRow[]>();
-    for (const item of this.feedItems()) {
-      if (item.type !== "activity" || (item.data.action !== "agentRun:progress" && item.data.action !== "agentRun:started")) continue;
-      const payload = item.data.payload as Record<string, unknown>;
-      const { runId, summary, status, stepId } = payload;
-      if (typeof runId !== "string" || typeof summary !== "string" || !summary) continue;
-      const row: AgentRunUpdateRow = {
-        id: item.data.id, summary, status: status as WireAgentRun["status"], stepId: typeof stepId === "string" ? stepId : null, createdAt: String(item.data.createdAt),
-      };
-      const rows = notes.get(runId);
-      if (rows) rows.push(row);
-      else notes.set(runId, [row]);
-    }
-    return notes;
-  });
-  private readonly noRunNotes: AgentRunUpdateRow[] = [];
 
-  feedNotesFor(run: WireAgentRun): AgentRunUpdateRow[] {
-    return this.runFeedNotes().get(run.id) ?? this.noRunNotes;
+  /** Opens the Agents tab at a run, from its feed row or the card's Agent runs section. */
+  showRun(runId: string) {
+    const earlier = this.earlierRuns().some(({ run }) => run.id === runId);
+    if (earlier) this.openEarlierRuns.update((open) => new Set(open).add(runId));
+    this.commentSearchQuery.set("");
+    this.feedFilter.set("agents");
+    // An earlier run opens below its row, so its row goes to the top; a current one is usually in view already.
+    afterNextRender(() => document.getElementById(`agent-run-${runId}`)?.scrollIntoView({ block: earlier ? "start" : "nearest" }), { injector: this.injector });
   }
 
   toggleEarlierRun(runId: string): void {
@@ -446,6 +435,16 @@ export class CardActivityComponent {
       case "stalled": return $localize`:When an AI agent run went silent:Stalled ${date}:date:`;
       default: return $localize`:When an AI agent run ended:Cancelled ${date}:date:`;
     }
+  }
+
+  /**
+   * Agents' comments and changes, plus every row a run stands in for in All (an API key's edits during
+   * its run are not agent rows by themselves), so each row is listed in at least one tab. Run cards above
+   * the feed already show each known run's start, notes and outcome.
+   */
+  private agentFeedItems(items: readonly CardFeedItem[]): CardFeedItem[] {
+    const inAll = new Set(arrangeFeedRuns(items, this.feedItems()).map(({ item }) => item));
+    return items.filter((item) => (isAgentFeedItem(item) || !inAll.has(item)) && !this.isKnownRunRow(item));
   }
 
   private isKnownRunRow(item: CardFeedItem): boolean {
@@ -476,16 +475,32 @@ export class CardActivityComponent {
     this.openComposerWithQuote(question ? `${question.split("\n").map((line) => `> ${line}`).join("\n")}\n\n` : "");
   }
 
-  private runHeaderView(run: FeedRunGroup, collapsed: boolean): FeedRunHeaderView | null {
-    const count = run.members.length;
-    if (!count) return null;
+  /**
+   * A live run's row says what the agent is on, as an ended one says how it went. Its newest note is
+   * left out, because the Agent runs section beside the feed already shows it, unless it is a question.
+   */
+  private liveRunRow(view: ActivityFeedView, runId: string): ActivityFeedView {
+    const run = this.runs().find(({ id }) => id === runId);
+    const title = run?.title ?? this.activityPayloadText(view.data.payload as Record<string, unknown>, "title");
+    const blocked = (run?.status ?? this.activityPayloadText(view.data.payload as Record<string, unknown>, "status")) === "blocked";
+    const runTitle = `<span class="activity-run-title">${this.esc(title ?? "")}</span>`;
+    return {
+      ...view,
+      // The run's own key: each new note becomes the header item, and must not rebuild the row.
+      key: `run:${runId}`,
+      glyph: blocked ? { icon: "ti-message-question", tone: "warning" } : { icon: "ti-sparkles", tone: "accent" },
+      html: ` ${blocked
+        ? $localize`:Card activity after an AI agent's name; title is the task it cannot continue without a person's answer:is waiting for an answer: ${runTitle}:title:`
+        : $localize`:Card activity after an AI agent's name; title is the task it is doing right now:is working on: ${runTitle}:title:`}`,
+      runSummary: blocked ? view.runSummary : null,
+    };
+  }
+
+  private runHeaderView(run: FeedRunGroup): FeedRunHeaderView {
     return {
       runId: run.runId,
-      count,
-      countText: icu($localize`:Button on an AI agent's run in card activity that shows or hides what the run did:{count, plural, one {# update} other {# updates}}`, { count }),
       // Unknown until the run's start row is loaded; older feed pages may still hold it.
       durationText: run.startedAt === null || run.endedAt === null ? null : formatTrackedDuration(Math.max(0, run.endedAt - run.startedAt)),
-      collapsed,
     };
   }
 
@@ -508,7 +523,6 @@ export class CardActivityComponent {
         attachmentPreview: this.attachmentPreviewForActivity(item.data),
         runSummary: this.runSummaryForActivity(item.data),
         runHeader: null,
-        runMember: null,
       };
   }
 
@@ -606,7 +620,6 @@ export class CardActivityComponent {
       this.commentSearchQuery.set("");
       this.commentSearchOpen.set(false);
       this.selectedDescriptionDiffId.set(null);
-      this.expandedFeedRuns.set(new Set());
       this.openEarlierRuns.set(new Set());
       // Keep this initializer scoped to card changes. Auth refreshes replace the
       // user object even when the user id is unchanged, and connectivity changes
