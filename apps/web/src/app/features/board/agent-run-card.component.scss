@@ -205,6 +205,11 @@
   white-space: normal;
 }
 
+.is-compact .run-step-row {
+  grid-template-columns: 18px minmax(0, 1fr) auto;
+  padding: 2px 0;
+}
+
 .run-step-icon {
   // A square box, so the spinner turns about its own centre.
   display: grid;
