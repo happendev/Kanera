@@ -45,6 +45,7 @@ function workspace(): Workspace {
     dependenciesEnabled: true,
     timelineEnabled: true,
     inProgressEnabled: true,
+    autoQueueEnabled: false,
     createdAt: new Date("2026-05-28T00:00:00.000Z"),
     updatedAt: new Date("2026-05-28T00:00:00.000Z"),
     archivedAt: null,
@@ -89,6 +90,7 @@ describe("OnboardingPage", () => {
   });
 
   async function render(overrides: {
+    renderTemplate?: boolean;
     user?: AuthUser;
     maxBoards?: ReturnType<typeof signal<number | null>>;
     get?: ReturnType<typeof vi.fn>;
@@ -107,6 +109,7 @@ describe("OnboardingPage", () => {
     const navigateByUrl = overrides.navigateByUrl ?? vi.fn(() => Promise.resolve(true));
     const upgradePromptOpen = vi.fn(() => Promise.resolve());
 
+    if (!overrides.renderTemplate) TestBed.overrideComponent(OnboardingPage, { set: { template: "", imports: [] } });
     await TestBed.configureTestingModule({
       imports: [OnboardingPage],
       providers: [
@@ -206,7 +209,7 @@ describe("OnboardingPage", () => {
     }
 
     it("creates a member invite that grants the new standalone board as editor", async () => {
-      const { component, fixture, post } = await createStandaloneBoard();
+      const { component, fixture, post } = await createStandaloneBoard({ renderTemplate: true });
       post.mockImplementation(() => Promise.resolve({ token: "tok-1" }));
       const writeText = vi.fn(() => Promise.resolve());
       Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });

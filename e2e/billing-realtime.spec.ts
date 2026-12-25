@@ -1,7 +1,7 @@
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { expect, test } from "./support/fixtures";
-import { expectBoardLoaded } from "./support/ui";
+import { expectBoardLoaded, skipWelcome } from "./support/ui";
 
 const run = promisify(execFile);
 
@@ -35,44 +35,41 @@ async function convert(clientId: string, paid: boolean, rollback = false) {
   await run("pnpm", ["--dir", "apps/api", "exec", "tsx", "--eval", code], { timeout: 30_000 });
 }
 
-test("billing conversions publish board changes only after commit and restore them across processes", async ({ page, uniqueName }) => {
+test("billing conversions publish board changes only after commit and restore them across processes", async ({ page, accounts, uniqueName }) => {
   const name = uniqueName("Billing realtime");
   const signup = await page.request.post("/api/auth/signup", { data: { orgName: name, email: `${name.toLowerCase().replace(/[^a-z0-9]/g, "")}@example.test`, displayName: "Billing Owner", password: "Abc12345" } });
   expect(signup.status()).toBe(200);
   const account = await signup.json() as { accessToken: string; user: { clientId: string } };
+  accounts.removeWithTest(account.user.clientId);
   const headers = { authorization: `Bearer ${account.accessToken}` };
-  try {
-    const workspace = await page.request.post("/api/workspaces", { headers, data: { name, initialBoard: { name: "Retained board" } } });
-    expect(workspace.ok()).toBe(true);
-    const ws = await workspace.json() as { id: string };
-    const added = await page.request.post(`/api/workspaces/${ws.id}/boards`, { headers, data: { name: "Restored billing board" } });
-    expect(added.ok()).toBe(true);
-    const board = await added.json() as { id: string };
-    const deletions: string[] = [];
-    page.on("websocket", socket => socket.on("framereceived", frame => {
-      const payload = String(frame.payload);
-      if (payload.includes("board:deleted") && payload.includes(board.id)) deletions.push(payload);
-    }));
-    await page.goto("/");
-    const link = page.locator("a.board-link").filter({ hasText: "Restored billing board" });
-    await expect(link).toBeVisible();
+  const workspace = await page.request.post("/api/workspaces", { headers, data: { name, initialBoard: { name: "Retained board" } } });
+  expect(workspace.ok()).toBe(true);
+  const ws = await workspace.json() as { id: string };
+  const added = await page.request.post(`/api/workspaces/${ws.id}/boards`, { headers, data: { name: "Restored billing board" } });
+  expect(added.ok()).toBe(true);
+  const board = await added.json() as { id: string };
+  const deletions: string[] = [];
+  page.on("websocket", socket => socket.on("framereceived", frame => {
+    const payload = String(frame.payload);
+    if (payload.includes("board:deleted") && payload.includes(board.id)) deletions.push(payload);
+  }));
+  await page.goto("/");
+  await skipWelcome(page);
+  const link = page.locator("a.board-link").filter({ hasText: "Restored billing board" });
+  await expect(link).toBeVisible();
 
-    await convert(account.user.clientId, false, true);
-    // A rolled-back conversion must not remove a board from another process's live sidebar.
-    await page.waitForTimeout(2_000);
-    expect(deletions).toHaveLength(0);
-    await expect(link).toBeVisible();
+  await convert(account.user.clientId, false, true);
+  // A rolled-back conversion must not remove a board from another process's live sidebar.
+  await page.waitForTimeout(2_000);
+  expect(deletions).toHaveLength(0);
+  await expect(link).toBeVisible();
 
-    await convert(account.user.clientId, false);
-    await expect(link).toHaveAttribute("aria-disabled", "true");
-    expect(deletions.length).toBeGreaterThan(0);
-    await convert(account.user.clientId, true);
-    await expect(link).toHaveAttribute("href", `/b/${board.id}`);
-    await expect(link).not.toHaveAttribute("aria-disabled", "true");
-    await link.click();
-    await expectBoardLoaded(page, "Restored billing board");
-  } finally {
-    const removed = await page.request.delete("/api/clients/me", { headers, data: { confirmationName: name } });
-    expect(removed.ok()).toBe(true);
-  }
+  await convert(account.user.clientId, false);
+  await expect(link).toHaveAttribute("aria-disabled", "true");
+  expect(deletions.length).toBeGreaterThan(0);
+  await convert(account.user.clientId, true);
+  await expect(link).toHaveAttribute("href", `/b/${board.id}`);
+  await expect(link).not.toHaveAttribute("aria-disabled", "true");
+  await link.click();
+  await expectBoardLoaded(page, "Restored billing board");
 });

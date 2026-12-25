@@ -111,7 +111,7 @@
 
   <div class="drawer-body" #drawerBody>
     @if (loading() && !hasAny() && !loadError()) {
-    <div class="k-loading drawer-empty"><i class="ti ti-loader-2 kanera-spin" aria-label="Loading notifications" i18n-aria-label="Loading indicator label"></i></div>
+    <div class="k-loading drawer-empty"><i class="ti ti-loader-2" aria-label="Loading notifications" i18n-aria-label="Loading indicator label"></i></div>
     } @else if (loadError() && !hasAny()) {
     <k-empty-state class="drawer-empty" plain icon="wifi-off" title="Notifications unavailable" i18n-title="Error state title" [text]="loadError()" />
     } @else if (!hasAny()) {
@@ -169,7 +169,7 @@
     </section>
     <div class="drawer-scroll-sentinel" #loadMoreSentinel aria-hidden="true">
       @if (loading() && hasMore()) {
-      <i aria-hidden="true" class="ti ti-loader-2 kanera-spin"></i>
+      <i aria-hidden="true" class="ti ti-loader-2"></i>
       }
     </div>
     } @else {
@@ -178,7 +178,7 @@
     }
     <div class="drawer-scroll-sentinel" #loadMoreSentinel aria-hidden="true">
       @if (loading() && hasMore()) {
-      <i aria-hidden="true" class="ti ti-loader-2 kanera-spin"></i>
+      <i aria-hidden="true" class="ti ti-loader-2"></i>
       }
     </div>
     }
@@ -414,7 +414,7 @@
 <span class="notif-actor"><k-system-avatar [size]="size ?? 24" framed /></span>
 } @else {
 <span class="notif-actor">
-  <k-avatar [url]="n.actorAvatarUrl ?? null" [name]="n.actorName ?? ''" [size]="size ?? 24" [userId]="n.activity?.actorId ?? null" [workspaceId]="n.workspaceId" [showPresence]="n.activity?.actorKind === 'user'" />
+  <k-avatar [url]="n.actorAvatarUrl ?? null" [name]="n.actorName ?? ''" [size]="size ?? 24" [userId]="notificationAvatarUserId(n.activity)" [workspaceId]="n.workspaceId" [showPresence]="n.activity?.actorKind === 'user' || n.activity?.actorKind === 'agent'" />
   @if (n.activity?.actorKind === 'agent') {
   <span class="notif-actor-agent" aria-hidden="true"><i aria-hidden="true" class="ti" [class]="n.activity.agentName | agentIcon"></i></span>
   }
@@ -426,7 +426,7 @@
 <ng-template #entryMedia let-n>
 @if (n.commentBody) {
 <div class="notif-comment-body">
-  <k-description-viewer [value]="n.commentBody" [trimBlank]="true" [workspaceId]="n.workspaceId" [mentionMembers]="mentionMembers()" [compact]="true" [handleImageClicks]="false" />
+  <k-description-viewer [value]="n.commentBody" [trimBlank]="true" [collapseLeadingQuote]="true" [workspaceId]="n.workspaceId" [mentionMembers]="mentionMembers()" [compact]="true" [handleImageClicks]="false" />
 </div>
 }
 @if (n.attachment) {

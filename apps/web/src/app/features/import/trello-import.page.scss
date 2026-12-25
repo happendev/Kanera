@@ -566,7 +566,7 @@ input[type="text"],
   padding: 18px;
 
   > i {
-    color: var(--color-green);
+    color: var(--color-green-accent, var(--color-green));
     font-size: 24px;
   }
 
@@ -684,14 +684,6 @@ input[type="text"],
 
 @media (hover: none), (pointer: coarse), (any-pointer: coarse) {
   .service-container { min-height: 44px; }
-}
-
-.spin {
-  animation: spin 0.8s linear infinite;
-}
-
-@keyframes spin {
-  to { transform: rotate(360deg); }
 }
 
 @media (max-width: 700px) {

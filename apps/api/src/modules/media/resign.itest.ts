@@ -8,6 +8,7 @@ import { db } from "../../db.js";
 import { buildIntegrationServer } from "../../test/integration.js";
 import { verifyMediaToken } from "../../lib/media-signing.js";
 import { signupOwner } from "../../test/api-fixtures.js";
+import { mediaContentTypeForKey } from "./routes.js";
 
 async function seedClient(name: string, email: string) {
   const [client] = await db.insert(clients).values({ name }).returning();
@@ -123,4 +124,8 @@ void test("/media/resign renews only the currently published organisation logo",
   assert.equal(current.statusCode, 200);
   const replaced = await app.inject({ method: "GET", url: `/media/resign?u=${encodeURIComponent(`/api/media/${client.id}/logos/${client.id}/old.png`)}`, headers: auth });
   assert.equal(replaced.statusCode, 404);
+});
+
+void test("mediaContentTypeForKey keeps unknown attachments download-only", () => {
+  assert.equal(mediaContentTypeForKey("cards/card-1/archive.bin"), "application/octet-stream");
 });

@@ -1,4 +1,5 @@
-import { createCipheriv, createDecipheriv, createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
+import { createCipheriv, createDecipheriv, createHash, createHmac, randomBytes } from "node:crypto";
+import { constantTimeEqual } from "../lib/constant-time.js";
 import { mfaCredentials, mfaRecoveryCodes, type AuthMethod } from "@kanera/shared/schema";
 import { and, eq, isNull, lt, or, sql } from "drizzle-orm";
 import * as OTPAuth from "otpauth";
@@ -51,7 +52,7 @@ export function readMfaChallenge(token: string, kind: Identity["kind"], purpose?
   if (!payload || !signature) throw new Error("invalid challenge");
   const expected = createHmac("sha256", KEY).update(payload).digest();
   const actual = Buffer.from(signature, "base64url");
-  if (actual.length !== expected.length || !timingSafeEqual(actual, expected)) throw new Error("invalid challenge");
+  if (!constantTimeEqual(actual, expected)) throw new Error("invalid challenge");
   const parsed = JSON.parse(Buffer.from(payload, "base64url").toString("utf8")) as Identity & { purpose: ChallengePurpose; amr?: AuthMethod; ssoc?: string; clientId?: string; exp: number };
   if (parsed.kind !== kind || parsed.exp < Date.now() || (purpose && parsed.purpose !== purpose)) throw new Error("invalid challenge");
   return parsed;
@@ -119,14 +120,22 @@ export async function verifyMfaLoginCode(credential: NonNullable<Awaited<ReturnT
     }
     return true;
   }
-  // Increment in SQL so concurrent failures cannot overwrite one another and slip past the cap.
-  const [row] = await db.update(mfaCredentials)
-    .set({ failedVerifyAttempts: sql`${mfaCredentials.failedVerifyAttempts} + 1`, updatedAt: new Date() })
-    .where(eq(mfaCredentials.id, credential.id))
-    .returning({ attempts: mfaCredentials.failedVerifyAttempts });
-  if (row && row.attempts >= MAX_MFA_ATTEMPTS) {
-    await db.update(mfaCredentials).set({ lockedUntil: new Date(Date.now() + MFA_LOCK_MS) }).where(eq(mfaCredentials.id, credential.id));
-  }
+  // One statement, so concurrent failures cannot overwrite one another and slip past the cap. A lock
+  // that has lapsed starts a fresh window: the counter would otherwise still sit at the cap and the
+  // first typo after the lock expires would lock the credential again.
+  const now = new Date();
+  const lockExpired = sql`(${mfaCredentials.lockedUntil} is not null and ${mfaCredentials.lockedUntil} <= ${now}::timestamptz)`;
+  const attempts = sql<number>`(case when ${lockExpired} then 1 else ${mfaCredentials.failedVerifyAttempts} + 1 end)`;
+  await db.update(mfaCredentials)
+    .set({
+      failedVerifyAttempts: attempts,
+      lockedUntil: sql`case
+        when ${attempts} >= ${MAX_MFA_ATTEMPTS} then ${new Date(now.getTime() + MFA_LOCK_MS)}::timestamptz
+        when ${lockExpired} then null
+        else ${mfaCredentials.lockedUntil} end`,
+      updatedAt: now,
+    })
+    .where(eq(mfaCredentials.id, credential.id));
   return false;
 }
 

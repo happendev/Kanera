@@ -9,24 +9,11 @@ import { AuthService } from "../../core/auth/auth.service";
 import { PendingInvitationsService } from "../../core/board-invitations/pending-invitations.service";
 import { organisationStorageKey, STORAGE_KEYS } from "../../core/browser/browser-contracts";
 import { OfflineCacheService } from "../../core/offline/offline-cache.service";
-import type { AppSocket } from "../../core/realtime/socket.service";
+import { SocketStub } from "../../../test/socket-stub";
 import { SocketService } from "../../core/realtime/socket.service";
 import { WorkspaceService } from "../../core/workspace/workspace.service";
 import { MyPrioritiesService } from "../../core/priorities/my-priorities.service";
 import { HomePage } from "./home.page";
-
-class SocketStub {
-  readonly handlers = new Map<string, (...args: unknown[]) => void>();
-  readonly on = vi.fn((event: string, handler: (...args: unknown[]) => void) => {
-    this.handlers.set(event, handler);
-    return this;
-  });
-  readonly off = vi.fn(() => this);
-
-  asSocket(): AppSocket {
-    return this as unknown as AppSocket;
-  }
-}
 
 function item(overrides: Partial<HomeItem> = {}): HomeItem {
   return {

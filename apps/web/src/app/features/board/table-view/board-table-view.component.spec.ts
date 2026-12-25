@@ -4,6 +4,8 @@ import type { CardCustomFieldValue, CustomField } from "@kanera/shared/schema";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiClient } from "../../../core/api/api.client";
 import { NotificationsService } from "../../../core/notifications/notifications.service";
+import { MinuteClockService } from "../../../shared/minute-clock.service";
+import { ToastService } from "../../../shared/toast.service";
 import { BoardMenuCoordinator } from "../board-menu-coordinator.service";
 import { BoardState } from "../board-state";
 import type { AnyCard, AnyList } from "./table-view.types";
@@ -365,9 +367,9 @@ describe("BoardTableViewComponent", () => {
 
   it("deletes a blank text value instead of writing an empty string", async () => {
     const component = fixture().componentInstance;
-    void component.beginEdit(card("card-1"), "cf:field-1", "Old");
-    component.editDraft.set("");
-    await component.commitEdit();
+    void component.editor.beginEdit(card("card-1"), "cf:field-1", "Old");
+    component.editor.editDraft.set("");
+    await component.editor.commitEdit();
 
     expect(api.delete).toHaveBeenCalledWith("/cards/card-1/custom-fields/field-1");
     expect(api.put).not.toHaveBeenCalled();
@@ -375,113 +377,113 @@ describe("BoardTableViewComponent", () => {
 
   it("keeps invalid titles and URLs available for correction", async () => {
     const component = fixture([card("card-1")], [field({ type: "url" })]).componentInstance;
-    await component.beginEdit(card("card-1"), "title", "Original");
-    component.updateEditDraft("  ");
-    expect(await component.commitEdit()).toBe(false);
-    expect(component.editError()).toBe("Enter a title.");
-    expect(component.isEditing("card-1", "title")).toBe(true);
+    await component.editor.beginEdit(card("card-1"), "title", "Original");
+    component.editor.updateEditDraft("  ");
+    expect(await component.editor.commitEdit()).toBe(false);
+    expect(component.editor.editError()).toBe("Enter a title.");
+    expect(component.editor.isEditing("card-1", "title")).toBe(true);
     expect(api.patch).not.toHaveBeenCalled();
 
-    component.cancelEdit();
-    await component.beginEdit(card("card-1"), "cf:field-1", "");
-    component.updateEditDraft("example");
-    expect(await component.commitEdit()).toBe(false);
-    expect(component.editDraft()).toBe("example");
-    expect(component.editError()).toContain("complete URL");
+    component.editor.cancelEdit();
+    await component.editor.beginEdit(card("card-1"), "cf:field-1", "");
+    component.editor.updateEditDraft("example");
+    expect(await component.editor.commitEdit()).toBe(false);
+    expect(component.editor.editDraft()).toBe("example");
+    expect(component.editor.editError()).toContain("complete URL");
     expect(api.put).not.toHaveBeenCalled();
-    component.updateEditDraft("https://example.com");
-    expect(component.editError()).toBeNull();
-    expect(await component.commitEdit()).toBe(true);
+    component.editor.updateEditDraft("https://example.com");
+    expect(component.editor.editError()).toBeNull();
+    expect(await component.editor.commitEdit()).toBe(true);
     expect(api.put).toHaveBeenCalledWith("/cards/card-1/custom-fields/field-1", { valueUrl: "https://example.com" });
   });
 
   it("retains a failed draft, blocks switching editors, and retries it once", async () => {
     const component = fixture().componentInstance;
     api.put.mockRejectedValueOnce(new Error("offline"));
-    await component.beginEdit(card("card-1"), "cf:field-1", "Old");
-    component.updateEditDraft("New");
-    await component.beginEdit(card("card-1"), "title", "Title");
-    expect(component.isEditing("card-1", "cf:field-1")).toBe(true);
-    expect(component.editDraft()).toBe("New");
-    expect(component.editError()).toContain("Couldn’t save");
-    expect(component.savingEdit()).toBe(false);
-    expect(await component.commitEdit()).toBe(true);
+    await component.editor.beginEdit(card("card-1"), "cf:field-1", "Old");
+    component.editor.updateEditDraft("New");
+    await component.editor.beginEdit(card("card-1"), "title", "Title");
+    expect(component.editor.isEditing("card-1", "cf:field-1")).toBe(true);
+    expect(component.editor.editDraft()).toBe("New");
+    expect(component.editor.editError()).toContain("Couldn’t save");
+    expect(component.editor.savingEdit()).toBe(false);
+    expect(await component.editor.commitEdit()).toBe(true);
     expect(api.put).toHaveBeenCalledTimes(2);
-    expect(component.editingCell()).toBeNull();
+    expect(component.editor.editingCell()).toBeNull();
   });
 
   it("lets Discard receive focus without retrying a failed write on blur", async () => {
     const component = fixture().componentInstance;
-    await component.beginEdit(card("card-1"), "title", "Original");
-    component.updateEditDraft("Draft");
+    await component.editor.beginEdit(card("card-1"), "title", "Original");
+    component.editor.updateEditDraft("Draft");
     api.patch.mockRejectedValueOnce(new Error("offline"));
-    await component.commitEdit();
+    await component.editor.commitEdit();
     const feedback = document.createElement("div");
     feedback.className = "tv-edit-feedback";
     const discard = feedback.appendChild(document.createElement("button"));
-    component.onEditBlur(new FocusEvent("blur", { relatedTarget: discard }));
-    component.cancelEdit();
+    component.editor.onEditBlur(new FocusEvent("blur", { relatedTarget: discard }));
+    component.editor.cancelEdit();
     expect(api.patch).toHaveBeenCalledTimes(1);
-    expect(component.editingCell()).toBeNull();
+    expect(component.editor.editingCell()).toBeNull();
   });
 
   it("keeps a pending editor visible and does not pretend Escape cancels a sent write", async () => {
     let resolve!: (value: object) => void;
     api.put.mockReturnValueOnce(new Promise((done) => { resolve = done; }));
     const component = fixture().componentInstance;
-    await component.beginEdit(card("card-1"), "cf:field-1", "Old");
-    component.updateEditDraft("New");
-    const save = component.commitEdit();
-    expect(component.savingEdit()).toBe(true);
-    expect(component.isEditing("card-1", "cf:field-1")).toBe(true);
-    component.cancelEdit();
-    expect(component.isEditing("card-1", "cf:field-1")).toBe(true);
-    expect(component.commitEdit()).toBe(save);
+    await component.editor.beginEdit(card("card-1"), "cf:field-1", "Old");
+    component.editor.updateEditDraft("New");
+    const save = component.editor.commitEdit();
+    expect(component.editor.savingEdit()).toBe(true);
+    expect(component.editor.isEditing("card-1", "cf:field-1")).toBe(true);
+    component.editor.cancelEdit();
+    expect(component.editor.isEditing("card-1", "cf:field-1")).toBe(true);
+    expect(component.editor.commitEdit()).toBe(save);
     resolve({});
     await save;
-    expect(component.savingEdit()).toBe(false);
-    expect(component.editingCell()).toBeNull();
+    expect(component.editor.savingEdit()).toBe(false);
+    expect(component.editor.editingCell()).toBeNull();
   });
 
   it("allows the same value to be saved again after another user's realtime edit", async () => {
     const view = fixture();
     const component = view.componentInstance;
-    await component.beginEdit(card("card-1"), "cf:field-1", "Original");
-    component.updateEditDraft("Acme");
-    await component.commitEdit();
+    await component.editor.beginEdit(card("card-1"), "cf:field-1", "Original");
+    component.editor.updateEditDraft("Acme");
+    await component.editor.commitEdit();
     view.componentRef.setInput("customFieldValuesByCardAndField", new Map([["card-1", new Map([["field-1", value("card-1", "field-1", "Someone else's edit")]])]]));
-    await component.beginEdit(card("card-1"), "cf:field-1", "Someone else's edit");
-    component.updateEditDraft("Acme");
-    await component.commitEdit();
+    await component.editor.beginEdit(card("card-1"), "cf:field-1", "Someone else's edit");
+    component.editor.updateEditDraft("Acme");
+    await component.editor.commitEdit();
     expect(api.put).toHaveBeenCalledTimes(2);
   });
 
   it("does not write an untouched draft over a realtime update", async () => {
     const view = fixture();
     const component = view.componentInstance;
-    await component.beginEdit(card("card-1"), "title", "Card card-1");
+    await component.editor.beginEdit(card("card-1"), "title", "Card card-1");
     view.componentRef.setInput("cards", [{ ...card("card-1"), title: "Changed remotely" }]);
-    expect(await component.commitEdit()).toBe(true);
+    expect(await component.editor.commitEdit()).toBe(true);
     expect(api.patch).not.toHaveBeenCalled();
   });
 
   it("rechecks edit rights when committing and preserves the draft when access changes", async () => {
     const view = fixture();
     const component = view.componentInstance;
-    await component.beginEdit(card("card-1"), "title", "Original");
-    component.updateEditDraft("New");
+    await component.editor.beginEdit(card("card-1"), "title", "Original");
+    component.editor.updateEditDraft("New");
     view.componentRef.setInput("editableCardIds", new Set());
-    expect(await component.commitEdit()).toBe(false);
+    expect(await component.editor.commitEdit()).toBe(false);
     expect(api.patch).not.toHaveBeenCalled();
-    expect(component.editDraft()).toBe("New");
-    expect(component.editError()).toContain("no longer editable");
+    expect(component.editor.editDraft()).toBe("New");
+    expect(component.editor.editError()).toContain("no longer editable");
   });
 
   it("does not offer a custom-field editor for another workspace", async () => {
     const component = fixture([card("card-1")], [field({ workspaceId: "workspace-2" })]).componentInstance;
     expect(component.canEditColumn(card("card-1"), "cf:field-1")).toBe(false);
-    await component.beginEdit(card("card-1"), "cf:field-1", "");
-    expect(component.editingCell()).toBeNull();
+    await component.editor.beginEdit(card("card-1"), "cf:field-1", "");
+    expect(component.editor.editingCell()).toBeNull();
   });
 
   describe("keyboard cell navigation", () => {
@@ -506,17 +508,20 @@ describe("BoardTableViewComponent", () => {
       const { component, host } = keyboardFixture();
       const event = new MouseEvent("click");
       Object.defineProperty(event, "target", { value: host.querySelector('[data-group-key="second"] button') });
-      await component.beginEdit(card("card-1"), "title", "Original", event);
-      expect(component.isEditing("card-1", "title", "first")).toBe(false);
-      expect(component.isEditing("card-1", "title", "second")).toBe(true);
+      await component.editor.beginEdit(card("card-1"), "title", "Original", event);
+      expect(component.editor.isEditing("card-1", "title", "first")).toBe(false);
+      expect(component.editor.isEditing("card-1", "title", "second")).toBe(true);
     });
   });
 
   it("restores the original status and position when the optimistic status request fails", async () => {
     api.post.mockRejectedValueOnce(new Error("no access"));
     const component = fixture().componentInstance;
+    const toastError = vi.spyOn(TestBed.inject(ToastService), "error");
 
-    await expect(component.setListForCard(card("card-1"), "list-2")).rejects.toThrow("no access");
+    // The failure is reported, not left as an unhandled rejection from the status picker.
+    await component.editor.setListForCard(card("card-1"), "list-2");
+    expect(toastError).toHaveBeenCalledWith("Couldn't move the card. Try again.");
     expect(state.moveCard).toHaveBeenNthCalledWith(1, "card-1", "list-2", "2000.0000000000");
     // The rollback restores the card's own clock rather than re-deriving one.
     expect(state.moveCard).toHaveBeenNthCalledWith(2, "card-1", "list-1", "1000.0000000000", expect.objectContaining({ inProgressSince: null }));
@@ -534,7 +539,7 @@ describe("BoardTableViewComponent", () => {
     view.componentRef.setInput("assigneesByCard", new Map([["card-1", [member]]]));
     view.detectChanges();
 
-    await expect(view.componentInstance.toggleAssignee(card("card-1"), "user-1")).rejects.toThrow("no access");
+    await expect(view.componentInstance.editor.toggleAssignee(card("card-1"), "user-1")).rejects.toThrow("no access");
     expect(state.setCardAssignees).toHaveBeenNthCalledWith(1, "card-1", []);
     expect(state.setCardAssignees).toHaveBeenNthCalledWith(2, "card-1", ["user-1"]);
   });
@@ -591,6 +596,15 @@ describe("BoardTableViewComponent", () => {
         .toEqual(["list-2"]);
     });
 
+    it("offers no statuses, rather than another workspace's, when the card's workspace has no loaded lists", () => {
+      const view = crossBoard();
+      view.componentRef.setInput("sourceBoards", [...boards, { id: "board-3", workspaceId: "workspace-3", name: "Ops", icon: null, iconColor: null }]);
+      view.detectChanges();
+
+      const groups = view.componentInstance.statusGroupsFor({ ...card("c"), boardId: "board-3" } as AnyCard);
+      expect(groups.flatMap((group) => group.options)).toEqual([]);
+    });
+
     it("withholds editing from rows the host did not mark editable", () => {
       const view = crossBoard();
       view.componentRef.setInput("editableCardIds", new Set(["a"]));
@@ -604,5 +618,20 @@ describe("BoardTableViewComponent", () => {
       expect(view.componentInstance.canEditCard(card("a"))).toBe(false);
     });
 
+  });
+
+  it("does not read the minute clock on grouped tables without a time-in-progress summary", () => {
+    const view = fixture(
+      [card("a", "1000.0000000000", "list-1"), card("b", "1000.0000000000", "list-2")],
+      [field()],
+      [list("list-1", "1000.0000000000"), list("list-2", "2000.0000000000")],
+    );
+    const component = view.componentInstance;
+    const clock = TestBed.inject(MinuteClockService);
+    const nowSpy = vi.spyOn(clock, "now");
+
+    component.setGroupBy("list");
+    expect(component.runGroups()).toHaveLength(2);
+    expect(nowSpy).not.toHaveBeenCalled();
   });
 });

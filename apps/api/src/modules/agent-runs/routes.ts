@@ -1,13 +1,16 @@
 import { dto } from "@kanera/shared";
 import { SERVER_EVENTS } from "@kanera/shared/events";
-import { ACTIVITY_ACTION, AGENT_RUN_TERMINAL_STATUSES, agentRuns, cards, type AgentRun } from "@kanera/shared/schema";
-import { and, desc, eq, getTableColumns, inArray, notInArray, sql } from "drizzle-orm";
+import { ACTIVITY_ACTION, agentRuns, cards, type AgentRun } from "@kanera/shared/schema";
+import { and, desc, eq, getTableColumns, inArray } from "drizzle-orm";
 import type { FastifyInstance } from "fastify";
 import { db } from "../../db.js";
 import { assignedCardVisibility, assertBoardAccess, assertCardAccess } from "../../lib/access.js";
-import { recordAgentRunActivity, toWireAgentRun } from "../../lib/agent-runs.js";
-import { conflict, notFound } from "../../lib/errors.js";
+import { mergeRunSteps } from "../../lib/agent-run-steps.js";
+import { listAgentRunUpdates, recordAgentRunActivity, toWireAgentRun } from "../../lib/agent-runs.js";
+import { assertCardActive } from "../../lib/card-guards.js";
+import { notFound } from "../../lib/errors.js";
 import { emitToBoard } from "../../realtime/emit.js";
+import { updateAgentRun } from "./update-agent-run.js";
 
 const LIVE_STATUSES = ["running", "blocked"] as const;
 // A run follows its card. Resolve location from the card even for historical rows written before
@@ -69,9 +72,12 @@ export async function agentRunRoutes(app: FastifyInstance) {
   app.post("/cards/:cardId/agent-runs", async (req, reply) => {
     const { cardId } = dto.uuidParams("cardId").parse(req.params);
     const body = dto.startAgentRunBody.parse(req.body);
-    const [card] = await db.select({ id: cards.id, boardId: cards.boardId }).from(cards).where(eq(cards.id, cardId)).limit(1);
+    const [card] = await db.select({ id: cards.id, boardId: cards.boardId, archivedAt: cards.archivedAt }).from(cards).where(eq(cards.id, cardId)).limit(1);
     if (!card) throw notFound("card not found");
     const ctx = await assertCardAccess(req.auth, card, "editor");
+    // Archived cards are read-only, so no new work starts on one. Updating or ending a run that was
+    // already live when its card was archived stays allowed, so the agent can still close it out.
+    assertCardActive(card);
     const identity = runAgentIdentity(req.auth);
     const [run] = await db.insert(agentRuns).values({
       workspaceId: ctx.workspaceId,
@@ -82,6 +88,8 @@ export async function agentRunRoutes(app: FastifyInstance) {
       agentName: identity.agentName,
       title: body.title,
       summary: body.summary ?? null,
+      now: body.now || null,
+      steps: mergeRunSteps([], body.steps ?? [], new Date()),
       externalUrl: body.externalUrl ?? null,
     }).returning();
     await recordAgentRunActivity(run!, ACTIVITY_ACTION.AGENT_RUN_STARTED);
@@ -96,40 +104,25 @@ export async function agentRunRoutes(app: FastifyInstance) {
     return toWireAgentRun(run);
   });
 
+  // A run's milestone notes, oldest rows included. The card feed pages through everything on the card,
+  // so a long run's notes span pages there; the run card needs them all to file them under steps.
+  app.get("/agent-runs/:runId/updates", async (req): Promise<dto.AgentRunUpdatesResponse> => {
+    const { runId } = dto.uuidParams("runId").parse(req.params);
+    const run = await loadRun(runId);
+    await assertCardAccess(req.auth, { id: run.cardId, boardId: run.boardId });
+    return { updates: await listAgentRunUpdates(run) };
+  });
+
   app.patch("/agent-runs/:runId", async (req) => {
     const { runId } = dto.uuidParams("runId").parse(req.params);
     const body = dto.updateAgentRunBody.parse(req.body);
     const existing = await loadRun(runId);
     await assertCardAccess(req.auth, { id: existing.cardId, boardId: existing.boardId }, "editor");
-    // Ended runs are immutable history. Stalled runs are not ended: the agent may come back and
-    // close them properly (or resume by setting status back to running).
-    if (dto.isTerminalAgentRunStatus(existing.status)) throw conflict("agent run has already ended");
-
-    const now = new Date();
-    const nextStatus = body.status ?? existing.status;
-    const ends = dto.isTerminalAgentRunStatus(nextStatus);
-    // Checking the earlier SELECT alone lets an in-flight heartbeat reopen a completed run.
-    // Recheck terminal state under the UPDATE's row lock, and leave status untouched on heartbeats.
-    const [run] = await db.update(agentRuns).set({
-      ...(body.status !== undefined ? { status: nextStatus, endedAt: ends ? now : null } : {}),
-      boardId: sql`(select ${cards.boardId} from ${cards} where ${cards.id} = ${agentRuns.cardId})`,
-      workspaceId: sql`(select ${cards.workspaceId} from ${cards} where ${cards.id} = ${agentRuns.cardId})`,
-      ...(body.title !== undefined ? { title: body.title } : {}),
-      ...(body.summary !== undefined ? { summary: body.summary } : {}),
-      ...(body.externalUrl !== undefined ? { externalUrl: body.externalUrl } : {}),
-      // Every update is a heartbeat, including a bare {} keep-alive.
-      heartbeatAt: now,
-      updatedAt: now,
-    }).where(and(eq(agentRuns.id, runId), notInArray(agentRuns.status, [...AGENT_RUN_TERMINAL_STATUSES]))).returning();
-    if (!run) throw conflict("agent run has already ended");
-    if (ends) await recordAgentRunActivity(run!, ACTIVITY_ACTION.AGENT_RUN_ENDED);
-    // A changed progress note on a run that keeps going is kept as a feed row, so the run's history
-    // survives the next overwrite. Each distinct note is its own row (no coalescing): merging would
-    // throw away exactly the steps this exists to keep. Heartbeats and repeats of the same note add
-    // nothing. A closing summary arrives with the end row instead.
-    else if (body.summary && body.summary !== existing.summary) await recordAgentRunActivity(run, ACTIVITY_ACTION.AGENT_RUN_PROGRESS);
-    await emitToBoard(run!.boardId, SERVER_EVENTS.AGENT_RUN_UPDATED, { boardId: run!.boardId, cardId: run!.cardId, run: toWireAgentRun(run!) });
-    return toWireAgentRun(run!);
+    const { run, activity } = await updateAgentRun({ runId, body });
+    if (activity?.kind === "ended") await recordAgentRunActivity(run, ACTIVITY_ACTION.AGENT_RUN_ENDED);
+    else if (activity) await recordAgentRunActivity(run, ACTIVITY_ACTION.AGENT_RUN_PROGRESS, { stepId: activity.stepId });
+    await emitToBoard(run.boardId, SERVER_EVENTS.AGENT_RUN_UPDATED, { boardId: run.boardId, cardId: run.cardId, run: toWireAgentRun(run) });
+    return toWireAgentRun(run);
   });
 }
 

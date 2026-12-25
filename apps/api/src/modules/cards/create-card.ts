@@ -1,9 +1,10 @@
+import { autoQueueCards } from "../../lib/auto-queue.js";
 import type { dto } from "@kanera/shared";
 import { type WireCard, SERVER_EVENTS } from "@kanera/shared/events";
 import { ACTIVITY_ACTION, cardAssignees, cardCustomFieldValues, cardLabelAssignments, cardLabels, cards, cardWatchers, customFields, externalLinks, lists } from "@kanera/shared/schema";
 import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import type { AuthClaims } from "../../auth/plugin.js";
-import { db } from "../../db.js";
+import { db, type TxOnly } from "../../db.js";
 import { env } from "../../env.js";
 import { assertBoardAccess } from "../../lib/access.js";
 import { recordActivity } from "../../lib/activity.js";
@@ -20,7 +21,7 @@ import { AppError, badRequest, conflict, notFound } from "../../lib/errors.js";
 import { assertExternalLinkWriteAccess, findExternalLink } from "../../lib/external-links.js";
 import { emitInternalLinksChanged, replaceInternalLinksForSource } from "../../lib/internal-links.js";
 import type { Mailer } from "../../lib/mailer.js";
-import { stripSignedEmbeddedMediaUrls } from "../../lib/media-keys.js";
+import { stripSignedEmbeddedMediaUrls, boardMediaTenants, type MediaTenants } from "../../lib/media-keys.js";
 import { replaceCardMentions } from "../../lib/mentions.js";
 import { requestScheduleRecheckForBoards } from "../../lib/schedule-events.js";
 import { toWireCard } from "../../lib/wire-card.js";
@@ -29,7 +30,7 @@ import { emitToBoard } from "../../realtime/emit.js";
 import { assertGlobalWorkSeparatorContext, positionForGlobalWorkLaneInsert } from "../global-work-separators/routes.js";
 import { actorTimezone, emitCardActivityFeedItem } from "./route-support.js";
 
-interface CardCreatePlan {
+export interface CardCreatePlan {
   boardId: string;
   listId: string;
   ctx: Awaited<ReturnType<typeof assertBoardAccess>>;
@@ -42,7 +43,7 @@ interface CardCreatePlan {
   startDateLocalDate: string | null;
 }
 
-type PreparedCardCreate = { kind: "replayed"; card: typeof cards.$inferSelect } | { kind: "ready"; plan: CardCreatePlan };
+type PreparedCardCreate = { kind: "replayed"; card: typeof cards.$inferSelect; media: MediaTenants } | { kind: "ready"; plan: CardCreatePlan };
 
 /**
  * Every check a card create makes before writing. Bulk create runs this for the whole batch first,
@@ -69,8 +70,10 @@ export async function prepareCardCreate({
   const ctx = await assertBoardAccess(auth, boardId, "editor");
   // Identity-wide personal credentials adopt the target organisation during access validation;
   // tenant-bound media handling must use that rebased context.
-  assertIntegrationEmbeddedMediaStoredLocally(body.description, auth.cid, auth.authKind);
-  const description = stripSignedEmbeddedMediaUrls(body.description ?? null, auth.cid);
+  // A cross-org guest may embed the host's media and their own (stored under their home org).
+  const media = boardMediaTenants(ctx.clientId, auth.cid);
+  assertIntegrationEmbeddedMediaStoredLocally(body.description, media, auth.authKind);
+  const description = stripSignedEmbeddedMediaUrls(body.description ?? null, media);
   // Restricted editors must retain access to cards they create; make that grant atomic with the
   // card creation rather than relying on a follow-up client request.
   if (ctx.assignedItemsOnly && !assigneeIds.includes(auth.sub)) assigneeIds.push(auth.sub);
@@ -99,7 +102,7 @@ export async function prepareCardCreate({
       }
       // At-least-once delivery can replay a create whose committed response was lost. Returning
       // the first result avoids duplicating activity, automations, emails, and realtime events.
-      return { kind: "replayed", card: existing };
+      return { kind: "replayed", card: existing, media };
     }
   }
 
@@ -186,7 +189,16 @@ export async function prepareBulkCardCreate({
 
 type CommittedCardCreate = Awaited<ReturnType<typeof createCard>>;
 
-export async function createCard({ auth, plan }: { auth: AuthClaims; plan: CardCreatePlan }) {
+/**
+ * `withinTransaction` runs after the card row and its initial values exist and before the create
+ * activity and automations, so a caller can make another write all-or-nothing with the create
+ * (converting a checklist item removes the item only if its card was created).
+ */
+export async function createCard({ auth, plan, withinTransaction }: {
+  auth: AuthClaims;
+  plan: CardCreatePlan;
+  withinTransaction?: (tx: TxOnly, card: typeof cards.$inferSelect) => Promise<void>;
+}) {
   const { boardId, listId, ctx, body, description, assigneeIds, labelIds, customFieldValues, dueDate, startDateLocalDate } = plan;
   return db.transaction(async (tx) => {
     // Graph lock first: automations below may complete or reopen a blocker, and every write that
@@ -201,7 +213,7 @@ export async function createCard({ auth, plan }: { auth: AuthClaims; plan: CardC
         if (existing.boardId !== boardId || existing.listId !== listId || existing.createdById !== auth.sub) {
           throw badRequest("client token was already used for another card create");
         }
-        return { kind: "replayed", card: existing } as const;
+        return { kind: "replayed", card: existing, plan } as const;
       }
     }
     // Cards and separators share one numeric lane, so an anchored create resolves through the same
@@ -299,6 +311,8 @@ export async function createCard({ auth, plan }: { auth: AuthClaims; plan: CardC
       markdown: description,
     });
 
+    if (withinTransaction) await withinTransaction(tx, card);
+
     if (shouldAutoWatchAuthoredCards(auth)) {
       await tx
         .insert(cardWatchers)
@@ -385,7 +399,8 @@ export async function createCard({ auth, plan }: { auth: AuthClaims; plan: CardC
 
 /** Post-commit side effects of a card create, in client-visible order; returns the response card. */
 export async function emitCardCreate({ auth, mailer, result }: { auth: AuthClaims; mailer: Mailer; result: CommittedCardCreate }): Promise<WireCard> {
-  if (result.kind === "replayed") return toWireCard(result.card, auth.cid);
+  const media = boardMediaTenants(result.plan.ctx.clientId, auth.cid);
+  if (result.kind === "replayed") return toWireCard(result.card, media);
   const { plan, card, finalCard, activity, customFieldAutomationEffects, automationEffects, assignmentAutomationEffects, labelAutomationEffects, rebalanced, laneRebalanced, linkFanout } = result;
   const { boardId, listId, ctx, assigneeIds, labelIds, customFieldValues } = plan;
   if (rebalanced) await emitLaneRebalanced(boardId, listId, rebalanced);
@@ -400,7 +415,7 @@ export async function emitCardCreate({ auth, mailer, result }: { auth: AuthClaim
       recipientUserIds: assigneeIds,
     });
   }
-  const wireCard = toWireCard(card, auth.cid);
+  const wireCard = toWireCard(card, media);
   await emitToBoard(boardId, SERVER_EVENTS.CARD_CREATED, { boardId, card: wireCard });
   await emitCardActivityFeedItem(boardId, card.id, activity);
   // A description that links existing cards or notes adds this card to their linked items/backlinks.
@@ -420,6 +435,11 @@ export async function emitCardCreate({ auth, mailer, result }: { auth: AuthClaim
   await emitAutomationEffects(automationEffects);
   await emitAutomationEffects(assignmentAutomationEffects);
   await emitAutomationEffects(labelAutomationEffects);
+  // A card created dated and assigned goes straight into its assignees' Up next (lib/auto-queue.ts).
+  // Automation-added assignees are covered by their own assigneesSet effect above.
+  if (assigneeIds.length > 0 && finalCard.dueDateLocalDate) {
+    await autoQueueCards({ cardIds: [card.id], userIds: assigneeIds, actorId: auth.sub });
+  }
   // Card activity stays in Kanera's audit log. PostHog receives only the durable activation
   // milestone below, never one event per card mutation.
   await evaluateWorkspaceAnalyticsMilestones({
@@ -429,5 +449,5 @@ export async function emitCardCreate({ auth, mailer, result }: { auth: AuthClaim
     // and never pass through this route, so they remain excluded from the milestone.
     supportSession: auth.authKind === "support",
   });
-  return toWireCard(finalCard, auth.cid);
+  return toWireCard(finalCard, media);
 }

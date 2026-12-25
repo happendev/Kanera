@@ -33,6 +33,13 @@
   padding: 8px var(--pt-gutter, 16px);
 }
 
+// Same phone gutter as the page header above it (page-header.component.scss).
+@media (max-width: 640px) {
+  .pt-bar {
+    padding-inline: var(--pt-gutter, 10px);
+  }
+}
+
 // One row, never wrapping (see "One row, always" on PageToolbarComponent). kFitLabels on this row
 // drops labels once it overflows; the chips row inside the filters slot gives way before that.
 .pt-main {

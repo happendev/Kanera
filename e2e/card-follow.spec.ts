@@ -1,14 +1,10 @@
-import type { APIRequestContext, APIResponse } from "@playwright/test";
+import { json as result } from "./support/helpers";
+import type { APIRequestContext } from "@playwright/test";
 import { webOrigin } from "./support/env";
 import { expect, test } from "./support/fixtures";
 import { boardIdOf, cardTile, createCard, openBoard, openCard } from "./support/ui";
 
 const v1 = "/public-api/api/v1";
-
-async function result<T>(response: APIResponse): Promise<T> {
-  expect(response.ok(), await response.text()).toBe(true);
-  return response.json() as Promise<T>;
-}
 
 async function cardIdByTitle(api: APIRequestContext, boardId: string, title: string): Promise<string> {
   const board = await result<{ cards: { id: string; title: string }[] }>(await api.post(`/api/boards/${boardId}/open`));

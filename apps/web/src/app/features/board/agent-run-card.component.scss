@@ -1,0 +1,379 @@
+@use "../../shared/agent-chip" as agent;
+
+:host {
+  display: block;
+  flex: none;
+  min-width: 0;
+}
+
+.run-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+
+  // "Needs you" is the one state that asks the reader to act, so it alone tints the frame.
+  &[data-status="blocked"] {
+    border-color: color-mix(in srgb, var(--warning) 40%, var(--border));
+  }
+
+  &.is-nested {
+    padding: 4px 0 12px;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+  }
+}
+
+.run-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.run-status {
+  @include agent.run-status-chip;
+}
+
+.run-agent {
+  @include agent.agent-chip;
+  @include agent.agent-chip-shrink;
+}
+
+.run-time {
+  flex: none;
+  margin-left: auto;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.run-link {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: var(--h-xs);
+  height: var(--h-xs);
+  margin-right: -4px;
+  border-radius: var(--radius-sm);
+  color: var(--text-muted);
+
+  transition: color var(--motion-fast), background-color var(--motion-fast);
+
+  &:hover { color: var(--text); background: var(--accent-soft); }
+  i { font-size: var(--text-base); }
+
+  @media (hover: none), (pointer: coarse), (any-pointer: coarse) {
+    width: 44px;
+    height: 44px;
+    margin: -11px -12px -11px -8px;
+  }
+}
+
+.run-title {
+  margin: 0;
+  color: var(--text);
+  font-size: var(--text-md);
+  font-weight: 600;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.run-box {
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--accent-soft);
+
+  &.is-question { background: var(--warning-soft); }
+}
+
+.run-box-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 2px;
+  color: var(--accent);
+  font-size: var(--text-xs);
+  font-weight: 600;
+}
+
+.run-box-time { font-weight: 500; }
+
+.run-now,
+.run-message {
+  margin: 0;
+  color: var(--text);
+  font-size: var(--text-base);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+// The viewer sizes text for a comment. Here it sits beside step titles, so it takes their size.
+:host ::ng-deep .dv-body {
+  font-size: var(--text-base);
+  line-height: 1.5;
+}
+
+.run-message { color: var(--text-3); }
+.is-waiting { color: var(--warning); }
+
+.run-progress {
+  display: flex;
+  gap: 3px;
+
+  span {
+    flex: 1;
+    height: 4px;
+    border-radius: 2px;
+    background: var(--border);
+
+    &[data-status="done"], &[data-status="skipped"] { background: var(--accent); }
+    &[data-status="running"] { background: color-mix(in srgb, var(--accent) 50%, var(--surface)); }
+    &[data-status="failed"] { background: var(--danger); }
+  }
+}
+
+.run-card[data-status="stalled"] .run-progress span[data-status="running"] { background: var(--danger); }
+
+// Buttons below sit inside text, so each undoes the global primary button.
+.run-tab,
+.run-more,
+.run-action,
+.run-retry,
+.run-step-row {
+  height: auto;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+
+  &:hover:not(:disabled) {
+    background: transparent;
+    color: var(--text);
+  }
+}
+
+.run-tabs {
+  display: flex;
+  gap: 16px;
+  border-bottom: 1px solid var(--divider);
+}
+
+.run-tab {
+  min-height: var(--h-sm);
+  margin-bottom: -1px;
+  border-bottom: 2px solid transparent;
+  gap: 4px;
+  font-variant-numeric: tabular-nums;
+
+  &[aria-pressed="true"] {
+    border-bottom-color: var(--accent);
+    color: var(--text);
+  }
+}
+
+.run-steps,
+.run-subagents,
+.run-notes {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.run-step + .run-step { border-top: 1px solid var(--divider); }
+
+.run-step-row {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr) auto 14px;
+  align-items: start;
+  justify-content: stretch;
+  gap: 0 8px;
+  width: 100%;
+  padding: 9px 0;
+  color: var(--text);
+  text-align: left;
+  white-space: normal;
+}
+
+.is-compact .run-step-row {
+  grid-template-columns: 18px minmax(0, 1fr) auto;
+  padding: 2px 0;
+}
+
+.run-step-icon {
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 20px;
+  color: var(--text-muted);
+  font-size: var(--text-lg);
+}
+
+[data-status="done"] > .run-step-icon, [data-status="done"] > .run-step-row > .run-step-icon { color: var(--success); }
+[data-status="failed"] > .run-step-icon, [data-status="failed"] > .run-step-row > .run-step-icon { color: var(--danger); }
+.run-card[data-status="running"] [data-status="running"] > .run-step-icon,
+.run-card[data-status="running"] [data-status="running"] > .run-step-row > .run-step-icon {
+  color: var(--accent);
+}
+.run-card[data-status="blocked"] [data-status="running"] > .run-step-row > .run-step-icon { color: var(--warning); }
+
+.run-step-text {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.run-step-title {
+  font-size: var(--text-base);
+  font-weight: 500;
+  line-height: 20px;
+  overflow-wrap: anywhere;
+}
+
+.run-step[data-status="running"] .run-step-title { font-weight: 600; }
+.run-step:is([data-status="pending"], [data-status="skipped"]) .run-step-title { color: var(--text-muted); font-weight: 400; }
+.run-step[data-status="skipped"] .run-step-title { text-decoration: line-through; }
+
+.run-step-line {
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+
+  &.is-waiting { color: var(--warning); }
+}
+
+.run-card[data-status="running"] .run-step[data-status="running"] .run-step-line { color: var(--accent); }
+.run-step[data-status="failed"] .run-step-line { color: var(--danger); }
+
+.run-step-time {
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+  line-height: 20px;
+  white-space: nowrap;
+}
+
+.run-step-chevron {
+  color: var(--text-muted);
+  font-size: var(--text-base);
+  line-height: 20px;
+}
+
+.run-step-notes { padding: 0 0 10px 26px; }
+
+// Subagents hang off the step's icon: a rule under it, with a rounded branch to each one.
+.run-subagents {
+  --rail: var(--border-strong);
+
+  margin: 0 0 8px 8px;
+}
+
+.run-subagent {
+  position: relative;
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr) auto 18px;
+  align-items: start;
+  gap: 0 8px;
+  padding: 5px 14px 5px 18px;
+  font-size: var(--text-sm);
+
+  &::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 12px;
+    height: 15px;
+    border: solid var(--rail);
+    border-width: 0 0 1px 1px;
+    border-bottom-left-radius: 6px;
+  }
+
+  &:not(:last-child)::after {
+    content: "";
+    position: absolute;
+    left: 0;
+    top: 0;
+    bottom: 0;
+    border-left: 1px solid var(--rail);
+  }
+
+  .run-step-icon { font-size: var(--text-base); }
+}
+
+.run-subagent-mark { color: var(--accent); font-size: var(--text-base); line-height: 20px; }
+.run-subagent-text { color: var(--text-3); line-height: 20px; overflow-wrap: anywhere; }
+.run-subagent-text strong { color: var(--text); font-weight: 600; }
+.run-subagent-detail { color: var(--text-muted); }
+
+.run-notes {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.run-note {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 0 12px;
+  font-size: var(--text-sm);
+
+  time {
+    min-width: 36px;
+    color: var(--text-muted);
+    font-variant-numeric: tabular-nums;
+    line-height: 1.5;
+    white-space: nowrap;
+  }
+}
+
+.run-more {
+  align-self: flex-start;
+  justify-content: flex-start;
+  gap: 6px;
+  min-height: var(--h-sm);
+  margin-top: 4px;
+}
+
+.run-reply {
+  align-self: flex-start;
+}
+
+.run-foot {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 16px;
+  padding-top: 8px;
+  border-top: 1px solid var(--divider);
+}
+
+.run-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: var(--h-sm);
+
+  &:hover { text-decoration: none; }
+  i { font-size: var(--text-base); }
+}
+
+.run-retry {
+  color: var(--accent);
+  text-decoration: underline;
+}
+
+@media (hover: none), (pointer: coarse), (any-pointer: coarse) {
+  .run-tab, .run-more, .run-action, .run-retry, .run-reply, button.run-step-row { min-height: 44px; }
+  // The taller tap targets already hold the space around these buttons.
+  .run-foot { margin-bottom: -10px; padding-top: 0; }
+}

@@ -4,7 +4,7 @@ import type { CompletedCardsResponse } from "@kanera/shared/dto";
 import type { WireCardSummary } from "@kanera/shared/events";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiClient } from "../../core/api/api.client";
-import type { AppSocket } from "../../core/realtime/socket.service";
+import { SocketStub } from "../../../test/socket-stub";
 import { SocketService } from "../../core/realtime/socket.service";
 import { CardComponent } from "../board/card.component";
 import { CompletedCardsPanelComponent } from "./completed-cards-panel.component";
@@ -14,16 +14,6 @@ const toFile = vi.fn();
 vi.mock("write-excel-file/browser", () => ({
   default: vi.fn(() => ({ toFile })),
 }));
-
-class SocketStub {
-  private readonly handlers = new Map<string, (...args: never[]) => void>();
-  readonly on = vi.fn((event: string, handler: (...args: never[]) => void) => { this.handlers.set(event, handler); return this; });
-  readonly off = vi.fn((event: string) => { this.handlers.delete(event); return this; });
-  trigger(event: string) { this.handlers.get(event)?.(); }
-  asSocket(): AppSocket {
-    return this as unknown as AppSocket;
-  }
-}
 
 class IntersectionObserverStub {
   readonly observe = vi.fn();

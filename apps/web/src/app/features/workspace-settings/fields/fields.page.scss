@@ -6,20 +6,26 @@
   flex-direction: column;
   align-items: stretch;
   height: auto;
-  padding: 8px 14px;
+  // 28px controls + 10px padding + the border: the 40px of every other settings row.
+  padding: 5px 14px;
   gap: 8px;
 
   .cf-field-head {
     display: flex;
     align-items: center;
     gap: 10px;
+
+    // The size of the pickers on list and board rows.
+    > k-icon-picker {
+      --icon-picker-size: 28px;
+    }
   }
 
   .cf-options {
     display: flex;
     flex-direction: column;
     gap: 8px;
-    padding-left: 26px;
+    padding: 0 0 5px 26px;
 
     [cdkDropList] {
       display: flex;
@@ -40,8 +46,15 @@
     }
 
     k-color-picker {
+      --color-picker-size: 32px;
       flex: 0 0 auto;
     }
+  }
+
+  // No grip on the add row: indent past where one would be (16px + the 8px gap) so its swatch and
+  // field line up with the options above.
+  .cf-option-add {
+    padding-left: 24px;
   }
 
   .cf-option-input {

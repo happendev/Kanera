@@ -1,12 +1,11 @@
-import type { APIRequestContext, Page } from "@playwright/test";
+import type { APIRequestContext } from "@playwright/test";
 import { users } from "./support/env";
-import { expect, test } from "./support/scenario";
+import { expect, test } from "./support/fixtures";
 import { boardHref, expectBoardDenied, openBoard, workspaceSettingsHref } from "./support/ui";
 
 // Each test grants Maya (a user in another organisation) access to a board it creates, so revoking
 // access in one test cannot change what another test sees.
-async function boardSharedWithMaya(owner: Page, api: APIRequestContext, boardName: string) {
-  const workspaceId = (await workspaceSettingsHref(owner, "E2E primary board")).split("/")[2]!;
+async function boardSharedWithMaya(workspaceId: string, api: APIRequestContext, boardName: string) {
   const created = await api.post(`/api/workspaces/${workspaceId}/boards`, { data: { name: boardName } });
   expect(created.ok(), await created.text()).toBe(true);
   const board = (await created.json()) as { id: string };
@@ -19,24 +18,24 @@ async function boardSharedWithMaya(owner: Page, api: APIRequestContext, boardNam
   return `/b/${board.id}`;
 }
 
-test("a cross-organisation guest sees only the invited board", async ({ page, signIn, pageAs, apiAs, uniqueName }) => {
+test("a cross-organisation guest sees only the invited board", async ({ testWorkspace, page, signIn, pageAs, apiAs, uniqueName }) => {
   const boardName = uniqueName("E2E guest board");
   await signIn(page, "amelia");
-  await boardSharedWithMaya(page, await apiAs("amelia"), boardName);
-  const platformHref = await boardHref(page, "E2E primary board");
+  await boardSharedWithMaya(testWorkspace.id, await apiAs("amelia"), boardName);
+  const platformHref = await boardHref(page, testWorkspace.boardName);
 
   const guest = await pageAs("maya");
-  await expect(guest.locator("a.board-link").filter({ hasText: "E2E primary board" })).toHaveCount(0);
+  await expect(guest.locator("a.board-link").filter({ hasText: testWorkspace.boardName })).toHaveCount(0);
   await openBoard(guest, boardName);
 
   await guest.goto(platformHref);
-  await expectBoardDenied(guest, "E2E primary board");
+  await expectBoardDenied(guest, testWorkspace.boardName);
 });
 
-test("removing a live board guest ejects their open board and blocks cached reopening", async ({ page, signIn, pageAs, apiAs, uniqueName }) => {
+test("removing a live board guest ejects their open board and blocks cached reopening", async ({ testWorkspace, page, signIn, pageAs, apiAs, uniqueName }) => {
   const boardName = uniqueName("E2E revoked board");
   await signIn(page, "amelia");
-  const href = await boardSharedWithMaya(page, await apiAs("amelia"), boardName);
+  const href = await boardSharedWithMaya(testWorkspace.id, await apiAs("amelia"), boardName);
 
   const guest = await pageAs("maya");
   await openBoard(guest, boardName);
@@ -57,14 +56,14 @@ test("removing a live board guest ejects their open board and blocks cached reop
   await expect(guest.locator(`a.board-link[href="${href}"]`)).toHaveCount(0);
 });
 
-test("board members menu invites an outsider by email, withdraws it, and adds an existing guest by name", async ({ page, signIn, apiAs, uniqueName }) => {
+test("board members menu invites an outsider by email, withdraws it, and adds an existing guest by name", async ({ testWorkspace, page, signIn, apiAs, uniqueName }) => {
   const sharedBoard = uniqueName("E2E guest source");
   const boardName = uniqueName("E2E members menu");
   await signIn(page, "amelia");
   const api = await apiAs("amelia");
   // Maya holds one board here, which makes her a known guest the menu can offer by name elsewhere.
-  await boardSharedWithMaya(page, api, sharedBoard);
-  const workspaceId = (await workspaceSettingsHref(page, "E2E primary board")).split("/")[2]!;
+  await boardSharedWithMaya(testWorkspace.id, api, sharedBoard);
+  const workspaceId = (await workspaceSettingsHref(page, testWorkspace.boardName)).split("/")[2]!;
   const created = await api.post(`/api/workspaces/${workspaceId}/boards`, { data: { name: boardName } });
   expect(created.ok(), await created.text()).toBe(true);
 

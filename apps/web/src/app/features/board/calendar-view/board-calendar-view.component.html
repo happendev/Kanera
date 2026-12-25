@@ -36,7 +36,8 @@
     </div>
     }
     <div class="calendar-toolbar-right">
-      @if (layout() === "phone") {
+      <!-- Stacked, this toggle has the row to itself, so it keeps its label on a phone too. -->
+      @if (layout() === "phone" && navigation() === "paged") {
       <button type="button" class="k-toolbar-icon-btn" [class.is-set]="slim()" [attr.aria-pressed]="slim()" (click)="toggleSlim()" [attr.aria-label]="slimLabel" kTooltip="Show only each card's key and title" i18n-kTooltip>
         <i class="ti ti-baseline-density-small" aria-hidden="true"></i>
       </button>
@@ -417,7 +418,7 @@
     }
     @if (boardSummaryFor(card); as board) {
     <span class="cal-board" [kTooltip]="board.name">
-      <i aria-hidden="true" [class]="'ti ti-' + (board.icon || 'layout-kanban')" [style.color]="board.iconColor ? 'var(--color-' + board.iconColor + ')' : null"></i>
+      <i aria-hidden="true" [class]="'ti ti-' + (board.icon || 'layout-kanban')" [style.color]="board.iconColor | glyphColor"></i>
       <span class="cal-board-name">{{ board.name }}</span>
     </span>
     }

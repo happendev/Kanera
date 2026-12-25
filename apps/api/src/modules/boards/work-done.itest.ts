@@ -20,6 +20,7 @@ interface WorkDoneEvent {
   listId: string;
   // Card events
   actorUserId?: string | null;
+  actorAvatarUserId?: string | null;
   actorName?: string;
   actorAvatarUrl?: string | null;
   // moved
@@ -176,6 +177,7 @@ void test("work-done emits created/moved/checklist events that day as separate r
   assert.equal(createdEvent.card.id, card.id);
   assert.equal(createdEvent.listId, doingList.id);
   assert.equal(createdEvent.actorUserId, owner.id);
+  assert.equal(createdEvent.actorAvatarUserId, owner.id);
   assert.equal(createdEvent.actorName, "Owner");
   assert.match(createdEvent.actorAvatarUrl ?? "", /^http:\/\/api\.test\/api\/media\/[^/]+\/avatars\/owner\.webp\?t=.+&e=\d+$/);
 
@@ -336,6 +338,50 @@ void test("work-done only returns directly or checklist-assigned cards to restri
   assert.equal(response.statusCode, 200);
   const ids = response.json<{ events: WorkDoneEvent[] }>().events.map((event) => event.card.id).sort();
   assert.deepEqual(ids, [directCard.id, checklistCard.id].sort());
+});
+
+void test("work-done draws agent rows as the person without crediting them, and API-key rows as the key", async () => {
+  const { app, accessToken, owner, workspace, todoList, board } = await seedBoard("agent-avatar-work-done@example.com");
+  const [agentCard] = await db
+    .insert(cards)
+    .values({ listId: todoList.id, boardId: board.id, title: "Agent card", position: "1000.0000000000", createdById: owner.id })
+    .returning();
+  const [syncCard] = await db
+    .insert(cards)
+    .values({ listId: todoList.id, boardId: board.id, title: "Synced card", position: "2000.0000000000", createdById: owner.id })
+    .returning();
+  assert.ok(agentCard && syncCard);
+
+  const now = new Date();
+  await db.insert(activityEvents).values([
+    {
+      boardId: board.id, workspaceId: workspace.id, actorId: owner.id, actorKind: "agent", agentName: "Claude",
+      entityType: "card", entityId: agentCard.id, action: "completed", payload: {}, createdAt: now, updatedAt: now,
+    },
+    {
+      // actorId on an API-key row is whoever created the key, not who acted.
+      boardId: board.id, workspaceId: workspace.id, actorId: owner.id, actorKind: "apiKey", apiKeyName: "Trello Sync",
+      entityType: "card", entityId: syncCard.id, action: "completed", payload: {}, createdAt: now, updatedAt: now,
+    },
+  ]);
+
+  const from = new Date(now.getTime() - DAY_MS / 2).toISOString();
+  const to = new Date(now.getTime() + DAY_MS / 2).toISOString();
+  const res = await app.inject({
+    method: "GET",
+    url: `/boards/${board.id}/work-done?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`,
+    headers: { authorization: `Bearer ${accessToken}` },
+  });
+  assert.equal(res.statusCode, 200);
+  const { events } = res.json<{ events: WorkDoneEvent[] }>();
+  const agentEvent = events.find((e) => e.card.id === agentCard.id);
+  const syncEvent = events.find((e) => e.card.id === syncCard.id);
+  assert.ok(agentEvent && syncEvent);
+  assert.equal(agentEvent.actorUserId, null);
+  assert.equal(agentEvent.actorAvatarUserId, owner.id);
+  assert.equal(syncEvent.actorUserId, null);
+  assert.equal(syncEvent.actorAvatarUserId, null);
+  assert.equal(syncEvent.actorName, "Trello Sync");
 });
 
 void test("work-done surfaces cards marked complete (both paths) and ignores un-completions", async () => {
@@ -718,4 +764,24 @@ void test("work-done summary narrows by list and label like the timeline it sits
   assert.equal((await summary(`&actorIds=${owner.id}`))[0]!.moved, 2);
   // ...while filtering to anyone else empties it.
   assert.deepEqual(await summary(`&actorIds=${crypto.randomUUID()}`), []);
+
+  // A "move to Done" automation completes the card with no actor. Filtered to a person, the strip
+  // credits it to the card's assignee, as Home and the profile card do, and to nobody else.
+  await db.insert(cardAssignees).values({ cardId: labelled.id, userId: owner.id });
+  await db.insert(activityEvents).values({
+    boardId: board.id,
+    workspaceId: workspace.id,
+    actorId: null,
+    actorKind: "system",
+    entityType: "card",
+    entityId: labelled.id,
+    action: "completed",
+    payload: {},
+    createdAt: at,
+    updatedAt: at,
+  });
+  const completedFor = async (extra: string) =>
+    ((await summary(extra)) as { completed?: number }[])[0]?.completed ?? 0;
+  assert.equal(await completedFor(`&actorIds=${owner.id}`), 1);
+  assert.equal(await completedFor(`&actorIds=${crypto.randomUUID()}`), 0);
 });

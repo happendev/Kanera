@@ -52,3 +52,22 @@ export function addDays(date: Date, days: number): Date {
   next.setDate(next.getDate() + days);
   return next;
 }
+
+/** Parses a Date or ISO timestamp string into epoch milliseconds, returning null when absent or invalid. */
+export function toTimestampMs(value: Date | string | null | undefined): number | null {
+  if (!value) return null;
+  const ms = value instanceof Date ? value.getTime() : new Date(value).getTime();
+  return Number.isNaN(ms) ? null : ms;
+}
+
+const DAY_MS = 86_400_000;
+
+/** Whole calendar days from `from` to `to` (YYYY-MM-DD keys), clamped at 0 when `to` precedes `from`. */
+export function daysBetweenKeys(from: string, to: string): number {
+  return Math.max(0, Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / DAY_MS));
+}
+
+/** Inclusive count of calendar days covered by `[from, to]`. */
+export function inclusiveDaysBetween(from: Date, to: Date): number {
+  return Math.round((to.getTime() - from.getTime()) / DAY_MS) + 1;
+}

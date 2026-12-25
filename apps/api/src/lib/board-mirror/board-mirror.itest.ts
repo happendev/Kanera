@@ -499,13 +499,7 @@ void test("mirror worker starts at now, links new in-scope cards, and snapshots 
 
 void test("initial cross-workspace sync maps destination members, labels, and fields by name", async () => {
   const app = await buildIntegrationServer();
-  const signup = await app.inject({
-    method: "POST",
-    url: "/auth/signup",
-    payload: { orgName: "Mirror Mapping Org", email: "mirror-mapping-owner@example.com", password: "Abc12345", displayName: "Owner" },
-  });
-  assert.equal(signup.statusCode, 200, signup.body);
-  const { accessToken, user } = signup.json<{ accessToken: string; user: { id: string; clientId: string } }>();
+  const { accessToken, user } = await signupOwner(app, { orgName: "Mirror Mapping Org", email: "mirror-mapping-owner@example.com" });
   const auth = { authorization: `Bearer ${accessToken}` };
 
   const sourceResponse = await app.inject({
@@ -853,8 +847,9 @@ void test("a mirrored completion clears the copy's overdue alert, and reopening 
 
   // The due date is the destination's own planning facet; an overdue copy alerts its assignee.
   assert.equal((await app.inject({ method: "PUT", url: `/cards/${copyId}/assignees`, headers: auth, payload: { userIds: [user.id] } })).statusCode, 200);
-  const due = await app.inject({ method: "PATCH", url: `/cards/${copyId}`, headers: auth, payload: { dueDateLocalDate: "2020-01-02", dueDateSlot: null } });
-  assert.equal(due.statusCode, 200, due.body);
+  // Written directly: someone who sets an already-passed due date is not alerted about it, and this
+  // test's only user would otherwise be that setter.
+  await db.update(cards).set({ dueDateLocalDate: "2020-01-02", dueDateSlot: "anyTime" }).where(eq(cards.id, copyId));
   await createOverdueNotificationsForCards(db, [copyId]);
   const overdueAlerts = () => db.select({ id: notifications.id }).from(notifications)
     .where(and(eq(notifications.cardId, copyId), eq(notifications.userId, user.id), eq(notifications.reason, "overdue")));

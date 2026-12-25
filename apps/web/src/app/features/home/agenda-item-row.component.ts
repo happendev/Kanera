@@ -1,14 +1,11 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input, output, signal } from "@angular/core";
 import type { HomeItem } from "@kanera/shared/dto";
 import { icu } from "../../core/i18n/icu";
+import { daysBetweenKeys as daysBetween } from "../../shared/day-key.util";
 import { CardKeyDisplayService } from "../../shared/card-key-display.service";
 import { DatePickerPopover } from "../board/date-picker.popover";
 import { dueDateInputValue, dueDateSlotFor, formatDueDate, type DueDateSlotSelection } from "../board/due-date.util";
-
-/** Whole days from one YYYY-MM-DD wall-clock date to another, compared as dates, never instants. */
-function daysBetween(from: string, to: string): number {
-  return Math.max(0, Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000));
-}
+import { glyphColor } from "../../shared/glyph-color";
 
 /** A due-date change from the row's picker; an empty value clears the date. */
 export interface AgendaDueDateChange {
@@ -115,8 +112,7 @@ export class AgendaItemRowComponent {
   readonly boardIcon = computed(() => this.item().boardIcon || "layout-kanban");
 
   readonly boardColor = computed(() => {
-    const token = this.item().boardIconColor;
-    return token ? `var(--color-${token})` : "var(--text-muted)";
+    return glyphColor(this.item().boardIconColor) ?? "var(--text-muted)";
   });
 
   /**

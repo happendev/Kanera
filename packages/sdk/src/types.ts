@@ -65,6 +65,8 @@ export interface Workspace {
   dependenciesEnabled?: boolean;
   timelineEnabled?: boolean;
   inProgressEnabled?: boolean;
+  /** Auto-queue (on by default): due dates add this workspace's cards to assignees' Up next and move them up on the due day. */
+  autoQueueEnabled?: boolean;
   createdAt: Timestamp;
   updatedAt: Timestamp;
 }
@@ -550,6 +552,29 @@ export interface Comment {
  */
 export type AgentRunStatus = "running" | "blocked" | "succeeded" | "failed" | "cancelled" | "stalled";
 
+export type AgentRunStepStatus = "pending" | "running" | "done" | "failed" | "skipped";
+
+/** A step in a run's plan. Kanera stamps the id and attempt times; a retried step has more than one attempt. */
+export interface AgentRunStep {
+  id: Uuid;
+  title: string;
+  status: AgentRunStepStatus;
+  /** The subagent doing this step. It belongs to the nearest earlier step without an agent. */
+  agent: string | null;
+  detail: string | null;
+  attempts: { startedAt: Timestamp; endedAt: Timestamp | null; status: Exclude<AgentRunStepStatus, "pending"> }[];
+}
+
+/** A milestone note a run reported while it was working. */
+export interface AgentRunUpdate {
+  id: Uuid;
+  summary: string;
+  /** The run's status when it sent this note. */
+  status: AgentRunStatus;
+  stepId: Uuid | null;
+  createdAt: Timestamp;
+}
+
 /** One agent's work session on a card. Shows an "agent working" chip on the card while live. */
 export interface AgentRun {
   id: Uuid;
@@ -562,7 +587,11 @@ export interface AgentRun {
   agentName: string;
   status: AgentRunStatus;
   title: string;
+  /** Latest milestone note, or the outcome once the run has ended. */
   summary: string | null;
+  /** What the agent is doing right now. Never kept as history. */
+  now: string | null;
+  steps: AgentRunStep[];
   externalUrl: string | null;
   startedAt: Timestamp;
   heartbeatAt: Timestamp;

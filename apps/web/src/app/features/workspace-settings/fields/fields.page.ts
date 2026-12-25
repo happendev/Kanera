@@ -7,7 +7,8 @@ import { DocsLinkComponent } from "../../../shared/docs-link.component";
 import { IconPickerComponent } from "../../../shared/icon-picker.component";
 import { TooltipDirective } from "../../../shared/tooltip.directive";
 import type { CustomFieldTypeName } from "@kanera/shared/dto";
-import { WorkspaceSettingsPage } from "../workspace-settings.page";
+import { WorkspaceSettingsContext } from "../workspace-settings.context";
+import { FieldsSettingsService } from "./fields-settings.service";
 
 const fieldTypeLabels: Record<CustomFieldTypeName, string> = {
   text: $localize`:Custom field type badge:text`,
@@ -24,11 +25,13 @@ const fieldTypeLabels: Record<CustomFieldTypeName, string> = {
   standalone: true,
   imports: [EmptyStateComponent, AutofocusDirective, CdkDrag, CdkDragHandle, CdkDropList, ColorPickerComponent, DocsLinkComponent, IconPickerComponent, TooltipDirective],
   changeDetection: ChangeDetectionStrategy.OnPush,
+  providers: [FieldsSettingsService],
   templateUrl: "./fields.page.html",
   styleUrl: "./fields.page.scss",
 })
 export class WorkspaceSettingsFieldsPage {
-  protected readonly settings = inject(WorkspaceSettingsPage);
+  private readonly ctx = inject(WorkspaceSettingsContext);
+  readonly settings = inject(FieldsSettingsService);
 
   protected readonly multipleOnHint = $localize`Multiple values allowed - click for single`;
   protected readonly multipleOffHint = $localize`Single value - click to allow multiple`;
@@ -45,6 +48,6 @@ export class WorkspaceSettingsFieldsPage {
   }
 
   constructor() {
-    this.settings.selectedTab.set("fields");
+    this.ctx.selectedTab.set("fields");
   }
 }

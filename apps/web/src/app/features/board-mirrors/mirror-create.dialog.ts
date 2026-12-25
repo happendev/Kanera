@@ -5,6 +5,7 @@ import type { MirrorTargetBoard } from "@kanera/shared/dto";
 import type { List } from "@kanera/shared/schema";
 import { ApiError } from "../../core/api/api.client";
 import { BoardMirrorsService } from "./board-mirrors.service";
+import { MirrorSceneComponent } from "./mirror-scene.component";
 
 // Group label for boards that are not in a workspace.
 const STANDALONE_BOARDS = $localize`:Group label in a board picker:Standalone boards`;
@@ -13,7 +14,7 @@ const STANDALONE_BOARDS = $localize`:Group label in a board picker:Standalone bo
   selector: "k-mirror-create-dialog",
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [CdkTrapFocus],
+  imports: [CdkTrapFocus, MirrorSceneComponent],
   template: `
     <div class="backdrop" (click)="dismissed.emit()">
       <section class="dialog" role="dialog" cdkTrapFocus [cdkTrapFocusAutoCapture]="true" aria-modal="true" [attr.aria-label]="dialogTitle()" (click)="$event.stopPropagation()">
@@ -24,12 +25,18 @@ const STANDALONE_BOARDS = $localize`:Group label in a board picker:Standalone bo
           </div>
           <button type="button" class="ghost icon" (click)="dismissed.emit()" aria-label="Close" i18n-aria-label="Button: close the dialog"><i aria-hidden="true" class="ti ti-x"></i></button>
         </header>
+        <!-- Every first mirror starts here (the manage dialog only opens once a board has one), so
+             this is where the explainer teaches the idea. It stays through loading so the dialog
+             doesn't jump, and gives way on the list-mapping step, which needs the room. -->
+        @if (step() === 1) {
+          <k-mirror-scene class="explainer" />
+        }
         <div class="direction-rule">
           <i aria-hidden="true" class="ti ti-arrow-right"></i>
           <div><strong i18n>One-way board mirror</strong><span>{{ directionCopy() }}</span></div>
         </div>
         @if (loading()) {
-          <p class="state"><i aria-hidden="true" class="ti ti-loader-2 kanera-spin"></i> @if (inboundMode()) { <ng-container i18n>Loading source boards…</ng-container> } @else { <ng-container i18n>Loading target boards…</ng-container> }</p>
+          <p class="state"><i aria-hidden="true" class="ti ti-loader-2"></i> @if (inboundMode()) { <ng-container i18n>Loading source boards…</ng-container> } @else { <ng-container i18n>Loading target boards…</ng-container> }</p>
         } @else if (step() === 1) {
           @if (sourceBlockedByIncomingMirror()) {
             <div class="topology-error" role="alert">
@@ -84,17 +91,18 @@ const STANDALONE_BOARDS = $localize`:Group label in a board picker:Standalone bo
             }
           </div>
           @if (error(); as message) { <p class="error" role="alert"><i aria-hidden="true" class="ti ti-alert-circle"></i>{{ message }}</p> }
-          <footer><button type="button" class="ghost" (click)="step.set(1)"><i aria-hidden="true" class="ti ti-arrow-left"></i> <ng-container i18n="Button: go to the previous step">Back</ng-container></button><button type="button" (click)="create()" [disabled]="saving()">@if (saving()) { <i aria-hidden="true" class="ti ti-loader-2 kanera-spin"></i> } <ng-container i18n="Button: create the board mirror">Create mirror</ng-container></button></footer>
+          <footer><button type="button" class="ghost" (click)="step.set(1)"><i aria-hidden="true" class="ti ti-arrow-left"></i> <ng-container i18n="Button: go to the previous step">Back</ng-container></button><button type="button" (click)="create()" [disabled]="saving()">@if (saving()) { <i aria-hidden="true" class="ti ti-loader-2"></i> } <ng-container i18n="Button: create the board mirror">Create mirror</ng-container></button></footer>
         }
       </section>
     </div>
   `,
   styles: [`
     .backdrop { position: fixed; inset: 0; z-index: var(--z-modal, 1000); display: flex; align-items: center; justify-content: center; padding: 16px; background: rgb(0 0 0 / 52%); }
-    .dialog { width: min(560px, 100%); max-height: min(760px, 90vh); overflow: auto; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; box-shadow: 0 20px 50px rgb(0 0 0 / 18%); padding: 20px; }
+    .dialog { width: min(560px, 100%); max-height: min(760px, 90dvh); overflow: auto; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg); box-shadow: 0 20px 50px rgb(0 0 0 / 18%); padding: 20px; }
     header { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; margin-bottom: 20px; }
     h2 { margin: 0 0 4px; color: var(--text); font-size: 18px; }
     header p, .step-copy span { margin: 0; color: var(--text-muted); font-size: var(--text-base); }
+    .explainer { display: block; margin-bottom: 18px; }
     .direction-rule, .topology-error { display: flex; align-items: flex-start; gap: 10px; margin-bottom: 18px; padding: 11px 12px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface-2); }
     .direction-rule > i, .topology-error > i { flex: 0 0 auto; margin-top: 1px; font-size: 17px; }
     .direction-rule > i { color: var(--accent); }
@@ -125,7 +133,7 @@ const STANDALONE_BOARDS = $localize`:Group label in a board picker:Standalone bo
     footer { display: flex; align-items: center; justify-content: flex-end; gap: 8px; margin-top: 22px; }
     @media (max-width: 560px) {
       .backdrop { padding: 8px; }
-      .dialog { max-height: calc(100vh - 16px); }
+      .dialog { max-height: calc(100dvh - 16px); }
       .list-grid-heading { display: none; }
       .list-grid-heading, .list-row { grid-template-columns: 1fr; gap: 8px; }
     }

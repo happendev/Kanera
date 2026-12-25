@@ -6,7 +6,8 @@ import type { ServerToClientEvents, WireBoardMemberUser } from "@kanera/shared/e
 import { icu } from "../../core/i18n/icu";
 import { appLocale } from "../../core/i18n/locale";
 import { UnsavedWorkService } from "../../core/browser/unsaved-work.service";
-import { ApiClient, ApiError } from "../../core/api/api.client";
+import { ApiClient } from "../../core/api/api.client";
+import { apiErrorBody, extractErrorMessage } from "../../core/api/api-error.util";
 import { AuthService } from "../../core/auth/auth.service";
 import { ToastService } from "../../shared/toast.service";
 import { SocketService, type AppSocket } from "../../core/realtime/socket.service";
@@ -87,12 +88,11 @@ class BoardMembersSnapshotCache {
 }
 
 function errorBody(error: unknown): { code?: string; limit?: string; current?: number; message?: string } | undefined {
-  return error instanceof ApiError ? error.body as { code?: string; limit?: string; current?: number; message?: string } | undefined : undefined;
+  return apiErrorBody<{ code?: string; limit?: string; current?: number; message?: string }>(error);
 }
 
 function errorMessage(error: unknown): string {
-  if (error instanceof ApiError) return errorBody(error)?.message ?? error.message;
-  return error instanceof Error ? error.message : $localize`Something went wrong.`;
+  return extractErrorMessage(error);
 }
 
 /** The hosted Free tier refuses invite creation once the team fills every seat (see assertOrgMemberLimit). */
@@ -200,7 +200,7 @@ function matchesQuery(query: string, row: { displayName: string; email?: string 
         </div>
       }
       @if (error()) { <p class="bmp-error" role="alert"><i aria-hidden="true" class="ti ti-alert-circle"></i><span>{{ error() }}</span></p> }
-      @if (loading() && renderedMembers().length === 0) { <p class="bmp-empty"><i aria-hidden="true" class="ti ti-loader-2 spin"></i> <ng-container i18n>Loading members…</ng-container></p> }
+      @if (loading() && renderedMembers().length === 0) { <p class="bmp-empty"><i aria-hidden="true" class="ti ti-loader-2"></i> <ng-container i18n>Loading members…</ng-container></p> }
       @else {
         <!-- The roster is the part that scrolls: the search above and the footer below stay in view. -->
         <div class="bmp-list k-scroll-fade">
@@ -283,7 +283,7 @@ function matchesQuery(query: string, row: { displayName: string; email?: string 
                   <i aria-hidden="true" class="ti ti-chevron-down"></i>
                 </span>
                 <button class="bmp-invite-create" type="button" (click)="createInvite()" [disabled]="busy()">
-                  <i aria-hidden="true" [class]="inviting() ? 'ti ti-loader-2 kanera-spin' : 'ti ti-link'"></i>
+                  <i aria-hidden="true" [class]="inviting() ? 'ti ti-loader-2' : 'ti ti-link'"></i>
                   <span i18n="Button: create an invite link that grants this board">Invite by link</span>
                 </button>
               </div>
@@ -359,13 +359,13 @@ function matchesQuery(query: string, row: { displayName: string; email?: string 
        fill on dark and left them with no visible edge. */
     .bmp-search{position:relative;display:block;min-width:0}
     .bmp-search > i{position:absolute;top:50%;left:9px;transform:translateY(-50%);color:var(--text-muted);font-size:var(--text-md);pointer-events:none}
-    .bmp-search input.bmp-search-input{width:100%;min-width:0;height:var(--h-lg);padding:0 9px 0 30px;border:1px solid var(--overlay-border);border-radius:var(--radius-sm);background:var(--surface-2);color:var(--text);font-size:var(--text-sm);outline:0}
+    .bmp-search input.bmp-search-input{width:100%;min-width:0;height:34px;padding:0 9px 0 30px;border:1px solid var(--overlay-border);border-radius:var(--radius-sm);background:var(--input-bg);color:var(--text);font-size:var(--text-base);outline:0}
     .bmp-search input.bmp-search-input:focus-visible{border-color:var(--accent);box-shadow:0 0 0 2px color-mix(in srgb,var(--accent) 18%,transparent)}
     /* Selects draw their own Tabler chevron: the native arrow differed per OS and crowded the label. */
     .bmp-select-wrap{position:relative;display:block;min-width:0}
     .bmp-select-wrap > i{position:absolute;top:50%;right:8px;transform:translateY(-50%);color:var(--text-muted);font-size:var(--text-sm);pointer-events:none}
     .bmp-select-wrap:has(select:disabled) > i{opacity:.55}
-    .bmp-select-wrap select{appearance:none;width:100%;min-width:0;height:var(--h-lg);padding:0 26px 0 9px;border:1px solid var(--overlay-border);border-radius:var(--radius-sm);background:var(--surface-2);color:var(--text);font-size:var(--text-sm);outline:0;cursor:pointer}
+    .bmp-select-wrap select{appearance:none;width:100%;min-width:0;height:34px;padding:0 26px 0 9px;border:1px solid var(--overlay-border);border-radius:var(--radius-sm);background:var(--select-bg);color:var(--text);font-size:var(--text-base);outline:0;cursor:pointer}
     .bmp-select-wrap select:focus-visible{border-color:var(--accent);box-shadow:0 0 0 2px color-mix(in srgb,var(--accent) 18%,transparent)}
     .bmp-invite-row .bmp-select-wrap select{height:var(--h-md)}
     .bmp-results{display:flex;flex-direction:column;gap:2px;padding:4px;border:1px solid var(--overlay-border);border-radius:var(--radius-sm)}
@@ -431,7 +431,7 @@ function matchesQuery(query: string, row: { displayName: string; email?: string 
     .bmp-invite-copy .ti-check{color:var(--success)}
     /* The token is long and opaque: the field truncates and copying is the real affordance; focus
        selects the whole link for a manual copy where the clipboard API is unavailable. */
-    .bmp-invite-link input.bmp-invite-url{width:100%;min-width:0;height:var(--h-md);padding:0 9px;border:1px solid var(--overlay-border);border-radius:var(--radius-sm);background:var(--surface-2);color:var(--text-3);font-size:var(--text-sm);text-overflow:ellipsis}
+    .bmp-invite-link input.bmp-invite-url{width:100%;min-width:0;height:var(--h-md);padding:0 9px;border:1px solid var(--overlay-border);border-radius:var(--radius-sm);background:var(--input-bg);color:var(--text-3);font-size:var(--text-sm);text-overflow:ellipsis}
     .bmp-invite-hint{display:flex;align-items:flex-start;gap:6px;margin:0;padding:0 6px;color:var(--text-muted);font-size:var(--text-xs);text-wrap:pretty}
     .bmp-invite-hint i{flex:none;font-size:var(--text-sm)}
     .bmp-empty{margin:0;padding:6px;color:var(--text-muted);font-size:var(--text-sm)}

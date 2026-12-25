@@ -39,8 +39,6 @@
       }
       }
       @if (!challengeToken()) {
-      <a class="small-link" routerLink="/forgot-password" i18n>Forgot password?</a>
-
       <div class="field">
         <label for="password"><i aria-hidden="true" class="ti ti-lock"></i> <ng-container i18n="Field label">Password</ng-container></label>
         <div class="input-wrap">
@@ -50,6 +48,7 @@
           </button>
         </div>
       </div>
+      <a class="small-link" routerLink="/forgot-password" i18n>Forgot password?</a>
       }
 
       @if (error()) {
@@ -61,7 +60,7 @@
 
       <button type="submit" [disabled]="busy()" class="submit-btn">
         @if (busy()) {
-        <i aria-hidden="true" class="ti ti-loader-2 kanera-spin"></i>
+        <i aria-hidden="true" class="ti ti-loader-2"></i>
         }
         @if (recoveryCodes().length) { <ng-container i18n="Button">I saved these codes</ng-container> } @else if (challengeToken()) { @if (mfaEnrollment()) { <ng-container i18n="Button">Enable and continue</ng-container> } @else { <ng-container i18n="Button: verify the code">Verify</ng-container> } } @else { <ng-container i18n="Button">Sign in</ng-container> }
       </button>

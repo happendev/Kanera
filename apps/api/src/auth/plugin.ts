@@ -114,6 +114,7 @@ async function authenticateApiKey(req: FastifyRequest, raw: string): Promise<Aut
       kind: workspaceApiKeys.kind,
       workspaceId: workspaceApiKeys.workspaceId,
       scope: workspaceApiKeys.scope,
+      lastUsedAt: workspaceApiKeys.lastUsedAt,
       userId: users.id,
       activeClientId: users.activeClientId,
       clientId: sql<string | null>`coalesce(${workspaceApiKeys.clientId}, ${workspaces.clientId})`,
@@ -150,15 +151,18 @@ async function authenticateApiKey(req: FastifyRequest, raw: string): Promise<Aut
   if (!organisation) return null;
 
   const lastUsedCutoff = new Date(Date.now() - API_KEY_LAST_USED_THROTTLE_MS);
-  await db
-    .update(workspaceApiKeys)
-    .set({ lastUsedAt: new Date(), updatedAt: new Date() })
-    // Keep last-used visibility approximate so high-volume integrations do not
-    // turn every authenticated request into an avoidable write.
-    .where(and(
-      eq(workspaceApiKeys.id, row.apiKeyId),
-      or(isNull(workspaceApiKeys.lastUsedAt), lt(workspaceApiKeys.lastUsedAt, lastUsedCutoff)),
-    ));
+  if (!row.lastUsedAt || row.lastUsedAt < lastUsedCutoff) {
+    const now = new Date();
+    await db
+      .update(workspaceApiKeys)
+      .set({ lastUsedAt: now, updatedAt: now })
+      // Keep last-used visibility approximate so high-volume integrations do not
+      // turn every authenticated request into an avoidable write.
+      .where(and(
+        eq(workspaceApiKeys.id, row.apiKeyId),
+        or(isNull(workspaceApiKeys.lastUsedAt), lt(workspaceApiKeys.lastUsedAt, lastUsedCutoff)),
+      ));
+  }
 
   // A personal key acts as its owner in a live organisation context. The key's stored client id is
   // only the default; a target resource (or explicit request header) may safely rebase it later.

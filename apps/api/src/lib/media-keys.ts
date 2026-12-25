@@ -51,7 +51,29 @@ export function signMediaReference(value: string, clientId: string): string {
   return parsed ? signCachedMediaReference(parsed.clientId, parsed.key) : value;
 }
 
-export function signEmbeddedMediaUrls(html: string | null, clientId: string): string | null {
+/**
+ * The organisations whose media a piece of user-authored text may embed and have signed. Embedded
+ * references are author-controlled text, so only listed tenants are signed: anything else stays a
+ * bare path the media route refuses. One id, or several for a board shared across organisations.
+ */
+export type MediaTenants = string | readonly string[];
+
+/**
+ * Media tenants for text on a board, as seen by (or written by) the requesting user. Host media
+ * lives under the board's organisation; a cross-org guest's own uploads live under the guest's
+ * organisation (card-attachment-store.ts keeps bytes with the uploader). Signing for both lets a
+ * guest see the host's inline images and their own. In a board-scoped request the requester is
+ * both the reader of a response and the actor of any broadcast, so the same pair covers both.
+ */
+export function boardMediaTenants(boardClientId: string, requesterClientId: string): readonly string[] {
+  return boardClientId === requesterClientId ? [boardClientId] : [boardClientId, requesterClientId];
+}
+
+function includesTenant(tenants: MediaTenants, clientId: string): boolean {
+  return typeof tenants === "string" ? tenants === clientId : tenants.includes(clientId);
+}
+
+export function signEmbeddedMediaUrls(html: string | null, clientId: MediaTenants): string | null {
   if (!html) return html;
   // Card descriptions and comments may contain either stored Markdown or
   // already-rendered HTML depending on the call site.
@@ -71,7 +93,7 @@ export function signEmbeddedMediaUrls(html: string | null, clientId: string): st
  * out, like card descriptions and comment bodies, so the change view can show the images.
  * Other activity payloads pass through untouched.
  */
-export function withSignedDescriptionChange<T extends { payload: unknown }>(event: T, clientId: string): T {
+export function withSignedDescriptionChange<T extends { payload: unknown }>(event: T, clientId: MediaTenants): T {
   const payload = event.payload;
   if (!payload || typeof payload !== "object" || !("description" in payload)) return event;
   const signed: Record<string, unknown> = { ...(payload as Record<string, unknown>) };
@@ -81,7 +103,7 @@ export function withSignedDescriptionChange<T extends { payload: unknown }>(even
   return { ...event, payload: signed };
 }
 
-export function stripSignedEmbeddedMediaUrls(html: string | null, clientId: string): string | null {
+export function stripSignedEmbeddedMediaUrls(html: string | null, clientId: MediaTenants): string | null {
   if (!html) return html;
   const withHtmlSources = html.replace(/\bsrc=(["'])([^"']+)\1/g, (match, quote: string, src: string) => {
     const unsigned = unsignedEmbeddedMediaReference(src, clientId);
@@ -93,28 +115,32 @@ export function stripSignedEmbeddedMediaUrls(html: string | null, clientId: stri
   });
 }
 
-export function externalEmbeddedMediaReferences(html: string | null | undefined, clientId: string): string[] {
+export function externalEmbeddedMediaReferences(html: string | null | undefined, clientId: MediaTenants): string[] {
   if (!html) return [];
   const refs = new Set<string>();
+  const isLocal = (value: string) => {
+    const parsed = parseMediaReference(value);
+    return Boolean(parsed && includesTenant(clientId, parsed.clientId));
+  };
   html.replace(/\bsrc=(["'])([^"']+)\1/g, (_match, _quote: string, src: string) => {
-    if (!parseMediaReference(src, clientId)) refs.add(src);
+    if (!isLocal(src)) refs.add(src);
     return "";
   });
   html.replace(/(!\[[^\]]*\]\()([^)\s]+)(\))/g, (_match, _prefix: string, url: string) => {
-    if (!parseMediaReference(url, clientId)) refs.add(url);
+    if (!isLocal(url)) refs.add(url);
     return "";
   });
   return [...refs];
 }
 
-function signEmbeddedMediaReference(value: string, clientId: string): string | null {
-  const parsed = parseMediaReference(value, clientId);
-  return parsed && parsed.clientId === clientId ? signCachedMediaReference(clientId, parsed.key) : null;
+function signEmbeddedMediaReference(value: string, clientId: MediaTenants): string | null {
+  const parsed = parseMediaReference(value);
+  return parsed && includesTenant(clientId, parsed.clientId) ? signCachedMediaReference(parsed.clientId, parsed.key) : null;
 }
 
-function unsignedEmbeddedMediaReference(value: string, clientId: string): string | null {
-  const parsed = parseMediaReference(value, clientId);
-  return parsed && parsed.clientId === clientId ? mediaPathFor(clientId, parsed.key) : null;
+function unsignedEmbeddedMediaReference(value: string, clientId: MediaTenants): string | null {
+  const parsed = parseMediaReference(value);
+  return parsed && includesTenant(clientId, parsed.clientId) ? mediaPathFor(parsed.clientId, parsed.key) : null;
 }
 
 export function parseMediaReference(value: string, expectedClientId?: string): { clientId: string; key: string } | null {

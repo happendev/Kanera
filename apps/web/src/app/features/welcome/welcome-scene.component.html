@@ -1,0 +1,819 @@
+<div class="kw" [class.is-paused]="paused()" [class.is-leaving]="leaving()" role="dialog" aria-modal="true" aria-labelledby="kw-title"
+  cdkTrapFocus [cdkTrapFocusAutoCapture]="true">
+  @if (!finished()) {
+  <button #skip type="button" class="kw-skip" (click)="dismiss()"><ng-container i18n="Button: skip the welcome animation shown at first sign-in">Skip intro</ng-container>&ngsp;<i class="ti ti-player-track-next" aria-hidden="true"></i></button>
+  }
+
+  @for (play of runs(); track play) {
+  <div class="kw-glow" aria-hidden="true"></div>
+
+  <!-- Decorative drawing; the heading and captions below tell the same story as text. SVG
+       transforms follow one rule throughout: a transform attribute places a group, and a nested
+       group carries the CSS animation, because a CSS transform would replace the attribute.
+       Glyphs are Tabler outline paths, drawn inline so they move with the SVG. -->
+  <svg class="kw-stage" viewBox="0 0 960 540" aria-hidden="true" focusable="false">
+    <!-- A card on a board, drawn at the origin; the caller places it. -->
+    <ng-template #cardBody let-c>
+      <svg:rect class="kw-card-bg" x="0" y="0" width="176" height="46" rx="7" />
+      @if (c.cover) {
+      <svg:rect x="3" y="3" width="170" height="8" rx="4" [style.fill]="c.cover" />
+      } @else {
+      <svg:rect x="10" y="9" width="26" height="6" rx="3" [style.fill]="c.label" />
+      }
+      <svg:rect class="kw-bar" x="10" y="20" [attr.width]="c.title" height="7" rx="3.5" />
+      <svg:rect class="kw-bar-soft" x="10" y="32" [attr.width]="c.sub" height="5" rx="2.5" />
+      <svg:circle cx="160" cy="31" r="7" [style.fill]="c.who" />
+    </ng-template>
+
+    <!-- A board's frame, header and lists, drawn in board coordinates (150,70 to 810,430). -->
+    <ng-template #boardFrame let-b>
+      <svg:rect class="kw-ping" x="144" y="64" width="672" height="372" rx="18" />
+      <svg:rect class="kw-board-bg" x="150" y="70" width="660" height="360" rx="14" />
+      <svg:rect class="kw-board-tile" x="170" y="86" width="24" height="24" rx="6" [style.--board]="b.color" />
+      <svg:g class="kw-glyph" transform="translate(173 89) scale(.75)" [style.stroke]="b.color">
+        <svg:path d="M4 4l6 0" /><svg:path d="M14 4l6 0" />
+        <svg:path d="M4 10a2 2 0 0 1 2 -2h2a2 2 0 0 1 2 2v8a2 2 0 0 1 -2 2h-2a2 2 0 0 1 -2 -2l0 -8" />
+        <svg:path d="M14 10a2 2 0 0 1 2 -2h2a2 2 0 0 1 2 2v2a2 2 0 0 1 -2 2h-2a2 2 0 0 1 -2 -2l0 -2" />
+      </svg:g>
+      <svg:rect class="kw-bar" x="206" y="92" [attr.width]="b.name" height="12" rx="6" />
+      <svg:circle class="kw-face" cx="786" cy="98" r="10" style="fill: var(--color-blue)" />
+      <svg:circle class="kw-face" cx="770" cy="98" r="10" style="fill: var(--color-amber)" />
+      <svg:circle class="kw-face" cx="754" cy="98" r="10" style="fill: var(--color-rose)" />
+      @for (list of lists; track $index; let col = $index) {
+      <svg:g class="kw-col" [class]="'kw-col-' + col">
+        <svg:rect class="kw-col-bg" [attr.x]="columnX[col]" y="124" width="196" height="290" rx="10" />
+        <svg:rect class="kw-list-bar" [class.is-recolor]="list.recolor" [attr.x]="columnX[col] + 12" y="136" width="40" height="6" rx="3" [style.fill]="list.color" />
+        <svg:rect class="kw-bar-soft" [attr.x]="columnX[col] + 12" y="150" width="64" height="7" rx="3.5" />
+      </svg:g>
+      }
+    </ng-template>
+
+    <!-- ── 1–2 · Boards, then a workspace ─────────────────────────────────── -->
+    <g class="kw-act-boards">
+      <!-- Workspace frame, heading and shared setup, drawn in stage coordinates around the row of
+           boards they surround in beat 2. -->
+      <g class="kw-ws">
+        <rect class="kw-ws-fill" x="24" y="64" width="912" height="308" rx="16" />
+        <rect class="kw-ws-line" x="24" y="64" width="912" height="308" rx="16" pathLength="1" />
+        <g class="kw-ws-head">
+          <rect class="kw-ws-tile" x="40" y="76" width="26" height="26" rx="7" />
+          <g class="kw-glyph kw-accent-stroke" transform="translate(44 80) scale(.75)">
+            <path d="M3 21l18 0" /><path d="M9 8l1 0" /><path d="M9 12l1 0" /><path d="M9 16l1 0" />
+            <path d="M14 8l1 0" /><path d="M14 12l1 0" /><path d="M14 16l1 0" />
+            <path d="M5 21v-16a2 2 0 0 1 2 -2h10a2 2 0 0 1 2 2v16" />
+          </g>
+          <text class="kw-ws-name" x="76" y="95" i18n="Diagram heading: a workspace">Workspace</text>
+        </g>
+
+        <path class="kw-stem" d="M480 156 V200" pathLength="1" />
+        <path class="kw-stem" d="M480 156 V172 Q480 178 474 178 H185 Q179 178 179 184 V200" pathLength="1" />
+        <path class="kw-stem" d="M480 156 V172 Q480 178 486 178 H775.6 Q781.6 178 781.6 184 V200" pathLength="1" />
+
+        <g class="kw-setup">
+          <text class="kw-setup-label" x="480" y="104" text-anchor="middle" i18n="Diagram label: setup shared by every board in a workspace">Shared setup</text>
+          <rect class="kw-setup-bg" x="360" y="112" width="240" height="44" rx="12" />
+          @for (list of lists; track $index; let i = $index) {
+          <rect class="kw-swatch" [class.is-recolor]="list.recolor" [attr.x]="376 + i * 36" y="129" width="28" height="10" rx="5" [style.fill]="list.color" />
+          }
+          <path class="kw-setup-divider" d="M488 124 V144" />
+          <g class="kw-glyph kw-accent-stroke" transform="translate(498 125) scale(.75)">
+            <path d="M12 3a3 3 0 0 0 -3 3v12a3 3 0 0 0 3 3" /><path d="M6 3a3 3 0 0 1 3 3v12a3 3 0 0 1 -3 3" />
+            <path d="M13 7h7a1 1 0 0 1 1 1v8a1 1 0 0 1 -1 1h-7" /><path d="M5 7h-1a1 1 0 0 0 -1 1v8a1 1 0 0 0 1 1h1" />
+            <path d="M17 12h.01" /><path d="M13 12h.01" />
+          </g>
+          <g class="kw-glyph kw-accent-stroke" transform="translate(525 125) scale(.75)">
+            <path d="M6.5 7.5a1 1 0 1 0 2 0a1 1 0 1 0 -2 0" />
+            <path d="M3 6v5.172a2 2 0 0 0 .586 1.414l7.71 7.71a2.41 2.41 0 0 0 3.408 0l5.592 -5.592a2.41 2.41 0 0 0 0 -3.408l-7.71 -7.71a2 2 0 0 0 -1.414 -.586h-5.172a3 3 0 0 0 -3 3" />
+          </g>
+          <g class="kw-glyph kw-accent-stroke" transform="translate(552 125) scale(.75)">
+            <path d="M13 3l0 7l6 0l-8 11l0 -7l-6 0l8 -11" />
+          </g>
+        </g>
+
+        <!-- Pulses carrying the change down every connector at once. -->
+        <circle class="kw-pulse kw-pulse-0" r="4" />
+        <circle class="kw-pulse kw-pulse-1" r="4" />
+        <circle class="kw-pulse kw-pulse-2" r="4" />
+      </g>
+
+      <!-- The other two boards of the workspace: drawn at full size, placed by the camera. -->
+      @for (board of sideBoards; track board.key) {
+      <g class="kw-board" [class]="'kw-board-' + board.key">
+        <ng-container [ngTemplateOutlet]="boardFrame" [ngTemplateOutletContext]="{ $implicit: board }" />
+        @for (c of board.cards; track $index) {
+        <g [attr.transform]="'translate(' + (columnX[c.col] + inset) + ' ' + rowY[c.row] + ')'">
+          <ng-container [ngTemplateOutlet]="cardBody" [ngTemplateOutletContext]="{ $implicit: c }" />
+        </g>
+        }
+      </g>
+      }
+
+      <!-- The first board, where the story starts. The camera moves this group. -->
+      <g class="kw-board kw-board-a">
+        <g class="kw-board-enter">
+          <ng-container [ngTemplateOutlet]="boardFrame" [ngTemplateOutletContext]="{ $implicit: boards[0] }" />
+          <rect class="kw-board-line" x="150" y="70" width="660" height="360" rx="14" pathLength="1" />
+        </g>
+
+        @for (c of mainCards; track $index) {
+        <g [attr.transform]="'translate(' + (columnX[c.col] + inset) + ' ' + rowY[c.row] + ')'">
+          <g [class]="c.shift ? 'kw-shift-' + c.shift : ''">
+            <g class="kw-card" [class.is-cover]="c.cover" [style.--i]="c.i">
+              <ng-container [ngTemplateOutlet]="cardBody" [ngTemplateOutletContext]="{ $implicit: c }" />
+            </g>
+          </g>
+        </g>
+        }
+
+        <!-- The card that moves: the mark's teal card, dragged from To do to Done. -->
+        <g transform="translate(176 166)">
+          <g class="kw-drag">
+            <g class="kw-lift">
+              <g class="kw-card is-cover">
+                <rect class="kw-card-bg" x="0" y="0" width="176" height="46" rx="7" />
+                <rect x="3" y="3" width="170" height="8" rx="4" style="fill: var(--kw-teal)" />
+                <rect class="kw-bar kw-done-dim" x="10" y="20" width="120" height="7" rx="3.5" />
+                <path class="kw-strike" d="M10 23.5 H130" pathLength="1" />
+                <rect class="kw-bar-soft kw-done-dim" x="10" y="32" width="76" height="5" rx="2.5" />
+                <circle cx="160" cy="31" r="7" style="fill: var(--color-blue)" />
+              </g>
+              <g class="kw-check" transform="translate(160 13)">
+                <g class="kw-check-pop">
+                  <circle class="kw-check-bg" r="9" />
+                  <path class="kw-check-mark" d="M-4 0l3 3l5 -6" />
+                </g>
+              </g>
+              <rect class="kw-land-ping" x="-3" y="-3" width="182" height="52" rx="9" />
+            </g>
+            <g transform="translate(118 22)">
+              <g class="kw-cursor">
+                <path d="M7.904 17.563a1.2 1.2 0 0 0 2.228 .308l2.09 -3.093l4.907 4.907a1.067 1.067 0 0 0 1.509 0l1.047 -1.047a1.067 1.067 0 0 0 0 -1.509l-4.907 -4.907l3.113 -2.09a1.2 1.2 0 0 0 -.309 -2.228l-13.582 -3.904l3.904 13.563z" />
+              </g>
+            </g>
+          </g>
+        </g>
+
+        <!-- Confetti as the card lands in Done (that slot's centre in board coordinates). -->
+        <g transform="translate(696 189)">
+          @for (bit of confetti; track $index) {
+          <g class="kw-bit" [style.--cx]="bit.x + 'px'" [style.--cy]="bit.y + 'px'" [style.--cr]="bit.r + 'deg'">
+            @if (bit.dot) {
+            <circle r="3" [style.fill]="bit.color" />
+            } @else {
+            <rect x="-4" y="-2" width="8" height="4" rx="1" [style.fill]="bit.color" />
+            }
+          </g>
+          }
+        </g>
+      </g>
+    </g>
+
+    <!-- An AI agent's face at the origin, radius 12: the agent's own logo on a white tile, as
+         kanera-site shows the agents that connect over MCP. Logos keep their brand colours, so they
+         are static files (public/assets/agents) drawn as images rather than theme-coloured Tabler
+         glyphs; that also keeps Antigravity's blur filters out of the animated layer. The ring keeps
+         the tile edge visible on the light theme. -->
+    <ng-template #agentFace let-a>
+      <svg:circle class="kw-agent-disc" r="12" />
+      <svg:image class="kw-agent-logo" [attr.href]="'assets/agents/' + a.mark + '.svg'" x="-7" y="-7" width="14" height="14" />
+    </ng-template>
+
+    <!-- A notification bell, 24 units, with its badge. -->
+    <ng-template #bell>
+      <svg:g class="kw-bell">
+        <svg:g class="kw-glyph kw-bell-glyph">
+          <svg:path d="M10 5a2 2 0 1 1 4 0a7 7 0 0 1 4 6v3a4 4 0 0 0 2 3h-16a4 4 0 0 0 2 -3v-3a7 7 0 0 1 4 -6" />
+          <svg:path d="M9 17v1a3 3 0 0 0 6 0v-1" />
+        </svg:g>
+      </svg:g>
+      <svg:circle class="kw-badge" cx="19" cy="4" r="5" />
+    </ng-template>
+
+    <!-- A completed row in Work done, drawn at the origin, 848 wide. -->
+    <ng-template #doneRow let-r>
+      <svg:rect class="kw-done-row-bg" x="56" y="0" width="848" height="32" rx="8" />
+      <svg:rect class="kw-bar-soft" x="72" y="13" width="28" height="6" rx="3" />
+      <svg:rect class="kw-done-tile" x="112" y="5" width="22" height="22" rx="6" />
+      <svg:path class="kw-done-tick" d="M118 16l3 3l6 -6" />
+      <svg:rect class="kw-done-word" x="144" y="12" width="52" height="8" rx="4" />
+      <svg:rect class="kw-bar" x="206" y="12" [attr.width]="r.title" height="8" rx="4" />
+      <svg:rect class="kw-chip" [attr.x]="220 + r.title" y="9" width="72" height="14" rx="7" [style.--chip]="r.board" />
+      @for (label of r.labels; track $index) {
+      <svg:rect class="kw-chip" [attr.x]="300 + r.title + $index * 46" y="9" width="40" height="14" rx="7" [style.--chip]="label" />
+      }
+      @if (r.who) {
+      <svg:circle class="kw-face" cx="884" cy="16" r="10" [style.fill]="r.who" />
+      } @else {
+      <svg:g transform="translate(884 16) scale(.84)">
+        <ng-container [ngTemplateOutlet]="agentFace" [ngTemplateOutletContext]="{ $implicit: agents[0] }" />
+      </svg:g>
+      }
+    </ng-template>
+
+    <!-- A card on the agents' board, drawn at the origin, 148 × 40. -->
+    <ng-template #miniCard let-c>
+      <svg:rect class="kw-card-bg" x="0" y="0" width="148" height="40" rx="7" />
+      <svg:rect x="8" y="7" width="22" height="5" rx="2.5" [style.fill]="c.label" />
+      <svg:rect class="kw-bar" x="8" y="17" [attr.width]="c.title" height="6" rx="3" />
+      <svg:rect class="kw-bar-soft" x="8" y="28" [attr.width]="c.sub" height="4" rx="2" />
+      <svg:circle cx="134" cy="27" r="7" [style.fill]="c.who" />
+    </ng-template>
+
+    <!-- ── 3 · Your work from every board ─────────────────────────────────── -->
+    <g class="kw-act-panel">
+      <g class="kw-panel">
+        <rect class="kw-panel-bg" x="248" y="60" width="672" height="400" rx="16" />
+        <circle class="kw-you" cx="282" cy="90" r="16" />
+        <text class="kw-you-initial" x="282" y="95.5" text-anchor="middle">{{ initial() }}</text>
+        <text class="kw-panel-title" x="308" y="88" i18n="Diagram heading: one person's cards from every board">Your work</text>
+        <rect class="kw-bar-soft" x="308" y="96" width="92" height="6" rx="3" />
+        <path class="kw-panel-divider" d="M268 114 H900" />
+
+        @for (row of panelRows; track $index; let i = $index) {
+        <g class="kw-row" [style]="row.fly" [style.--i]="i">
+          <g [attr.transform]="'translate(' + panelRow.x + ' ' + row.y + ')'">
+            <rect class="kw-row-bg" x="0" y="0" [attr.width]="panelRow.w" [attr.height]="panelRow.h" rx="10" />
+            <rect class="kw-board-tile" x="14" y="13" width="26" height="26" rx="7" [style.--board]="row.boardColor" />
+            <rect x="21" y="20" width="12" height="12" rx="3" [style.fill]="row.boardColor" />
+            <rect class="kw-bar" x="54" y="14" [attr.width]="row.title" height="8" rx="4" />
+            <rect class="kw-bar-soft" x="54" y="30" [attr.width]="row.sub" height="6" rx="3" />
+            <g class="kw-list-chip" [style.--list]="row.listColor">
+              <rect x="300" y="18" width="70" height="16" rx="8" />
+              <circle cx="311" cy="26" r="4" />
+            </g>
+            <rect class="kw-due" [class]="'kw-due is-' + row.due" x="384" y="18" width="58" height="16" rx="8" />
+            <circle cx="604" cy="26" r="12" [style.fill]="row.who" />
+          </g>
+        </g>
+        }
+      </g>
+    </g>
+
+    <!-- ── 4 · Team overview. Your work folds into the first column. ────── -->
+    <g class="kw-act-team">
+      <g class="kw-team-frame">
+        <rect class="kw-panel-bg" x="40" y="44" width="880" height="420" rx="16" />
+        <rect class="kw-head-tile" x="60" y="58" width="28" height="28" rx="8" />
+        <g class="kw-glyph kw-accent-stroke" transform="translate(65 63) scale(.75)">
+          <path d="M10 13a2 2 0 1 0 4 0a2 2 0 0 0 -4 0" /><path d="M8 21v-1a2 2 0 0 1 2 -2h4a2 2 0 0 1 2 2v1" />
+          <path d="M15 5a2 2 0 1 0 4 0a2 2 0 0 0 -4 0" /><path d="M17 10h2a2 2 0 0 1 2 2v1" />
+          <path d="M5 5a2 2 0 1 0 4 0a2 2 0 0 0 -4 0" /><path d="M3 13v-1a2 2 0 0 1 2 -2h2" />
+        </g>
+        <text class="kw-panel-title" x="98" y="77" i18n="Display option">Team overview</text>
+
+        <!-- The person strip: Everyone, then each teammate. -->
+        <rect class="kw-strip-on" x="520" y="59" width="84" height="26" rx="13" />
+        <rect class="kw-strip-bar" x="534" y="69" width="56" height="6" rx="3" />
+        @for (person of team; track $index; let p = $index) {
+        <g [attr.transform]="'translate(' + (612 + p * 64) + ' 59)'">
+          <g class="kw-chip-pop" [style.--i]="p">
+            <rect class="kw-strip-chip" x="0" y="0" width="58" height="26" rx="13" />
+            <circle cx="13" cy="13" r="8" [style.fill]="person.color" />
+            <rect class="kw-bar-soft" x="26" y="10" width="24" height="6" rx="3" />
+          </g>
+        </g>
+        }
+        <g transform="translate(878 60)">
+          <ng-container [ngTemplateOutlet]="bell" />
+        </g>
+        <path class="kw-panel-divider" d="M60 98 H900" />
+      </g>
+
+      @for (person of team; track $index; let p = $index) {
+      <g [attr.transform]="'translate(' + person.x + ' 110)'">
+        <g class="kw-person" [class.is-you]="p === 0" [style.--i]="p">
+          <rect class="kw-person-bg" x="0" y="0" width="200" height="342" rx="12" />
+          @if (p === 0) {
+          <circle class="kw-you" cx="24" cy="24" r="13" />
+          <text class="kw-you-initial kw-you-small" x="24" y="28.5" text-anchor="middle">{{ initial() }}</text>
+          } @else {
+          <circle class="kw-face" cx="24" cy="24" r="13" [style.fill]="person.color" />
+          }
+          <circle class="kw-presence" cx="34" cy="34" r="3.5" />
+          <rect class="kw-bar" x="46" y="15" [attr.width]="person.name" height="8" rx="4" />
+          <rect class="kw-bar-soft" x="46" y="29" width="52" height="5" rx="2.5" />
+
+          <!-- Open, In progress, Overdue, Done this week: each counts up from zero. -->
+          @for (s of person.stats; track s.stat) {
+          <g [attr.transform]="'translate(' + (8 + s.stat * 47) + ' 48)'">
+            <rect class="kw-stat-bg" [class.is-alert]="s.stat === 2 && s.value > 0" x="0" y="0" width="43" height="40" rx="7" />
+            <g [class.kw-stat-old]="p === 2 && s.stat === 3">
+              @for (tick of s.ticks; track tick.i) {
+              <text class="kw-stat" [class.is-last]="tick.last" [class.is-alert]="s.stat === 2 && s.value > 0" [class.is-done]="s.stat === 3"
+                x="8" y="22" [style.--k]="tick.i">{{ tick.n }}</text>
+              }
+            </g>
+            @if (p === 2 && s.stat === 3) {
+            <text class="kw-stat is-done kw-stat-new" x="8" y="22">{{ s.value + 1 }}</text>
+            }
+            <rect class="kw-bar-soft" x="8" y="29" width="26" height="4" rx="2" />
+          </g>
+          }
+
+          <circle cx="16" cy="104" r="4" style="fill: var(--color-blue)" />
+          <rect class="kw-bar" x="26" y="101" width="62" height="6" rx="3" />
+          @for (c of person.cards; track $index; let ci = $index) {
+          <g [attr.transform]="'translate(8 ' + (118 + ci * 46) + ')'">
+            <g [class.kw-finish]="p === 2 && ci === 0">
+              <rect class="kw-card-bg" x="0" y="0" width="184" height="40" rx="7" />
+              <rect class="kw-bar" x="10" y="9" [attr.width]="c.title" height="6" rx="3" />
+              <rect class="kw-bar-soft" x="10" y="23" width="30" height="5" rx="2.5" />
+              <rect class="kw-chip" x="46" y="20" width="44" height="11" rx="5.5" [style.--chip]="c.board" />
+              <rect class="kw-time" [class]="'is-' + c.time" x="96" y="20" width="32" height="11" rx="5.5" />
+            </g>
+            @if (p === 3 && c.time === "late") {
+            <!-- Overdue: the card that needs attention calls for it. -->
+            <rect class="kw-late-ring" x="-3" y="-3" width="190" height="46" rx="9" />
+            }
+            @if (p === 2 && ci === 0) {
+            <!-- This teammate finishes their card; it opens Work done next. -->
+            <path class="kw-strike kw-finish-strike" d="M10 12 H160" pathLength="1" />
+            <g transform="translate(170 20)">
+              <g class="kw-finish-check">
+                <circle class="kw-check-bg" r="9" />
+                <path class="kw-check-mark" d="M-4 0l3 3l5 -6" />
+              </g>
+            </g>
+            }
+            @if (p === 1 && ci === 0) {
+            <!-- A teammate comments on this card. -->
+            <g transform="translate(82 -32)">
+              <g class="kw-typing">
+                <path class="kw-bubble" d="M13 0h72a13 13 0 0 1 0 26h-56l-8 6v-6h-8a13 13 0 0 1 0 -26z" />
+                <circle class="kw-dot kw-dot-0" cx="34" cy="13" r="3" />
+                <circle class="kw-dot kw-dot-1" cx="48" cy="13" r="3" />
+                <circle class="kw-dot kw-dot-2" cx="62" cy="13" r="3" />
+                <rect class="kw-said kw-bar-soft" x="14" y="8" width="62" height="5" rx="2.5" />
+                <rect class="kw-said kw-bar-soft" x="14" y="16" width="40" height="4" rx="2" />
+              </g>
+            </g>
+            }
+          </g>
+          }
+
+          <circle cx="16" cy="270" r="4" style="fill: var(--color-violet)" />
+          <rect class="kw-bar" x="26" y="267" width="48" height="6" rx="3" />
+          <g transform="translate(8 284)">
+            <rect class="kw-card-bg" x="0" y="0" width="184" height="40" rx="7" />
+            <rect class="kw-bar" x="10" y="9" [attr.width]="person.next.title" height="6" rx="3" />
+            <rect class="kw-bar-soft" x="10" y="23" width="30" height="5" rx="2.5" />
+            <rect class="kw-chip" x="46" y="20" width="44" height="11" rx="5.5" [style.--chip]="person.next.board" />
+          </g>
+        </g>
+      </g>
+      }
+
+      <!-- ── 4b · Notifications: the drawer opens over Team overview ───────── -->
+      <rect class="kw-dim" x="40" y="44" width="880" height="420" rx="16" />
+      <g class="kw-drawer">
+        <rect class="kw-panel-bg" x="500" y="44" width="420" height="420" rx="16" />
+        <g transform="translate(516 60)">
+          <g class="kw-note-bell">
+            <g class="kw-glyph kw-accent-stroke">
+              <path d="M10 5a2 2 0 0 1 4 0a7 7 0 0 1 4 6v3a4 4 0 0 0 2 3h-16a4 4 0 0 0 2 -3v-3a7 7 0 0 1 4 -6" />
+              <path d="M9 17v1a3 3 0 0 0 6 0v-1" />
+              <path d="M21 6.727a11.05 11.05 0 0 0 -2.794 -3.727" /><path d="M3 6.727a11.05 11.05 0 0 1 2.792 -3.727" />
+            </g>
+          </g>
+        </g>
+        <text class="kw-panel-title" x="550" y="78" i18n="Notifications drawer heading">Notifications</text>
+        <!-- Unread count: up one with each arrival, down one when a notification is opened. -->
+        <g class="kw-count">
+          <rect class="kw-count-bg" x="850" y="62" width="28" height="20" rx="10" />
+          @for (n of [1, 2, 3, 4, 5]; track n) {
+          <text class="kw-count-n" x="864" y="76.5" text-anchor="middle" [style.--n]="n">{{ n }}</text>
+          }
+          <text class="kw-count-n kw-count-read" x="864" y="76.5" text-anchor="middle">4</text>
+        </g>
+        <g class="kw-glyph kw-muted-stroke" transform="translate(888 61) scale(.9)">
+          <path d="M7 12l5 5l10 -10" /><path d="M2 12l5 5m5 -5l5 -5" />
+        </g>
+        <!-- Unread, Mentions, Agent, All: Unread on. -->
+        <rect class="kw-seg" x="516" y="96" width="250" height="26" rx="8" />
+        <rect class="kw-seg-on" x="520" y="100" width="58" height="18" rx="6" />
+        <rect class="kw-bar" x="532" y="106" width="34" height="6" rx="3" />
+        @for (x of [592, 654, 716]; track x) {
+        <rect class="kw-bar-soft" [attr.x]="x" y="106" width="34" height="6" rx="3" />
+        }
+
+        @for (note of notes; track note.kind; let k = $index) {
+        <g [attr.transform]="'translate(512 ' + note.y + ')'">
+          <g class="kw-note" [class]="'kw-note-' + k" [class.kw-note-opened]="note.kind === 'assigned'">
+            <rect class="kw-note-bg" x="0" y="0" width="396" height="56" rx="10" />
+            <rect class="kw-note-tint" x="0" y="0" width="396" height="56" rx="10" />
+            <!-- What kind of thing it is, large enough to read at a glance. -->
+            <rect x="10" y="10" width="36" height="36" rx="10" [style.fill]="'color-mix(in srgb, ' + note.color + ' 20%, transparent)'" />
+            <g class="kw-glyph" transform="translate(16 16)" [style.stroke]="note.color">
+              @switch (note.kind) {
+              @case ("comment") {
+              <path d="M8 9h8" /><path d="M8 13h6" />
+              <path d="M18 4a3 3 0 0 1 3 3v8a3 3 0 0 1 -3 3h-5l-5 3v-3h-2a3 3 0 0 1 -3 -3v-8a3 3 0 0 1 3 -3h12" />
+              }
+              @case ("mention") {
+              <path d="M8 12a4 4 0 1 0 8 0a4 4 0 1 0 -8 0" /><path d="M16 12v1.5a2.5 2.5 0 0 0 5 0v-1.5a9 9 0 1 0 -5.5 8.28" />
+              }
+              @case ("moved") {
+              <path d="M5 12l14 0" /><path d="M13 18l6 -6" /><path d="M13 6l6 6" />
+              }
+              @case ("assigned") {
+              <path d="M8 7a4 4 0 1 0 8 0a4 4 0 0 0 -8 0" /><path d="M16 19h6" /><path d="M19 16v6" /><path d="M6 21v-2a4 4 0 0 1 4 -4h4" />
+              }
+              @default {
+              <path d="M5 13a7 7 0 1 0 14 0a7 7 0 1 0 -14 0" /><path d="M12 10l0 3l2 0" /><path d="M7 4l-2.75 2" /><path d="M17 4l2.75 2" />
+              }
+              }
+            </g>
+            <!-- Who did it, beside their name; a reminder from Kanera itself has nobody. -->
+            @if (note.who) {
+            <circle cx="64" cy="17.5" r="6" [style.fill]="note.who" />
+            <rect class="kw-bar" x="76" y="14" width="50" height="7" rx="3.5" />
+            <rect class="kw-bar-soft" x="132" y="15" [attr.width]="note.line" height="6" rx="3" />
+            } @else {
+            <rect class="kw-bar-soft" x="58" y="15" [attr.width]="note.line + 40" height="6" rx="3" />
+            }
+            <rect class="kw-bar" x="58" y="33" [attr.width]="note.title" height="6" rx="3" />
+            <rect class="kw-chip" [attr.x]="66 + note.title" y="30" width="48" height="12" rx="6" [style.--chip]="note.board" />
+            <rect class="kw-bar-soft" x="334" y="15" width="24" height="5" rx="2.5" />
+            <circle class="kw-note-dot" cx="376" cy="18" r="4" />
+          </g>
+        </g>
+        }
+
+        <!-- The person opens one; it is read and the count drops. -->
+        <g transform="translate(740 214)">
+          <g class="kw-cursor kw-note-cursor">
+            <path d="M7.904 17.563a1.2 1.2 0 0 0 2.228 .308l2.09 -3.093l4.907 4.907a1.067 1.067 0 0 0 1.509 0l1.047 -1.047a1.067 1.067 0 0 0 0 -1.509l-4.907 -4.907l3.113 -2.09a1.2 1.2 0 0 0 -.309 -2.228l-13.582 -3.904l3.904 13.563z" />
+          </g>
+        </g>
+      </g>
+    </g>
+
+    <!-- ── 5 · Work done ──────────────────────────────────────────────────── -->
+    <g class="kw-act-done">
+      <g class="kw-done-frame">
+        <rect class="kw-panel-bg" x="40" y="44" width="880" height="420" rx="16" />
+        <rect class="kw-head-tile" x="60" y="58" width="28" height="28" rx="8" />
+        <g class="kw-glyph kw-accent-stroke" transform="translate(65 63) scale(.75)">
+          <path d="M12 8l0 4l2 2" /><path d="M3.05 11a9 9 0 1 1 .5 4m-.5 5v-5h5" />
+        </g>
+        <text class="kw-panel-title" x="98" y="77" i18n="Display option">Work done</text>
+        <!-- Period presets, the first one on. -->
+        <rect class="kw-seg" x="706" y="59" width="194" height="26" rx="8" />
+        <rect class="kw-seg-on" x="710" y="63" width="58" height="18" rx="6" />
+        <rect class="kw-bar" x="724" y="69" width="30" height="6" rx="3" />
+        <rect class="kw-bar-soft" x="788" y="69" width="30" height="6" rx="3" />
+        <rect class="kw-bar-soft" x="852" y="69" width="30" height="6" rx="3" />
+        <path class="kw-panel-divider" d="M60 98 H900" />
+
+        <!-- Activity: card movement and completions, eight weeks to today. -->
+        <rect class="kw-heat-box" x="60" y="110" width="840" height="80" rx="10" />
+        <rect class="kw-bar" x="76" y="128" width="92" height="7" rx="3.5" />
+        <rect class="kw-bar-soft" x="76" y="140" width="56" height="5" rx="2.5" />
+        <rect class="kw-bar" x="76" y="160" width="70" height="7" rx="3.5" />
+        <rect class="kw-bar-soft" x="76" y="172" width="48" height="5" rx="2.5" />
+        @for (row of heat; track $index; let r = $index) {
+        @for (cell of row; track cell.col) {
+        <rect class="kw-cell" [class]="'is-' + cell.level" [attr.x]="cell.x" [attr.y]="124 + r * 32" width="16" height="16" rx="4"
+          [style.--c]="cell.col" [style.--r]="r" />
+        }
+        }
+        <rect class="kw-heat-today" x="847" y="121" width="22" height="54" rx="6" />
+
+        <!-- Today, with who did the work. -->
+        <rect class="kw-group-bg" x="56" y="204" width="848" height="26" rx="8" />
+        <rect class="kw-bar" x="72" y="213" width="46" height="8" rx="4" />
+        <rect class="kw-bar-soft" x="130" y="214" width="96" height="6" rx="3" />
+        <rect class="kw-bar-soft" x="724" y="214" width="70" height="6" rx="3" />
+        <g class="kw-group-faces">
+          <circle class="kw-face" cx="820" cy="217" r="8" style="fill: var(--color-green)" />
+          <circle class="kw-face" cx="836" cy="217" r="8" style="fill: var(--color-rose)" />
+          <circle class="kw-face" cx="852" cy="217" r="8" style="fill: var(--color-amber)" />
+          <g transform="translate(870 217) scale(.66)">
+            <ng-container [ngTemplateOutlet]="agentFace" [ngTemplateOutletContext]="{ $implicit: agents[0] }" />
+          </g>
+        </g>
+
+        <g transform="translate(0 238)">
+          <g class="kw-done-new">
+            <rect class="kw-done-flash" x="56" y="0" width="848" height="32" rx="8" />
+            <ng-container [ngTemplateOutlet]="doneRow" [ngTemplateOutletContext]="{ $implicit: doneToday[0] }" />
+          </g>
+        </g>
+        <g class="kw-done-shift">
+          @for (r of doneToday.slice(1); track $index; let i = $index) {
+          <g [attr.transform]="'translate(0 ' + (274 + i * 36) + ')'">
+            <g class="kw-done-in" [style.--i]="i">
+              <ng-container [ngTemplateOutlet]="doneRow" [ngTemplateOutletContext]="{ $implicit: r }" />
+            </g>
+          </g>
+          }
+          <g class="kw-done-in" style="--i: 3">
+            <rect class="kw-group-bg" x="56" y="386" width="848" height="26" rx="8" />
+            <rect class="kw-bar" x="72" y="395" width="64" height="8" rx="4" />
+            <rect class="kw-bar-soft" x="148" y="396" width="96" height="6" rx="3" />
+          </g>
+          <g transform="translate(0 420)">
+            <g class="kw-done-in" style="--i: 4">
+              <ng-container [ngTemplateOutlet]="doneRow" [ngTemplateOutletContext]="{ $implicit: doneEarlier }" />
+            </g>
+          </g>
+        </g>
+      </g>
+    </g>
+
+    <!-- ── 6 · AI agents connect, work a board, and every view keeps up ────── -->
+    <g class="kw-act-agents">
+      <!-- Agents → Kanera → the board, then the board → every view of the same work. -->
+      @for (agent of agents; track $index; let a = $index) {
+      <path class="kw-link kw-link-agent" [attr.d]="'M116 ' + agent.y + ' L218 171'" pathLength="1" [style.--i]="a" />
+      }
+      <path class="kw-link kw-link-board" d="M282 171 H380" pathLength="1" />
+      <path class="kw-wire" d="M650 288 V296 Q650 302 644 302 H186 Q180 302 180 308 V314" pathLength="1" />
+      <path class="kw-wire" d="M650 288 V296 Q650 302 644 302 H486 Q480 302 480 308 V314" pathLength="1" />
+      <path class="kw-wire" d="M650 288 V296 Q650 302 656 302 H774 Q780 302 780 308 V314" pathLength="1" />
+
+      @for (agent of agents; track $index; let a = $index) {
+      <circle class="kw-spark kw-spark-in" r="4" [style.--ay]="agent.y + 'px'" [style.--i]="a" [style.fill]="agent.color" />
+      <circle class="kw-spark kw-spark-board" r="4" [style.--i]="a" [style.fill]="agent.color" />
+      }
+      @for (x of [180, 480, 780]; track x) {
+      <circle class="kw-spark kw-spark-wire kw-wave-1" r="4" [style.--wx]="x + 'px'" />
+      <circle class="kw-spark kw-spark-wire kw-wave-2" r="4" [style.--wx]="x + 'px'" />
+      }
+
+      @for (agent of agents; track $index; let a = $index) {
+      <g [attr.transform]="'translate(92 ' + agent.y + ')'">
+        <g class="kw-agent" [style.--i]="a">
+          <circle class="kw-agent-halo" r="30" [style.stroke]="agent.color" />
+          <g transform="scale(1.9)">
+            <ng-container [ngTemplateOutlet]="agentFace" [ngTemplateOutletContext]="{ $implicit: agent }" />
+          </g>
+          <circle class="kw-linked" cx="17" cy="17" r="5" [style.--i]="a" />
+        </g>
+      </g>
+      }
+
+      <!-- Kanera in the middle: the mark on a tile. -->
+      <g transform="translate(250 171)">
+        <g class="kw-hub">
+          <rect class="kw-hub-ping" x="-36" y="-36" width="72" height="72" rx="20" />
+          <rect class="kw-hub-bg" x="-32" y="-32" width="64" height="64" rx="16" />
+          <g transform="translate(-23.5 -17) scale(.17)">
+            <rect class="kw-hub-c0" x="0" y="0" width="85.54" height="58.97" rx="5.13" />
+            <rect class="kw-hub-c1" x="0" y="70.94" width="85.54" height="58.97" rx="5.13" />
+            <rect class="kw-hub-c2" x="0" y="141.03" width="85.54" height="58.97" rx="5.13" />
+            <rect class="kw-mark-bar" x="102.65" y="0" width="21.38" height="200" />
+            <path class="kw-mark-arm" d="M143.705 1.70937L260.037 0.854675L142.849 113.675Z" />
+            <path class="kw-mark-arm" d="M143.705 140.171L182.197 102.564L276.289 198.291H144.56L142.849 195.726Z" />
+          </g>
+        </g>
+      </g>
+
+      <!-- The board the agents work on. -->
+      <g class="kw-ab">
+        <rect class="kw-board-bg" x="380" y="56" width="540" height="232" rx="14" />
+        <rect class="kw-board-tile" x="396" y="70" width="22" height="22" rx="6" style="--board: var(--color-teal)" />
+        <rect x="402" y="76" width="10" height="10" rx="2.5" style="fill: var(--color-teal)" />
+        <rect class="kw-bar" x="428" y="76" width="110" height="10" rx="5" />
+        <circle class="kw-face" cx="752" cy="81" r="10" style="fill: var(--color-rose)" />
+        <circle class="kw-face" cx="768" cy="81" r="10" style="fill: var(--color-green)" />
+        <circle class="kw-face" cx="784" cy="81" r="10" style="fill: var(--color-amber)" />
+        <!-- The agents join the board as they connect. -->
+        @for (agent of agents; track $index; let a = $index) {
+        <g [attr.transform]="'translate(' + (856 + a * 22) + ' 81)'">
+          <g class="kw-ab-member" [style.--i]="a">
+            <circle class="kw-face" r="11" style="fill: var(--surface)" />
+            <g transform="scale(.84)">
+              <ng-container [ngTemplateOutlet]="agentFace" [ngTemplateOutletContext]="{ $implicit: agent }" />
+            </g>
+          </g>
+        </g>
+        }
+        @for (x of [396, 568, 740]; track x; let col = $index) {
+        <rect class="kw-col-bg" [attr.x]="x" y="102" width="164" height="176" rx="10" />
+        <rect [attr.x]="x + 10" y="112" width="34" height="5" rx="2.5"
+          [style.fill]="col === 0 ? 'var(--color-amber)' : lists[col].color" />
+        }
+        <!-- Already done. -->
+        <g transform="translate(748 128)">
+          <ng-container [ngTemplateOutlet]="miniCard" [ngTemplateOutletContext]="{ $implicit: { label: 'var(--color-green)', title: 96, sub: 60, who: 'var(--color-rose)' } }" />
+        </g>
+        <!-- Waits in To do, and moves up when the card above it leaves. -->
+        <g transform="translate(404 174)">
+          <g class="kw-ab-t1">
+            <ng-container [ngTemplateOutlet]="miniCard" [ngTemplateOutletContext]="{ $implicit: { label: 'var(--color-blue)', title: 110, sub: 70, who: 'var(--color-amber)' } }" />
+          </g>
+        </g>
+
+        <!-- The first agent takes this card from To do to In progress, works it and finishes it. -->
+        <g transform="translate(404 128)">
+          <g class="kw-ab-t0-move">
+            <g class="kw-ab-t0-shift">
+              <ng-container [ngTemplateOutlet]="miniCard" [ngTemplateOutletContext]="{ $implicit: { label: 'var(--color-violet)', title: 120, sub: 64, who: 'var(--color-green)' } }" />
+              <rect class="kw-ab-track kw-ab-t0-track" x="8" y="35" width="118" height="2.5" rx="1.25" />
+              <rect class="kw-ab-fill kw-ab-t0-fill" x="8" y="35" width="118" height="2.5" rx="1.25" style="fill: var(--color-violet)" />
+              <g transform="translate(134 27)">
+                <g class="kw-ab-on kw-ab-on-0">
+                  <ng-container [ngTemplateOutlet]="agentFace" [ngTemplateOutletContext]="{ $implicit: agents[0] }" />
+                  <circle class="kw-ab-ring kw-ab-ring-0" r="15" pathLength="1" style="stroke: var(--color-violet)" />
+                </g>
+              </g>
+              <g transform="translate(134 8)">
+                <g class="kw-ab-check kw-ab-check-t0">
+                  <circle class="kw-check-bg" r="7" />
+                  <path class="kw-check-mark" d="M-3 0l2.2 2.2l4 -4.4" />
+                </g>
+              </g>
+            </g>
+          </g>
+        </g>
+
+        <!-- The third agent finishes this card and moves it to Done. -->
+        <g transform="translate(576 128)">
+          <g class="kw-ab-d0">
+            <ng-container [ngTemplateOutlet]="miniCard" [ngTemplateOutletContext]="{ $implicit: { label: 'var(--color-amber)', title: 116, sub: 58, who: 'var(--color-violet)' } }" />
+            <rect class="kw-ab-track kw-ab-d0-track" x="8" y="35" width="118" height="2.5" rx="1.25" />
+            <rect class="kw-ab-fill kw-ab-d0-fill" x="8" y="35" width="118" height="2.5" rx="1.25" style="fill: var(--color-teal)" />
+            <g transform="translate(134 27)">
+              <g class="kw-ab-on kw-ab-on-2">
+                <ng-container [ngTemplateOutlet]="agentFace" [ngTemplateOutletContext]="{ $implicit: agents[2] }" />
+                <circle class="kw-ab-ring kw-ab-ring-2" r="15" pathLength="1" style="stroke: var(--color-teal)" />
+              </g>
+            </g>
+            <g transform="translate(134 8)">
+              <g class="kw-ab-check kw-ab-check-d0">
+                <circle class="kw-check-bg" r="7" />
+                <path class="kw-check-mark" d="M-3 0l2.2 2.2l4 -4.4" />
+              </g>
+            </g>
+            <rect class="kw-ab-ping" x="-3" y="-3" width="154" height="46" rx="9" />
+          </g>
+        </g>
+        <!-- The second agent posts a comment on this card. Drawn last so its comment floats over the
+             card above it. -->
+        <g transform="translate(576 174)">
+          <g class="kw-ab-d1">
+            <ng-container [ngTemplateOutlet]="miniCard" [ngTemplateOutletContext]="{ $implicit: { label: 'var(--color-rose)', title: 104, sub: 76, who: 'var(--color-blue)' } }" />
+            <g transform="translate(134 27)">
+              <g class="kw-ab-on kw-ab-on-1">
+                <ng-container [ngTemplateOutlet]="agentFace" [ngTemplateOutletContext]="{ $implicit: agents[1] }" />
+              </g>
+            </g>
+            <g transform="translate(40 -30)">
+              <g class="kw-typing kw-ab-typing">
+                <path class="kw-bubble" d="M13 0h72a13 13 0 0 1 0 26h-56l-8 6v-6h-8a13 13 0 0 1 0 -26z" />
+                <circle class="kw-dot kw-ab-dot" cx="34" cy="13" r="3" />
+                <circle class="kw-dot kw-ab-dot" cx="48" cy="13" r="3" style="animation-delay: .12s" />
+                <circle class="kw-dot kw-ab-dot" cx="62" cy="13" r="3" style="animation-delay: .24s" />
+                <rect class="kw-said kw-ab-said kw-bar-soft" x="14" y="8" width="62" height="5" rx="2.5" />
+                <rect class="kw-said kw-ab-said kw-bar-soft" x="14" y="16" width="40" height="4" rx="2" />
+              </g>
+            </g>
+          </g>
+        </g>
+
+      </g>
+
+      <!-- Every view of the same work, kept up to date as the agents go. -->
+      <g class="kw-mini kw-mini-0">
+        <rect class="kw-panel-bg" x="40" y="314" width="280" height="170" rx="12" />
+        <text class="kw-mini-title" x="56" y="338" i18n="Diagram heading: one person's cards from every board">Your work</text>
+        <g transform="translate(284 322) scale(.75)">
+          <ng-container [ngTemplateOutlet]="bell" />
+        </g>
+        @for (row of panelRows.slice(0, 3); track $index; let i = $index) {
+        <g [attr.transform]="'translate(52 ' + (352 + i * 42) + ')'">
+          <rect class="kw-row-bg" x="0" y="0" width="256" height="36" rx="8" />
+          <rect x="8" y="9" width="18" height="18" rx="5" [style.fill]="row.boardColor" />
+          <rect class="kw-bar" x="34" y="10" [attr.width]="row.title * 0.55" height="6" rx="3" />
+          <rect class="kw-bar-soft" x="34" y="22" [attr.width]="row.sub * 0.55" height="4" rx="2" />
+          <g class="kw-list-chip" [class.kw-mini-done]="i < 2" [style.--list]="row.listColor" [style.--w]="i">
+            <rect x="196" y="11" width="50" height="14" rx="7" />
+            <circle cx="205" cy="18" r="3.5" />
+          </g>
+        </g>
+        }
+      </g>
+
+      <g class="kw-mini kw-mini-1">
+        <rect class="kw-panel-bg" x="340" y="314" width="280" height="170" rx="12" />
+        <text class="kw-mini-title" x="356" y="338" i18n="Display option">Team overview</text>
+        @for (person of team.slice(0, 3); track $index; let p = $index) {
+        <g [attr.transform]="'translate(' + (352 + p * 88) + ' 350)'">
+          <rect class="kw-person-bg" x="0" y="0" width="80" height="122" rx="9" />
+          @if (p === 0) {
+          <circle class="kw-you" cx="16" cy="16" r="9" />
+          } @else {
+          <circle cx="16" cy="16" r="9" [style.fill]="person.color" />
+          }
+          <rect class="kw-bar" x="30" y="13" width="36" height="6" rx="3" />
+          <!-- Done this week: the third person's goes up with the first card, yours with the second. -->
+          <g [class.kw-mini-old]="p !== 1" [style.--w]="p === 0 ? 1 : 0">
+            <text class="kw-mini-stat" x="10" y="52">{{ person.stats[3].value }}</text>
+          </g>
+          @if (p !== 1) {
+          <text class="kw-mini-stat kw-mini-new" x="10" y="52" [style.--w]="p === 0 ? 1 : 0">{{ person.stats[3].value + 1 }}</text>
+          }
+          <rect class="kw-bar-soft" x="34" y="44" width="34" height="4" rx="2" />
+          <rect class="kw-card-bg" x="8" y="64" width="64" height="20" rx="5" />
+          <rect class="kw-bar-soft" x="14" y="72" width="40" height="4" rx="2" />
+          <g [class.kw-mini-gone]="p !== 1" [style.--w]="p === 0 ? 1 : 0">
+            <rect class="kw-card-bg" x="8" y="90" width="64" height="20" rx="5" />
+            <rect class="kw-bar-soft" x="14" y="98" width="32" height="4" rx="2" />
+          </g>
+        </g>
+        }
+      </g>
+
+      <g class="kw-mini kw-mini-2">
+        <rect class="kw-panel-bg" x="640" y="314" width="280" height="170" rx="12" />
+        <text class="kw-mini-title" x="656" y="338" i18n="Display option">Work done</text>
+        @for (row of heat; track $index; let r = $index) {
+        @for (cell of row.slice(-11); track cell.col; let c = $index) {
+        <rect class="kw-cell" [class]="'is-' + cell.level" [class.kw-mini-today]="c === 10" [attr.x]="656 + c * 22" [attr.y]="350 + r * 20" width="14" height="14" rx="3.5" />
+        }
+        }
+        <g transform="translate(0 398)">
+          <g class="kw-mini-new-row">
+            <rect class="kw-row-bg" x="652" y="0" width="256" height="24" rx="6" />
+            <rect class="kw-done-tile" x="658" y="4" width="16" height="16" rx="4" />
+            <path class="kw-done-tick" d="M662 12l2.4 2.4l4.6 -4.6" />
+            <rect class="kw-bar" x="682" y="9" width="128" height="6" rx="3" />
+            <g transform="translate(892 12) scale(.6)">
+              <ng-container [ngTemplateOutlet]="agentFace" [ngTemplateOutletContext]="{ $implicit: agents[2] }" />
+            </g>
+          </g>
+        </g>
+        <g class="kw-mini-shift">
+          @for (y of [426, 454]; track y; let i = $index) {
+          <g [attr.transform]="'translate(0 ' + y + ')'">
+            <rect class="kw-row-bg" x="652" y="0" width="256" height="24" rx="6" />
+            <rect class="kw-done-tile" x="658" y="4" width="16" height="16" rx="4" />
+            <path class="kw-done-tick" d="M662 12l2.4 2.4l4.6 -4.6" />
+            <rect class="kw-bar" x="682" y="9" [attr.width]="i ? 96 : 150" height="6" rx="3" />
+            <circle cx="892" cy="12" r="7" [style.fill]="i ? 'var(--color-rose)' : 'var(--color-green)'" />
+          </g>
+          }
+        </g>
+      </g>
+    </g>
+
+    <!-- ── 0 · The mark assembles. Drawn above the boards because its cards fly onto the first one. -->
+    <g transform="translate(353 150) scale(.92)">
+      <g class="kw-intro-logo">
+        <rect class="kw-mark-card kw-mark-card-0" x="0" y="0" width="85.54" height="58.97" rx="5.13" />
+        <rect class="kw-mark-card kw-mark-card-1" x="0" y="70.94" width="85.54" height="58.97" rx="5.13" />
+        <rect class="kw-mark-card kw-mark-card-2" x="0" y="141.03" width="85.54" height="58.97" rx="5.13" />
+        <g class="kw-mark-k kw-intro-k">
+          <rect class="kw-mark-bar" x="102.65" y="0" width="21.38" height="200" />
+          <path class="kw-mark-arm kw-mark-arm-0" d="M143.705 1.70937L260.037 0.854675L142.849 113.675Z" />
+          <path class="kw-mark-arm kw-mark-arm-1" d="M143.705 140.171L182.197 102.564L276.289 198.291H144.56L142.849 195.726Z" />
+        </g>
+      </g>
+    </g>
+
+    <!-- ── 5 · Back to the mark ───────────────────────────────────────────── -->
+    <g transform="translate(353 150) scale(.92)">
+      <g class="kw-outro-logo">
+        <rect class="kw-mark-card kw-end-card kw-end-card-0" x="0" y="0" width="85.54" height="58.97" rx="5.13" />
+        <rect class="kw-mark-card kw-end-card kw-end-card-1" x="0" y="70.94" width="85.54" height="58.97" rx="5.13" />
+        <rect class="kw-mark-card kw-end-card kw-end-card-2" x="0" y="141.03" width="85.54" height="58.97" rx="5.13" />
+        <g class="kw-mark-k kw-outro-k">
+          <rect class="kw-mark-bar" x="102.65" y="0" width="21.38" height="200" />
+          <path class="kw-mark-arm kw-mark-arm-0" d="M143.705 1.70937L260.037 0.854675L142.849 113.675Z" />
+          <path class="kw-mark-arm kw-mark-arm-1" d="M143.705 140.171L182.197 102.564L276.289 198.291H144.56L142.849 195.726Z" />
+        </g>
+      </g>
+    </g>
+  </svg>
+
+  <!-- Every line shares one grid cell, so the block keeps the tallest line's height and nothing
+       shifts as they take turns. All of it stays in the DOM for screen readers. -->
+  <div class="kw-text">
+    <div class="kw-hello">
+      <h1 id="kw-title" class="kw-title" i18n="Heading of the welcome animation shown at first sign-in">Welcome to Kanera, {{ firstName() // i18n(ph="name") }}</h1>
+      <p class="kw-lede kw-intro-lede" i18n="Welcome animation: line under the greeting">Here’s a quick tour of how Kanera works.</p>
+      <div class="kw-outro" (animationend)="onAnimationEnd($event)">
+        <p class="kw-lede" i18n="Welcome animation: closing line">Everything is ready. Let’s get started.</p>
+        <div class="kw-actions">
+          <button #cta type="button" class="kw-cta" (click)="dismiss()" i18n="welcome action|Button that closes the welcome animation and opens Kanera">Get started</button>
+          @if (!reducedMotion()) {
+          <button type="button" class="kw-replay" (click)="replay()"><i class="ti ti-reload" aria-hidden="true"></i>&ngsp;<ng-container i18n="Button: play the welcome animation again">Replay</ng-container></button>
+          }
+        </div>
+      </div>
+    </div>
+    <ol class="kw-captions">
+      <li class="kw-caption kw-caption-0" i18n="Welcome animation caption, step 1 of 7">Every project gets its own board. Move cards along as the work moves forward.</li>
+      <li class="kw-caption kw-caption-1" i18n="Welcome animation caption, step 2 of 7">Group boards into a workspace. They share one setup, so one change reaches every board.</li>
+      <li class="kw-caption kw-caption-2" i18n="Welcome animation caption, step 3 of 7">See your cards from every board in one list, in the order you’ll do them.</li>
+      <li class="kw-caption kw-caption-3" i18n="Welcome animation caption, step 4 of 7">Team overview shows who’s working on what, what’s overdue and what just got done.</li>
+      <li class="kw-caption kw-caption-notes" i18n="Welcome animation caption, step 5 of 7">Notifications keep track of what needs your attention: comments, mentions, moved cards, new assignments and due dates coming up.</li>
+      <li class="kw-caption kw-caption-4" i18n="Welcome animation caption, step 6 of 7">Work done shows everything that got finished, by day, person or board.</li>
+      <li class="kw-caption kw-caption-5" i18n="Welcome animation caption, step 7 of 7">Connect your AI agents. They pick up cards, post progress and finish work, and every view stays up to date.</li>
+    </ol>
+  </div>
+
+  <div class="kw-progress" aria-hidden="true"><i></i></div>
+  }
+</div>

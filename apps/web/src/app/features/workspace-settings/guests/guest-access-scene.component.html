@@ -1,0 +1,112 @@
+<div class="gas">
+  <!-- Decorative drawing; the captions below tell the same story as text. Glyphs are Tabler
+       outline paths (user, world, building, layout-kanban, lock, lock-open), drawn inline so they
+       can move with the SVG. -->
+  <svg class="gas-svg" viewBox="0 0 520 304" aria-hidden="true" focusable="false">
+    <g class="gas-scene">
+      <!-- The workspace: frame, heading and three boards. It starts lifted (see gas-workspace) so
+           the opening frame is centred, then settles to make room for the people above it. -->
+      <g class="gas-workspace">
+        <rect class="gas-frame" x="10" y="128" width="500" height="168" rx="16" />
+
+        <!-- Heading at the top right, clear of the connectors that come down on the left. -->
+        <g class="gas-head">
+          <text class="gas-head-text" x="464" y="155" text-anchor="end" i18n="Diagram heading: a workspace">Workspace</text>
+          <rect class="gas-head-tile" x="472" y="138" width="24" height="24" rx="7" />
+          <g class="gas-glyph gas-head-glyph" transform="translate(476 142) scale(.667)">
+            <path d="M3 21l18 0" /><path d="M9 8l1 0" /><path d="M9 12l1 0" /><path d="M9 16l1 0" />
+            <path d="M14 8l1 0" /><path d="M14 12l1 0" /><path d="M14 16l1 0" />
+            <path d="M5 21v-16a2 2 0 0 1 2 -2h10a2 2 0 0 1 2 2v16" />
+          </g>
+        </g>
+
+        @for (board of boards; track board.key) {
+        <g [attr.transform]="'translate(' + board.x + ' 172)'">
+          <g class="gas-board" [class]="'gas-board-' + board.key">
+            @if (board.guest) {
+            <rect class="gas-ping gas-ping-guest" x="-4" y="-4" width="156" height="120" rx="13" />
+            }
+            @if (board.member) {
+            <rect class="gas-ping gas-ping-member" x="-4" y="-4" width="156" height="120" rx="13" />
+            }
+            <rect class="gas-board-bg" x="0" y="0" width="148" height="112" rx="10" />
+
+            <!-- Everything a member sees; dimmed while the board is locked. -->
+            <g class="gas-content">
+              <rect class="gas-board-tile" x="10" y="10" width="18" height="18" rx="5" [style.--board-color]="board.color" />
+              <g class="gas-glyph gas-board-glyph" transform="translate(13 13) scale(.5)" [style.--board-color]="board.color">
+                <path d="M4 4l6 0" /><path d="M14 4l6 0" />
+                <path d="M4 10a2 2 0 0 1 2 -2h2a2 2 0 0 1 2 2v8a2 2 0 0 1 -2 2h-2a2 2 0 0 1 -2 -2l0 -8" />
+                <path d="M14 10a2 2 0 0 1 2 -2h2a2 2 0 0 1 2 2v2a2 2 0 0 1 -2 2h-2a2 2 0 0 1 -2 -2l0 -2" />
+              </g>
+              <text class="gas-board-name" x="35" y="23.5">{{ board.name }}</text>
+
+              @for (color of listColors; track $index; let col = $index) {
+              <rect class="gas-col-bg" [attr.x]="listX(col)" y="38" width="38" height="64" rx="5" />
+              <rect class="gas-col-bar" [attr.x]="listX(col)" y="38" width="38" height="3" rx="1.5" [style.fill]="color" />
+              @for (slot of cardSlots; track slot) {
+              @if (slot < board.cards[col]) {
+              <rect class="gas-card" [attr.x]="listX(col) + 4" [attr.y]="47 + slot * 16" width="30" height="11" rx="3" />
+              }
+              }
+              }
+            </g>
+
+            <!-- Lock badge over the lists. Opening swaps the shackle for lock-open's, then the badge
+                 goes. -->
+            <g class="gas-lock">
+              <circle class="gas-lock-bg" cx="74" cy="70" r="16" />
+              <g class="gas-glyph gas-lock-glyph" transform="translate(65 61) scale(.75)">
+                <path d="M5 13a2 2 0 0 1 2 -2h10a2 2 0 0 1 2 2v6a2 2 0 0 1 -2 2h-10a2 2 0 0 1 -2 -2v-6" />
+                <path d="M11 16a1 1 0 1 0 2 0a1 1 0 0 0 -2 0" />
+                <path class="gas-shackle-closed" d="M8 11v-4a4 4 0 1 1 8 0v4" />
+                <path class="gas-shackle-open" d="M8 11v-5a4 4 0 0 1 8 0" />
+              </g>
+            </g>
+          </g>
+        </g>
+        }
+      </g>
+
+      <!-- Connectors: the guest's to the one board they were invited to, the teammate's to the
+           two boards they're members of. Board C gets none, so it stays locked. -->
+      <path class="gas-link gas-link-guest" d="M260 70 V172" pathLength="1" />
+      <path class="gas-link gas-link-member" d="M98 70 V172" pathLength="1" />
+      <path class="gas-link gas-link-member" d="M98 70 V94 Q98 104 108 104 H202 Q212 104 212 114 V172" pathLength="1" />
+
+      <!-- The teammate: an ordinary member of this organisation. -->
+      <g class="gas-person gas-member">
+        <circle class="gas-avatar" cx="98" cy="48" r="19" />
+        <g class="gas-glyph gas-avatar-glyph" transform="translate(87 37) scale(.917)">
+          <path d="M8 7a4 4 0 1 0 8 0a4 4 0 0 0 -8 0" />
+          <path d="M6 21v-2a4 4 0 0 1 4 -4h4a4 4 0 0 1 4 4v2" />
+        </g>
+        <text class="gas-person-label" x="126" y="52.5" i18n="Organisation role">Member</text>
+      </g>
+
+      <!-- The guest: from another organisation, so a dashed outer ring and a world badge. -->
+      <g class="gas-person gas-guest">
+        <circle class="gas-avatar-ring" cx="260" cy="48" r="23.5" />
+        <circle class="gas-avatar" cx="260" cy="48" r="19" />
+        <g class="gas-glyph gas-avatar-glyph" transform="translate(249 37) scale(.917)">
+          <path d="M8 7a4 4 0 1 0 8 0a4 4 0 0 0 -8 0" />
+          <path d="M6 21v-2a4 4 0 0 1 4 -4h4a4 4 0 0 1 4 4v2" />
+        </g>
+        <circle class="gas-badge" cx="276" cy="64" r="8.5" />
+        <g class="gas-glyph gas-badge-glyph" transform="translate(270 58) scale(.5)">
+          <path d="M3 12a9 9 0 1 0 18 0a9 9 0 0 0 -18 0" /><path d="M3.6 9h16.8" /><path d="M3.6 15h16.8" />
+          <path d="M11.5 3a17 17 0 0 0 0 18" /><path d="M12.5 3a17 17 0 0 1 0 18" />
+        </g>
+        <text class="gas-person-label" x="292" y="52.5" i18n="Badge: this person is a guest from outside the organisation">Guest</text>
+      </g>
+    </g>
+  </svg>
+
+  <!-- All captions share one grid cell, so the block keeps the tallest caption's height and the
+       page never shifts as they take turns. -->
+  <ol class="gas-captions">
+    @for (caption of captions; track $index) {
+    <li class="gas-caption" [class]="'gas-caption-' + $index">{{ caption }}</li>
+    }
+  </ol>
+</div>

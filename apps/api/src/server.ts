@@ -1,27 +1,20 @@
 import { registerInputTextValidation } from "./lib/input-text.js";
-import cookie from "@fastify/cookie";
-import cors from "@fastify/cors";
-import helmet from "@fastify/helmet";
 import multipart from "@fastify/multipart";
-import { fastifyRequestContext, requestContext } from "@fastify/request-context";
-import sensible from "@fastify/sensible";
 import { clients } from "@kanera/shared/schema";
 import { eq } from "drizzle-orm";
 import rawBody from "fastify-raw-body";
-import type { FastifyError, FastifyInstance, FastifyReply, FastifyRequest, FastifyServerOptions, RawServerDefault } from "fastify";
-import type { ResSerializerReply } from "fastify/types/logger.js";
-import Fastify from "fastify";
-import { randomUUID } from "node:crypto";
+import type { FastifyInstance, FastifyServerOptions } from "fastify";
 import { mkdir } from "node:fs/promises";
 import authPlugin from "./auth/plugin.js";
 import { authRoutes } from "./auth/routes.js";
 import { db } from "./db.js";
 import { env } from "./env.js";
 import { startCompletedPriorityCleanupScheduler } from "./lib/completed-priority-cleanup.js";
+import { createBaseApiServer } from "./lib/base-server.js";
 import { registerErrorHandler } from "./lib/errors.js";
 import { registerMetrics } from "./lib/metrics.js";
 import mailerPlugin from "./lib/mailer-plugin.js";
-import { helmetSecurityOptions, registerSecurityHeaderFallbacks } from "./lib/security-headers.js";
+import { helmetSecurityOptions } from "./lib/security-headers.js";
 import { startSeatReconcileScheduler } from "./lib/seat-reconcile.js";
 import { resolveLocalUploadsRoot } from "./lib/storage/local.js";
 import { productAnalytics } from "./lib/product-analytics.js";
@@ -76,10 +69,6 @@ import { visitorCountryFromHeaders } from "./lib/visitor-country.js";
 
 declare module "@fastify/request-context" {
   interface RequestContextData {
-    requestId: string;
-    requestStartedAt?: number;
-    clientId?: string;
-    userId?: string;
     workspaceId?: string;
     /** Cloudflare's country for browser requests; analytics context only. Null for webhooks. */
     visitorCountry?: string | null;
@@ -90,70 +79,6 @@ declare module "@fastify/request-context" {
 // their country describes the provider, not the customer the resulting events belong to.
 const PROVIDER_WEBHOOK_PATH = /\/webhooks?(?:[/?]|$)/;
 
-const REQUEST_ID_HEADER = "x-request-id";
-const LOGGER_REDACT_PATHS = [
-  "req.headers.authorization",
-  "req.headers.cookie",
-  "*.password",
-  "*.token",
-  "*.refreshToken",
-  "*.resetUrl",
-  "*.code",
-  "*.secret",
-  "*.generatedWebhookSecret",
-  "*.otpauthUri",
-  "*.recoveryCodes",
-] as const;
-const DEFAULT_LOG_LEVEL = env.NODE_ENV === "development" ? "debug" : "info";
-
-const DEVELOPMENT_LOG_SERIALIZERS = {
-  err(error: FastifyError) {
-    return {
-      type: error.name,
-      message: error.message,
-      stack: error.stack ?? "",
-      ...(error.code ? { code: error.code } : {}),
-      ...(error.statusCode ? { statusCode: error.statusCode } : {}),
-    };
-  },
-  req(request: FastifyRequest) {
-    return {
-      method: request.method,
-      url: request.url,
-    };
-  },
-  res(reply: ResSerializerReply<RawServerDefault, FastifyReply>) {
-    return {
-      statusCode: reply.statusCode,
-      method: reply.request?.method,
-      url: reply.request?.url,
-    };
-  },
-};
-
-function buildLoggerOptions(logger: BuildServerOptions["logger"]) {
-  if (logger !== undefined) return logger;
-
-  return {
-    level: DEFAULT_LOG_LEVEL,
-    ...(env.NODE_ENV === "development"
-      ? { transport: { target: "pino-pretty" }, serializers: DEVELOPMENT_LOG_SERIALIZERS }
-      : {}),
-    redact: { paths: [...LOGGER_REDACT_PATHS], censor: "[REDACTED]" },
-    mixin() {
-      const requestId = requestContext.get("requestId");
-      const clientId = requestContext.get("clientId");
-      const userId = requestContext.get("userId");
-
-      return {
-        ...(requestId ? { requestId } : {}),
-        ...(clientId ? { clientId } : {}),
-        ...(userId ? { userId } : {}),
-      };
-    },
-  } satisfies Exclude<BuildServerOptions["logger"], boolean>;
-}
-
 export interface BuildServerOptions {
   enableRealtime?: boolean;
   enableCompletedPriorityCleanupScheduler?: boolean;
@@ -162,8 +87,6 @@ export interface BuildServerOptions {
   slowRequestLogMs?: number;
   uploadsDir?: string;
 }
-
-const DEFAULT_BODY_LIMIT_BYTES = 1024 * 1024;
 
 async function bootstrapHostedPushMessaging(log: FastifyInstance["log"]) {
   if (env.KANERA_DEPLOYMENT_MODE !== "hosted") return;
@@ -188,61 +111,25 @@ export async function buildServer(options: BuildServerOptions = {}) {
   const enableCompletedPriorityCleanupScheduler = options.enableCompletedPriorityCleanupScheduler ?? true;
   const enableSeatReconcileScheduler = options.enableSeatReconcileScheduler ?? true;
   const slowRequestLogMs = options.slowRequestLogMs ?? env.SLOW_REQUEST_LOG_MS;
-  const requestStartedAt = new WeakMap<FastifyRequest, number>();
-  const app = Fastify({
-    bodyLimit: DEFAULT_BODY_LIMIT_BYTES,
+  const { app } = await createBaseApiServer({
+    logger: options.logger,
     trustProxy: env.API_TRUST_PROXY,
-    logger: buildLoggerOptions(options.logger),
-    genReqId: () => randomUUID(),
-    requestIdHeader: REQUEST_ID_HEADER,
+    slowRequestLogMs,
+    logContextKeys: ["requestId", "clientId", "userId"],
+    requestContextDefaults: (req) => ({
+      visitorCountry: PROVIDER_WEBHOOK_PATH.test(req.url) ? null : visitorCountryFromHeaders(req.headers),
+    }),
+    helmet: helmetSecurityOptions,
+    cors: {
+      origin: env.WEB_ORIGIN,
+      credentials: true,
+      methods: ["GET", "HEAD", "PUT", "PATCH", "POST", "DELETE", "OPTIONS"],
+      exposedHeaders: ["ETag", "X-Card-Revision"],
+      maxAge: 600,
+    },
   });
   setRealtimeLogger(app.log);
 
-  await app.register(fastifyRequestContext, {
-    defaultStoreValues: (req) => ({
-      requestId: req.id,
-      requestStartedAt: performance.now(),
-      visitorCountry: PROVIDER_WEBHOOK_PATH.test(req.url) ? null : visitorCountryFromHeaders(req.headers),
-    }),
-  });
-
-  app.addHook("onSend", async (req, reply, payload) => {
-    reply.header(REQUEST_ID_HEADER, req.id);
-    return payload;
-  });
-  app.addHook("onRequest", async (req) => {
-    requestStartedAt.set(req, performance.now());
-  });
-
-  app.addHook("onResponse", async (req, reply) => {
-    if (slowRequestLogMs === 0) return;
-    const startedAt = requestStartedAt.get(req) ?? requestContext.get("requestStartedAt");
-    requestStartedAt.delete(req);
-    if (startedAt === undefined) return;
-    const durationMs = performance.now() - startedAt;
-    if (durationMs < slowRequestLogMs) return;
-    // Per-request forensic record (exact url + requestId), shipped to Loki by Alloy. Aggregate latency
-    // alerting lives in Grafana (p95 rule) — we deliberately do NOT also fire a per-request ops webhook,
-    // which would be noisy and overlap the metric. See DEPLOY.md "Monitoring".
-    req.log.warn({
-      durationMs: Math.round(durationMs),
-      method: req.method,
-      url: req.url,
-      statusCode: reply.statusCode,
-    }, "slow request");
-  });
-
-  await app.register(helmet, helmetSecurityOptions);
-  registerSecurityHeaderFallbacks(app);
-  await app.register(cors, {
-    origin: env.WEB_ORIGIN,
-    credentials: true,
-    methods: ["GET", "HEAD", "PUT", "PATCH", "POST", "DELETE", "OPTIONS"],
-    exposedHeaders: ["ETag", "X-Card-Revision"],
-    maxAge: 600,
-  });
-  await app.register(cookie);
-  await app.register(sensible);
   await app.register(rawBody, { global: false, encoding: "utf8", runFirst: true });
   await app.register(multipart, { limits: { fileSize: env.ATTACHMENT_MAX_BYTES, files: 1 } });
   await app.register(authPlugin);

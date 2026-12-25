@@ -12,8 +12,17 @@
           "/*.css",
           "/*.js",
           "!/messages.*.js",
+          "!/module.no-external-*.js",
           "/assets/logo/**"
         ]
+      }
+    },
+    {
+      "name": "posthog-analytics",
+      "installMode": "lazy",
+      "updateMode": "lazy",
+      "resources": {
+        "files": ["/module.no-external-*.js"]
       }
     },
     {

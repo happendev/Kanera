@@ -52,8 +52,14 @@
     @if (recoveredNewCommentDraft()) {
     <k-draft-banner mode="recovered" (discard)="discardNewCommentDraft()" />
     }
+    @defer (on immediate) {
     <k-description-editor #newCommentEditor [value]="newCommentInitialValue()" unsavedBaseline="" [cardId]="cardId()" attachmentSource="comment" [mentionMembers]="members()" [compact]="true" placeholder="Write a comment..." i18n-placeholder submitLabel="Send" i18n-submitLabel="Button: post the comment" [showCancel]="true" [autofocus]="true"
       (contentChange)="onNewCommentDraftChange($event)" (save)="submitComment($event)" (cancel)="cancelAddComment()" />
+    } @loading {
+    <k-editor-pending [text]="newCommentInitialValue()" [compact]="true" (cancel)="cancelAddComment()" />
+    } @error {
+    <k-editor-pending [text]="newCommentInitialValue()" [compact]="true" [failed]="true" (cancel)="cancelAddComment()" />
+    }
     } @else if (recoveredNewCommentDraft()) {
     <k-draft-banner mode="saved" [canEdit]="canMutate()" (edit)="startAddComment()" (discard)="discardNewCommentDraft()" />
     <div class="comment-body draft-preview dv-copy-hover-scope" [class.is-readonly]="!canMutate()" (click)="startAddComment()" [kTooltip]="canMutate() ? clickToEditLabel : ''">
@@ -64,6 +70,42 @@
       <i aria-hidden="true" class="ti ti-message-circle"></i>
       <span i18n>Write a comment...</span>
     </button>
+    }
+  </div>
+  }
+
+  @if (showRuns()) {
+  <div class="runs">
+    @for (run of currentRuns(); track run.id) {
+    @let outcomeId = outcomeCommentId(run);
+    <k-agent-run-card [id]="'agent-run-' + run.id" [run]="run" [canReply]="canMutate()" [hasOutcomeComment]="outcomeId !== null" [workspaceId]="workspaceId()" [members]="members()"
+      (reply)="replyToRun($event)" (openOutcomeComment)="showComment(outcomeId)" />
+    }
+    @if (earlierRuns().length) {
+    <h3 class="runs-heading" i18n="Heading above an AI agent's older runs on a card">Earlier runs</h3>
+    <ul class="earlier-runs">
+      @for (earlier of earlierRuns(); track earlier.run.id) {
+      @let open = openEarlierRuns().has(earlier.run.id);
+      <li [id]="'agent-run-' + earlier.run.id">
+        <button type="button" class="earlier-run" [attr.aria-expanded]="open" (click)="toggleEarlierRun(earlier.run.id)">
+          <i aria-hidden="true" class="earlier-run-icon" [class]="'ti ti-' + earlier.icon" [attr.data-status]="earlier.run.status"></i>
+          <span class="earlier-run-text">
+            <span class="earlier-run-title">{{ earlier.run.title }}</span>
+            <span class="earlier-run-meta"><span class="earlier-run-agent"><i aria-hidden="true" class="ti" [class]="earlier.run.agentName | agentIcon"></i><span>{{ earlier.run.agentName }}</span></span><span>{{ earlier.meta }}</span></span>
+          </span>
+          <i aria-hidden="true" class="ti" [class.ti-chevron-down]="open" [class.ti-chevron-right]="!open"></i>
+        </button>
+        @if (open) {
+        @let earlierOutcomeId = outcomeCommentId(earlier.run);
+        <k-agent-run-card class="earlier-run-body" [run]="earlier.run" [nested]="true" [hasOutcomeComment]="earlierOutcomeId !== null" [workspaceId]="workspaceId()" [members]="members()"
+          (openOutcomeComment)="showComment(earlierOutcomeId)" />
+        }
+      </li>
+      }
+    </ul>
+    }
+    @if (feedViewItems().length) {
+    <h3 class="runs-heading" i18n="Heading above comments and field changes made by AI agents">Comments and changes</h3>
     }
   </div>
   }
@@ -90,14 +132,14 @@
     @if (!feedLoading() && !feedError() && !feedItems().length) {
     <p class="no-activity"><i aria-hidden="true" class="ti ti-clock"></i><ng-container i18n>No activity yet.</ng-container></p>
     }
-    @if (feedItems().length && !filteredFeedItems().length) {
+    @if (feedItems().length && !filteredFeedItems().length && !showRuns()) {
     <p class="no-activity"><i aria-hidden="true" class="ti ti-message-circle-off"></i>@if (commentSearchQuery()) {<ng-container i18n>No comments match "{{ commentSearchQuery() // i18n(ph="query") }}".</ng-container>} @else {<ng-container i18n>No comments yet.</ng-container>}</p>
     }
     @for (item of feedViewItems(); track item.key) {
     @if (item.kind === 'day') {
     <div class="feed-day" role="separator">{{ item.label }}</div>
     } @else if (item.kind === 'comment') {
-    <div class="comment" [class.is-system]="item.data.authorKind === 'system'" [class.is-mirror]="item.isMirror" [class.run-member]="item.runMember" [class.run-last]="item.runMember === 'last'">
+    <div class="comment" [class.is-system]="item.data.authorKind === 'system'" [class.is-mirror]="item.isMirror" [id]="'card-comment-' + item.data.id">
       @if (item.isMirror) {
       <div class="activity-mirror-icon" aria-label="Board mirror comment" i18n-aria-label kTooltip="Synced by Board mirror" i18n-kTooltip="Tooltip; Board mirror is the feature that syncs cards between boards">
         <i aria-hidden="true" class="ti ti-circles-relation"></i>
@@ -106,7 +148,7 @@
       <k-system-avatar [size]="32" />
       } @else {
       <div class="comment-avatar">
-        <k-avatar [url]="item.data.authorAvatarUrl" [name]="item.data.authorName" [size]="item.runMember ? 24 : 32" [userId]="item.data.authorKind === 'user' ? item.data.authorId : null" [workspaceId]="workspaceId()" [showPresence]="showAuthorPresence(item.data.authorKind, item.data.authorId)" [profile]="true" />
+        <k-avatar [url]="item.data.authorAvatarUrl" [name]="item.data.authorName" [size]="32" [userId]="personAvatarId(item.data.authorKind, item.data.authorId)" [workspaceId]="workspaceId()" [showPresence]="showAuthorPresence(item.data.authorKind, item.data.authorId)" [profile]="true" />
       </div>
       }
       <div class="comment-content">
@@ -135,8 +177,14 @@
         @if (recoveredEditCommentDraft()) {
         <k-draft-banner mode="recovered" (discard)="discardEditCommentDraft()" />
         }
+        @defer (on immediate) {
         <k-description-editor #editCommentEditor [value]="editCommentBody()" [unsavedBaseline]="editCommentBaseBody()" [cardId]="cardId()" attachmentSource="comment" [mentionMembers]="members()" [compact]="true" placeholder="Edit comment..." i18n-placeholder submitLabel="Save" i18n-submitLabel="Button: save the edited comment"
           (contentChange)="onEditCommentDraftChange(item.data, $event)" (save)="saveEditComment(item.data.id, $event)" (cancel)="cancelEditComment()" />
+        } @loading {
+        <k-editor-pending [text]="editCommentBody()" [compact]="true" (cancel)="cancelEditComment()" />
+        } @error {
+        <k-editor-pending [text]="editCommentBody()" [compact]="true" [failed]="true" (cancel)="cancelEditComment()" />
+        }
         } @else if (savedEditCommentDraftId() === item.data.id && recoveredEditCommentDraft()) {
         <k-draft-banner mode="saved" [canEdit]="canMutate()" (edit)="startEditComment(item.data)" (discard)="discardEditCommentDraft()" />
         <div class="comment-body draft-preview dv-copy-hover-scope" [class.is-readonly]="!canMutate()" (click)="startEditComment(item.data)" [kTooltip]="canMutate() ? clickToEditLabel : ''">
@@ -144,7 +192,7 @@
         </div>
         } @else {
         <div class="comment-body dv-copy-hover-scope">
-          <k-description-viewer [value]="item.data.body" [compact]="true" [trimBlank]="true" [workspaceId]="workspaceId()" [mentionMembers]="members()" [showCopy]="true" [handleAttachmentLinks]="true" (imageClick)="imageLightbox.open({ src: $event })" (attachmentClick)="openCommentAttachment($event)" />
+          <k-description-viewer [value]="item.data.body" [compact]="true" [trimBlank]="true" [collapseLeadingQuote]="true" [workspaceId]="workspaceId()" [mentionMembers]="members()" [showCopy]="true" [handleAttachmentLinks]="true" (imageClick)="imageLightbox.open({ src: $event })" (attachmentClick)="openCommentAttachment($event)" />
         </div>
         <div class="comment-footer">
           @let thumbs = reactionFor(item.data, 'thumbs_up');
@@ -181,9 +229,12 @@
       </div>
     </div>
     } @else if (item.kind === 'fold') {
-    <div class="activity-item activity-fold" [class.run-open]="item.expanded">
+    <div class="activity-item activity-fold" [class.is-expanded]="item.expanded">
+      <div class="activity-avatar-slot">
       <div class="activity-avatar">
-        <k-avatar [url]="item.data.actorAvatarUrl" [name]="item.data.actorName" [size]="32" [userId]="item.data.actorKind === 'user' ? item.data.actorId : null" [workspaceId]="workspaceId()" [showPresence]="showAuthorPresence(item.data.actorKind, item.data.actorId)" [profile]="true" />
+        <k-avatar [url]="item.data.actorAvatarUrl" [name]="item.data.actorName" [size]="32" [userId]="personAvatarId(item.data.actorKind, item.data.actorId)" [workspaceId]="workspaceId()" [showPresence]="showAuthorPresence(item.data.actorKind, item.data.actorId)" [profile]="true" />
+      </div>
+      <span class="activity-glyph" [class]="'is-' + item.glyph.tone" aria-hidden="true"><i aria-hidden="true" class="ti" [class]="item.glyph.icon"></i></span>
       </div>
       <div class="activity-content">
         <div class="activity-head">
@@ -204,7 +255,8 @@
       </div>
     </div>
     } @else {
-    <div class="activity-item" [class.is-system]="item.isSystem" [class.is-mirror]="item.isMirror" [class.run-member]="item.runMember" [class.run-last]="item.runMember === 'last'" [class.run-open]="item.runHeader && !item.runHeader.collapsed">
+    <div class="activity-item" [class.is-system]="item.isSystem" [class.is-mirror]="item.isMirror" [class.fold-member]="item.foldMember" [class.fold-last]="item.foldMember === 'last'">
+      <div class="activity-avatar-slot">
       @if (item.isMirror) {
       <div class="activity-mirror-icon" aria-label="Board mirror activity" i18n-aria-label kTooltip="Synced by Board mirror" i18n-kTooltip="Tooltip; Board mirror is the feature that syncs cards between boards">
         <i aria-hidden="true" class="ti ti-circles-relation"></i>
@@ -213,9 +265,11 @@
       <k-system-avatar [size]="32" />
       } @else {
       <div class="activity-avatar">
-        <k-avatar [url]="item.data.actorAvatarUrl" [name]="item.data.actorName" [size]="item.runMember ? 24 : 32" [userId]="item.data.actorKind === 'user' ? item.data.actorId : null" [workspaceId]="workspaceId()" [showPresence]="showAuthorPresence(item.data.actorKind, item.data.actorId)" [profile]="true" />
+        <k-avatar [url]="item.data.actorAvatarUrl" [name]="item.data.actorName" [size]="32" [userId]="personAvatarId(item.data.actorKind, item.data.actorId)" [workspaceId]="workspaceId()" [showPresence]="showAuthorPresence(item.data.actorKind, item.data.actorId)" [profile]="true" />
       </div>
       }
+      <span class="activity-glyph" [class]="'is-' + item.glyph.tone" aria-hidden="true"><i aria-hidden="true" class="ti" [class]="item.glyph.icon"></i></span>
+      </div>
       <div class="activity-content">
         <div class="activity-head">
           <span class="activity-text">
@@ -235,12 +289,12 @@
         </div>
         }
         @if (item.runHeader; as run) {
-        <button type="button" class="run-toggle" [attr.aria-expanded]="!run.collapsed" (click)="toggleRun(run.runId)">
-          <i aria-hidden="true" class="ti" [class.ti-chevron-down]="!run.collapsed" [class.ti-chevron-right]="run.collapsed"></i>
-          <span>{{ run.countText }}</span>
+        <button type="button" class="run-open" (click)="showRun(run.runId)">
+          <i aria-hidden="true" class="ti ti-arrow-right"></i>
+          <span i18n="Button on an AI agent run: open the Agents tab, which shows the whole run">View more</span>
           @if (run.durationText) {
-          <span class="run-toggle-duration" aria-hidden="true">·</span>
-          <span class="run-toggle-duration">{{ run.durationText }}</span>
+          <span class="run-open-duration" aria-hidden="true">·</span>
+          <span class="run-open-duration">{{ run.durationText }}</span>
           }
         </button>
         }

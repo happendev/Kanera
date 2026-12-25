@@ -57,6 +57,8 @@
   --ph-page-title-compact-size: 16px;
   --ph-page-identity-align: center;
   --ph-page-badge-margin-top: 0px;
+  --ph-page-nav-align: center;
+  --ph-page-nav-margin-top: 0px;
   display: block;
   margin-bottom: var(--space-4);
 }
@@ -81,6 +83,11 @@
 
   >div {
     min-width: 0;
+  }
+
+  // Level with the 36px fields beside it.
+  >button[type="submit"] {
+    height: var(--h-lg);
   }
 }
 
@@ -116,6 +123,12 @@
 // place. The section content is whatever the page renders after the strip, so it is addressed as
 // "everything that is not the header or the tabs" rather than by wrapping it in a new element.
 // 900px is deliberate: below it the column would take more than a quarter of the card.
+// Angular renders <router-outlet> as an empty element before the active tab component; keep it
+// out of layout flow so the routed tab stays the sole grid child in column 2.
+.settings-card > router-outlet {
+  display: none;
+}
+
 @media (min-width: 900px) {
   .settings-card {
     display: grid;
@@ -178,7 +191,7 @@
       }
     }
 
-    > :not(.settings-header):not(.settings-tabs) {
+    > :not(.settings-header):not(.settings-tabs):not(router-outlet) {
       grid-column: 2;
       min-width: 0;
     }
@@ -581,14 +594,15 @@
       width: 100%;
     }
 
-    >input:first-child,
-    >select:first-child {
-      grid-column: 1 / 2;
+    // A field takes the whole row, except the last one, which shares its row with the submit button.
+    >input,
+    >select {
+      grid-column: 1 / -1;
     }
 
-    >input:not(:first-child),
-    >select:not(:first-child) {
-      grid-column: 1 / -1;
+    >input:has(+ button[type="submit"]),
+    >select:has(+ button[type="submit"]) {
+      grid-column: 1 / 2;
     }
 
     >.cf-multi-toggle {

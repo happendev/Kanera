@@ -1,56 +1,56 @@
-@if (settings.githubAppConfig()?.configured || settings.isSelfHosted()) {
+@if (ctx.githubAppConfig()?.configured || ctx.isSelfHosted()) {
 <div class="settings-section">
   <h3 class="settings-section-title"><i aria-hidden="true" class="ti ti-brand-github"></i><span i18n="Settings section heading">GitHub App</span></h3>
   <p class="settings-section-help">
-    @if (settings.githubAppConfig()?.configured) {
+    @if (ctx.githubAppConfig()?.configured) {
     <ng-container i18n>Install the Kanera GitHub App for this organisation to enable private repository link previews.</ng-container>
     } @else {
     <ng-container i18n>Self-hosted deployments can set up a GitHub App here once to enable private repository link previews.</ng-container>
     }
   </p>
-  @if (settings.githubError()) {
-  <p class="form-error"><i aria-hidden="true" class="ti ti-alert-circle"></i>{{ settings.githubError() }}</p>
+  @if (ctx.githubError()) {
+  <p class="form-error"><i aria-hidden="true" class="ti ti-alert-circle"></i>{{ ctx.githubError() }}</p>
   }
-  @if (settings.githubCompleting()) {
+  @if (ctx.githubCompleting()) {
   <div class="github-app-row">
-    <i aria-hidden="true" class="ti ti-loader-2 board-icon kanera-spin"></i>
+    <i aria-hidden="true" class="ti ti-loader-2 board-icon"></i>
     <span class="github-app-name" i18n>Connecting GitHub...</span>
   </div>
-  } @else if (!settings.githubAppConfig()?.configured) {
-  <form class="settings-form" (submit)="settings.createGitHubAppFromManifest($event)">
+  } @else if (!ctx.githubAppConfig()?.configured) {
+  <form class="settings-form" (submit)="createGitHubAppFromManifest($event)">
     <label class="settings-field">
       <span i18n="Field label">GitHub organisation</span>
-      <input name="githubOrg" placeholder="github-org" [value]="settings.githubAccountLogin()" (input)="settings.githubAccountLogin.set($any($event.target).value)" [disabled]="settings.githubManifestStarting()" />
+      <input name="githubOrg" placeholder="github-org" [value]="githubAccountLogin()" (input)="githubAccountLogin.set($any($event.target).value)" [disabled]="githubManifestStarting()" />
     </label>
     <div class="button-row">
-      <button class="sm" type="submit" [disabled]="settings.githubManifestStarting() || !settings.githubAccountLogin().trim()">
+      <button class="sm" type="submit" [disabled]="githubManifestStarting() || !githubAccountLogin().trim()">
         <i aria-hidden="true" class="ti ti-brand-github"></i>
-        @if (settings.githubManifestStarting()) { <ng-container i18n="Button state">Opening GitHub...</ng-container> } @else { <ng-container i18n="Button">Set up GitHub access</ng-container> }
+        @if (githubManifestStarting()) { <ng-container i18n="Button state">Opening GitHub...</ng-container> } @else { <ng-container i18n="Button">Set up GitHub access</ng-container> }
       </button>
     </div>
   </form>
-  } @else if (settings.githubInstallation(); as install) {
+  } @else if (ctx.githubInstallation(); as install) {
   <div class="github-app-row">
     <i aria-hidden="true" class="ti ti-brand-github board-icon"></i>
     <span class="github-app-name">{{ install.accountLogin }}</span>
     <span class="source-badge" [class.success]="install.repositorySelection === 'all' || install.repositories.length > 0" [class.warning]="install.repositorySelection !== 'all' && install.repositories.length === 0">{{
-      settings.githubRepositoryAccessLabel(install) }}</span>
+      githubRepositoryAccessLabel(install) }}</span>
     <div class="row-actions">
-      @if (install.repositorySelection !== 'all' && settings.githubInstallHref(); as href) {
+      @if (install.repositorySelection !== 'all' && githubInstallHref(); as href) {
       <a class="ghost sm" [href]="href"><i aria-hidden="true" class="ti ti-settings"></i> <ng-container i18n="Button: change which repositories GitHub shares">Update access</ng-container></a>
       }
-      <button class="ghost icon danger" (click)="settings.disconnectGitHub()" aria-label="Disconnect GitHub" i18n-aria-label kTooltip="Disconnect GitHub" i18n-kTooltip><i aria-hidden="true" class="ti ti-unlink"></i></button>
+      <button class="ghost icon danger" (click)="disconnectGitHub()" aria-label="Disconnect GitHub" i18n-aria-label kTooltip="Disconnect GitHub" i18n-kTooltip><i aria-hidden="true" class="ti ti-unlink"></i></button>
     </div>
   </div>
-  } @else if (settings.githubInstallHref(); as href) {
+  } @else if (githubInstallHref(); as href) {
   <div class="github-app-row">
     <i aria-hidden="true" class="ti ti-brand-github board-icon"></i>
-    <span class="github-app-name">@if (settings.githubAppConfig()?.appSlug; as slug) { {{ slug }} } @else { <ng-container i18n>GitHub App configured</ng-container> }</span>
+    <span class="github-app-name">@if (ctx.githubAppConfig()?.appSlug; as slug) { {{ slug }} } @else { <ng-container i18n>GitHub App configured</ng-container> }</span>
     <span class="source-badge warning" i18n="GitHub App status">Not installed</span>
     <div class="row-actions">
       <a class="sm" [href]="href"><i aria-hidden="true" class="ti ti-plug-connected"></i> <ng-container i18n="Button: install the GitHub App">Install</ng-container></a>
-      @if (settings.canForgetGitHubApp()) {
-      <button class="ghost icon danger" type="button" (click)="settings.forgetGitHubApp()" aria-label="Forget GitHub App" i18n-aria-label kTooltip="Forget GitHub App" i18n-kTooltip><i aria-hidden="true" class="ti ti-trash"></i></button>
+      @if (canForgetGitHubApp()) {
+      <button class="ghost icon danger" type="button" (click)="forgetGitHubApp()" aria-label="Forget GitHub App" i18n-aria-label kTooltip="Forget GitHub App" i18n-kTooltip><i aria-hidden="true" class="ti ti-trash"></i></button>
       }
     </div>
   </div>
@@ -58,33 +58,33 @@
 </div>
 }
 
-@if (settings.isSelfHosted()) {
+@if (ctx.isSelfHosted()) {
 <div class="settings-section">
   <div class="section-heading-row">
     <div>
       <h3 class="settings-section-title"><i aria-hidden="true" class="ti ti-bell-ringing"></i><span i18n="Settings section heading">Enable push message</span></h3>
       <p class="settings-section-help" i18n>Organisation-wide master switch for browser push. Individual users opt in and choose per-type push preferences from notification settings.</p>
-      <span class="source-badge" [class.success]="settings.client()?.pushEnabled" [class.warning]="!settings.client()?.pushEnabled">@if (settings.client()?.pushEnabled) { <ng-container i18n="Push status badge">Enabled</ng-container> } @else { <ng-container i18n="Push status badge">Disabled</ng-container> }</span>
+      <span class="source-badge" [class.success]="ctx.client()?.pushEnabled" [class.warning]="!ctx.client()?.pushEnabled">@if (ctx.client()?.pushEnabled) { <ng-container i18n="Push status badge">Enabled</ng-container> } @else { <ng-container i18n="Push status badge">Disabled</ng-container> }</span>
     </div>
   </div>
 
   <label class="push-toggle-row">
-    <input type="checkbox" [checked]="settings.pushEnabledDraft()" (change)="settings.pushEnabledDraft.set($any($event.target).checked)" [disabled]="!settings.isClientAdmin() || settings.pushSaving()" />
+    <input type="checkbox" [checked]="pushEnabledDraft()" (change)="pushEnabledDraft.set($any($event.target).checked)" [disabled]="!ctx.isClientAdmin() || pushSaving()" />
     <span class="push-toggle-copy">
       <span class="push-toggle-title" i18n>Allow browser push for this organisation</span>
     </span>
   </label>
 
-  @if (settings.pushError()) { <p class="form-error">{{ settings.pushError() }}</p> }
+  @if (pushError()) { <p class="form-error">{{ pushError() }}</p> }
 
   <div class="button-row">
-    <button class="sm" type="button" (click)="settings.savePushEnabled()" [disabled]="!settings.isClientAdmin() || settings.pushSaving() || settings.pushEnabledDraft() === settings.client()?.pushEnabled">
-      @if (settings.pushSaving()) { <ng-container i18n="Button state">Saving...</ng-container> } @else { <ng-container i18n="Button">Save push setting</ng-container> }
+    <button class="sm" type="button" (click)="savePushEnabled()" [disabled]="!ctx.isClientAdmin() || pushSaving() || pushEnabledDraft() === ctx.client()?.pushEnabled">
+      @if (pushSaving()) { <ng-container i18n="Button state">Saving...</ng-container> } @else { <ng-container i18n="Button">Save push setting</ng-container> }
     </button>
   </div>
 </div>
 }
-@if (settings.isSelfHosted()) {
+@if (ctx.isSelfHosted()) {
 <div class="settings-section">
   <div class="section-heading-row">
     <div>
@@ -93,8 +93,8 @@
         Outbound email settings for this organisation. Docker environment values are used until you save an override here.
       </p>
     </div>
-    @if (settings.smtpConfigSource()) {
-    <span class="source-badge">@if (settings.smtpConfigSource() === "env") { <ng-container i18n="SMTP settings source badge: Docker environment variables">Docker env</ng-container> } @else { <ng-container i18n="SMTP settings source badge: saved in Kanera">Custom</ng-container> }</span>
+    @if (smtpConfigSource()) {
+    <span class="source-badge">@if (smtpConfigSource() === "env") { <ng-container i18n="SMTP settings source badge: Docker environment variables">Docker env</ng-container> } @else { <ng-container i18n="SMTP settings source badge: saved in Kanera">Custom</ng-container> }</span>
     }
   </div>
 
@@ -102,18 +102,18 @@
     <div class="smtp-grid smtp-grid-three">
       <label class="settings-field">
         <span i18n="SMTP field label">Host</span>
-        <input [value]="settings.smtpHost()" (input)="settings.smtpHost.set($any($event.target).value)" name="smtpHost" placeholder="smtp.example.com"
-          [disabled]="!settings.isClientAdmin() || settings.smtpSaving() || settings.smtpTesting() || settings.smtpFromEnv()" />
+        <input [value]="smtpHost()" (input)="smtpHost.set($any($event.target).value)" name="smtpHost" placeholder="smtp.example.com"
+          [disabled]="!ctx.isClientAdmin() || smtpSaving() || smtpTesting() || smtpFromEnv()" />
       </label>
       <label class="settings-field">
         <span i18n="SMTP field label">Port</span>
-        <input type="number" min="1" max="65535" [value]="settings.smtpPort()" (input)="settings.smtpPort.set(+$any($event.target).value)" name="smtpPort"
-          [disabled]="!settings.isClientAdmin() || settings.smtpSaving() || settings.smtpTesting() || settings.smtpFromEnv()" />
+        <input type="number" min="1" max="65535" [value]="smtpPort()" (input)="smtpPort.set(+$any($event.target).value)" name="smtpPort"
+          [disabled]="!ctx.isClientAdmin() || smtpSaving() || smtpTesting() || smtpFromEnv()" />
       </label>
       <label class="settings-field">
         <span i18n="SMTP field label: connection encryption">Security</span>
-        <select [value]="settings.smtpSecurity()" (input)="settings.smtpSecurity.set($any($event.target).value)" name="smtpSecurity"
-          [disabled]="!settings.isClientAdmin() || settings.smtpSaving() || settings.smtpTesting() || settings.smtpFromEnv()">
+        <select [value]="smtpSecurity()" (input)="smtpSecurity.set($any($event.target).value)" name="smtpSecurity"
+          [disabled]="!ctx.isClientAdmin() || smtpSaving() || smtpTesting() || smtpFromEnv()">
           <option value="starttls">STARTTLS</option>
           <option value="tls">TLS</option>
           <option value="none" i18n="SMTP security option: no encryption">None</option>
@@ -123,17 +123,17 @@
     <div class="smtp-grid smtp-grid-half">
       <label class="settings-field">
         <span i18n="SMTP field label">Username</span>
-        <input [value]="settings.smtpUsername()" (input)="settings.smtpUsername.set($any($event.target).value)" name="smtpUsername" autocomplete="off" [placeholder]="settings.smtpUsernameIsSaved() ? savedUsernamePlaceholder : ''"
-          [disabled]="!settings.isClientAdmin() || settings.smtpSaving() || settings.smtpTesting() || settings.smtpFromEnv()" />
+        <input [value]="smtpUsername()" (input)="smtpUsername.set($any($event.target).value)" name="smtpUsername" autocomplete="off" [placeholder]="smtpUsernameIsSaved() ? savedUsernamePlaceholder : ''"
+          [disabled]="!ctx.isClientAdmin() || smtpSaving() || smtpTesting() || smtpFromEnv()" />
       </label>
       <label class="settings-field">
         <span i18n="SMTP field label">Password</span>
         <div class="input-wrap">
-          <input [type]="settings.showSmtpPassword() ? 'text' : 'password'" [value]="settings.smtpPassword()" (input)="settings.smtpPassword.set($any($event.target).value)" name="smtpPassword" autocomplete="off"
-            [placeholder]="settings.smtpPasswordIsSaved() ? savedPasswordPlaceholder : ''" [disabled]="!settings.isClientAdmin() || settings.smtpSaving() || settings.smtpTesting() || settings.smtpFromEnv()" />
-          <button type="button" class="reveal-btn" (click)="settings.showSmtpPassword.set(!settings.showSmtpPassword())" [disabled]="!settings.isClientAdmin() || settings.smtpSaving() || settings.smtpTesting() || settings.smtpFromEnv()"
-            [attr.aria-label]="settings.showSmtpPassword() ? hidePasswordLabel : showPasswordLabel">
-            <i aria-hidden="true" [class]="settings.showSmtpPassword() ? 'ti ti-eye-off' : 'ti ti-eye'"></i>
+          <input [type]="showSmtpPassword() ? 'text' : 'password'" [value]="smtpPassword()" (input)="smtpPassword.set($any($event.target).value)" name="smtpPassword" autocomplete="off"
+            [placeholder]="smtpPasswordIsSaved() ? savedPasswordPlaceholder : ''" [disabled]="!ctx.isClientAdmin() || smtpSaving() || smtpTesting() || smtpFromEnv()" />
+          <button type="button" class="reveal-btn" (click)="showSmtpPassword.set(!showSmtpPassword())" [disabled]="!ctx.isClientAdmin() || smtpSaving() || smtpTesting() || smtpFromEnv()"
+            [attr.aria-label]="showSmtpPassword() ? hidePasswordLabel : showPasswordLabel">
+            <i aria-hidden="true" [class]="showSmtpPassword() ? 'ti ti-eye-off' : 'ti ti-eye'"></i>
           </button>
         </div>
       </label>
@@ -141,40 +141,40 @@
     <div class="smtp-grid smtp-grid-half">
       <label class="settings-field">
         <span i18n="SMTP field label: sender address">From email</span>
-        <input type="email" [value]="settings.smtpFromEmail()" (input)="settings.smtpFromEmail.set($any($event.target).value)" name="smtpFromEmail" placeholder="notifications@example.com"
-          [disabled]="!settings.isClientAdmin() || settings.smtpSaving() || settings.smtpTesting() || settings.smtpFromEnv()" />
+        <input type="email" [value]="smtpFromEmail()" (input)="smtpFromEmail.set($any($event.target).value)" name="smtpFromEmail" placeholder="notifications@example.com"
+          [disabled]="!ctx.isClientAdmin() || smtpSaving() || smtpTesting() || smtpFromEnv()" />
       </label>
       <label class="settings-field">
         <span i18n="SMTP field label: sender name">From name</span>
-        <input [value]="settings.smtpFromName()" (input)="settings.smtpFromName.set($any($event.target).value)" name="smtpFromName" placeholder="Kanera"
-          [disabled]="!settings.isClientAdmin() || settings.smtpSaving() || settings.smtpTesting() || settings.smtpFromEnv()" />
+        <input [value]="smtpFromName()" (input)="smtpFromName.set($any($event.target).value)" name="smtpFromName" placeholder="Kanera"
+          [disabled]="!ctx.isClientAdmin() || smtpSaving() || smtpTesting() || smtpFromEnv()" />
       </label>
     </div>
   </div>
 
-  @if (settings.smtpError()) { <p class="form-error">{{ settings.smtpError() }}</p> }
+  @if (smtpError()) { <p class="form-error">{{ smtpError() }}</p> }
 
   <div class="button-row">
-    <button class="sm" type="button" (click)="settings.saveSmtp()" [disabled]="!settings.isClientAdmin() || settings.smtpSaving() || settings.smtpTesting() || settings.smtpFromEnv()">
-      @if (settings.smtpSaving()) { <ng-container i18n="Button state">Saving...</ng-container> } @else { <ng-container i18n="Button">Save SMTP settings</ng-container> }
+    <button class="sm" type="button" (click)="saveSmtp()" [disabled]="!ctx.isClientAdmin() || smtpSaving() || smtpTesting() || smtpFromEnv()">
+      @if (smtpSaving()) { <ng-container i18n="Button state">Saving...</ng-container> } @else { <ng-container i18n="Button">Save SMTP settings</ng-container> }
     </button>
     <div class="smtp-test-wrap">
-      <button #smtpTestTrigger class="ghost sm" type="button" (click)="settings.toggleSmtpTestPopover()" [disabled]="!settings.isClientAdmin() || settings.smtpSaving()" [attr.aria-expanded]="settings.smtpTestOpen()">
+      <button #smtpTestTrigger class="ghost sm" type="button" (click)="toggleSmtpTestPopover()" [disabled]="!ctx.isClientAdmin() || smtpSaving()" [attr.aria-expanded]="smtpTestOpen()">
         <i aria-hidden="true" class="ti ti-mail-check"></i>
         <ng-container i18n="Button: send a test email">Test</ng-container>
       </button>
-      @if (settings.smtpTestOpen()) {
-      <div class="smtp-test-popover" kAnchoredPanel [apAnchor]="smtpTestTrigger" [apPlacement]="smtpPanelPlacement" (apDismissed)="settings.smtpTestOpen.set(false)">
+      @if (smtpTestOpen()) {
+      <div class="smtp-test-popover" kAnchoredPanel [apAnchor]="smtpTestTrigger" [apPlacement]="smtpPanelPlacement" (apDismissed)="smtpTestOpen.set(false)">
         <label class="settings-field">
           <span i18n="Field label">Test recipient</span>
-          <input type="email" [value]="settings.smtpTestTo()" (input)="settings.smtpTestTo.set($any($event.target).value)" name="smtpTestTo" placeholder="you@example.com" i18n-placeholder="Example email address" [disabled]="settings.smtpTesting()" />
+          <input type="email" [value]="smtpTestTo()" (input)="smtpTestTo.set($any($event.target).value)" name="smtpTestTo" placeholder="you@example.com" i18n-placeholder="Example email address" [disabled]="smtpTesting()" />
         </label>
-        @if (settings.smtpTestError()) {
-        <p class="form-error"><i aria-hidden="true" class="ti ti-circle-x"></i>{{ settings.smtpTestError() }}</p>
+        @if (smtpTestError()) {
+        <p class="form-error"><i aria-hidden="true" class="ti ti-circle-x"></i>{{ smtpTestError() }}</p>
         }
-        <button class="sm smtp-send-button" type="button" (click)="settings.testSmtp()" [disabled]="settings.smtpTesting() || !settings.smtpTestTo().trim()">
-          @if (settings.smtpTesting()) {
-          <i aria-hidden="true" class="ti ti-loader-2 kanera-spin"></i>
+        <button class="sm smtp-send-button" type="button" (click)="testSmtp()" [disabled]="smtpTesting() || !smtpTestTo().trim()">
+          @if (smtpTesting()) {
+          <i aria-hidden="true" class="ti ti-loader-2"></i>
           <ng-container i18n="Button state">Sending...</ng-container>
           } @else {
           <i aria-hidden="true" class="ti ti-send"></i>
@@ -184,13 +184,13 @@
       </div>
       }
     </div>
-    <button class="ghost sm" type="button" (click)="settings.resetSmtpToEnv()" [disabled]="!settings.isClientAdmin() || settings.smtpSaving() || settings.smtpTesting() || settings.smtpFromEnv()" i18n="Button: use the SMTP settings from Docker environment variables">
+    <button class="ghost sm" type="button" (click)="resetSmtpToEnv()" [disabled]="!ctx.isClientAdmin() || smtpSaving() || smtpTesting() || smtpFromEnv()" i18n="Button: use the SMTP settings from Docker environment variables">
       Use Docker env
     </button>
   </div>
 </div>
 }
 
-@if (!settings.integrationsAvailable()) {
+@if (!ctx.integrationsAvailable()) {
 <p class="settings-section-help" i18n>No organisation integrations are available on this deployment.</p>
 }

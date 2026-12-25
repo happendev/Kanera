@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, inject, output } from "@angular/core";
 import { ANCHORED_PANEL_STYLES } from "../../../shared/anchored-panel";
 import { AnchoredPanelDirective } from "../../../shared/anchored-panel.directive";
-import { WorkspaceSettingsPage } from "../workspace-settings.page";
+import { AutomationsSettingsService } from "./automations-settings.service";
 
 /**
  * The Examples menu for automations, anchored to the toolbar button.
@@ -171,7 +171,7 @@ import { WorkspaceSettingsPage } from "../workspace-settings.page";
 export class AutomationExamplesPopover {
   private readonly panel = inject(AnchoredPanelDirective);
   // Route-scoped page state, the same instance the automations tab edits.
-  protected readonly settings = inject(WorkspaceSettingsPage);
+  protected readonly settings = inject(AutomationsSettingsService);
 
   readonly closed = output<void>();
 

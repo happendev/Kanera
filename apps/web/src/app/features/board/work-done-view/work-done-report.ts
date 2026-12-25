@@ -4,7 +4,7 @@ import type { CardCustomFieldValue } from "@kanera/shared/schema";
 import { appLocale } from "../../../core/i18n/locale";
 import { icu } from "../../../core/i18n/icu";
 import { formatDate, formatRelativeTime } from "../../../shared/date-format";
-import { addDays, localDateKey } from "../../../shared/day-key.util";
+import { addDays, inclusiveDaysBetween as daysBetween, localDateKey, toTimestampMs as toMs } from "../../../shared/day-key.util";
 import { WEEKDAY_LABELS, weekdayIndex } from "../../../shared/week-start";
 import type { StatTileTone } from "../../../shared/stat-tile.component";
 import type { CardLabelPresentation } from "../card-labels.component";
@@ -13,7 +13,7 @@ import { dueDateTimestamp, formatDueDate, isOverdue } from "../due-date.util";
 import type { AnyCard } from "../table-view/table-view.types";
 import { isInProgressTooLong, timeInProgressMs } from "../time-in-progress.util";
 import { isCardInactive } from "@kanera/shared/card-timing";
-import { actorUserIdFor } from "./work-done-grouping";
+import { actorAvatarUserIdFor, actorUserIdFor } from "./work-done-grouping";
 
 /**
  * The management report rendered by the Work done view's Report layout.
@@ -224,6 +224,8 @@ export interface ReportPerson {
   /** User id, or `name:<name>` for system/API actors — the same key the day stream uses. */
   key: string;
   userId: string | null;
+  /** Whose avatar to draw; for agent work, the person the agent acted for. */
+  avatarUserId: string | null;
   name: string;
   avatarUrl: string | null;
   agentName: string | null;
@@ -248,7 +250,7 @@ export interface ReportHeatRow {
   personKey: string;
   name: string;
   avatarUrl: string | null;
-  userId: string | null;
+  avatarUserId: string | null;
   cells: ReportHeatCell[];
 }
 
@@ -306,12 +308,6 @@ function settingsFor(input: WorkDoneReportInput, card: AnyCard): WorkDoneReportW
   return own ?? { inProgressAlertDays: input.inProgressAlertDays, inactiveCardsDays: input.inactiveCardsDays, timeZone: input.timeZone };
 }
 
-function toMs(value: Date | string | null | undefined): number | null {
-  if (!value) return null;
-  const ms = new Date(value).getTime();
-  return Number.isNaN(ms) ? null : ms;
-}
-
 function median(values: number[]): number {
   const sorted = [...values].sort((a, b) => a - b);
   const mid = Math.floor(sorted.length / 2);
@@ -320,10 +316,6 @@ function median(values: number[]): number {
 
 function sum(values: readonly number[]): number {
   return values.reduce((total, value) => total + value, 0);
-}
-
-function daysBetween(from: Date, to: Date): number {
-  return Math.round((to.getTime() - from.getTime()) / DAY_MS) + 1;
 }
 
 /** Elapsed time in words for the report's medians: "under an hour", "6 hours", "3 days", "2 weeks". */
@@ -415,6 +407,7 @@ export function buildWorkDoneReport(input: WorkDoneReportInput): WorkDoneReport 
       person = {
         key,
         userId: actorUserIdFor(event),
+        avatarUserId: actorAvatarUserIdFor(event),
         name: actorDisplayName(event),
         avatarUrl: event.type === "checklistItemCompleted" ? event.completedByAvatarUrl : event.actorAvatarUrl,
         agentName: event.type === "checklistItemCompleted" ? null : event.agentName,
@@ -439,7 +432,7 @@ export function buildWorkDoneReport(input: WorkDoneReportInput): WorkDoneReport 
       if (!person) {
         const member = membersById.get(userId);
         if (!member) continue;
-        person = { key: userId, userId, name: member.displayName, avatarUrl: member.avatarUrl, agentName: null, completed: 0, other: 0, share: 0, open: 0, overdue: 0 };
+        person = { key: userId, userId, avatarUserId: userId, name: member.displayName, avatarUrl: member.avatarUrl, agentName: null, completed: 0, other: 0, share: 0, open: 0, overdue: 0 };
         peopleByKey.set(userId, person);
       }
       person.open += 1;
@@ -472,7 +465,7 @@ export function buildWorkDoneReport(input: WorkDoneReportInput): WorkDoneReport 
           personKey: person.key,
           name: person.name,
           avatarUrl: person.avatarUrl,
-          userId: person.userId,
+          avatarUserId: person.avatarUserId,
           cells: heatColumns.map((column) => {
             const count = activityByPersonDay.get(`${person.key}|${column.dateKey}`) ?? 0;
             return {

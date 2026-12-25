@@ -58,6 +58,10 @@ export const users = pgTable(
     // the rows the step itself creates. A map rather than a column each: these come and go with the
     // checklist's copy, and none is ever queried across users.
     gettingStartedUsed: jsonb("getting_started_used").$type<Partial<Record<string, string>>>().notNull().default({}),
+    // When the person dismissed the welcome scene. Account-scoped so it plays once per person, not
+    // once per browser. Null means it has not been seen yet: new accounts, and every account that
+    // existed before the scene shipped, which sees it once on its next visit.
+    welcomedAt: timestamp("welcomed_at", { withTimezone: true }),
     lastOnlineAt: timestamp("last_online_at", { withTimezone: true }),
     // Set by a platform admin to soft-delete the user. Hides them from tenant listings and blocks auth;
     // the row is retained so historical author/audit references stay valid. Recoverable until purged.

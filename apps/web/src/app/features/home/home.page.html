@@ -90,7 +90,7 @@
           </div>
           <button type="button" class="sm" [disabled]="acceptingInvitationId() !== null" (click)="acceptInvitation(invitation.id)">
             @if (acceptingInvitationId() === invitation.id) {
-            <i aria-hidden="true" class="ti ti-loader-2 kanera-spin"></i> <ng-container i18n="Button state while accepting an invitation">Accepting…</ng-container>
+            <i aria-hidden="true" class="ti ti-loader-2"></i> <ng-container i18n="Button state while accepting an invitation">Accepting…</ng-container>
             } @else {
             <i aria-hidden="true" class="ti ti-check"></i> <ng-container i18n="Button: accept an invitation">Accept</ng-container>
             }

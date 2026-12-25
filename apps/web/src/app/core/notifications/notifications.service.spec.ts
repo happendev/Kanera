@@ -5,32 +5,10 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiClient } from "../api/api.client";
 import { AuthService } from "../auth/auth.service";
 import { organisationStorageKey, STORAGE_KEYS } from "../browser/browser-contracts";
-import type { AppSocket } from "../realtime/socket.service";
+import { SocketStub } from "../../../test/socket-stub";
 import { SocketService } from "../realtime/socket.service";
 import { MentionSoundService } from "./mention-sound.service";
 import { NotificationsService } from "./notifications.service";
-
-class SocketStub {
-  readonly on = vi.fn((event: string, handler: (...args: unknown[]) => void) => {
-    const handlers = this.handlers.get(event) ?? new Set<(...args: unknown[]) => void>();
-    handlers.add(handler);
-    this.handlers.set(event, handlers);
-    return this;
-  });
-  readonly off = vi.fn((event: string, handler: (...args: unknown[]) => void) => {
-    this.handlers.get(event)?.delete(handler);
-    return this;
-  });
-  private readonly handlers = new Map<string, Set<(...args: unknown[]) => void>>();
-
-  trigger(event: string, ...args: unknown[]) {
-    for (const handler of this.handlers.get(event) ?? []) handler(...args);
-  }
-
-  asSocket(): AppSocket {
-    return this as unknown as AppSocket;
-  }
-}
 
 function notification(overrides: Partial<NotificationRow> = {}): NotificationRow {
   return {
@@ -125,6 +103,16 @@ describe("NotificationsService", () => {
       get: vi.fn((path: string) => {
         if (path.startsWith("/notifications/group-counts?")) return Promise.resolve({ groups: [{ key: "day:2026-05-21", count: 1 }] });
         if (path === "/notifications/users") return Promise.resolve([{ userId: "guest-1", displayName: "Maya", avatarUrl: null }]);
+        if (path === "/notifications/summary") {
+          return Promise.resolve({
+            unreadCount: 2,
+            orgUnreadCounts: [],
+            boardUnreadCounts: [{ boardId: "board-1", count: 2 }],
+            cardUnreadCounts: [{ cardId: "card-1", count: 2 }],
+            mentionCounts: { total: 0, unread: 0 },
+            agentCounts: { total: 0, unread: 0 },
+          });
+        }
         if (path === "/notifications/unread-count") return Promise.resolve({ count: 2 });
         if (path === "/notifications/org-unread-counts") return Promise.resolve([]);
         if (path === "/notifications/board-unread-counts") return Promise.resolve([{ boardId: "board-1", count: 2 }]);
@@ -205,6 +193,23 @@ describe("NotificationsService", () => {
     seedFeed(service, [notification({ id: "board-2-only" })]);
     void service.openInbox();
     expect(service.items()).toEqual([]);
+  });
+
+  it("falls back to the separate count endpoints when the combined summary fails", async () => {
+    const get = api.get.getMockImplementation() as (path: string) => Promise<unknown>;
+    api.get.mockImplementation((path: string) => {
+      if (path === "/notifications/summary") return Promise.reject(new Error("one count query failed"));
+      if (path === "/notifications/card-unread-counts") return Promise.reject(new Error("still failing"));
+      if (path.endsWith("-counts") && path.startsWith("/notifications/m")) return Promise.resolve({ total: 3, unread: 1 });
+      if (path === "/notifications/agent-counts") return Promise.resolve({ total: 0, unread: 0 });
+      return get(path);
+    });
+    await service.refreshSummary();
+    // Every healthy count still lands; only the failing one's badge stays as it was.
+    expect(service.unreadCount()).toBe(2);
+    expect(service.boardUnreadCounts()).toEqual({ "board-1": 2 });
+    expect(service.mentionCounts()).toEqual({ total: 3, unread: 1 });
+    expect(service.cardUnreadCounts()).toEqual({});
   });
 
   it("ignores count responses overtaken by another refresh or a read-all event", async () => {
@@ -303,8 +308,7 @@ describe("NotificationsService", () => {
     api.get.mockClear();
     socket.trigger("connect");
     await vi.waitFor(() => expect(api.get).toHaveBeenCalledWith("/notifications/unread?limit=25"));
-    expect(api.get).toHaveBeenCalledWith("/notifications/agent-counts");
-    expect(api.get).toHaveBeenCalledWith("/notifications/org-unread-counts");
+    expect(api.get).toHaveBeenCalledWith("/notifications/summary");
   });
 
   // These races need deliberately held HTTP responses and explicit signal scheduling. A browser
@@ -318,17 +322,31 @@ describe("NotificationsService", () => {
       online.set(false);
       TestBed.tick();
       socket.trigger("disconnect");
-      const pending = deferred<{ count: number }>();
+      const pending = deferred<{
+        unreadCount: number;
+        orgUnreadCounts: [];
+        boardUnreadCounts: [];
+        cardUnreadCounts: [];
+        mentionCounts: { total: number; unread: number };
+        agentCounts: { total: number; unread: number };
+      }>();
       const get = api.get.getMockImplementation() as (path: string) => Promise<unknown>;
-      api.get.mockImplementation((path: string) => path === "/notifications/unread-count" ? pending.promise : get(path));
+      api.get.mockImplementation((path: string) => path === "/notifications/summary" ? pending.promise : get(path));
       api.get.mockClear();
       socket.trigger("connect");
       online.set(true);
       TestBed.tick();
       await vi.advanceTimersByTimeAsync(200);
-      pending.resolve({ count: 0 });
+      pending.resolve({
+        unreadCount: 0,
+        orgUnreadCounts: [],
+        boardUnreadCounts: [],
+        cardUnreadCounts: [],
+        mentionCounts: { total: 0, unread: 0 },
+        agentCounts: { total: 0, unread: 0 },
+      });
       await vi.advanceTimersByTimeAsync(200);
-      expect(api.get.mock.calls.filter(([path]) => path === "/notifications/unread-count")).toHaveLength(1);
+      expect(api.get.mock.calls.filter(([path]) => path === "/notifications/summary")).toHaveLength(1);
       expect(api.get.mock.calls.filter(([path]) => path === "/card-watches")).toHaveLength(1);
       expect(service.unreadCount()).toBe(0);
     } finally {
@@ -340,11 +358,19 @@ describe("NotificationsService", () => {
   it("refreshes after the first connection if the initial snapshot predates its user-room subscription", async () => {
     vi.useFakeTimers();
     try {
-      const pending = deferred<{ count: number }>();
+      const summary = (unreadCount: number) => ({
+        unreadCount,
+        orgUnreadCounts: [],
+        boardUnreadCounts: [],
+        cardUnreadCounts: [],
+        mentionCounts: { total: 0, unread: 0 },
+        agentCounts: { total: 0, unread: 0 },
+      });
+      const pending = deferred<ReturnType<typeof summary>>();
       const get = api.get.getMockImplementation() as (path: string) => Promise<unknown>;
       let countReads = 0;
-      api.get.mockImplementation((path: string) => path === "/notifications/unread-count"
-        ? ++countReads === 1 ? pending.promise : Promise.resolve({ count: 1 })
+      api.get.mockImplementation((path: string) => path === "/notifications/summary"
+        ? ++countReads === 1 ? pending.promise : Promise.resolve(summary(1))
         : get(path));
       service.initialise();
       TestBed.tick();
@@ -352,7 +378,7 @@ describe("NotificationsService", () => {
       socket.trigger("connect");
       await vi.advanceTimersByTimeAsync(200);
       expect(countReads).toBe(1);
-      pending.resolve({ count: 0 });
+      pending.resolve(summary(0));
       await vi.advanceTimersByTimeAsync(200);
       expect(countReads).toBe(2);
       expect(service.unreadCount()).toBe(1);
@@ -368,11 +394,19 @@ describe("NotificationsService", () => {
       service.initialise();
       TestBed.tick();
       await vi.advanceTimersByTimeAsync(200);
-      const pending = deferred<{ count: number }>();
+      const summary = (unreadCount: number) => ({
+        unreadCount,
+        orgUnreadCounts: [],
+        boardUnreadCounts: [],
+        cardUnreadCounts: [],
+        mentionCounts: { total: 0, unread: 0 },
+        agentCounts: { total: 0, unread: 0 },
+      });
+      const pending = deferred<ReturnType<typeof summary>>();
       const get = api.get.getMockImplementation() as (path: string) => Promise<unknown>;
       let countReads = 0;
-      api.get.mockImplementation((path: string) => path === "/notifications/unread-count"
-        ? ++countReads === 1 ? pending.promise : Promise.resolve({ count: 1 })
+      api.get.mockImplementation((path: string) => path === "/notifications/summary"
+        ? ++countReads === 1 ? pending.promise : Promise.resolve(summary(1))
         : get(path));
       socket.trigger("disconnect");
       socket.trigger("connect");
@@ -382,7 +416,7 @@ describe("NotificationsService", () => {
       socket.trigger("connect");
       await vi.advanceTimersByTimeAsync(200);
       expect(countReads).toBe(1);
-      pending.resolve({ count: 99 });
+      pending.resolve(summary(99));
       await vi.advanceTimersByTimeAsync(200);
       expect(countReads).toBe(2);
       expect(service.unreadCount()).toBe(1);
@@ -409,9 +443,16 @@ describe("NotificationsService", () => {
       seedFeed(service, [notification()]);
       await service.markRead("notification-1");
       const get = api.get.getMockImplementation() as (path: string) => Promise<unknown>;
-      api.get.mockImplementation((path: string) => path === "/notifications/unread-count" ? Promise.resolve({ count: 0 })
-        : path === "/notifications/agent-counts" ? Promise.resolve({ total: 1, unread: 0 })
-        : path.endsWith("unread-counts") ? Promise.resolve([]) : get(path));
+      api.get.mockImplementation((path: string) => path === "/notifications/summary"
+        ? Promise.resolve({
+            unreadCount: 0,
+            orgUnreadCounts: [],
+            boardUnreadCounts: [],
+            cardUnreadCounts: [],
+            mentionCounts: { total: 0, unread: 0 },
+            agentCounts: { total: 1, unread: 0 },
+          })
+        : get(path));
       await vi.advanceTimersByTimeAsync(200);
       expect(service.unreadCount()).toBe(0);
       expect(service.boardUnreadCounts()).toEqual({});
@@ -489,7 +530,7 @@ describe("NotificationsService", () => {
   it("tolerates failed optional requests during offline shell startup", async () => {
     api.get.mockRejectedValue(new Error("offline"));
     service.initialise();
-    await vi.waitFor(() => expect(api.get).toHaveBeenCalledWith("/notifications/unread-count"));
+    await vi.waitFor(() => expect(api.get).toHaveBeenCalledWith("/notifications/summary"));
     expect(service.unreadCount()).toBe(0);
   });
 
@@ -502,9 +543,7 @@ describe("NotificationsService", () => {
     TestBed.tick();
     online.set(true);
     TestBed.tick();
-    await vi.waitFor(() => expect(api.get).toHaveBeenCalledWith("/notifications/unread-count"));
-    expect(api.get).toHaveBeenCalledWith("/notifications/board-unread-counts");
-    expect(api.get).toHaveBeenCalledWith("/notifications/card-unread-counts");
+    await vi.waitFor(() => expect(api.get).toHaveBeenCalledWith("/notifications/summary"));
   });
 
   it("searches work-item context and persists grouping without discarding loaded pages", async () => {
@@ -611,8 +650,7 @@ describe("NotificationsService", () => {
     await service.markAllRead();
 
     expect(api.post).toHaveBeenCalledWith("/notifications/read-all", {});
-    expect(api.get).toHaveBeenCalledWith("/notifications/unread-count");
-    expect(api.get).toHaveBeenCalledWith("/notifications/card-unread-counts");
+    expect(api.get).toHaveBeenCalledWith("/notifications/summary");
     expect(api.get).toHaveBeenCalledWith("/notifications/unread?limit=25");
   });
 
@@ -628,7 +666,7 @@ describe("NotificationsService", () => {
     await service.markAllRead();
 
     expect(api.post).toHaveBeenCalledWith("/notifications/read-all", { agentOnly: true });
-    await vi.waitFor(() => expect(api.get).toHaveBeenCalledWith("/notifications/agent-counts"));
+    await vi.waitFor(() => expect(api.get).toHaveBeenCalledWith("/notifications/summary"));
     expect(service.items().find((n) => n.id === "agent-1")?.readAt).toBeTruthy();
     service.feedMode.set("unread");
     expect(service.items().map((n) => n.id)).toEqual(["human-1"]);
@@ -668,9 +706,7 @@ describe("NotificationsService", () => {
     await service.markBoardNotificationsRead("board-1");
 
     expect(api.post).toHaveBeenCalledWith("/notifications/boards/board-1/read", {});
-    await vi.waitFor(() => expect(api.get).toHaveBeenCalledWith("/notifications/unread-count"));
-    expect(api.get).toHaveBeenCalledWith("/notifications/board-unread-counts");
-    expect(api.get).toHaveBeenCalledWith("/notifications/card-unread-counts");
+    await vi.waitFor(() => expect(api.get).toHaveBeenCalledWith("/notifications/summary"));
   });
 
   it("optimistically marks card notifications read and clears card counts", async () => {
@@ -700,9 +736,7 @@ describe("NotificationsService", () => {
 
     await service.markCardNotificationsRead("card-1", "board-1");
 
-    expect(api.get).toHaveBeenCalledWith("/notifications/unread-count");
-    expect(api.get).toHaveBeenCalledWith("/notifications/board-unread-counts");
-    expect(api.get).toHaveBeenCalledWith("/notifications/card-unread-counts");
+    expect(api.get).toHaveBeenCalledWith("/notifications/summary");
     expect(api.get).toHaveBeenCalledWith("/notifications/unread?limit=25");
   });
 
@@ -776,9 +810,16 @@ describe("NotificationsService", () => {
           notification({ id: "notification-keep", cardId: "card-2" }),
         ], null, deleted ? 1 : 2));
       }
-      if (path === "/notifications/unread-count") return Promise.resolve({ count: 1 });
-      if (path === "/notifications/board-unread-counts") return Promise.resolve([{ boardId: "board-1", count: 1 }]);
-      if (path === "/notifications/card-unread-counts") return Promise.resolve([{ cardId: "card-2", count: 1 }]);
+      if (path === "/notifications/summary") {
+        return Promise.resolve({
+          unreadCount: 1,
+          orgUnreadCounts: [],
+          boardUnreadCounts: [{ boardId: "board-1", count: 1 }],
+          cardUnreadCounts: [{ cardId: "card-2", count: 1 }],
+          mentionCounts: { total: 0, unread: 0 },
+          agentCounts: { total: 0, unread: 0 },
+        });
+      }
       return Promise.resolve([]);
     });
     service.initialise();
@@ -791,9 +832,7 @@ describe("NotificationsService", () => {
     expect(service.items().map((item) => item.id)).toEqual(["notification-keep"]);
     expect(service.boardUnreadCounts()).toEqual({ "board-1": 1 });
     expect(service.cardUnreadCounts()).toEqual({ "card-2": 1 });
-    expect(api.get).toHaveBeenCalledWith("/notifications/unread-count");
-    expect(api.get).toHaveBeenCalledWith("/notifications/board-unread-counts");
-    expect(api.get).toHaveBeenCalledWith("/notifications/card-unread-counts");
+    expect(api.get).toHaveBeenCalledWith("/notifications/summary");
   });
 
   it("updates global badge counts for notification socket events hidden by panel filters", async () => {
@@ -815,10 +854,16 @@ describe("NotificationsService", () => {
 
   it("refreshes badge aggregates when an unknown notification moves boards", async () => {
     api.get.mockImplementation((path: string) => {
-      if (path === "/notifications/org-unread-counts") return Promise.resolve([]);
-      if (path === "/notifications/unread-count") return Promise.resolve({ count: 1 });
-      if (path === "/notifications/board-unread-counts") return Promise.resolve([{ boardId: "board-2", count: 1 }]);
-      if (path === "/notifications/card-unread-counts") return Promise.resolve([{ cardId: "card-1", count: 1 }]);
+      if (path === "/notifications/summary") {
+        return Promise.resolve({
+          unreadCount: 1,
+          orgUnreadCounts: [],
+          boardUnreadCounts: [{ boardId: "board-2", count: 1 }],
+          cardUnreadCounts: [{ cardId: "card-1", count: 1 }],
+          mentionCounts: { total: 0, unread: 0 },
+          agentCounts: { total: 0, unread: 0 },
+        });
+      }
       return Promise.resolve([]);
     });
     service.initialise();
@@ -832,8 +877,7 @@ describe("NotificationsService", () => {
 
     await vi.waitFor(() => expect(service.boardUnreadCounts()).toEqual({ "board-2": 1 }));
     expect(service.cardUnreadCounts()).toEqual({ "card-1": 1 });
-    expect(api.get).toHaveBeenCalledWith("/notifications/board-unread-counts");
-    expect(api.get).toHaveBeenCalledWith("/notifications/card-unread-counts");
+    expect(api.get).toHaveBeenCalledWith("/notifications/summary");
   });
 
   it("increments the board badge only when a newly unread card appears", async () => {
@@ -924,6 +968,18 @@ describe("NotificationsService", () => {
     expect(service.items()[0]?.id).toBe("notification-read-feed");
     expect(service.items()[0]?.readAt).toBeTruthy();
     expect(service.unreadCount()).toBe(0);
+  });
+
+  it("plays the agent sound only for notifications caused by AI agents", async () => {
+    service.initialise();
+    await Promise.resolve();
+    const activity = (actorKind: "user" | "apiKey" | "agent") => ({ entityType: "card", action: "comment.created", payload: {}, actorKind, actorId: "user-2" }) as unknown as NotificationRow["activity"];
+
+    socket.trigger("notification:created", { notification: notification({ id: "agent", reason: "mentioned", activity: activity("agent") }) });
+    socket.trigger("notification:created", { notification: notification({ id: "rest", reason: "mentioned", activity: activity("apiKey") }) });
+    socket.trigger("notification:created", { notification: notification({ id: "person", reason: "assigned", activity: activity("user") }) });
+
+    expect(mentionSound.playMention.mock.calls).toEqual([["agent"], ["people"], ["people"]]);
   });
 
   it("does not play the attention sound for passive or non-new notification socket updates", async () => {

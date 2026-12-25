@@ -1,9 +1,10 @@
-import { afterNextRender, ChangeDetectionStrategy, Component, DestroyRef, ElementRef, inject, Injector, input, signal, viewChild } from "@angular/core";
+import { afterNextRender, ChangeDetectionStrategy, Component, DestroyRef, type ElementRef, inject, Injector, input, signal, viewChild } from "@angular/core";
 import type { OnInit } from "@angular/core";
 import type { SignInProvider } from "@kanera/shared/schema";
 import type { ProviderAuthPage } from "../../core/analytics/analytics-events";
 import { AnalyticsService } from "../../core/analytics/analytics.service";
 import { signupAcquisition } from "../../core/analytics/signup-attribution";
+import { AuthConfigService } from "../../core/auth/auth-config.service";
 import { PublicAuthClient } from "../../core/auth/public-auth.client";
 import { CookieConsentService } from "../../core/consent/cookie-consent.service";
 import { appLocale } from "../../core/i18n/locale";
@@ -22,18 +23,24 @@ export function knownSignInProvider(value: string | null | undefined): SignInPro
   return value === "sso" ? "sso" : PROVIDER_ORDER.find((provider) => provider === value);
 }
 
+function parseSignInOptions(body: Record<string, unknown> | null): SignInOptions {
+  if (!body) return { providers: [], sso: false };
+  return {
+    providers: Array.isArray(body["signInProviders"])
+      ? PROVIDER_ORDER.filter((provider) => (body["signInProviders"] as unknown[]).includes(provider))
+      : [],
+    sso: body["sso"] === true,
+  };
+}
+
 /** /auth/config is static per deployment, so every auth page on screen shares one request. */
 function loadSignInOptions(client: PublicAuthClient): Promise<SignInOptions> {
   optionsRequest ??= client.get("/auth/config")
     .then(async (res) => {
-      if (!res.ok) return { providers: [], sso: false };
-      const body = await res.json() as { signInProviders?: unknown; sso?: unknown };
-      return {
-        providers: Array.isArray(body.signInProviders)
-          ? PROVIDER_ORDER.filter((provider) => (body.signInProviders as unknown[]).includes(provider))
-          : [],
-        sso: body.sso === true,
-      };
+      if (res.ok) return parseSignInOptions(await res.json() as Record<string, unknown>);
+      // Retry on the next page rather than hiding the provider buttons for the rest of the session.
+      optionsRequest = null;
+      return { providers: [], sso: false };
     })
     .catch(() => {
       optionsRequest = null;
@@ -65,7 +72,7 @@ function providerButtonLabel(provider: SignInProvider): string {
         @for (provider of providers(); track provider) {
           <button type="button" class="provider-btn" [disabled]="busy() !== null" (click)="begin(provider)">
             @if (busy() === provider) {
-              <i aria-hidden="true" class="ti ti-loader-2 kanera-spin"></i>
+              <i aria-hidden="true" class="ti ti-loader-2"></i>
             } @else {
               <i aria-hidden="true" [class]="'ti ' + icons[provider]"></i>
             }
@@ -80,7 +87,7 @@ function providerButtonLabel(provider: SignInProvider): string {
                 <input #ssoEmailInput id="sso-email" type="email" autocomplete="email" placeholder="you@company.com" i18n-placeholder="Example work email address"
                   [value]="ssoEmail()" (input)="ssoEmail.set($any($event.target).value)" />
                 <button type="submit" class="sso-continue" [disabled]="busy() !== null">
-                  @if (busy() === "sso") { <i aria-hidden="true" class="ti ti-loader-2 kanera-spin"></i> }
+                  @if (busy() === "sso") { <i aria-hidden="true" class="ti ti-loader-2"></i> }
                   <ng-container i18n="Button - continue to the organisation's identity provider">Continue</ng-container>
                 </button>
               </div>
@@ -153,6 +160,7 @@ function providerButtonLabel(provider: SignInProvider): string {
 })
 export class ProviderSignInComponent implements OnInit {
   private readonly publicAuth = inject(PublicAuthClient);
+  private readonly authConfig = inject(AuthConfigService);
   private readonly consent = inject(CookieConsentService);
   private readonly analytics = inject(AnalyticsService);
   private readonly destroyRef = inject(DestroyRef);
@@ -184,7 +192,7 @@ export class ProviderSignInComponent implements OnInit {
     };
     window.addEventListener("pageshow", onPageShow);
     this.destroyRef.onDestroy(() => window.removeEventListener("pageshow", onPageShow));
-    const options = await loadSignInOptions(this.publicAuth);
+    const options = parseSignInOptions(await this.authConfig.load());
     this.providers.set(options.providers);
     this.ssoAvailable.set(options.sso);
   }

@@ -2,22 +2,18 @@ import "../../test/setup.integration.js";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { and, eq, isNull } from "drizzle-orm";
-import { boardMembers, boards, clientMembers, clients, users, workspaceMembers, workspaces } from "@kanera/shared/schema";
+import { boardMembers, boards, clientMembers, clients, users, workspaceMembers, workspaces, clientGuestSeats, eventOutbox } from "@kanera/shared/schema";
 import { db } from "../../db.js";
 import { env } from "../../env.js";
 import { buildIntegrationServer } from "../../test/integration.js";
 import * as OTPAuth from "otpauth";
+import { countActiveSeats } from "../../lib/billing.js";
+import { signupOwner } from "../../test/api-fixtures.js";
 
 type Session = { accessToken: string; user: { id: string; clientId: string; email: string } };
 
 async function signup(app: Awaited<ReturnType<typeof buildIntegrationServer>>, email: string, orgName: string): Promise<Session> {
-  const response = await app.inject({
-    method: "POST",
-    url: "/auth/signup",
-    payload: { orgName, email, password: "Abc12345", displayName: email.split("@")[0] },
-  });
-  assert.equal(response.statusCode, 200, response.body);
-  return response.json<Session>();
+  return signupOwner(app, { orgName, email, displayName: email.split("@")[0] });
 }
 
 async function createInvite(
@@ -34,6 +30,21 @@ async function createInvite(
   assert.equal(response.statusCode, 201, response.body);
   return response.json<{ token: string }>().token;
 }
+
+/** Failure mode: a suspended or deleted organisation's invite link still previewed its name and workspaces. */
+void test("an invite link of a suspended or deleted organisation no longer previews", async () => {
+  const app = await buildIntegrationServer();
+  const host = await signup(app, "lookup-host@example.com", "Lookup Host");
+  const token = await createInvite(app, host.accessToken, { orgRole: "member" });
+  const lookup = () => app.inject({ method: "GET", url: `/invites/lookup?token=${encodeURIComponent(token)}` });
+  assert.equal((await lookup()).statusCode, 200);
+
+  await db.update(clients).set({ suspendedAt: new Date() }).where(eq(clients.id, host.user.clientId));
+  assert.equal((await lookup()).statusCode, 404, "suspended");
+
+  await db.update(clients).set({ suspendedAt: null, deletedAt: new Date() }).where(eq(clients.id, host.user.clientId));
+  assert.equal((await lookup()).statusCode, 404, "deleted");
+});
 
 void test("an existing owner accepts an organisation invite and can create another independently owned organisation", async () => {
   const app = await buildIntegrationServer();
@@ -245,14 +256,9 @@ void test("an invite-driven signup into an organisation that requires MFA gets a
 
 void test("an existing account without MFA that accepts an invite from an organisation requiring MFA must enroll before it receives that organisation's session", async () => {
   const app = await buildIntegrationServer();
-  const existingSignup = await app.inject({
-    method: "POST",
-    url: "/auth/signup",
-    payload: { orgName: "Personal Org", email: "existing-no-mfa@example.com", password: "Abc12345", displayName: "Existing" },
-  });
-  assert.equal(existingSignup.statusCode, 200, existingSignup.body);
-  const existing = existingSignup.json<Session>();
-  const existingRefreshCookie = existingSignup.cookies.find((cookie) => cookie.name === "kanera_rt")!.value;
+  const existing = await signupOwner(app, { orgName: "Personal Org", email: "existing-no-mfa@example.com", displayName: "Existing" });
+  const existingRefreshCookie = existing.refreshCookie;
+  assert.ok(existingRefreshCookie);
   const { host, boardId } = await mfaHostWithBoard(app, "secure-host-2@example.com");
   const token = await createInvite(app, host.accessToken, { orgRole: "admin" });
 
@@ -349,4 +355,89 @@ void test("a member invited as workspace admin can open the workspace's existing
   });
   assert.equal(created.statusCode, 200, created.body);
   await assertBoardOpens(created.json<Session>());
+});
+
+void test("accepting an org invite converts a paid guest without double-counting or changing board permissions", async () => {
+  const app = await buildIntegrationServer();
+  const host = await signup(app, "conversion-host@example.com", "Conversion Host");
+  const guest = await signup(app, "conversion-guest@example.com", "Guest Personal");
+  const invite = await app.inject({
+    method: "POST",
+    url: "/clients/me/invites",
+    headers: { authorization: `Bearer ${host.accessToken}` },
+    payload: { orgRole: "member", workspaces: [] },
+  });
+  assert.equal(invite.statusCode, 201, invite.body);
+  const token = invite.json<{ token: string }>().token;
+
+  const [workspace] = await db.insert(workspaces).values({ clientId: host.user.clientId, name: "Host workspace" }).returning();
+  const [board] = await db.insert(boards).values({ workspaceId: workspace!.id, name: "Guest board", position: "1000.0000000000" }).returning();
+  await db.insert(boardMembers).values({
+    boardId: board!.id,
+    userId: guest.user.id,
+    role: "observer",
+    assignedItemsOnly: true,
+  });
+  await db.insert(clientGuestSeats).values({ clientId: host.user.clientId, userId: guest.user.id, createdById: host.user.id });
+  await db.update(clients).set({ plan: "paid", billingStatus: "active", seatLimit: 2 }).where(eq(clients.id, host.user.clientId));
+
+  const beforeSeats = await countActiveSeats(host.user.clientId);
+  const previousMode = env.KANERA_DEPLOYMENT_MODE;
+  env.KANERA_DEPLOYMENT_MODE = "hosted";
+  try {
+    const accepted = await app.inject({
+      method: "POST",
+      url: "/invites/accept",
+      headers: { authorization: `Bearer ${guest.accessToken}` },
+      payload: { token },
+    });
+    assert.equal(accepted.statusCode, 200, accepted.body);
+  } finally {
+    env.KANERA_DEPLOYMENT_MODE = previousMode;
+  }
+
+  assert.equal(beforeSeats, 2);
+  assert.equal(await countActiveSeats(host.user.clientId), beforeSeats);
+  assert.equal(await db.$count(clientGuestSeats, and(
+    eq(clientGuestSeats.clientId, host.user.clientId),
+    eq(clientGuestSeats.userId, guest.user.id),
+  )), 0);
+  assert.equal(await db.$count(clientMembers, and(
+    eq(clientMembers.clientId, host.user.clientId),
+    eq(clientMembers.userId, guest.user.id),
+    isNull(clientMembers.suspendedAt),
+    isNull(clientMembers.removedAt),
+  )), 1);
+  const [preserved] = await db.select({ role: boardMembers.role, assignedItemsOnly: boardMembers.assignedItemsOnly })
+    .from(boardMembers).where(and(eq(boardMembers.boardId, board!.id), eq(boardMembers.userId, guest.user.id))).limit(1);
+  assert.deepEqual(preserved, { role: "observer", assignedItemsOnly: true });
+  const [classificationEvent] = await db.select({ payload: eventOutbox.payload }).from(eventOutbox).where(and(
+    eq(eventOutbox.boardId, board!.id),
+    eq(eventOutbox.eventType, "board:member:updated"),
+  )).limit(1);
+  assert.equal((classificationEvent?.payload as { user?: { isOrganisationMember?: boolean } } | undefined)?.user?.isOrganisationMember, true);
+});
+
+void test("unauthenticated invite lookup routes share a per-IP rate limit", async () => {
+  const app = await buildIntegrationServer();
+  const remoteAddress = "198.51.100.80";
+
+  for (let attempt = 1; attempt <= 30; attempt += 1) {
+    const response = await app.inject({
+      method: "GET",
+      url: attempt % 2 === 0 ? "/invites/lookup?token=missing" : "/board-invitations/lookup?token=missing",
+      remoteAddress,
+    });
+    assert.equal(response.statusCode, 404);
+  }
+
+  const limited = await app.inject({
+    method: "GET",
+    url: "/invites/lookup?token=missing",
+    remoteAddress,
+  });
+
+  assert.equal(limited.statusCode, 429);
+  assert.equal(limited.json<{ code: string }>().code, "RATE_LIMITED");
+  assert.ok(Number(limited.headers["retry-after"]) > 0);
 });

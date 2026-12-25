@@ -265,10 +265,20 @@
   }
 }
 
+// Short of room: the title keeps what the subtitle would take from it.
+:host(.is-crowded) .ph-subtitle {
+  display: none;
+}
+
 // ─── variant="chrome" ─────────────────────────────────────────────────────────
 
 :host(.is-chrome) {
   --ph-gutter: 16px;
+
+  // The phone gutter every card view uses, so title, view switch, search and content share one edge.
+  @media (max-width: 640px) {
+    --ph-gutter: 10px;
+  }
 
   .ph-bar {
     min-height: 56px;
@@ -371,8 +381,8 @@
 
   // Level with the display title's first line rather than the top of a two-line block.
   .ph-nav {
-    align-self: flex-start;
-    margin-top: -6px;
+    align-self: var(--ph-page-nav-align, flex-start);
+    margin-top: var(--ph-page-nav-margin-top, -6px);
   }
 
   .ph-bar {

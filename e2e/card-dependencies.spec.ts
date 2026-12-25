@@ -1,40 +1,29 @@
-import type { APIRequestContext, Page } from "@playwright/test";
-import { expect, test } from "./support/scenario";
-import { boardIdOf, cardTile, completeCard, expectCardTileMounted, openBoard, openCard } from "./support/ui";
+import { createCardApi, type CreatedCard } from "./support/helpers";
+import { expect, test } from "./support/fixtures";
+import { cardTile, completeCard, expectCardTileMounted, openBoard, openCard } from "./support/ui";
 
 // Card dependencies across boards of one workspace. The blocker lives on E2E secondary board and the
-// blocked card on E2E primary board, so the viewer's badge can only change through the
+// blocked card on the primary board, so the viewer's badge can only change through the
 // dependents fanout (`card:updated` with `blockedByCount` on the *dependent's* board), never
 // through an event the blocker's own board room carries. Nothing here reloads.
 
-type CreatedCard = { id: string; key: string; title: string };
-
-async function createCardOnBoard(page: Page, api: APIRequestContext, boardName: string, title: string): Promise<CreatedCard> {
-  const boardId = await boardIdOf(page, boardName);
-  const board = await api.get(`/api/boards/${boardId}?includeCards=false`);
-  const { lists } = (await board.json()) as { lists: { id: string; name: string }[] };
-  const backlog = lists.find((list) => list.name === "Backlog") ?? lists[0]!;
-  const created = await api.post(`/api/boards/${boardId}/lists/${backlog.id}/cards`, { data: { title, atTop: true } });
-  expect(created.ok(), await created.text()).toBe(true);
-  return (await created.json()) as CreatedCard;
-}
-
-test("a dependency added in card detail blocks a card on another board until its blocker completes, live", async ({ page, signIn, pageAs, apiAs, uniqueName }) => {
+test("a dependency added in card detail blocks a card on another board until its blocker completes, live", async ({ testWorkspace, page, signIn, pageAs, apiAs, uniqueName }) => {
+  const backlogId = testWorkspace.lists.get("Backlog")!;
+  const secondaryBoardId = await testWorkspace.addBoard("E2E secondary board");
   await signIn(page, "amelia");
-  await openBoard(page, "E2E primary board");
+  await openBoard(page, testWorkspace.boardName);
   const api = await apiAs("amelia");
-  const blocked = await createCardOnBoard(page, api, "E2E primary board", uniqueName("E2E blocked launch"));
-  const boardMeta = await (await api.get(`/api/boards/${await boardIdOf(page, "E2E primary board")}?includeCards=false`)).json() as { board: { workspaceId: string } };
-  const keyResponse = await api.post(`/api/workspaces/${boardMeta.board.workspaceId}/api-keys`, { data: { name: uniqueName("Deps key"), scope: "write" } });
+  const blocked = await createCardApi(api, testWorkspace.boardId, backlogId, uniqueName("E2E blocked launch"), { atTop: true });
+  const keyResponse = await api.post(`/api/workspaces/${testWorkspace.id}/api-keys`, { data: { name: uniqueName("Deps key"), scope: "write" } });
   expect(keyResponse.status(), await keyResponse.text()).toBe(201);
   const key = await keyResponse.json() as { id: string; secret: string };
-  const blocker = await createCardOnBoard(page, api, "E2E secondary board", uniqueName("E2E blocking migration"));
+  const blocker = await createCardApi(api, secondaryBoardId, backlogId, uniqueName("E2E blocking migration"), { atTop: true });
   let label: { id: string } | null = null;
 
   try {
     // A second member watches the blocked card's board and has been told nothing.
     const viewer = await pageAs("marcus");
-    await openBoard(viewer, "E2E primary board");
+    await openBoard(viewer, testWorkspace.boardName);
     await expectCardTileMounted(viewer, blocked.title);
     const viewerTile = cardTile(viewer, blocked.title);
     await expect(viewerTile.locator(".card-blocked")).toHaveCount(0);
@@ -80,10 +69,19 @@ test("a dependency added in card detail blocks a card on another board until its
     await viewer.keyboard.press("Escape");
     // The blocked card's own detail now says it has no active blockers.
     await page.keyboard.press("Escape");
-    await openBoard(page, "E2E primary board");
+    await openBoard(page, testWorkspace.boardName);
     const doneDetail = await openCard(page, blocked.title);
     await expect(doneDetail.getByRole("button", { name: /No active blockers/ })).toBeVisible();
     await expect(doneDetail.locator("k-card-relations .cr-row.is-closed")).toContainText("Completed");
+    // History marks both moments with an outcome badge and names the blocker in a toned key chip.
+    const blockedRow = doneDetail.locator(".activity-item").filter({ hasText: "marked this card as blocked by" });
+    await expect(blockedRow.locator(".activity-glyph.is-danger .ti-lock")).toBeVisible();
+    await expect(blockedRow.locator(".activity-card-ref.is-danger")).toHaveText(blocker.key);
+    const clearedRow = doneDetail.locator(".activity-item").filter({ hasText: "cleared the last blocker on this card" });
+    await expect(clearedRow.locator(".activity-glyph.is-success .ti-lock-open")).toBeVisible();
+    await expect(clearedRow.locator(".activity-card-ref.is-success")).toHaveText(blocker.key);
+    await clearedRow.scrollIntoViewIfNeeded();
+    await page.screenshot({ path: test.info().outputPath("activity-blocker-badges-desktop.png") });
     await page.keyboard.press("Escape");
 
     // Reopening it blocks again: the fanout runs in both directions.
@@ -100,7 +98,7 @@ test("a dependency added in card detail blocks a card on another board until its
     // Label names are capped at 25 characters, so both names stay short.
     const labelName = uniqueName("Dep");
     const renamedLabel = uniqueName("Renamed");
-    const labelResponse = await api.post(`/api/workspaces/${boardMeta.board.workspaceId}/card-labels`, { data: { name: labelName } });
+    const labelResponse = await api.post(`/api/workspaces/${testWorkspace.id}/card-labels`, { data: { name: labelName } });
     expect(labelResponse.ok(), await labelResponse.text()).toBe(true);
     label = await labelResponse.json() as { id: string };
     expect((await api.put(`/api/cards/${blocker.id}/labels`, { data: { labelIds: [label.id] } })).ok()).toBe(true);
@@ -113,7 +111,7 @@ test("a dependency added in card detail blocks a card on another board until its
     await viewer.keyboard.press("Escape");
     await expect(viewerTile.locator(".card-blocked")).toHaveCount(0);
   } finally {
-    await api.delete(`/api/workspaces/${boardMeta.board.workspaceId}/api-keys/${key.id}`);
+    await api.delete(`/api/workspaces/${testWorkspace.id}/api-keys/${key.id}`);
     if (label) await api.delete(`/api/card-labels/${label.id}`);
     for (const card of [blocked, blocker]) {
       expect((await api.patch(`/api/cards/${card.id}/archive`, { data: { archived: true } })).ok()).toBe(true);
@@ -121,16 +119,16 @@ test("a dependency added in card detail blocks a card on another board until its
   }
 });
 
-test("the board and table right-click menus set dependencies, and the blocked card's watcher is told live", async ({ page, signIn, pageAs, apiAs, uniqueName }) => {
+test("the board and table right-click menus set dependencies, and the blocked card's watcher is told live", async ({ testWorkspace, page, signIn, pageAs, apiAs, uniqueName }) => {
+  const backlogId = testWorkspace.lists.get("Backlog")!;
   await signIn(page, "amelia");
-  await openBoard(page, "E2E primary board");
+  await openBoard(page, testWorkspace.boardName);
   const api = await apiAs("amelia");
-  const blocked = await createCardOnBoard(page, api, "E2E primary board", uniqueName("E2E menu blocked"));
-  const blocker = await createCardOnBoard(page, api, "E2E primary board", uniqueName("E2E menu blocker"));
-  const related = await createCardOnBoard(page, api, "E2E primary board", uniqueName("E2E menu related"));
+  const blocked = await createCardApi(api, testWorkspace.boardId, backlogId, uniqueName("E2E menu blocked"), { atTop: true });
+  const blocker = await createCardApi(api, testWorkspace.boardId, backlogId, uniqueName("E2E menu blocker"), { atTop: true });
+  const related = await createCardApi(api, testWorkspace.boardId, backlogId, uniqueName("E2E menu related"), { atTop: true });
   // A label on the blocker, so its dependency row shows what kind of work it is.
-  const { board } = (await (await api.get(`/api/boards/${await boardIdOf(page, "E2E primary board")}?includeCards=false`)).json()) as { board: { workspaceId: string } };
-  const labelCreated = await api.post(`/api/workspaces/${board.workspaceId}/card-labels`, { data: { name: uniqueName("E2E dep label"), color: "purple" } });
+  const labelCreated = await api.post(`/api/workspaces/${testWorkspace.id}/card-labels`, { data: { name: uniqueName("E2E dep label"), color: "purple" } });
   expect(labelCreated.ok(), await labelCreated.text()).toBe(true);
   const label = (await labelCreated.json()) as { id: string; name: string };
   expect((await api.put(`/api/cards/${blocker.id}/labels`, { data: { labelIds: [label.id] } })).ok()).toBe(true);
@@ -140,7 +138,7 @@ test("the board and table right-click menus set dependencies, and the blocked ca
     const marcusApi = await apiAs("marcus");
     expect((await marcusApi.put(`/api/cards/${blocked.id}/watch`, { data: { watching: true } })).ok()).toBe(true);
     const watcher = await pageAs("marcus");
-    await openBoard(watcher, "E2E primary board");
+    await openBoard(watcher, testWorkspace.boardName);
     await watcher.getByRole("button", { name: /^Notifications/ }).click();
 
     // Board tile: right-click → Dependencies… → Blocked by → pick the blocker.
@@ -201,13 +199,15 @@ test("the board and table right-click menus set dependencies, and the blocked ca
   }
 });
 
-test("completing a card's last blocker hands it to its assignee live: inbox entry and card activity", async ({ page, signIn, pageAs, apiAs, uniqueName }) => {
+test("completing a card's last blocker hands it to its assignee live: inbox entry and card activity", async ({ testWorkspace, page, signIn, pageAs, apiAs, uniqueName }) => {
+  const backlogId = testWorkspace.lists.get("Backlog")!;
+  const secondaryBoardId = await testWorkspace.addBoard("E2E secondary board");
   await signIn(page, "amelia");
-  await openBoard(page, "E2E primary board");
+  await openBoard(page, testWorkspace.boardName);
   const api = await apiAs("amelia");
-  const waiting = await createCardOnBoard(page, api, "E2E primary board", uniqueName("E2E handoff waiting"));
-  const first = await createCardOnBoard(page, api, "E2E primary board", uniqueName("E2E handoff first"));
-  const last = await createCardOnBoard(page, api, "E2E secondary board", uniqueName("E2E handoff last"));
+  const waiting = await createCardApi(api, testWorkspace.boardId, backlogId, uniqueName("E2E handoff waiting"), { atTop: true });
+  const first = await createCardApi(api, testWorkspace.boardId, backlogId, uniqueName("E2E handoff first"), { atTop: true });
+  const last = await createCardApi(api, secondaryBoardId, backlogId, uniqueName("E2E handoff last"), { atTop: true });
 
   try {
     const marcusApi = await apiAs("marcus");
@@ -220,7 +220,7 @@ test("completing a card's last blocker hands it to its assignee live: inbox entr
 
     // Marcus, the assignee, has his inbox open on another board.
     const assignee = await pageAs("marcus");
-    await openBoard(assignee, "E2E primary board");
+    await openBoard(assignee, testWorkspace.boardName);
     await assignee.getByRole("button", { name: /^Notifications/ }).click();
     const handoff = assignee.locator(".notif-item").filter({ hasText: "cleared the last blocker on this card" }).filter({ hasText: waiting.title });
 
@@ -251,14 +251,14 @@ test("completing a card's last blocker hands it to its assignee live: inbox entr
 });
 
 
-test("blocked completion is optional and removing the final blocker runs the handoff with history on both cards", async ({ page, signIn, apiAs, uniqueName }) => {
+test("blocked completion is optional and removing the final blocker runs the handoff with history on both cards", async ({ testWorkspace, page, signIn, apiAs, uniqueName }) => {
+  const backlogId = testWorkspace.lists.get("Backlog")!;
   await signIn(page, "amelia");
-  await openBoard(page, "E2E primary board");
+  await openBoard(page, testWorkspace.boardName);
   const api = await apiAs("amelia");
-  const blocked = await createCardOnBoard(page, api, "E2E primary board", uniqueName("Warning waiting"));
-  const blocker = await createCardOnBoard(page, api, "E2E primary board", uniqueName("Warning blocker"));
-  const meta = await (await api.get(`/api/boards/${await boardIdOf(page, "E2E primary board")}?includeCards=false`)).json() as { board: { workspaceId: string } };
-  const workspaceId = meta.board.workspaceId;
+  const blocked = await createCardApi(api, testWorkspace.boardId, backlogId, uniqueName("Warning waiting"), { atTop: true });
+  const blocker = await createCardApi(api, testWorkspace.boardId, backlogId, uniqueName("Warning blocker"), { atTop: true });
+  const workspaceId = testWorkspace.id;
   const relationResponse = await api.post(`/api/cards/${blocked.id}/relations`, { data: { targetCardId: blocker.id, direction: "blocked_by" } });
   expect(relationResponse.status()).toBe(201);
   const relation = await relationResponse.json() as { id: string };
@@ -300,16 +300,17 @@ test("blocked completion is optional and removing the final blocker runs the han
   }
 });
 
-test("dependency search excludes existing links before limiting results and refreshes when the direction changes", async ({ page, signIn, apiAs, uniqueName }) => {
+test("dependency search excludes existing links before limiting results and refreshes when the direction changes", async ({ testWorkspace, page, signIn, apiAs, uniqueName }) => {
+  const backlogId = testWorkspace.lists.get("Backlog")!;
   await signIn(page, "amelia");
-  await openBoard(page, "E2E primary board");
+  await openBoard(page, testWorkspace.boardName);
   const api = await apiAs("amelia");
-  const blocked = await createCardOnBoard(page, api, "E2E primary board", uniqueName("Search owner"));
+  const blocked = await createCardApi(api, testWorkspace.boardId, backlogId, uniqueName("Search owner"), { atTop: true });
   const query = uniqueName("Dependency candidate");
   const candidates: CreatedCard[] = [];
   try {
     for (let i = 0; i < 12; i++) {
-      const card = await createCardOnBoard(page, api, "E2E primary board", `${query} ${query} ${i}`);
+      const card = await createCardApi(api, testWorkspace.boardId, backlogId, `${query} ${query} ${i}`, { atTop: true });
       candidates.push(card);
       expect((await api.post(`/api/cards/${blocked.id}/relations`, { data: { targetCardId: card.id, direction: "blocked_by" } })).ok()).toBe(true);
     }
@@ -330,7 +331,7 @@ test("dependency search excludes existing links before limiting results and refr
       expect(created.ok(), await created.text()).toBe(true);
       candidates.push(await created.json() as CreatedCard);
     }
-    const eligible = await createCardOnBoard(page, api, "E2E primary board", `${query} eligible`);
+    const eligible = await createCardApi(api, testWorkspace.boardId, backlogId, `${query} eligible`, { atTop: true });
     candidates.push(eligible);
     await expectCardTileMounted(page, blocked.title);
     const detail = await openCard(page, blocked.title);
@@ -352,15 +353,17 @@ test("dependency search excludes existing links before limiting results and refr
 
 // Global Work filters on the server (`blockedOnly`), unlike the board's local quick filter, so the
 // chip and the filter must agree on the same definition: open blockers only, hidden ones included.
-test("the Blocked quick filter in Global Work keeps only cards waiting on an open blocker", async ({ page, signIn, apiAs, uniqueName }) => {
+test("the Blocked quick filter in Global Work keeps only cards waiting on an open blocker", async ({ testWorkspace, page, signIn, apiAs, uniqueName }) => {
+  const backlogId = testWorkspace.lists.get("Backlog")!;
+  const secondaryBoardId = await testWorkspace.addBoard("E2E secondary board");
   await signIn(page, "amelia");
-  await openBoard(page, "E2E primary board");
+  await openBoard(page, testWorkspace.boardName);
   const api = await apiAs("amelia");
   const me = (await (await api.get("/api/me")).json()) as { id?: string; user?: { id: string } };
   const ameliaId = me.user?.id ?? me.id!;
-  const waiting = await createCardOnBoard(page, api, "E2E primary board", uniqueName("E2E waiting on migration"));
-  const free = await createCardOnBoard(page, api, "E2E primary board", uniqueName("E2E free to start"));
-  const blocker = await createCardOnBoard(page, api, "E2E secondary board", uniqueName("E2E global blocker"));
+  const waiting = await createCardApi(api, testWorkspace.boardId, backlogId, uniqueName("E2E waiting on migration"), { atTop: true });
+  const free = await createCardApi(api, testWorkspace.boardId, backlogId, uniqueName("E2E free to start"), { atTop: true });
+  const blocker = await createCardApi(api, secondaryBoardId, backlogId, uniqueName("E2E global blocker"), { atTop: true });
   for (const card of [waiting, free]) {
     expect((await api.put(`/api/cards/${card.id}/assignees`, { data: { userIds: [ameliaId] } })).ok()).toBe(true);
   }

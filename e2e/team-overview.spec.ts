@@ -1,7 +1,8 @@
+import { createCardApi } from "./support/helpers";
 import type { APIRequestContext, Locator, Page } from "@playwright/test";
 import { users } from "./support/env";
-import { expect, test } from "./support/scenario";
-import { boardHref } from "./support/ui";
+import { expect, test } from "./support/fixtures";
+import { openBoard } from "./support/ui";
 
 // Team Cards → Team overview: a manager (Amelia, owner) reads what a teammate (Marcus) is working
 // on and what is next for him, in one lane per person: in progress, his queue, his other assigned
@@ -21,13 +22,6 @@ test.afterEach(async ({ apiAs }) => {
 
 type BoardLists = { boardId: string; lists: Map<string, string> };
 
-async function scenarioBoard(page: Page, api: APIRequestContext): Promise<BoardLists> {
-  const boardId = (await boardHref(page, "E2E primary board")).split("/")[2]!;
-  const response = await api.get(`/api/boards/${boardId}?includeCards=false`);
-  const { lists } = (await response.json()) as { lists: { id: string; name: string }[] };
-  return { boardId, lists: new Map(lists.map((list) => [list.name, list.id])) };
-}
-
 async function userId(api: APIRequestContext): Promise<string> {
   const me = await api.get("/api/me");
   expect(me.ok(), await me.text()).toBe(true);
@@ -36,9 +30,7 @@ async function userId(api: APIRequestContext): Promise<string> {
 }
 
 async function createCard(api: APIRequestContext, board: BoardLists, title: string, assigneeIds: string[]): Promise<string> {
-  const created = await api.post(`/api/boards/${board.boardId}/lists/${board.lists.get("Backlog")}/cards`, { data: { title, assigneeIds } });
-  expect(created.ok(), await created.text()).toBe(true);
-  const { id } = await created.json() as { id: string };
+  const { id } = await createCardApi(api, board.boardId, board.lists.get("Backlog")!, title, { assigneeIds });
   createdCardIds.push(id);
   return id;
 }
@@ -47,6 +39,12 @@ async function moveToList(api: APIRequestContext, cardId: string, listId: string
   // `afterCardId: null` is the head of the destination list.
   const moved = await api.post(`/api/cards/${cardId}/move`, { data: { listId, afterCardId: null } });
   expect(moved.ok(), await moved.text()).toBe(true);
+}
+
+async function disableAutoQueue(api: APIRequestContext, workspaceId: string): Promise<void> {
+  // These scenarios use due dates for display and sorting while exercising manual queue edits.
+  const updated = await api.patch(`/api/workspaces/${workspaceId}`, { data: { autoQueueEnabled: false } });
+  expect(updated.ok(), await updated.text()).toBe(true);
 }
 
 function personPanel(page: Page, name: string): Locator {
@@ -84,11 +82,16 @@ function row(scope: Locator, title: string): Locator {
   return scope.locator("button.row").filter({ has: scope.page().locator(".row-title", { hasText: title }) });
 }
 
-test("Team overview shows each teammate's in-progress work, queue, agenda with own activity, and completions, live", async ({ page, signIn, apiAs, uniqueName }) => {
+test.use({ workspaceOptions: {
+  lists: [{ name: "Backlog" }, { name: "Wishlist" }, { name: "In Progress", inProgress: true }, { name: "Ready for QA" }, { name: "Done" }],
+} });
+
+test("Team overview shows each teammate's in-progress work, queue, agenda with own activity, and completions, live", async ({ testWorkspace, page, signIn, apiAs, uniqueName }) => {
   const amelia = await apiAs("amelia");
   const marcus = await apiAs("marcus");
+  await disableAutoQueue(amelia, testWorkspace.id);
   await signIn(page, "amelia");
-  const board = await scenarioBoard(page, amelia);
+  const board = testWorkspace;
   const marcusId = await userId(marcus);
   // The scenario marks only "In Progress" as active work; "Ready for QA" is not.
   const inProgress = board.lists.get("In Progress")!;
@@ -230,11 +233,12 @@ test("Team overview shows each teammate's in-progress work, queue, agenda with o
   await expect(page.locator("button.k-toolbar-trigger.is-set").filter({ hasText: "Marcus Cole" })).toBeVisible();
 });
 
-test("Team overview docks the selected teammate's Up next with no close, curated from his Assigned cards, live for them", async ({ page, signIn, apiAs, pageAs, uniqueName }) => {
+test("Team overview docks the selected teammate's Up next with no close, curated from his Assigned cards, live for them", async ({ testWorkspace, page, signIn, apiAs, pageAs, uniqueName }) => {
   const amelia = await apiAs("amelia");
   const marcus = await apiAs("marcus");
+  await disableAutoQueue(amelia, testWorkspace.id);
   await signIn(page, "amelia");
-  const board = await scenarioBoard(page, amelia);
+  const board = testWorkspace;
   const marcusId = await userId(marcus);
 
   const head = uniqueName("E2E dock head");
@@ -402,11 +406,11 @@ test("Team overview hides hosts of boards the viewer visits as a guest", async (
   await expect(strip.locator(".strip-chip", { hasText: "Marcus" })).toBeVisible();
 });
 
-test("My overview shows only the viewer's panel, live, and docks their own Up next", async ({ page, signIn, apiAs, uniqueName }) => {
+test("My overview shows only the viewer's panel, live, and docks their own Up next", async ({ testWorkspace, page, signIn, apiAs, uniqueName }) => {
   const amelia = await apiAs("amelia");
   const marcus = await apiAs("marcus");
   await signIn(page, "marcus");
-  const board = await scenarioBoard(page, marcus);
+  const board = testWorkspace;
   const marcusId = await userId(marcus);
   const ameliaId = await userId(amelia);
   const inProgress = board.lists.get("In Progress")!;
@@ -481,7 +485,7 @@ test("Overview credits an automation's completion to the card's assignees, live"
   const amelia = await apiAs("amelia");
   const marcus = await apiAs("marcus");
   await signIn(page, "amelia");
-  const board = await scenarioBoard(page, amelia);
+  const board = testWorkspace;
   const marcusId = await userId(marcus);
   const done = board.lists.get("Done")!;
   // The common setup: entering Done completes the card. The automation, not a person, records the
@@ -516,7 +520,32 @@ test("Overview credits an automation's completion to the card's assignees, live"
   await stat(marcusPanel, "Done 7d").click();
   await expect(row(marcusPanel.locator(".section.drill-down"), shipped)).toBeVisible();
   expect(await completedTotal()).toBe(completedBefore + 1);
+  // Marcus's own Home progress and profile "Done" tile count the same window the same way, the
+  // automated completion included. Polled together: other specs can complete Marcus's cards meanwhile.
+  await expect(async () => {
+    const home = await (await marcus.get("/api/home/today?timeZone=UTC")).json() as { trend: { days: number; byDay: { completedCards: number }[] } };
+    const profile = await (await marcus.get(`/api/users/${marcusId}/profile?timeZone=UTC`)).json() as { stats: { completedCards: number; completedDays: number } };
+    expect(profile.stats.completedDays).toBe(home.trend.days);
+    expect(profile.stats.completedCards).toBe(home.trend.byDay.reduce((sum, day) => sum + day.completedCards, 0));
+    expect(profile.stats.completedCards).toBeGreaterThan(0);
+  }).toPass();
   await page.screenshot({ path: test.info().outputPath("team-overview-automated-done.png"), fullPage: true });
+
+  // The board's Work done, filtered to Marcus, credits him the same completion: in the strip (server)
+  // and in the rows (client), which must not drop it for having no person behind it.
+  await openBoard(page, board.boardName);
+  await page.getByRole("button", { name: "Work done", exact: true }).click();
+  const history = page.locator("k-work-done-view");
+  await expect(history.locator(".wd-card-title", { hasText: shipped })).not.toHaveCount(0);
+  await page.getByRole("button", { name: "Filter", exact: true }).click();
+  await page.locator("button.fb-row", { hasText: "Members" }).click();
+  await page.locator("button.fb-row", { hasText: "Marcus Cole" }).click();
+  await page.keyboard.press("Escape");
+  const completedRow = history.locator("li.wd-row").filter({ has: page.locator(".wd-card-title", { hasText: shipped }) }).filter({ hasText: "Completed" });
+  await expect(completedRow).toBeVisible();
+  // Amelia's move is hers, not Marcus's, so it drops out under his filter.
+  await expect(history.locator("li.wd-row").filter({ has: page.locator(".wd-card-title", { hasText: shipped }) })).toHaveCount(1);
+  await page.screenshot({ path: test.info().outputPath("board-work-done-automated-done.png"), fullPage: true });
 
   // Team overview leaves the viewer out, so Amelia's side shows in her own My overview: moving the
   // card into Done did not credit the completion to her.
@@ -526,8 +555,7 @@ test("Overview credits an automation's completion to the card's assignees, live"
   await expect(stat(personPanel(page, "Amelia Hart"), "Done 7d")).toHaveText(/^\s*None done in the last 7 days$/);
 
   // The My lens reads the same feed through the viewer's own filter.
-  const marcusPage = await pageAs("marcus");
-  await marcusPage.goto("/my-cards");
+  const marcusPage = await pageAs("marcus", { destination: "/my-cards" });
   await marcusPage.getByRole("button", { name: "My overview", exact: true }).click();
   await marcusPage.getByRole("searchbox", { name: "Search cards" }).fill(suffix);
   const marcusOwn = personPanel(marcusPage, "Marcus Cole");
@@ -535,11 +563,11 @@ test("Overview credits an automation's completion to the card's assignees, live"
   await expect(row(marcusOwn.locator(".section.drill-down"), shipped)).toBeVisible();
 });
 
-test("Team overview curates a teammate's Up next in place, adding, reordering and removing, without focusing them", async ({ page, signIn, apiAs, pageAs, uniqueName }, testInfo) => {
+test("Team overview curates a teammate's Up next in place, adding, reordering and removing, without focusing them", async ({ testWorkspace, page, signIn, apiAs, pageAs, uniqueName }, testInfo) => {
   const amelia = await apiAs("amelia");
   const marcus = await apiAs("marcus");
   await signIn(page, "amelia");
-  const board = await scenarioBoard(page, amelia);
+  const board = testWorkspace;
   const marcusId = await userId(marcus);
   const queuedTitle = uniqueName("E2E inline queued");
   const assignedTitle = uniqueName("E2E inline assigned");
@@ -628,11 +656,11 @@ test("Team overview curates a teammate's Up next in place, adding, reordering an
 });
 
 for (const lens of ["my", "team"] as const) {
-  test(`${lens} overview drags assigned and in-progress cards into Up next`, async ({ page, signIn, apiAs, pageAs, uniqueName }, testInfo) => {
+  test(`${lens} overview drags assigned and in-progress cards into Up next`, async ({ testWorkspace, page, signIn, apiAs, pageAs, uniqueName }, testInfo) => {
     const amelia = await apiAs("amelia");
     const marcus = await apiAs("marcus");
     await signIn(page, lens === "my" ? "marcus" : "amelia");
-    const board = await scenarioBoard(page, amelia);
+    const board = testWorkspace;
     const marcusId = await userId(marcus);
     const assigned = uniqueName("E2E drag assigned");
     const started = uniqueName("E2E drag started");

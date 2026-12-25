@@ -76,8 +76,8 @@ function internals() {
 
 // Resources and prompts are exercised through a real client so the test pins the wire contract
 // rather than SDK-private registration fields.
-async function connectedClient() {
-  const server = createKaneraMcpServer({ apiKey: "kanera_live_test", publicApiUrl: "https://api.example.test", logToolCalls: false });
+async function connectedClient(toolNames?: "underscore") {
+  const server = createKaneraMcpServer({ apiKey: "kanera_live_test", publicApiUrl: "https://api.example.test", logToolCalls: false, ...(toolNames && { toolNames }) });
   const client = new Client({ name: "kanera-contract-test", version: "1.0.0" });
   const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
   await Promise.all([server.connect(serverTransport), client.connect(clientTransport)]);
@@ -117,9 +117,30 @@ void test("tool authentication failures expose reauthorization metadata without 
   }
 });
 
+void test("tool authentication failures on the underscore address point reauthorization at that address", async () => {
+  const originalFetch = globalThis.fetch;
+  const originalResource = env.MCP_SERVER_PUBLIC_URL;
+  env.MCP_SERVER_PUBLIC_URL = "https://mcp.kanera.test/mcp";
+  const { client, close } = await connectedClient("underscore");
+  try {
+    globalThis.fetch = async () => new Response(JSON.stringify({ error: { code: "UNAUTHENTICATED", message: "request rejected" } }), { status: 401 });
+    const result = await client.callTool({ name: "session_get", arguments: {} });
+    const challenges = result._meta?.["mcp/www_authenticate"] as string[];
+    assert.match(challenges[0]!, /resource_metadata="https:\/\/mcp\.kanera\.test\/\.well-known\/oauth-protected-resource\?tool_names=underscore"/u);
+    // A local server without a public URL still points the host at itself.
+    env.MCP_SERVER_PUBLIC_URL = undefined;
+    const local = await client.callTool({ name: "session_get", arguments: {} });
+    assert.match((local._meta?.["mcp/www_authenticate"] as string[])[0]!, new RegExp(`resource_metadata="http://localhost:${env.MCP_PORT}/\\.well-known/oauth-protected-resource\\?tool_names=underscore"`, "u"));
+  } finally {
+    globalThis.fetch = originalFetch;
+    env.MCP_SERVER_PUBLIC_URL = originalResource;
+    await close();
+  }
+});
+
 type ToolCase = { name: string; args: unknown; method: string; path: string; body?: unknown };
 
-const allToolCases: ToolCase[] = [
+const toolCases: ToolCase[] = [
   { name: "session.get", args: {}, method: "GET", path: "/api/v1/session" },
   { name: "workspaces.list", args: { limit: 10 }, method: "GET", path: "/api/v1/workspaces?limit=11&offset=0" },
   { name: "boards.list_accessible", args: {}, method: "GET", path: "/api/v1/boards?limit=26&offset=0" },
@@ -161,31 +182,24 @@ const allToolCases: ToolCase[] = [
     path: `/api/v1/automations/${O}`,
     body: { actions: [{ type: "set_due_date", config: { offsetDays: 3, slot: "morning" } }] },
   },
-  { name: "automations.set_enabled", args: { automationId: O, enabled: false }, method: "PATCH", path: `/api/v1/automations/${O}`, body: { enabled: false } },
+  // On/off is part of update, so turning a rule off needs no other change and turning one on can
+  // ship with its new actions in the same atomic write.
+  { name: "automations.update", args: { automationId: O, changes: { enabled: false } }, method: "PATCH", path: `/api/v1/automations/${O}`, body: { enabled: false } },
+  {
+    name: "automations.update",
+    args: { automationId: O, changes: { enabled: true, actions: [{ type: "set_completion", config: { completed: true } }] } },
+    method: "PATCH",
+    path: `/api/v1/automations/${O}`,
+    body: { enabled: true, actions: [{ type: "set_completion", config: { completed: true } }] },
+  },
   { name: "automations.delete", args: { automationId: O }, method: "DELETE", path: `/api/v1/automations/${O}` },
-  { name: "workspaces.list_boards", args: { workspaceId: W }, method: "GET", path: `/api/v1/workspaces/${W}/boards?limit=26&offset=0` },
+  { name: "boards.list_accessible", args: { workspaceId: W }, method: "GET", path: `/api/v1/workspaces/${W}/boards?standardOnly=true&limit=26&offset=0` },
   // Bootstrap: no template and no explicit configuration leaves the seed keys absent so the API
   // applies its own defaults; a template expands to the exact web-onboarding payload.
   { name: "workspaces.create", args: { name: "Delivery" }, method: "POST", path: "/api/v1/workspaces", body: { kind: "standard", name: "Delivery" } },
   // The agent's own cards replace template starter cards and land on a board named for the workspace.
   { name: "workspaces.create", args: { name: "Delivery", lists: [{ name: "Todo" }, { name: "Done" }], labels: [{ name: "Bug" }], cards: [{ title: "Ship it", listName: "todo", labelNames: ["bug"] }] }, method: "POST", path: "/api/v1/workspaces", body: { kind: "standard", name: "Delivery", initialBoard: { name: "Delivery" }, lists: [{ name: "Todo" }, { name: "Done" }], labels: [{ name: "Bug" }], cards: [{ title: "Ship it", listName: "todo", labelNames: ["bug"] }] } },
-  { name: "boards.create_standalone", args: { name: "Solo", templateId: "blank" }, method: "POST", path: "/api/v1/workspaces", body: { kind: "board", name: "Solo", icon: "layout-kanban", initialBoard: { name: "Solo", icon: "layout-kanban" }, lists: [], customFields: [], labels: [], checklistTemplates: [], cards: [], automations: [] } },
-  { name: "kanera_update_workspace", args: { workspaceId: W, name: "Delivery Ops", completedCardsActiveDays: 30 }, method: "PATCH", path: `/api/v1/workspaces/${W}`, body: { name: "Delivery Ops", completedCardsActiveDays: 30 } },
-  { name: "workspaces.create_board", args: { workspaceId: W, name: "Launch", groupId: null, description: "Launch plan" }, method: "POST", path: `/api/v1/workspaces/${W}/boards`, body: { name: "Launch", groupId: null, description: "Launch plan" } },
-  { name: "kanera_update_board", args: { boardId: B, name: "Launch 2", groupId: null, description: null }, method: "PATCH", path: `/api/v1/boards/${B}`, body: { name: "Launch 2", groupId: null, description: null } },
-  { name: "kanera_move_workspace_board", args: { boardId: B, afterBoardId: null }, method: "POST", path: `/api/v1/boards/${B}/move`, body: { afterBoardId: null } },
-  { name: "kanera_create_list", args: { workspaceId: W, name: "Ready" }, method: "POST", path: `/api/v1/workspaces/${W}/lists`, body: { name: "Ready" } },
-  { name: "kanera_update_list", args: { workspaceId: W, listId: L, name: "Ready next" }, method: "PATCH", path: `/api/v1/lists/${L}`, body: { name: "Ready next" } },
-  { name: "kanera_move_list", args: { workspaceId: W, listId: L, beforeListId: null }, method: "POST", path: `/api/v1/lists/${L}/move`, body: { beforeListId: null } },
-  { name: "kanera_create_custom_field", args: { workspaceId: W, name: "Priority", type: "select", allowMultiple: true, options: [{ label: "High" }] }, method: "POST", path: `/api/v1/workspaces/${W}/custom-fields`, body: { name: "Priority", type: "select", allowMultiple: true, options: [{ label: "High" }] } },
-  { name: "kanera_update_custom_field", args: { workspaceId: W, fieldId: F, name: "Urgency", showOnCard: true, allowMultiple: false }, method: "PATCH", path: `/api/v1/custom-fields/${F}`, body: { name: "Urgency", showOnCard: true, allowMultiple: false } },
-  { name: "kanera_move_custom_field", args: { workspaceId: W, fieldId: F, afterFieldId: null }, method: "POST", path: `/api/v1/custom-fields/${F}/move`, body: { afterFieldId: null } },
-  { name: "kanera_create_custom_field_option", args: { workspaceId: W, fieldId: F, label: "Medium" }, method: "POST", path: `/api/v1/custom-fields/${F}/options`, body: { label: "Medium" } },
-  { name: "kanera_update_custom_field_option", args: { workspaceId: W, optionId: O, label: "Normal" }, method: "PATCH", path: `/api/v1/options/${O}`, body: { label: "Normal" } },
-  { name: "kanera_move_custom_field_option", args: { workspaceId: W, optionId: O, beforeOptionId: null }, method: "POST", path: `/api/v1/options/${O}/move`, body: { beforeOptionId: null } },
-  { name: "kanera_create_label", args: { workspaceId: W, name: "Blocked", color: "red" }, method: "POST", path: `/api/v1/workspaces/${W}/card-labels`, body: { name: "Blocked", color: "red" } },
-  { name: "kanera_update_label", args: { workspaceId: W, labelId: O, name: "At risk" }, method: "PATCH", path: `/api/v1/card-labels/${O}`, body: { name: "At risk" } },
-  { name: "kanera_move_label", args: { workspaceId: W, labelId: O, afterLabelId: null }, method: "POST", path: `/api/v1/card-labels/${O}/move`, body: { afterLabelId: null } },
+  { name: "boards.create", args: { name: "Solo", templateId: "blank", seedStarterCards: false }, method: "POST", path: "/api/v1/workspaces", body: { kind: "board", name: "Solo", icon: "layout-kanban", initialBoard: { name: "Solo", icon: "layout-kanban" }, lists: [], customFields: [], labels: [], checklistTemplates: [], cards: [], automations: [] } },
   { name: "boards.get", args: { boardId: B }, method: "POST", path: `/api/v1/boards/${B}/open?includeCards=false` },
   { name: "cards.list", args: { boardId: B, listId: L, limit: 25 }, method: "POST", path: `/api/v1/boards/${B}/open?includeCompleted=true&archived=false&listId=${L}&cardLimit=25&cardOffset=0` },
   { name: "search.content", args: { query: "road map", limit: 10 }, method: "POST", path: "/api/v1/search/query", body: { query: "road map", limit: 10 } },
@@ -213,7 +227,7 @@ const allToolCases: ToolCase[] = [
   { name: "lists.set_card_completion", args: { boardId: B, listId: L, completed: true }, method: "POST", path: `/api/v1/boards/${B}/lists/${L}/cards/completion`, body: { completed: true } },
   { name: "lists.move_cards", args: { sourceListId: L, targetListId: F, boardId: B }, method: "POST", path: `/api/v1/lists/${L}/cards/move`, body: { targetListId: F, boardId: B } },
   { name: "lists.archive_cards", args: { listId: L, boardId: B }, method: "PATCH", path: `/api/v1/lists/${L}/cards/archive`, body: { boardId: B } },
-  { name: "lists.reorder", args: { boardId: B, listId: L, items: [{ type: "separator", id: O }, { type: "card", id: C }] }, method: "POST", path: `/api/v1/boards/${B}/lists/${L}/reorder`, body: { items: [{ type: "separator", id: O }, { type: "card", id: C }] } },
+  { name: "lists.reorder_items", args: { boardId: B, listId: L, items: [{ type: "separator", id: O }, { type: "card", id: C }] }, method: "POST", path: `/api/v1/boards/${B}/lists/${L}/reorder`, body: { items: [{ type: "separator", id: O }, { type: "card", id: C }] } },
   { name: "separators.create", args: { boardId: B, listId: L, title: "This week", color: "blue", anchor: { side: "before", item: { type: "card", id: C } } }, method: "POST", path: `/api/v1/boards/${B}/lists/${L}/separators`, body: { title: "This week", color: "blue", beforeItem: { type: "card", id: C } } },
   { name: "separators.update", args: { separatorId: O, changes: { title: "Next week", color: null } }, method: "PATCH", path: `/api/v1/separators/${O}`, body: { title: "Next week", color: null } },
   { name: "separators.move", args: { separatorId: O, listId: L, anchor: { side: "after", item: { type: "card", id: C } } }, method: "POST", path: `/api/v1/separators/${O}/move`, body: { listId: L, afterItem: { type: "card", id: C } } },
@@ -224,7 +238,6 @@ const allToolCases: ToolCase[] = [
   { name: "runs.update", args: { runId: O, status: "succeeded", summary: "Done" }, method: "PATCH", path: `/api/v1/agent-runs/${O}`, body: { status: "succeeded", summary: "Done" } },
   { name: "runs.list", args: { cardId: C, includeEnded: false, limit: 50 }, method: "GET", path: `/api/v1/cards/${C}/agent-runs?includeEnded=false&limit=50` },
   { name: "feedback.report", args: { kind: "error", summary: "Move failed", details: "400 on a valid list", tool: "cards.move" }, method: "POST", path: "/api/v1/feedback", body: { kind: "error", summary: "Move failed", details: "400 on a valid list", tool: "cards.move" } },
-  { name: "kanera_bulk_add_comments", args: { boardId: B, comments: [{ cardId: C, body: "Hello" }] }, method: "POST", path: `/api/v1/boards/${B}/comments/bulk/create`, body: { comments: [{ cardId: C, body: "Hello" }] } },
   { name: "activity.list", args: { boardId: B, limit: 25 }, method: "GET", path: `/api/v1/boards/${B}/activity?limit=25` },
   { name: "notes.list", args: { boardId: B, scope: "team" }, method: "GET", path: `/api/v1/boards/${B}/notes?scope=team&limit=26&offset=0` },
   { name: "notes.get", args: { noteId: N }, method: "GET", path: `/api/v1/notes/${N}` },
@@ -237,10 +250,10 @@ const allToolCases: ToolCase[] = [
   { name: "cards.create_upload_link", args: { cardId: C, fileName: "run.log" }, method: "POST", path: `/api/v1/cards/${C}/attachments/upload-links`, body: { fileName: "run.log" } },
   { name: "scratchpad.capture", args: { text: "Call the venue" }, method: "POST", path: "/api/v1/scratchpad/capture", body: { text: "Call the venue" } },
   { name: "scratchpad.list", args: {}, method: "GET", path: "/api/v1/scratchpad/notes" },
-  { name: "scratchpad.get", args: { noteId: N }, method: "GET", path: "/api/v1/scratchpad/notes" },
+  { name: "scratchpad.get", args: { noteId: N }, method: "GET", path: `/api/v1/scratchpad/notes/${N}` },
   { name: "scratchpad.update", args: { noteId: N, content: "- [x] One", baseUpdatedAt: "2026-06-30T00:00:00.000Z" }, method: "PATCH", path: `/api/v1/scratchpad/notes/${N}`, body: { content: "- [x] One", baseUpdatedAt: "2026-06-30T00:00:00.000Z" } },
   { name: "cards.set_completion", args: { cardId: C, completed: true }, method: "PATCH", path: `/api/v1/cards/${C}/completion`, body: { completed: true } },
-  { name: "workspaces.list_members", args: { workspaceId: W }, method: "GET", path: `/api/v1/workspaces/${W}/members?limit=26&offset=0` },
+  { name: "workspaces.list_members", args: { workspaceId: W }, method: "GET", path: `/api/v1/workspaces/${W}/members?standardOnly=true&limit=26&offset=0` },
   { name: "checklists.create", args: { cardId: C, title: "Sub-steps", parentItemId: IT }, method: "POST", path: `/api/v1/cards/${C}/checklists`, body: { title: "Sub-steps", parentItemId: IT } },
   { name: "checklists.update", args: { cardId: C, checklistId: CK, title: "Renamed" }, method: "PATCH", path: `/api/v1/cards/${C}/checklists/${CK}`, body: { title: "Renamed" } },
   { name: "checklists.delete", args: { cardId: C, checklistId: CK }, method: "DELETE", path: `/api/v1/cards/${C}/checklists/${CK}` },
@@ -278,18 +291,15 @@ const allToolCases: ToolCase[] = [
   },
   { name: "checklists.delete_item", args: { cardId: C, itemId: IT }, method: "DELETE", path: `/api/v1/cards/${C}/checklist-items/${IT}` },
   { name: "checklists.move_item", args: { cardId: C, itemId: IT, anchor: { side: "after", id: null } }, method: "POST", path: `/api/v1/cards/${C}/checklist-items/${IT}/move`, body: { afterItemId: null } },
-  { name: "kanera_bulk_add_checklist_items", args: { boardId: B, items: [{ cardId: C, checklistId: CK, text: "Ship it", description: "Details" }] }, method: "POST", path: `/api/v1/boards/${B}/checklist-items/bulk/create`, body: { items: [{ cardId: C, checklistId: CK, text: "Ship it", description: "Details" }] } },
   { name: "checklists.update_items", args: { cardId: C, updates: [{ itemId: IT, changes: { description: "More context", completed: true } }] }, method: "PATCH", path: `/api/v1/cards/${C}/checklist-items`, body: { updates: [{ itemId: IT, changes: { description: "More context", completed: true } }] } },
-  { name: "checklists.bulk_update_items", args: { cardId: C, checklistId: CK, changes: { assigneeId: U } }, method: "PATCH", path: `/api/v1/cards/${C}/checklists/${CK}/items/bulk`, body: { assigneeId: U } },
-  { name: "kanera_bulk_set_checklist_item_descriptions", args: { boardId: B, updates: [{ cardId: C, checklistId: CK, itemId: IT, description: "Migrated comment" }] }, method: "PATCH", path: `/api/v1/boards/${B}/checklist-items/bulk/descriptions`, body: { updates: [{ cardId: C, checklistId: CK, itemId: IT, description: "Migrated comment" }] } },
+  { name: "checklists.update_items", args: { cardId: C, everyItem: { checklistId: CK, changes: { assigneeId: U } } }, method: "PATCH", path: `/api/v1/cards/${C}/checklists/${CK}/items/bulk`, body: { assigneeId: U } },
   { name: "checklists.delete_item", args: { cardId: C, checklistId: CK, itemId: IT }, method: "DELETE", path: `/api/v1/cards/${C}/checklists/${CK}/items/${IT}` },
   { name: "checklists.move_item", args: { cardId: C, checklistId: CK, itemId: IT, targetChecklistId: CK, anchor: { side: "before", id: IT } }, method: "POST", path: `/api/v1/cards/${C}/checklists/${CK}/items/${IT}/move`, body: { checklistId: CK, beforeItemId: IT } },
   { name: "work.query_history", args: { userId: U, preset: "yesterday", limit: 50 }, method: "POST", path: "/api/v1/work/history/query", body: { userId: U, preset: "yesterday", limit: 50 } },
   { name: "cards.duplicate", args: { cardId: C, boardId: B, listId: L, atTop: true }, method: "POST", path: `/api/v1/cards/${C}/duplicate`, body: { boardId: B, listId: L, atTop: true } },
   { name: "cards.move_to_board", args: { cardId: C, boardId: B, listId: L }, method: "POST", path: `/api/v1/cards/${C}/move-to-board`, body: { boardId: B, listId: L } },
-  { name: "comments.list", args: { cardId: C, limit: 50 }, method: "GET", path: `/api/v1/cards/${C}/comments?limit=50` },
+  { name: "cards.list_history", args: { cardId: C, include: "comments", limit: 50 }, method: "GET", path: `/api/v1/cards/${C}/comments?limit=50` },
   { name: "comments.delete", args: { commentId: N }, method: "DELETE", path: `/api/v1/comments/${N}` },
-  { name: "kanera_bulk_delete_comments", args: { boardId: B, commentIds: [N] }, method: "POST", path: `/api/v1/boards/${B}/comments/bulk/delete`, body: { commentIds: [N] } },
   { name: "work.query_cards", args: { lens: "team", limit: 50 }, method: "POST", path: "/api/v1/work/cards/query", body: { lens: "team", limit: 50 } },
   { name: "priorities.list_targets", args: {}, method: "GET", path: "/api/v1/work/priority-targets" },
   { name: "priorities.list", args: { targetUserId: U, limit: 10 }, method: "GET", path: `/api/v1/work/priorities/${U}?limit=10` },
@@ -319,16 +329,6 @@ const EMPTY_SCHEDULE = {
 };
 const EMPTY_SCHEDULE_ATTENTION = { conflicts: [], critical: [], lateToStart: [], truncated: false };
 
-const nonDefaultToolNames = new Set([
-  "kanera_set_standalone_board_retention",
-  "kanera_update_workspace", "workspaces.create_board", "kanera_update_board", "kanera_move_workspace_board",
-  "kanera_create_list", "kanera_update_list", "kanera_move_list", "kanera_create_custom_field",
-  "kanera_update_custom_field", "kanera_move_custom_field", "kanera_create_custom_field_option",
-  "kanera_update_custom_field_option", "kanera_move_custom_field_option", "kanera_create_label", "kanera_update_label",
-  "kanera_move_label", "kanera_bulk_add_comments", "kanera_bulk_delete_comments",
-  "kanera_bulk_add_checklist_items", "kanera_bulk_set_checklist_item_descriptions",
-]);
-const toolCases = allToolCases.filter((item) => !nonDefaultToolNames.has(item.name));
 
 type ExpectedRequest = { method: string; path: string; body?: unknown };
 type MultiRequestToolCase = { name: string; args: unknown; requests: ExpectedRequest[] };
@@ -372,11 +372,11 @@ function checklistStubResponse(pathname: string, method: string): Response | nul
 }
 const multiRequestToolCases: MultiRequestToolCase[] = [
   {
-    // Metadata comes from the card's attachment list; bytes from the authenticated content route.
+    // Metadata comes from the single-attachment endpoint; bytes from the authenticated content route.
     name: "cards.get_attachment",
     args: { cardId: C, attachmentId: O },
     requests: [
-      { method: "GET", path: `/api/v1/cards/${C}/attachments` },
+      { method: "GET", path: `/api/v1/cards/${C}/attachments/${O}` },
       { method: "GET", path: `/api/v1/cards/${C}/attachments/${O}/content` },
     ],
   },
@@ -426,14 +426,12 @@ const multiRequestToolCases: MultiRequestToolCase[] = [
       { method: "GET", path: `/api/v1/cards/${C}/relations` },
     ],
   },
-  { name: "boards.get_standalone_settings", args: { boardId: B }, requests: standaloneLookupRequests },
+  { name: "workspaces.get", args: { boardId: B }, requests: standaloneLookupRequests },
   {
-    // Board creation confirms the target is a standard workspace before writing; W2 is the standard
-    // workspace in this stub set (W plays the standalone backing workspace).
+    // Board creation posts directly to the workspace boards route; the API enforces standard-workspace kind.
     name: "boards.create",
     args: { workspaceId: W2, name: "Launch", description: "Launch plan" },
     requests: [
-      { method: "GET", path: `/api/v1/workspaces/${W2}` },
       { method: "POST", path: `/api/v1/workspaces/${W2}/boards`, body: { name: "Launch", description: "Launch plan" } },
     ],
   },
@@ -446,19 +444,11 @@ const multiRequestToolCases: MultiRequestToolCase[] = [
     ],
   },
   {
-    // my_day fans out four bounded work queries, the schedule engine's attention list (same limit)
-    // and the caller's own Up next queue.
+    // my_day executes in a single composite public API call.
     name: "work.my_day",
     args: { timeZone: "UTC", limit: 5, upNextLimit: 3 },
     requests: [
-      ...[{ overdueOnly: true }, { dueFrom: TODAY_UTC, dueTo: WEEK_END_UTC }, { overdueChecklistOnly: true }, { inactiveOnly: true }].map((filters) => ({
-        method: "POST",
-        path: "/api/v1/work/cards/query",
-        body: { lens: "my", filters: { completion: "active", ...filters }, sort: "dueAsc", limit: 5 },
-      })),
-      { method: "POST", path: "/api/v1/work/schedule-attention/query", body: { limit: 5, timeZone: "UTC" } },
-      { method: "GET", path: "/api/v1/session" },
-      { method: "GET", path: `/api/v1/work/priorities/${U}?limit=3` },
+      { method: "POST", path: "/api/v1/work/my-day", body: { timeZone: "UTC", limit: 5, upNextLimit: 3 } },
     ],
   },
   {
@@ -481,15 +471,16 @@ const multiRequestToolCases: MultiRequestToolCase[] = [
     ],
   },
   {
-    name: "notes.add_link",
-    args: { noteId: N, url: "https://example.com/spec", label: "Spec" },
+    // Appending reads the note first and sends its timestamp, so a concurrent edit is refused.
+    name: "notes.update",
+    args: { noteId: N, changes: { appendContent: "[Spec](https://example.com/spec)" } },
     requests: [
       { method: "GET", path: `/api/v1/notes/${N}` },
       {
         method: "PATCH",
         path: `/api/v1/notes/${N}`,
         body: {
-          content: "Existing\n\n[Spec](<https://example.com/spec>)",
+          content: "Existing\n\n[Spec](https://example.com/spec)",
           baseUpdatedAt: "2026-06-30T00:00:00.000Z",
         },
       },
@@ -529,7 +520,7 @@ const multipartToolCases: MultipartToolCase[] = [{
 void test("every MCP tool maps to the expected public API request", async () => {
   const server = internals();
   const expectedNames = [...new Set([...toolCases, ...noRequestToolCases, ...multiRequestToolCases, ...multipartToolCases].map((item) => item.name))].sort();
-  assert.equal(expectedNames.length, 106);
+  assert.equal(expectedNames.length, 99);
   assert.deepEqual(Object.keys(server._registeredTools).sort(), expectedNames);
 
   const originalFetch = globalThis.fetch;
@@ -665,8 +656,21 @@ void test("every MCP tool maps to the expected public API request", async () => 
         if (url.pathname === "/api/v1/work/schedule-attention/query") {
           return new Response(JSON.stringify(EMPTY_SCHEDULE_ATTENTION), { status: 200 });
         }
-        if (url.pathname === `/api/v1/cards/${C}/attachments`) {
-          return new Response(JSON.stringify([{ id: O, cardId: C, fileName: "run.log", mimeType: "text/plain", byteSize: 11, thumbnailUrl: null, url: "https://kanera.test/api/media/x", createdAt: "2026-06-30T00:00:00.000Z" }]), { status: 200 });
+        if (url.pathname === `/api/v1/cards/${C}/attachments/${O}`) {
+          return new Response(JSON.stringify({ id: O, cardId: C, fileName: "run.log", mimeType: "text/plain", byteSize: 11, thumbnailUrl: null, url: "https://kanera.test/api/media/x", createdAt: "2026-06-30T00:00:00.000Z" }), { status: 200 });
+        }
+        if (url.pathname === "/api/v1/work/my-day") {
+          return new Response(JSON.stringify({
+            timeZone: "UTC",
+            today: TODAY_UTC,
+            dueThisWeekThrough: WEEK_END_UTC,
+            overdue: { cards: [], nextCursor: null },
+            dueThisWeek: { cards: [], nextCursor: null },
+            overdueChecklists: { cards: [], nextCursor: null },
+            stale: { cards: [], nextCursor: null },
+            upNext: { target: { userId: U, displayName: "User" }, items: [], truncated: false },
+            schedule: EMPTY_SCHEDULE_ATTENTION,
+          }), { status: 200 });
         }
         if (url.pathname === `/api/v1/cards/${C}/attachments/${O}/content`) {
           return new Response("hello world", { status: 206, headers: { "content-type": "text/plain", "content-range": "bytes 0-10/11" } });
@@ -722,67 +726,21 @@ void test("every MCP tool declares structured output and explicit safety annotat
     assert.equal(typeof tool.annotations?.readOnlyHint, "boolean", `${name} readOnlyHint`);
     assert.equal(typeof tool.annotations?.destructiveHint, "boolean", `${name} destructiveHint`);
     assert.equal(typeof tool.annotations?.idempotentHint, "boolean", `${name} idempotentHint`);
-    const repeatableWrites = ["automations.delete", "cards.delete_attachment", "cards.set_watching", "checklists.delete_item", "checklists.update", "comments.delete", "comments.set_reaction", "lists.reorder", "priorities.move", "priorities.remove", "separators.delete", "separators.move"];
+    // Other writes may advance timestamps, rearm reminders or emit again.
+    const repeatableWrites = ["automations.delete", "cards.delete_attachment", "cards.set_watching", "checklists.delete_item", "checklists.update", "comments.delete", "comments.set_reaction", "lists.reorder_items", "priorities.move", "priorities.remove", "separators.delete", "separators.move"];
     assert.equal(tool.annotations?.idempotentHint, tool.annotations?.readOnlyHint === true || repeatableWrites.includes(name), `${name} safe repeat guarantee`);
     // feedback.report emails only the Kanera team, never workspace members or webhooks.
-    const privateWrites = ["workspaces.create", "boards.create_standalone", "cards.create_upload_link", "cards.set_watching", "scratchpad.capture", "scratchpad.update", "feedback.report"];
+    const privateWrites = ["workspaces.create", "cards.create_upload_link", "cards.set_watching", "scratchpad.capture", "scratchpad.update", "feedback.report"];
     const external = name === "search.docs" || (tool.annotations?.readOnlyHint === false && !privateWrites.includes(name));
     assert.equal(tool.annotations?.openWorldHint, external, `${name} external delivery destinations`);
     if (external && tool.annotations?.readOnlyHint === false) assert.equal(tool.annotations.destructiveHint, true, `${name} irreversible outbound deliveries`);
   }
-  // Repeating these calls advances timestamps/positions, rearms a reminder, or emits again.
-  for (const name of [
-    "automations.set_enabled",
-    "automations.update",
-    "cards.set_assignees",
-    "cards.set_cover",
-    "cards.set_labels",
-    "cards.set_reminder",
-    "checklists.move",
-    "checklists.move_item",
-    "comments.update",
-    "notes.move",
-    "notes.update",
-    "runs.update",
-    "scratchpad.update",
-    "separators.update",
-  ]) assert.equal(tools[name]?.annotations?.idempotentHint, false, `${name} changes on repeat`);
-  assert.equal(tools["comments.delete"]?.annotations?.destructiveHint, true);
-  assert.equal(tools["cards.bulk_archive"]?.annotations?.destructiveHint, true);
-  assert.equal(tools["cards.bulk_duplicate"]?.annotations?.idempotentHint, false);
-  assert.equal(tools["cards.update"]?.annotations?.destructiveHint, true);
-  assert.equal(tools["cards.duplicate"]?.annotations?.destructiveHint, true);
-  assert.equal(tools["notes.duplicate"]?.annotations?.destructiveHint, true);
-  assert.equal(tools["notes.add_attachment"]?.annotations?.destructiveHint, true);
-  assert.equal(tools["notes.add_link"]?.annotations?.idempotentHint, false);
-  assert.equal(tools["notes.move"]?.annotations?.destructiveHint, true);
-  assert.equal("kanera_delete_note" in tools, false);
-  assert.equal(tools["checklists.bulk_update_items"]?.annotations?.idempotentHint, false);
-  assert.equal(tools["cards.add_attachment"]?.annotations?.idempotentHint, false);
-  assert.equal(tools["cards.delete_attachment"]?.annotations?.destructiveHint, true);
   assert.equal(tools["work.query_cards"]?.annotations?.readOnlyHint, true);
   assert.equal(tools["priorities.list"]?.annotations?.readOnlyHint, true);
-  assert.equal(tools["priorities.add"]?.annotations?.destructiveHint, true);
-  assert.equal(tools["priorities.add"]?.annotations?.idempotentHint, false);
-  assert.equal(tools["priorities.remove"]?.annotations?.destructiveHint, true);
-  assert.equal(tools["separators.create"]?.annotations?.destructiveHint, true);
-  assert.equal(tools["separators.create"]?.annotations?.idempotentHint, false);
-  assert.equal(tools["separators.move"]?.annotations?.destructiveHint, true);
-  assert.equal(tools["separators.delete"]?.annotations?.destructiveHint, true);
   assert.equal(tools["automations.list"]?.annotations?.readOnlyHint, true);
   assert.equal(tools["automations.list_executions"]?.annotations?.readOnlyHint, true);
-  assert.equal(tools["automations.create"]?.annotations?.destructiveHint, true);
-  assert.equal(tools["automations.create"]?.annotations?.idempotentHint, false);
-  assert.equal(tools["automations.update"]?.annotations?.destructiveHint, true);
-  assert.equal(tools["automations.set_enabled"]?.annotations?.idempotentHint, false);
-  assert.equal(tools["automations.delete"]?.annotations?.destructiveHint, true);
   assert.equal(tools["workspaces.list_templates"]?.annotations?.readOnlyHint, true);
   assert.equal(tools["workspaces.create"]?.annotations?.destructiveHint, false);
-  assert.equal(tools["workspaces.create"]?.annotations?.idempotentHint, false);
-  assert.equal(tools["boards.create_standalone"]?.annotations?.destructiveHint, false);
-  assert.equal(tools["boards.create_standalone"]?.annotations?.idempotentHint, false);
-  assert.equal(tools["boards.create"]?.annotations?.destructiveHint, true);
-  assert.equal(tools["boards.create"]?.annotations?.idempotentHint, false);
 
   const originalFetch = globalThis.fetch;
   try {
@@ -823,6 +781,21 @@ void test("tools/list exposes bounded batch content, constrained work mutations,
     assert.equal(byName.get("cards.get")?.inputSchema.properties?.idempotencyKey, undefined, "reads do not advertise replay keys");
     assert.ok(byName.get("comments.add")?.inputSchema.properties?.idempotencyKey, "JSON mutations advertise replay keys");
     assert.equal(byName.get("cards.add_attachment")?.inputSchema.properties?.idempotencyKey, undefined, "multipart uploads do not claim replay protection");
+    assert.equal(byName.get("notes.add_attachment")?.inputSchema.properties?.idempotencyKey, undefined, "multipart uploads do not claim replay protection");
+    // There is no separate on/off tool: agents can only switch a rule through update's advertised schema.
+    const automationChanges = byName.get("automations.update")?.inputSchema.properties?.changes as { properties?: Record<string, { type?: unknown }> } | undefined;
+    assert.equal(automationChanges?.properties?.enabled?.type, "boolean", "automations.update turns a rule on or off");
+    // The merged tools' options exist only in their advertised schemas, which handler-level cases never see.
+    type WireProperties = Record<string, { enum?: unknown; properties?: Record<string, unknown>; items?: { properties?: Record<string, unknown> } }>;
+    const wire = (tool: string) => (byName.get(tool)?.inputSchema.properties ?? {}) as WireProperties;
+    assert.deepEqual(wire("cards.list_history").include?.enum, ["all", "comments"]);
+    assert.ok(wire("checklists.update_items").everyItem?.properties?.checklistId, "everyItem names its checklist");
+    assert.ok(wire("checklists.update_items").everyItem?.properties?.changes, "everyItem carries one change set");
+    assert.ok(wire("checklists.update_items").updates?.items?.properties?.changes, "updates keep per-item changes");
+    assert.ok(wire("workspaces.get").boardId && wire("workspaces.get").workspaceId, "workspaces.get takes either target");
+    assert.ok(wire("boards.list_accessible").workspaceId, "boards.list_accessible narrows to one workspace");
+    assert.ok(wire("boards.create").templateId && wire("boards.create").seedStarterCards && wire("boards.create").lists, "boards.create takes standalone setup");
+    assert.match(JSON.stringify(wire("notes.update").changes), /"appendContent"/, "notes.update can add to a note");
     // V2.1 adds the complete automation-management surface while retaining typed search and work
     // reporting. Keep the measured catalog under a deliberate ceiling so later tools cannot quietly
     // consume more host context.
@@ -868,7 +841,7 @@ void test("tools/list exposes bounded batch content, constrained work mutations,
     // instead of writing keys as text) add ~2.2k: the schema ceiling moves to 210,000 and the
     // OAuth-inclusive one to 218,500.
     // feedback.report (Kanera Cloud product feedback) adds ~1.4k: both ceilings move by 1.5k.
-    // lists.reorder (rank a whole list in one call instead of one cards.move per card) adds ~0.8k,
+    // lists.reorder_items (rank a whole list in one call instead of one cards.move per card) adds ~0.8k,
     // ~1.1k with its OAuth metadata: the schema ceiling moves by 1k and the OAuth-inclusive one by 1.5k.
     assert.ok(schemaCatalogLength <= 212_500, `the tool schemas stay within their existing budget (received ${schemaCatalogLength})`);
     assert.ok(serializedToolCatalogLength <= 221_500, `the catalog including OAuth metadata stays bounded (received ${serializedToolCatalogLength})`);
@@ -879,79 +852,6 @@ void test("tools/list exposes bounded batch content, constrained work mutations,
       const size = JSON.stringify(tool).length;
       assert.ok(size <= 8_600, `${tool.name} schema stays under the per-tool ceiling (received ${size})`);
     }
-    for (const name of [
-      "kanera_bulk_add_comments",
-      "kanera_bulk_delete_comments",
-      "kanera_bulk_add_checklist_items",
-      "kanera_bulk_set_checklist_item_descriptions",
-    ]) assert.equal(byName.has(name), false, `${name} is not in the default MCP`);
-  } finally {
-    await client.close();
-    await server.close();
-  }
-});
-
-void test("tools/list keeps post-creation administration UI-only and retains no aliases", async () => {
-  const server = createKaneraMcpServer({ apiKey: "kanera_live_test", publicApiUrl: "https://api.example.test" });
-  const client = new Client({ name: "kanera-admin-contract-test", version: "1" });
-  const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
-
-  try {
-    await server.connect(serverTransport);
-    await client.connect(clientTransport);
-    const { tools } = await client.listTools();
-    const byName = new Map(tools.map((tool) => [tool.name, tool]));
-    for (const uiOnlyOrLegacyName of [
-      "kanera_set_standalone_board_retention",
-      "kanera_update_workspace",
-      "workspaces.create_board",
-      "kanera_update_board",
-      "kanera_move_workspace_board",
-      "kanera_create_list",
-      "kanera_update_list",
-      "kanera_move_list",
-      "kanera_create_custom_field",
-      "kanera_update_custom_field",
-      "kanera_move_custom_field",
-      "kanera_create_custom_field_option",
-      "kanera_update_custom_field_option",
-      "kanera_move_custom_field_option",
-      "kanera_create_label",
-      "kanera_update_label",
-      "kanera_move_label",
-      "kanera_resolve",
-      "kanera_list_home_boards",
-      "kanera_open_workspace",
-      "kanera_list_boards",
-      "kanera_move_board",
-      "kanera_update_standalone_board",
-      "boards.create_standalone_list",
-      "kanera_update_standalone_board_list",
-      "kanera_move_standalone_board_list",
-      "kanera_list_assigned_work",
-      "kanera_list_completed_work",
-      "kanera_list_work_done",
-      "kanera_list_my_work_history",
-      "kanera_list_my_current_work",
-    ]) {
-      assert.equal(byName.has(uiOnlyOrLegacyName), false, `${uiOnlyOrLegacyName} is not in the work-focused contract`);
-    }
-    assert.equal(byName.has("kanera_delete_workspace"), false);
-    assert.equal(byName.has("kanera_delete_standalone_board"), false);
-    assert.equal(byName.has("kanera_delete_board"), false);
-    assert.equal(byName.has("kanera_delete_list"), false);
-    assert.equal(byName.has("kanera_delete_custom_field"), false);
-    assert.equal(byName.has("kanera_delete_label"), false);
-    assert.equal(byName.has("kanera_add_workspace_member"), false);
-    assert.equal(byName.has("kanera_list_board_member_candidates"), false);
-    assert.equal(byName.has("kanera_list_board_members"), false);
-    assert.equal(byName.has("kanera_add_board_member"), false);
-    assert.equal(byName.has("kanera_update_board_member"), false);
-    assert.equal(byName.has("kanera_delete_board_member"), false);
-    assert.equal(byName.has("kanera_list_standalone_board_guests"), false);
-    assert.equal(byName.has("kanera_invite_standalone_board_guest"), false);
-    assert.equal(byName.has("kanera_delete_standalone_board_guest"), false);
-    assert.equal(byName.has("kanera_delete_standalone_board_guest_invitation"), false);
   } finally {
     await client.close();
     await server.close();
@@ -1116,6 +1016,58 @@ void test("tools/list hides Kanera Cloud-only tools from a self-hosted deploymen
   assert.ok((await listedNames(undefined)).includes("feedback.report"));
 });
 
+// Hosts such as Google Antigravity disable every tool whose name has a dot. Failure modes pinned
+// here: a dotted name leaking into the underscore catalog, a description, schema, instruction,
+// prompt or error still pointing the model at a dotted name it cannot call, an underscore name
+// that does not route to its handler, and two tools collapsing onto one underscore name.
+void test("underscore tool-name mode lists and routes every tool without dots", async () => {
+  const connect = async (toolNames?: "underscore") => {
+    const server = createKaneraMcpServer({ apiKey: "kanera_live_test", publicApiUrl: "https://api.example.test", logToolCalls: false, events: true, toolNames });
+    const client = new Client({ name: "kanera-tool-names-test", version: "1" });
+    const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+    await Promise.all([server.connect(serverTransport), client.connect(clientTransport)]);
+    return { client, close: async () => { await client.close(); await server.close(); } };
+  };
+  const dotted = await connect();
+  const underscore = await connect("underscore");
+  const originalFetch = globalThis.fetch;
+  try {
+    const dottedNames = (await dotted.client.listTools()).tools.map((tool) => tool.name);
+    const { tools } = await underscore.client.listTools();
+    assert.deepEqual(tools.map((tool) => tool.name).sort(), dottedNames.map((name) => name.replace(".", "_")).sort());
+    assert.equal(new Set(tools.map((tool) => tool.name)).size, dottedNames.length);
+    const dottedMention = new RegExp(`(?<![\\w.])(?:${dottedNames.map((name) => name.replace(".", "\\.")).join("|")})(?!\\w)`, "u");
+    for (const tool of tools) {
+      assert.match(tool.name, /^[A-Za-z0-9_-]{1,64}$/u);
+      assert.doesNotMatch(JSON.stringify([tool.description, tool.inputSchema, tool.outputSchema]), dottedMention, tool.name);
+    }
+    // The rewrite must have had something to rewrite, or the checks above prove nothing.
+    assert.match(tools.find((tool) => tool.name === "cards_list")!.description!, /\bboards_list_accessible\b|\bboards_get\b/u);
+    const instructions = underscore.client.getInstructions() ?? "";
+    assert.match(instructions, /call cards_get directly/u);
+    assert.doesNotMatch(instructions, dottedMention);
+    // Event names are not tools and keep their dots.
+    assert.match(instructions, /my_day\.ready/u);
+    const prompt = await underscore.client.getPrompt({ name: "summarize_board_status", arguments: { boardId: B } });
+    const promptText = JSON.stringify(prompt.messages);
+    assert.match(promptText, /boards_get/u);
+    assert.doesNotMatch(promptText, dottedMention);
+
+    globalThis.fetch = async () => new Response(JSON.stringify({ userId: U, scope: "write" }), { status: 200 });
+    const session = await underscore.client.callTool({ name: "session_get", arguments: {} });
+    assert.notEqual(session.isError, true);
+    assert.equal((session.structuredContent as { userId?: string }).userId, U);
+    globalThis.fetch = async () => new Response(JSON.stringify({ code: "NOT_FOUND", message: "card not found; search with search.content" }), { status: 404, headers: { "content-type": "application/problem+json" } });
+    const failed = await underscore.client.callTool({ name: "cards_get", arguments: { cardId: C } });
+    assert.equal(failed.isError, true);
+    assert.match(String(failed.content[0]?.type === "text" && failed.content[0].text), /search with search_content/u);
+  } finally {
+    globalThis.fetch = originalFetch;
+    await dotted.close();
+    await underscore.close();
+  }
+});
+
 void test("date phrases resolve in the user's zone before reaching the public API", async () => {
   const tools = internals()._registeredTools;
   const originalFetch = globalThis.fetch;
@@ -1128,8 +1080,18 @@ void test("date phrases resolve in the user's zone before reaching the public AP
       // 2026-10-09 is a Friday in Auckland.
       return new Response(JSON.stringify({ userId: U, timeZone: "Pacific/Auckland", today: "2026-10-09" }), { status: 200 });
     }
-    if (url.pathname === "/api/v1/work/schedule-attention/query") {
-      return new Response(JSON.stringify({ ...EMPTY_SCHEDULE_ATTENTION, truncated: true }), { status: 200 });
+    if (url.pathname === "/api/v1/work/my-day") {
+      return new Response(JSON.stringify({
+        timeZone: "Pacific/Auckland",
+        today: "2026-10-09",
+        dueThisWeekThrough: "2026-10-15",
+        overdue: { cards: [], nextCursor: null },
+        dueThisWeek: { cards: [], nextCursor: null },
+        overdueChecklists: { cards: [], nextCursor: null },
+        stale: { cards: [], nextCursor: null },
+        upNext: null,
+        schedule: { ...EMPTY_SCHEDULE_ATTENTION, truncated: true },
+      }), { status: 200 });
     }
     return new Response(JSON.stringify({ id: C, cards: [], nextCursor: null }), { status: 200 });
   };
@@ -1261,7 +1223,13 @@ void test("cards.get_attachment returns images as image content and pages text o
   const downloads: string[] = [];
   globalThis.fetch = async (input, init) => {
     const url = new URL(input instanceof Request ? input.url : input.toString());
-    if (url.pathname === `/api/v1/cards/${C}/attachments`) return new Response(JSON.stringify(attachments), { status: 200 });
+    const attachmentMatch = new RegExp(`^/api/v1/cards/${C}/attachments/([^/]+)$`, "u").exec(url.pathname);
+    if (attachmentMatch) {
+      const found = attachments.find((item) => item.id === attachmentMatch[1]);
+      return found
+        ? new Response(JSON.stringify(found), { status: 200 })
+        : new Response(JSON.stringify({ code: "NOT_FOUND", message: "not found" }), { status: 404 });
+    }
     const headers = new Headers(init?.headers);
     downloads.push(`${url.pathname.split("/").at(-1)}${url.search} ${headers.get("range") ?? ""}`.trim());
     assert.equal(headers.get("authorization"), "Bearer kanera_live_test", "content reads are authenticated");

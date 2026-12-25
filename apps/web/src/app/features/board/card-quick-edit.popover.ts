@@ -7,12 +7,12 @@ import type {
 import {
   ChangeDetectionStrategy,
   Component,
-  ViewChild,
   computed,
   inject,
   input,
   output,
   signal,
+  viewChild,
 } from "@angular/core";
 import type { WireCard } from "@kanera/shared/events";
 import { ApiClient } from "../../core/api/api.client";
@@ -114,7 +114,7 @@ const SUPPORTS_FIELD_SIZING = typeof CSS !== "undefined" && CSS.supports("field-
     `
     .cqe-panel {
       width: 100%;
-      max-height: var(--ap-max-height, min(640px, calc(100vh - 16px)));
+      max-height: var(--ap-max-height, min(640px, calc(100dvh - 16px)));
       overflow-y: auto;
       padding: 10px;
       display: flex;
@@ -152,10 +152,10 @@ const SUPPORTS_FIELD_SIZING = typeof CSS !== "undefined" && CSS.supports("field-
 
     .cqe-title-input {
       min-height: 32px;
-      /* The shared panel field (PANEL_INPUT_STYLES): --surface-2 well, overlay edge. */
+      /* The shared panel field (PANEL_INPUT_STYLES): app field fill, overlay edge. */
       border: 1px solid var(--overlay-border);
       border-radius: var(--radius-sm);
-      background: var(--surface-2);
+      background: var(--input-bg);
       color: var(--text);
       padding: 7px 8px;
       font-size: var(--text-base);
@@ -272,6 +272,12 @@ const SUPPORTS_FIELD_SIZING = typeof CSS !== "undefined" && CSS.supports("field-
         border-color: var(--border-strong);
       }
     }
+
+    /* 44px rows for a finger; desktop keeps the dense list. */
+    @media (hover: none), (pointer: coarse), (any-pointer: coarse) {
+      .cqe-row,
+      .cqe-due-btn { min-height: 44px; }
+    }
   `,
   ],
 })
@@ -305,8 +311,7 @@ export class CardQuickEditPopover implements OnInit, AfterViewInit {
     });
   });
 
-  @ViewChild("titleInput")
-  private readonly titleInput?: ElementRef<HTMLTextAreaElement>;
+  private readonly titleInput = viewChild<ElementRef<HTMLTextAreaElement>>("titleInput");
 
   constructor() {
     // Opened from the card menu, by right-click or the card's actions button: the "Quick edit" step.
@@ -404,7 +409,7 @@ export class CardQuickEditPopover implements OnInit, AfterViewInit {
       : $localize`No due date`;
   }
 
-  private resizeTitleInput(input = this.titleInput?.nativeElement) {
+  private resizeTitleInput(input = this.titleInput()?.nativeElement) {
     if (!input) return;
     if (!SUPPORTS_FIELD_SIZING) {
       input.style.height = "auto";

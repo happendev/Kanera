@@ -747,6 +747,7 @@ const de: ServerMessages = {
     flaggedSchedulingConflict: "hat gemeldet, dass diese Karte vor dem Ende ihres Blockers beginnen soll:",
     addedChecklist: "hat Checkliste hinzugefügt:",
     deletedChecklist: "hat Checkliste gelöscht:",
+    addedSubChecklist: "hat Unter-Checkliste hinzugefügt:",
     completedSubChecklist: "hat Unter-Checkliste abgeschlossen:",
     subChecklistOn: (title, parentItem) => (title ? `${title} unter ${parentItem}` : `unter ${parentItem}`),
     completedChecklist: "hat Checkliste abgeschlossen:",

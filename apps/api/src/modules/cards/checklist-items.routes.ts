@@ -27,6 +27,7 @@ import {
   loadChecklistItemDescriptionTargets,
   setChecklistItemDescriptions,
 } from "./card-checklist-items-bulk.js";
+import { convertChecklistItemToCard, emitChecklistItemConversion } from "./convert-checklist-item.js";
 
 const itemParams = dto.uuidParams("id", "itemId").extend({ checklistId: dto.uuidParams("checklistId").shape.checklistId.optional() });
 
@@ -160,4 +161,12 @@ export function cardChecklistItemRoutes(app: FastifyInstance) {
 
   app.post("/cards/:id/checklists/:checklistId/items/:itemId/move", moveChecklistItemRoute);
   app.post("/cards/:id/checklist-items/:itemId/move", moveChecklistItemRoute);
+
+  // Promotes an item to its own card directly below this one; responds with the new card.
+  app.post("/cards/:id/checklist-items/:itemId/convert-to-card", async (req, reply) => {
+    const params = dto.uuidParams("id", "itemId").parse(req.params);
+    const target = await loadChecklistItemTarget(req.auth, params);
+    const converted = await convertChecklistItemToCard({ auth: req.auth, target });
+    return reply.status(201).send(await emitChecklistItemConversion({ auth: req.auth, mailer: app.mailer, converted }));
+  });
 }

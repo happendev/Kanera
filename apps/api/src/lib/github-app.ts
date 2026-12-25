@@ -8,6 +8,7 @@ const GITHUB_API_VERSION = "2026-03-10";
 const TOKEN_REFRESH_SKEW_MS = 60_000; // 60 seconds
 
 const installationTokenCache = new ExpiringCache<string>(1_000);
+const inFlightInstallationTokens = new Map<string, Promise<string | null>>();
 
 export type GitHubAppCredentials = {
   appId: string;
@@ -94,16 +95,26 @@ export async function createInstallationAccessToken(installationId: string, cred
   const cached = installationTokenCache.get(cacheKey);
   if (cached) return cached;
 
-  const jwt = createGitHubAppJwt(credentials);
-  const response = await githubJson<{ token: string; expires_at: string }>(
-    `/app/installations/${installationId}/access_tokens`,
-    jwt,
-    { method: "POST" },
-  );
-  if (!response?.token) return null;
+  const existing = inFlightInstallationTokens.get(cacheKey);
+  if (existing) return existing;
 
-  installationTokenCache.set(cacheKey, response.token, new Date(response.expires_at).getTime() - TOKEN_REFRESH_SKEW_MS);
-  return response.token;
+  const pending = (async () => {
+    const jwt = createGitHubAppJwt(credentials);
+    const response = await githubJson<{ token: string; expires_at: string }>(
+      `/app/installations/${installationId}/access_tokens`,
+      jwt,
+      { method: "POST" },
+    );
+    if (!response?.token) return null;
+
+    installationTokenCache.set(cacheKey, response.token, new Date(response.expires_at).getTime() - TOKEN_REFRESH_SKEW_MS);
+    return response.token;
+  })().finally(() => {
+    inFlightInstallationTokens.delete(cacheKey);
+  });
+
+  inFlightInstallationTokens.set(cacheKey, pending);
+  return pending;
 }
 
 type GitHubInstallationApiResponse = {

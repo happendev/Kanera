@@ -1,5 +1,8 @@
 import { usageError } from "./errors.js";
 
+// Same top-level-await import as the bundled MCP tools, so the CLI bundle keeps one module shape.
+const { DEFAULT_WORKSPACE_TEMPLATE } = await import("@kanera/shared/workspace-templates");
+
 /**
  * Ergonomic command names for the tools people reach for constantly.
  *
@@ -32,7 +35,7 @@ export const COMMAND_ALIASES: CommandAlias[] = [
 
   { path: ["templates"], tool: "workspaces.list_templates", summary: "List workspace templates and what each one seeds", group: "Setup" },
   { path: ["workspace", "create"], tool: "workspaces.create", summary: "Create a standard workspace, optionally from --templateId", positionals: ["name"], group: "Setup" },
-  { path: ["standalone", "create"], tool: "boards.create_standalone", summary: "Create a standalone board, optionally from --templateId", positionals: ["name"], group: "Setup" },
+  { path: ["standalone", "create"], tool: "boards.create", summary: "Create a standalone board, optionally from --templateId", positionals: ["name"], defaults: { templateId: DEFAULT_WORKSPACE_TEMPLATE.id }, group: "Setup" },
   { path: ["board", "create"], tool: "boards.create", summary: "Add a board to a workspace, or a standalone board from --templateId", positionals: ["workspaceId", "name"], group: "Setup" },
 
   { path: ["cards"], tool: "cards.list", summary: "List one page of cards from one workflow list", positionals: ["boardId", "listId"], group: "Cards" },
@@ -56,10 +59,10 @@ export const COMMAND_ALIASES: CommandAlias[] = [
   { path: ["separator", "update"], tool: "separators.update", summary: "Change a separator's title or color", positionals: ["separatorId"], group: "Cards" },
   { path: ["separator", "move"], tool: "separators.move", summary: "Move a separator relative to a card, separator, or list edge", positionals: ["separatorId", "listId"], group: "Cards" },
   { path: ["separator", "delete"], tool: "separators.delete", summary: "Delete a separator without changing cards", positionals: ["separatorId"], group: "Cards" },
-  { path: ["list", "reorder"], tool: "lists.reorder", summary: "Put cards and separators at the top of a board list in the given order", positionals: ["boardId", "listId"], group: "Cards" },
+  { path: ["list", "reorder"], tool: "lists.reorder_items", summary: "Put cards and separators at the top of a board list in the given order", positionals: ["boardId", "listId"], group: "Cards" },
 
   { path: ["comment"], tool: "comments.add", summary: "Comment on a card", positionals: ["cardId", "body"], group: "Discussion" },
-  { path: ["comments"], tool: "comments.list", summary: "List a card's comments", positionals: ["cardId"], group: "Discussion" },
+  { path: ["comments"], tool: "cards.list_history", summary: "List a card's comments", positionals: ["cardId"], defaults: { include: "comments" }, group: "Discussion" },
   { path: ["activity"], tool: "activity.list", summary: "List a board's recent activity", positionals: ["boardId"], group: "Discussion" },
 
   { path: ["work"], tool: "work.query_cards", summary: "List your work across every accessible board", defaults: { lens: "my" }, group: "Work" },
@@ -88,7 +91,7 @@ export const COMMAND_ALIASES: CommandAlias[] = [
   // detail, activity), so it gets the same one-line ergonomics as card commands.
   { path: ["runs"], tool: "runs.list", summary: "List a card's agent runs, to avoid working a card another agent holds", positionals: ["cardId"], group: "Agent runs" },
   { path: ["run", "start"], tool: "runs.start", summary: "Show a live \"agent working\" chip on a card", positionals: ["cardId", "title"], group: "Agent runs" },
-  { path: ["run", "update"], tool: "runs.update", summary: "Report progress, a heartbeat, or --status blocked", positionals: ["runId"], group: "Agent runs" },
+  { path: ["run", "update"], tool: "runs.update", summary: "Check in, or report --now, --steps, a --summary milestone or --status blocked", positionals: ["runId"], group: "Agent runs" },
   { path: ["run", "done"], tool: "runs.update", summary: "End a run as succeeded with a one-line outcome", positionals: ["runId", "summary"], defaults: { status: "succeeded" }, group: "Agent runs" },
 ];
 

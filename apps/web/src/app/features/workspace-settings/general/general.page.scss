@@ -4,6 +4,17 @@
   display: block;
 }
 
+// The status chip reserves its height while idle, which pushed the first panel below every other tab's
+// first row. Pull it up into empty space instead: the strip's bottom margin on small screens, the
+// right-hand end of the card's title row beside the navigation column.
+:host > k-autosave-status {
+  margin: -14px 0 0;
+
+  @media (min-width: 900px) {
+    margin: -32px 0 8px;
+  }
+}
+
 // General settings use a mix of toggle rows and .board-form panels. Put the vertical rhythm on the
 // section itself so toggles receive the same separation that .board-form previously supplied alone.
 .board-settings-section + .board-settings-section {
@@ -105,8 +116,8 @@
 
 .standalone-group-control:focus-within,
 .standalone-group-control.is-open {
-  border-color: var(--primary);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 15%, transparent);
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 15%, transparent);
 }
 
 .standalone-group-control input {
@@ -153,17 +164,17 @@
   flex-direction: column;
   gap: 6px;
   overflow-y: auto;
-  padding: 8px;
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius-lg);
-  background: var(--surface);
-  box-shadow: var(--shadow-lg);
+  padding: var(--space-1);
+  border: 1px solid var(--overlay-border);
+  border-radius: var(--radius-md);
+  background: var(--surface-overlay);
+  box-shadow: var(--shadow-pop);
 }
 
 .fb-menu {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 1px;
 }
 
 .standalone-group-option {
@@ -171,6 +182,8 @@
   align-items: center;
   gap: 8px;
   width: 100%;
+  height: auto;
+  min-height: 32px;
   padding: 6px 8px;
   border: 0;
   border-radius: var(--radius-sm);
@@ -182,9 +195,13 @@
   transition: background-color var(--motion-fast);
 }
 
+@media (hover: none), (pointer: coarse), (any-pointer: coarse) {
+  .standalone-group-option { min-height: 44px; }
+}
+
 .standalone-group-option:hover,
 .standalone-group-option.is-active {
-  background: var(--surface-2);
+  background: var(--surface-hover);
 }
 
 .fb-row-icon {
@@ -207,14 +224,6 @@
   margin-left: auto;
   color: var(--accent, var(--text));
   font-size: var(--text-md);
-}
-
-.standalone-group-spinner {
-  animation: standalone-group-spin .8s linear infinite;
-}
-
-@keyframes standalone-group-spin {
-  to { transform: rotate(360deg); }
 }
 
 // Zone labels are wide ("(UTC-03:00) America/Argentina/Buenos Aires").

@@ -86,7 +86,7 @@
       <p class="drawer-due-pressure"><i aria-hidden="true" class="ti ti-wifi-off"></i>{{ offlineMessage() }}</p>
     }
     @if (showInitialLoading()) {
-      <div class="k-loading drawer-empty"><i class="ti ti-loader-2 kanera-spin" aria-label="Loading Up next" i18n-aria-label></i></div>
+      <div class="k-loading drawer-empty"><i class="ti ti-loader-2" aria-label="Loading Up next" i18n-aria-label></i></div>
     } @else if (!queue() && loadError(); as message) {
       <k-empty-state class="drawer-empty" plain icon="alert-circle" title="Couldn’t load Up next" i18n-title [text]="message">
         <button type="button" class="ghost empty-all-btn" [disabled]="!online()" (click)="retry()" i18n="Button: retry loading">Try again</button>
@@ -119,7 +119,7 @@
     } @else if (online() && addCandidatesLoading()) {
       <!-- The queue can finish before its larger, paged candidate pool. Do not briefly claim there
            is no assigned work while production is still answering those requests. -->
-      <div class="k-loading drawer-empty"><i class="ti ti-loader-2 kanera-spin" aria-label="Loading cards for Up next" i18n-aria-label></i></div>
+      <div class="k-loading drawer-empty"><i class="ti ti-loader-2" aria-label="Loading cards for Up next" i18n-aria-label></i></div>
     } @else if (online() && addCandidatesLoadError(); as message) {
       <k-empty-state class="drawer-empty" plain icon="alert-circle" title="Couldn’t load cards" i18n-title [text]="message">
         <button type="button" class="ghost empty-all-btn" (click)="retryCandidates()" i18n="Button: retry loading">Try again</button>
@@ -127,7 +127,11 @@
     } @else if (showEmptyWithWork()) {
       <!-- Assigned work but nothing sequenced: the one empty state worth teaching, since the queue
            is only useful once something is in it. -->
-      <k-empty-state class="drawer-empty" plain icon="list-numbers" title="Nothing in Up next yet" i18n-title text="Your personal queue for assigned cards. The first card is what you plan to work on next. Pick the cards you want to do first, in the order you want to do them." i18n-text>
+      <!-- The explainer plays above the copy only while the queue is empty (never over the loading or
+           error states): it shows what the queue is at the one moment that is news. Its captions say
+           what the queue is, so the empty state below keeps only its title and actions. -->
+      <k-up-next-scene class="drawer-scene" />
+      <k-empty-state class="drawer-empty" plain icon="" title="Nothing in Up next yet" i18n-title>
         <div class="state-actions">
           <!-- In this state the shared queue renders nothing but its "Add card" footer, which is exactly
                the affordance this state exists to offer. -->
@@ -146,7 +150,8 @@
         </div>
       </k-empty-state>
     } @else {
-      <k-empty-state class="drawer-empty" plain icon="list-numbers" title="Nothing in Up next" i18n-title text="Your personal queue for assigned cards. The first card is what you plan to work on next." i18n-text>
+      <k-up-next-scene class="drawer-scene" />
+      <k-empty-state class="drawer-empty" plain icon="" title="Nothing in Up next" i18n-title>
         <a class="empty-all-btn" routerLink="/my-cards" (click)="close()" i18n>Open My Cards</a>
       </k-empty-state>
     }

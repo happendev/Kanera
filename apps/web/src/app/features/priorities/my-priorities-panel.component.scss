@@ -299,6 +299,17 @@
   padding: 64px 32px;
 }
 
+// The empty-queue explainer sits above the empty state's title. It takes the state's top inset, and
+// the state below closes up under it (its glyph is dropped in the template; the drawing replaces it).
+.drawer-scene {
+  flex: none;
+  padding: 40px 24px 0;
+}
+
+.drawer-scene + .drawer-empty {
+  padding-top: 20px;
+}
+
 .k-loading.drawer-empty {
   min-height: 0;
 }

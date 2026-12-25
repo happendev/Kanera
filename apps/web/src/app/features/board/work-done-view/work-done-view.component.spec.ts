@@ -104,6 +104,7 @@ describe("WorkDoneViewComponent", () => {
     boardId: "board-1",
     listId: "list-1",
     actorUserId: "user-1",
+    actorAvatarUserId: "user-1",
     actorName: "Ada",
     actorAvatarUrl: null,
     agentName: null,
@@ -116,6 +117,7 @@ describe("WorkDoneViewComponent", () => {
     boardId: "board-1",
     listId: "list-2",
     actorUserId: "user-2",
+    actorAvatarUserId: "user-2",
     actorName: "Bob",
     actorAvatarUrl: null,
     agentName: null,
@@ -129,6 +131,7 @@ describe("WorkDoneViewComponent", () => {
     boardId: "board-1",
     listId: "list-2",
     actorUserId: "user-1",
+    actorAvatarUserId: "user-1",
     actorName: "Ada",
     actorAvatarUrl: null,
     agentName: null,
@@ -173,6 +176,7 @@ describe("WorkDoneViewComponent", () => {
       events: [{
         ...completedEvent,
         actorUserId: "user-2",
+        actorAvatarUserId: "user-2",
         actorName: "Bob",
         card: cardSummary({ id: "card-2", title: "Wrap up", assigneeIds: ["user-1"] }),
       }],
@@ -265,5 +269,37 @@ describe("WorkDoneViewComponent", () => {
     // no longer shows a move path.
     expect(titles).toEqual(["Release", "Wrap up", "Ship it"]);
     expect(native.querySelector(".wd-chip--moved")).toBeNull();
+  });
+
+  it("member filter keeps an automation's completion for the card's assignees only", async () => {
+    // A "move to Done" automation records the completion with no person behind it; the server
+    // credits it to the assignees, so the filtered rows must too or they fall short of the strip.
+    type CompletedEvent = Extract<WorkDoneEvent, { type: "completed" }>;
+    const automated = (id: string, title: string, assigneeIds: string[]): CompletedEvent => ({
+      ...(completedEvent as CompletedEvent),
+      id: `act-${id}`,
+      card: cardSummary({ id, title, assigneeIds }),
+      actorUserId: null,
+      actorAvatarUserId: null,
+      actorName: "Kanera",
+    });
+    // An agent's completion is credited to whoever it acted for, never to the card's assignees, and an
+    // automation's move is nobody's delivery, so neither stays for user-1.
+    const byAgent: CompletedEvent = { ...automated("card-6", "Agent closed mine", ["user-1"]), agentName: "Claude" };
+    const automatedMove: WorkDoneEvent = {
+      ...(movedEvent as Extract<WorkDoneEvent, { type: "moved" }>),
+      id: "act-automated-move",
+      card: cardSummary({ id: "card-7", title: "Moved mine by automation", assigneeIds: ["user-1"] }),
+      actorUserId: null,
+      actorAvatarUserId: null,
+      actorName: "Kanera",
+    };
+    const native = await render(
+      { events: [automated("card-4", "Mine by automation", ["user-3", "user-1"]), automated("card-5", "Theirs by automation", ["user-2"]), byAgent, automatedMove] },
+      { filterMemberIds: ["user-1"] },
+    );
+
+    const titles = Array.from(native.querySelectorAll(".wd-card-title")).map((el) => el.textContent?.trim());
+    expect(titles).toEqual(["Mine by automation"]);
   });
 });

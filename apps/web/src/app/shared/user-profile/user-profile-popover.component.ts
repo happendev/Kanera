@@ -1,5 +1,5 @@
 import type { AfterViewInit, ElementRef, OnInit } from "@angular/core";
-import { ChangeDetectionStrategy, Component, DestroyRef, Injector, afterNextRender, computed, inject, input, signal, viewChild } from "@angular/core";
+import { ChangeDetectionStrategy, Component, DestroyRef, Injector, afterNextRender, computed, effect, inject, input, signal, viewChild } from "@angular/core";
 import { NavigationStart, Router, RouterLink } from "@angular/router";
 import { cardPath } from "@kanera/shared/card-links";
 // Type-only: the dto barrel pulls in zod, which the web bundle deliberately does not ship.
@@ -21,6 +21,7 @@ import { appLocale } from "../../core/i18n/locale";
 import { icu } from "../../core/i18n/icu";
 import { ActivityWeekGridComponent } from "./activity-week-grid.component";
 import { UserProfileCardService, type UserProfileAction, type UserProfileRequest } from "./user-profile-card.service";
+import { glyphColor } from "../glyph-color";
 
 /**
  * Skeleton width only. Once loaded the grid takes its week count from the response, so the server's
@@ -111,6 +112,14 @@ export class UserProfilePopoverComponent implements OnInit, AfterViewInit {
   readonly showCardKeys = this.cardKeys.showCardKeys;
 
   constructor() {
+    // The status row is the card's only presence indicator (the avatar's dot would repeat it), so
+    // the card joins the workspace presence room itself instead of relying on the avatar to.
+    effect((onCleanup) => {
+      const workspaceId = this.presenceWorkspaceId();
+      if (!workspaceId || !this.request().userId) return;
+      onCleanup(this.presence.watchWorkspace(workspaceId));
+    });
+
     this.panel.configure({
       anchor: () => {
         const anchor = this.request().anchor;
@@ -206,6 +215,12 @@ export class UserProfilePopoverComponent implements OnInit, AfterViewInit {
     };
   });
 
+  /**
+   * The Done tile's window, from the server once it answers. The loading fallback redeclares
+   * USER_PROFILE_COMPLETED_DAYS (Home's 28-day window, packages/shared/src/dto/user-profiles.ts):
+   * the web bundle only takes types from `@kanera/shared/dto`, whose runtime entry pulls in zod.
+   */
+  readonly completedDays = computed(() => this.profile()?.stats?.completedDays ?? 28);
   readonly weeks = computed(() => Math.max(1, Math.floor((this.profile()?.activity.days ?? SKELETON_WEEKS * 7) / 7)));
 
   readonly activityCounts = computed(() => {
@@ -309,6 +324,6 @@ export class UserProfilePopoverComponent implements OnInit, AfterViewInit {
   }
 
   boardIconColor(token: string | null): string | null {
-    return token ? `var(--color-${token})` : null;
+    return glyphColor(token);
   }
 }

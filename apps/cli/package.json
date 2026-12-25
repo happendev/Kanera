@@ -1,8 +1,8 @@
 {
   "name": "@kanera/cli",
-  "version": "2.4.0",
+  "version": "3.0.0",
   "description": "Kanera command-line interface for terminals and AI agents",
-  "license": "Elastic-2.0",
+  "license": "Apache-2.0",
   "private": false,
   "type": "module",
   "bin": {

@@ -10,7 +10,7 @@ const CREATE_FAILED = $localize`Could not create the organisation.`;
 
 const DIALOG_STYLES = `
   :host { display: block; width: min(440px, calc(100vw - 32px)); }
-  .organisation-dialog { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; box-shadow: 0 20px 50px rgb(0 0 0 / 18%); padding: 20px; }
+  .organisation-dialog { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg); box-shadow: 0 20px 50px rgb(0 0 0 / 18%); padding: 20px; }
   header { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; margin-bottom: 20px; }
   h2 { margin: 0 0 4px; color: var(--text); font-size: 18px; }
   p { margin: 0; color: var(--text-muted); font-size: var(--text-base); line-height: 1.45; }

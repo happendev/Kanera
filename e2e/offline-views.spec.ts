@@ -1,11 +1,6 @@
-import type { APIResponse } from "@playwright/test";
+import { json as result } from "./support/helpers";
 import { test, expect } from "./support/fixtures";
 import { SocketLink } from "./support/socket";
-
-async function result<T>(response: APIResponse): Promise<T> {
-  expect(response.ok(), await response.text()).toBe(true);
-  return response.json() as Promise<T>;
-}
 
 for (const scope of ["board", "my-cards", "team-cards"] as const) {
   test(`${scope} restores Timeline, Dependencies and Work done after a cold offline reload`, async ({ page, signIn, apiAs, uniqueName }, testInfo) => {

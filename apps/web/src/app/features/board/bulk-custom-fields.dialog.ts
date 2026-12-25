@@ -1,7 +1,7 @@
 import { CdkTrapFocus } from "@angular/cdk/a11y";
 import { ToastService } from "../../shared/toast.service";
 import type { OnInit } from "@angular/core";
-import { ChangeDetectionStrategy, Component, HostListener, computed, inject, input, output, signal } from "@angular/core";
+import { ChangeDetectionStrategy, Component, computed, inject, input, output, signal } from "@angular/core";
 import type { CompactCardCustomFieldValue, WireBoardMemberUser, WireCard, WireCardSummary, WireCustomFieldOption } from "@kanera/shared/events";
 import { expandCardCustomFieldValue } from "@kanera/shared/events";
 import type { Card, CardCustomFieldValue } from "@kanera/shared/schema";
@@ -61,6 +61,7 @@ function formatFieldNumber(value: number | string): string {
   standalone: true,
   imports: [CdkTrapFocus, AvatarComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
+  host: { "(document:keydown.escape)": "onEscape()" },
   template: `
     <div class="backdrop" (click)="dismiss()">
       <div class="dialog" (click)="$event.stopPropagation()" role="dialog" cdkTrapFocus [cdkTrapFocusAutoCapture]="true" aria-label="Edit custom fields" i18n-aria-label [attr.aria-busy]="loading() || saving()">
@@ -69,17 +70,17 @@ function formatFieldNumber(value: number | string): string {
             <h3 class="title" i18n>Edit custom fields</h3>
             <p class="sub" i18n>{ cardIds().length, plural, one {{{ cardIds().length }} card selected} other {{{ cardIds().length }} cards selected} }</p>
           </div>
-          <button type="button" class="icon-btn" (click)="dismiss()" aria-label="Close" i18n-aria-label [disabled]="saving()"><i aria-hidden="true" class="ti ti-x"></i></button>
+          <button type="button" class="ghost icon" (click)="dismiss()" aria-label="Close" i18n-aria-label [disabled]="saving()"><i aria-hidden="true" class="ti ti-x"></i></button>
         </header>
 
         @if (saving()) {
           <div class="saving-state" role="status">
-            <i aria-hidden="true" class="ti ti-loader-2 kanera-spin"></i>
+            <i aria-hidden="true" class="ti ti-loader-2"></i>
             <strong i18n>Saving changes…</strong>
             <span i18n>{ cardIds().length, plural, one {Updating {{ cardIds().length }} card. This may take a moment.} other {Updating {{ cardIds().length }} cards. This may take a moment.} }</span>
           </div>
         } @else if (loading()) {
-          <p class="notice"><i aria-hidden="true" class="ti ti-loader-2 kanera-spin"></i><span i18n>Loading current values…</span></p>
+          <p class="notice"><i aria-hidden="true" class="ti ti-loader-2"></i><span i18n>Loading current values…</span></p>
         } @else {
           <div class="fields">
             @for (field of fields(); track field.id) {
@@ -173,7 +174,7 @@ function formatFieldNumber(value: number | string): string {
               @if (applyNotice()) { <ng-container i18n="Button: close the dialog">Close</ng-container> } @else { <ng-container i18n>Cancel</ng-container> }
             </button>
             <button type="button" class="sm" (click)="apply()" [disabled]="saving() || stagedCount() === 0">
-              @if (saving()) { <i aria-hidden="true" class="ti ti-loader-2 kanera-spin"></i> }
+              @if (saving()) { <i aria-hidden="true" class="ti ti-loader-2"></i> }
               @if (stagedCount() > 0) {
                 <ng-container i18n="Button: apply the staged custom field changes; the number of changed fields follows">Apply ({{ stagedCount() // i18n(ph="count") }})</ng-container>
               } @else {
@@ -204,7 +205,7 @@ function formatFieldNumber(value: number | string): string {
       box-shadow: 0 8px 32px rgba(0, 0, 0, 0.4);
       width: 100%;
       max-width: 460px;
-      max-height: min(80vh, 720px);
+      max-height: min(80dvh, 720px);
       display: flex;
       flex-direction: column;
       animation: slide-in 120ms ease;
@@ -218,17 +219,6 @@ function formatFieldNumber(value: number | string): string {
     }
     .title { font-size: 15px; font-weight: 600; color: var(--text); margin: 0; }
     .sub { font-size: var(--text-sm); color: var(--text-muted); margin: 2px 0 0; }
-    .icon-btn {
-      border: none;
-      background: transparent;
-      color: var(--text-muted);
-      cursor: pointer;
-      font-size: var(--text-lg);
-      padding: 2px;
-      border-radius: var(--radius-sm);
-    }
-    .icon-btn:hover { background: var(--surface-hover); color: var(--text); }
-    .icon-btn:disabled { opacity: 0.5; cursor: not-allowed; }
     .saving-state {
       min-height: 220px;
       padding: 32px 20px;
@@ -292,7 +282,7 @@ function formatFieldNumber(value: number | string): string {
       cursor: pointer;
     }
     .seg button + button, .scope button + button { border-left: 1px solid var(--border); }
-    .seg button.on, .scope button.on { background: var(--accent, var(--surface-2)); color: #fff; }
+    .seg button.on, .scope button.on { background: var(--accent); color: var(--accent-fg); }
     .scope.disabled { opacity: 0.5; }
     .rows { display: flex; flex-direction: column; gap: 2px; max-height: 190px; overflow-y: auto; }
     .row {
@@ -387,7 +377,6 @@ export class BulkCustomFieldsDialogComponent implements OnInit {
     ).finally(() => this.loading.set(false));
   }
 
-  @HostListener("document:keydown.escape")
   onEscape() {
     if (!this.saving()) this.dismiss();
   }

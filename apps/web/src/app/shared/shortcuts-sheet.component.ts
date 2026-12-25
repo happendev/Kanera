@@ -105,7 +105,7 @@ interface ShortcutGroup {
       display: flex;
       flex-direction: column;
       width: min(920px, calc(100vw - 32px));
-      max-height: calc(100vh - 32px);
+      max-height: calc(100dvh - 32px);
       overflow: hidden;
       transform: translate(-50%, -50%);
       background: var(--surface);
@@ -218,15 +218,17 @@ interface ShortcutGroup {
       overflow: auto;
     }
 
+    /* Columns, not a grid: groups differ a lot in length, and grid rows left a tall group's
+       neighbours with gaps below them. Columns pack each group under the previous one. */
     .ks-groups {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
-      align-items: start;
-      gap: var(--space-4);
+      columns: 250px;
+      column-gap: var(--space-4);
       padding: var(--space-4) var(--space-5) var(--space-5);
     }
 
     .ks-group {
+      break-inside: avoid;
+      margin-bottom: var(--space-4);
       min-width: 0;
       padding: var(--space-3);
       background: var(--surface-2);
@@ -259,6 +261,11 @@ interface ShortcutGroup {
       align-items: center;
       gap: 3px;
       flex: none;
+    }
+
+    /* Key caps are hidden on touch-only devices (.k-kbd in styles.scss), so their "then" goes too. */
+    @media (any-hover: none) and (pointer: coarse) {
+      .ks-keys { display: none; }
     }
 
     .ks-then {
@@ -305,7 +312,7 @@ interface ShortcutGroup {
       }
 
       .ks-groups {
-        grid-template-columns: 1fr;
+        columns: 1;
         padding: var(--space-3) var(--space-4) var(--space-4);
       }
     }

@@ -31,7 +31,7 @@
           }
           <button type="button" class="standalone-group-trigger" aria-label="Show board groups" i18n-aria-label tabindex="-1" (mousedown)="$event.preventDefault()"
             (click)="standaloneGroupMenuOpen() ? standaloneGroupMenuOpen.set(false) : openStandaloneGroupMenu()" [disabled]="standaloneGroupSaving()">
-            <i aria-hidden="true" [class]="standaloneGroupSaving() ? 'ti ti-loader-2 standalone-group-spinner' : 'ti ti-chevron-down'"></i>
+            <i aria-hidden="true" [class]="standaloneGroupSaving() ? 'ti ti-loader-2' : 'ti ti-chevron-down'"></i>
           </button>
         </div>
         @if (standaloneGroupMenuOpen()) {
@@ -99,7 +99,7 @@
     <i aria-hidden="true" class="ti ti-adjustments-horizontal"></i>
     <span i18n="Section heading - optional planning features a workspace can switch off">Planning features</span>
   </div>
-  <p class="board-linking-help field-help" i18n="Help text under the Planning features heading">Turn off what this team does not use. A feature that is off is hidden everywhere, including from agents and the API. Nothing is deleted, so turning it back on restores it.</p>
+  <p class="settings-section-hint" i18n="Help text under the Planning features heading">Turn off what this team does not use. A feature that is off is hidden everywhere, including from agents and the API. Nothing is deleted, so turning it back on restores it.</p>
   @if (!settings.isStandalone()) {
   <label class="board-linking-toggle">
     <input type="checkbox" aria-label="Enable time in progress" i18n-aria-label [checked]="settings.effectiveFeatures().inProgress" (change)="settings.updateFeatureEnabled('inProgress', $any($event.target).checked, $any($event.target))"
@@ -238,6 +238,24 @@
     </span>
   </label>
   @if (settings.notesError(); as message) {
+  <p class="board-linking-error" role="alert"><i aria-hidden="true" class="ti ti-alert-circle"></i>{{ message }}</p>
+  }
+</div>
+<div class="board-settings-section">
+  <div class="guest-section-head">
+    <i aria-hidden="true" class="ti ti-list-numbers"></i>
+    <span i18n="Section heading: the personal Up next queue">Up next</span>
+  </div>
+  <k-docs-link path="up-next" fragment="auto-queue" label="Learn more about auto-queue" i18n-label />
+  <label class="board-linking-toggle">
+    <input type="checkbox" aria-label="Auto-queue by due date" i18n-aria-label [checked]="settings.autoQueueEnabledDraft()" (change)="settings.updateAutoQueueEnabled($any($event.target).checked, $any($event.target))"
+      [disabled]="settings.autoQueueSaving()" />
+    <span class="board-linking-copy">
+      <span class="board-linking-title" i18n>Auto-queue by due date</span>
+      <span class="board-linking-help" i18n>When a card gets a due date, add it to each assignee's Up next in due-date order. On the day it's due, move it up. It never moves above cards that are in progress or already due.</span>
+    </span>
+  </label>
+  @if (settings.autoQueueError(); as message) {
   <p class="board-linking-error" role="alert"><i aria-hidden="true" class="ti ti-alert-circle"></i>{{ message }}</p>
   }
 </div>

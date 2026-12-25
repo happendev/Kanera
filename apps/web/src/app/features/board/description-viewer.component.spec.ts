@@ -3,6 +3,7 @@ import { TestBed } from "@angular/core/testing";
 import type { WireBoardMemberUser } from "@kanera/shared/events";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ApiClient } from "../../core/api/api.client";
+import { loadCodeHighlighter } from "../../shared/code-highlight";
 import { DescriptionViewerComponent } from "./description-viewer.component";
 
 describe("DescriptionViewerComponent mentions", () => {
@@ -91,6 +92,28 @@ describe("DescriptionViewerComponent mentions", () => {
     expect(chip?.querySelector("i")?.className).toContain("ti-rocket");
     expect(chip?.textContent).toContain("Prepare launch");
     expect(chip?.querySelector(".internal-link-hint")?.textContent).toBe("Launch - Todo");
+  });
+
+  it("asks about each link once even when the server answers under a different key", async () => {
+    const boardId = "123e4567-e89b-12d3-a456-426614174000";
+    const cardId = "123e4567-e89b-12d3-a456-426614174001";
+    const href = `/b/${boardId}/c/${cardId}`;
+    // The server canonicalises the URL, so the requested key never appears as resolved. Each write
+    // used to re-trigger the tracked effect, which re-posted the still-"missing" URL indefinitely.
+    let calls = 0;
+    const post = vi.fn(async (_path: string, _body: unknown) => {
+      calls += 1;
+      return { links: { [`https://board.example.test${href}?v=${calls}`]: { kind: "card", title: "Other", href } } };
+    });
+
+    const { fixture } = await render(`See ${href} and ${href}`, { post } as Partial<ApiClient>);
+    for (let i = 0; i < 5; i += 1) {
+      await fixture.whenStable();
+      fixture.detectChanges();
+      await Promise.resolve();
+    }
+
+    expect(post.mock.calls.filter(([path]) => path === "/internal-links/resolve")).toHaveLength(1);
   });
 
   it("renders a bare GitHub pull request URL as a resolved GitHub card", async () => {
@@ -312,4 +335,194 @@ describe("DescriptionViewerComponent mentions", () => {
     expect(button.getAttribute("aria-label")).toBe("Copied text");
   });
 
+});
+
+describe("DescriptionViewerComponent leading reply quote", () => {
+  async function render(value: string, collapse = true) {
+    TestBed.configureTestingModule({
+      imports: [DescriptionViewerComponent],
+      providers: [
+        provideZonelessChangeDetection(),
+        { provide: ApiClient, useValue: { post: vi.fn(async () => ({ links: {} })) } },
+      ],
+    });
+    const fixture = TestBed.createComponent(DescriptionViewerComponent);
+    fixture.componentRef.setInput("value", value);
+    fixture.componentRef.setInput("collapseLeadingQuote", collapse);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const el = fixture.nativeElement as HTMLElement;
+    const click = async (target: Element) => {
+      target.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
+      fixture.detectChanges();
+      await fixture.whenStable();
+    };
+    return { el, fixture, click };
+  }
+
+  const quote = (text: string) => text.split("\n").map((line) => `> ${line}`).join("\n");
+  const longQuote = quote(`**Ada wrote:**\n\n${"Moving password hashes onto the user table. ".repeat(8)}`);
+  const reply = "Please test this on dev.";
+
+  afterEach(() => TestBed.resetTestingModule());
+
+  it("collapses a long quote that opens a comment and toggles it open and closed", async () => {
+    const { el, click } = await render(`${longQuote}\n\n${reply}`);
+    const blockquote = () => el.querySelector("blockquote")!;
+    const toggle = () => el.querySelector<HTMLButtonElement>(".dv-quote-toggle")!;
+
+    expect(blockquote().classList).toContain("dv-reply-quote");
+    expect(blockquote().classList).toContain("is-collapsed");
+    expect(blockquote().nextElementSibling).toBe(toggle());
+    expect(toggle().textContent).toBe("Show full quote");
+    expect(toggle().getAttribute("aria-expanded")).toBe("false");
+    expect(toggle().querySelector("i")?.className).toBe("ti ti-chevron-down");
+    expect(toggle().type).toBe("button");
+    expect(toggle().querySelector("i")?.getAttribute("aria-hidden")).toBe("true");
+    // The reply itself is untouched.
+    expect(el.querySelector("blockquote + button + p")?.textContent).toBe(reply);
+
+    await click(toggle());
+    expect(blockquote().classList).not.toContain("is-collapsed");
+    expect(toggle().textContent).toBe("Hide quote");
+    expect(toggle().getAttribute("aria-expanded")).toBe("true");
+    expect(toggle().querySelector("i")?.className).toBe("ti ti-chevron-up");
+
+    await click(toggle());
+    expect(blockquote().classList).toContain("is-collapsed");
+  });
+
+  it("opens a collapsed quote when its preview is clicked, but not from a link inside it", async () => {
+    const { el, click } = await render(`${quote("[spec](https://example.com/spec)")}\n${longQuote}\n\n${reply}`);
+    const blockquote = el.querySelector("blockquote")!;
+    // The comment row behind the viewer must not also react (a saved draft opens its editor on click).
+    const host = vi.fn();
+    el.addEventListener("click", host);
+
+    await click(blockquote.querySelector("a")!);
+    expect(el.querySelector("blockquote")!.classList).toContain("is-collapsed");
+
+    await click(el.querySelector("blockquote p:last-child")!);
+    expect(el.querySelector("blockquote")!.classList).not.toContain("is-collapsed");
+    expect(host).toHaveBeenCalledTimes(1);
+
+    await click(el.querySelector(".dv-quote-toggle")!);
+    expect(el.querySelector("blockquote")!.classList).toContain("is-collapsed");
+    expect(host).toHaveBeenCalledTimes(1);
+  });
+
+  it("collapses past 280 characters of quoted text or 4 quoted blocks", async () => {
+    const atLimit = await render(`> ${"a".repeat(280)}\n\n${reply}`);
+    expect(atLimit.el.querySelector(".dv-quote-toggle")).toBeNull();
+    TestBed.resetTestingModule();
+
+    const overLimit = await render(`> ${"a".repeat(281)}\n\n${reply}`);
+    expect(overLimit.el.querySelector(".dv-quote-toggle")).not.toBeNull();
+    TestBed.resetTestingModule();
+
+    const fourBlocks = await render(`${quote("one\n\ntwo\n\n- three\n- four")}\n\n${reply}`);
+    expect(fourBlocks.el.querySelector(".dv-quote-toggle")).toBeNull();
+    TestBed.resetTestingModule();
+
+    const fiveBlocks = await render(`${quote("one\n\ntwo\n\n- three\n- four\n- five")}\n\n${reply}`);
+    expect(fiveBlocks.el.querySelector(".dv-quote-toggle")).not.toBeNull();
+  });
+
+  it("leaves a quote alone when it does not open the comment or the host has not opted in", async () => {
+    const later = await render(`${reply}\n\n${longQuote}`);
+    expect(later.el.querySelector(".dv-quote-toggle")).toBeNull();
+    expect(later.el.querySelector("blockquote")?.classList).not.toContain("dv-reply-quote");
+    TestBed.resetTestingModule();
+
+    const description = await render(`${longQuote}\n\n${reply}`, false);
+    expect(description.el.querySelector(".dv-quote-toggle")).toBeNull();
+    expect(description.el.querySelector("blockquote")?.className).toBe("");
+  });
+});
+
+describe("DescriptionViewerComponent code blocks", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  async function render(value: string, changedFrom: string | null = null) {
+    TestBed.configureTestingModule({
+      imports: [DescriptionViewerComponent],
+      providers: [provideZonelessChangeDetection(), { provide: ApiClient, useValue: { post: vi.fn(async () => ({ links: {} })) } }],
+    });
+    const fixture = TestBed.createComponent(DescriptionViewerComponent);
+    fixture.componentRef.setInput("value", value);
+    fixture.componentRef.setInput("changedFrom", changedFrom);
+    fixture.detectChanges();
+    // The grammars are a lazy chunk; wait for it, then for the re-render it triggers.
+    await loadCodeHighlighter();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    return { el: fixture.nativeElement as HTMLElement, fixture };
+  }
+
+  it("highlights a fenced block in its language and gives it a copy button", async () => {
+    const { el } = await render("```ts\nconst answer: number = 42; // done\n```");
+
+    const block = el.querySelector(".k-code-block");
+    expect(block?.querySelector("pre > code.language-ts")?.textContent).toBe("const answer: number = 42; // done\n");
+    expect(block?.querySelector(".hljs-keyword")?.textContent).toBe("const");
+    expect(block?.querySelector(".hljs-number")?.textContent).toBe("42");
+    expect(block?.querySelector(".hljs-comment")?.textContent).toBe("// done");
+    const copy = block?.querySelector("button.k-code-copy");
+    expect(copy?.getAttribute("type")).toBe("button");
+    expect(copy?.getAttribute("aria-label")).toBe("Copy code");
+  });
+
+  it("leaves fences without a known language plain but still copyable", async () => {
+    const { el } = await render("```\nconst a = 1\n```\n\n```nosuchlang\nlet b = <i>2</i>\n```");
+
+    const codes = Array.from(el.querySelectorAll(".k-code-block code"));
+    expect(codes).toHaveLength(2);
+    expect(codes.map((code) => code.childElementCount)).toEqual([0, 0]);
+    expect(codes[1]?.textContent).toBe("let b = <i>2</i>\n");
+    expect(el.querySelectorAll("button.k-code-copy")).toHaveLength(2);
+  });
+
+  it("copies only that block's code without reaching the host, then resets its label", async () => {
+    const writeText = vi.fn(async () => undefined);
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
+    const { el } = await render("Intro\n\n```js\nconsole.log(\"hi\");\n```\n\n```py\nprint(1)\n```");
+    const hostClick = vi.fn();
+    el.addEventListener("click", hostClick);
+    vi.useFakeTimers();
+
+    const copy = el.querySelectorAll<HTMLButtonElement>("button.k-code-copy")[1]!;
+    copy.click();
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(writeText).toHaveBeenCalledWith("print(1)");
+    expect(hostClick).not.toHaveBeenCalled();
+    expect(copy.getAttribute("aria-label")).toBe("Copied");
+    expect(copy.classList.contains("is-copied")).toBe(true);
+    expect(copy.querySelector("i")?.className).toBe("ti ti-copy-check");
+
+    await vi.advanceTimersByTimeAsync(1400);
+    expect(copy.getAttribute("aria-label")).toBe("Copy code");
+    expect(copy.classList.contains("is-copied")).toBe(false);
+  });
+
+  it("does not claim a copy that the clipboard refused", async () => {
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: vi.fn(async () => Promise.reject(new Error("denied"))) } });
+    const { el } = await render("```ts\nx\n```");
+
+    const copy = el.querySelector<HTMLButtonElement>("button.k-code-copy")!;
+    copy.click();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(copy.getAttribute("aria-label")).toBe("Copy code");
+  });
+
+  it("leaves code plain in the change view so its marks survive", async () => {
+    const { el } = await render("```ts\nconst a = 2\n```", "```ts\nconst a = 1\n```");
+
+    expect(el.querySelector(".k-code-block")).toBeNull();
+    expect(el.querySelector(".hljs-keyword")).toBeNull();
+  });
 });

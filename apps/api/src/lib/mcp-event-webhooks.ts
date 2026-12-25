@@ -1,4 +1,5 @@
-import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
+import { createHmac, randomBytes } from "node:crypto";
+import { constantTimeEqual } from "./constant-time.js";
 import { lookup } from "node:dns/promises";
 import { request } from "node:https";
 import { BlockList, isIP } from "node:net";
@@ -96,6 +97,5 @@ export async function verifyMcpCallback(url: string, secret: string, subscriptio
   let echoed: unknown;
   try { echoed = (JSON.parse(response.body) as { challenge?: unknown }).challenge; }
   catch { throw new McpCallbackError("challenge_failed"); }
-  if (typeof echoed !== "string" || Buffer.byteLength(echoed) !== Buffer.byteLength(challenge)
-    || !timingSafeEqual(Buffer.from(echoed), Buffer.from(challenge))) throw new McpCallbackError("challenge_failed");
+  if (typeof echoed !== "string" || !constantTimeEqual(echoed, challenge)) throw new McpCallbackError("challenge_failed");
 }

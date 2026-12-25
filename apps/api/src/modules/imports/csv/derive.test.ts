@@ -2,7 +2,9 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { CsvColumnMapping } from "@kanera/shared/dto";
 import { deriveCsvImport, parsedNumber } from "./derive.js";
-import type { CsvSource } from "./parse.js";
+import { readFileSync } from "node:fs";
+import { suggestColumnMapping } from "./suggest.js";
+import { detectHeaderRow, parseCsv, type CsvSource } from "./parse.js";
 
 const source: CsvSource = {
   rows: [
@@ -83,4 +85,33 @@ void test("parsedNumber resolves locale separators and rejects non-decimal synta
   assert.equal(parsedNumber("-3.5e2"), "-3.5e2");
   assert.equal(parsedNumber("0x10"), null);
   assert.equal(parsedNumber("abc"), null);
+});
+
+// These exports share the browser wizard. Exercise the source-specific headers and date
+// formats here so the browser only needs to drive one delimited-file import to completion.
+void test("suggested mappings preserve Azure, ClickUp and plain CSV titles and dates", () => {
+  function imported(fileName: string) {
+    const file = new URL(`../../../../../../e2e/fixtures/imports/${fileName}`, import.meta.url);
+    const parsed = parseCsv(readFileSync(file));
+    const suggested = suggestColumnMapping(parsed.rows, detectHeaderRow(parsed.rows));
+    const { archive } = deriveCsvImport(parsed, suggested, {
+      actorId: "actor", workspaceId: "workspace", fileName, now: new Date("2026-01-01T00:00:00Z"),
+    });
+    return new Map(archive.cards.map(card => [card.title, card]));
+  }
+
+  const azure = imported("azure-devops.csv");
+  assert.equal(azure.get("Checkout redesign")?.startDateLocalDate, "2025-05-01");
+  assert.equal(azure.get("Checkout redesign")?.dueDateLocalDate, "2025-05-30");
+  assert.ok(azure.has("Saved cards"));
+  assert.ok(azure.has("Fix tax rounding"));
+
+  const clickUp = imported("clickup.csv");
+  assert.match(clickUp.get("Write launch post")?.dueDateLocalDate ?? "", /^2025-0(1-31|2-01)$/);
+  assert.ok(clickUp.has("Record demo video"));
+  assert.ok(clickUp.has("Book podcast slot"));
+
+  const plain = imported("cards.csv");
+  assert.equal(plain.get("Plan the offsite")?.dueDateLocalDate, "2025-04-10");
+  assert.equal(plain.size, 3);
 });

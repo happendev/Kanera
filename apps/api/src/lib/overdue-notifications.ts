@@ -168,6 +168,48 @@ async function loadExistingOverdueActivityKeys(tx: Tx, cardIds: string[]): Promi
   return keys;
 }
 
+// Product rule: someone who sets a due date that has already passed is recording a fact, not
+// asking to be told about it. For each overdue card, find the person behind the current due-date
+// snapshot when that snapshot was already overdue at the moment they wrote it, so the overdue
+// notification (inbox, push, personal channels and email) skips them. Everyone else watching or
+// assigned is still told. A due date set in the future that later lapses still notifies its setter,
+// and automation or support-session writes never suppress anyone.
+async function loadOverdueSelfSetters(tx: Tx, overdueCards: OverdueCardCandidate[]): Promise<Map<string, string>> {
+  const setters = new Map<string, string>();
+  if (overdueCards.length === 0) return setters;
+  // Latest person-or-agent write that carried the due date (card creation, single or bulk update).
+  // Clearing writes `dueDateLocalDate: null`, so a newer clear-then-set always lands on the set.
+  const rows = await tx
+    .selectDistinctOn([activityEvents.entityId], {
+      cardId: activityEvents.entityId,
+      actorId: activityEvents.actorId,
+      actorKind: activityEvents.actorKind,
+      createdAt: activityEvents.createdAt,
+      dueDateLocalDate: sql<string | null>`${activityEvents.payload}->>'dueDateLocalDate'`,
+      dueDateSlot: sql<CardDueDateSlot | null>`${activityEvents.payload}->>'dueDateSlot'`,
+      dueDateTimezone: sql<string | null>`${activityEvents.payload}->>'dueDateTimezone'`,
+    })
+    .from(activityEvents)
+    .where(and(
+      eq(activityEvents.entityType, "card"),
+      inArray(activityEvents.entityId, overdueCards.map((card) => card.cardId)),
+      inArray(activityEvents.action, [ACTIVITY_ACTION.CREATED, ACTIVITY_ACTION.UPDATED]),
+      sql`${activityEvents.payload} ? 'dueDateLocalDate'`,
+    ))
+    .orderBy(activityEvents.entityId, sql`${activityEvents.createdAt} desc`);
+  const cardsById = new Map(overdueCards.map((card) => [card.cardId, card] as const));
+  for (const row of rows) {
+    const card = cardsById.get(row.cardId);
+    if (!card || !row.actorId || (row.actorKind !== "user" && row.actorKind !== "agent")) continue;
+    // Only the write that produced the card's current due date counts.
+    if (overdueActivityDedupeKey(row.cardId, row.dueDateLocalDate, row.dueDateSlot, row.dueDateTimezone)
+      !== overdueActivityDedupeKey(card.cardId, card.dueDateLocalDate, card.dueDateSlot, card.dueDateTimezone)) continue;
+    if (!isDueDateOverdue(row, row.createdAt)) continue;
+    setters.set(row.cardId, row.actorId);
+  }
+  return setters;
+}
+
 async function createOverdueActivities(tx: Tx, overdueCards: OverdueCardCandidate[]): Promise<ActivityEvent[]> {
   const existingKeys = await loadExistingOverdueActivityKeys(tx, overdueCards.map((card) => card.cardId));
   const activities: ActivityEvent[] = [];
@@ -220,8 +262,11 @@ export async function createOverdueNotificationsForCards(
       }));
     }
   }
+  const selfSetters = await loadOverdueSelfSetters(tx, overdueCards);
   const overdue = overdueCards.flatMap((card) =>
-    Array.from(recipientsByCard.get(card.cardId) ?? []).map((userId) => ({ ...card, userId })),
+    Array.from(recipientsByCard.get(card.cardId) ?? [])
+      .filter((userId) => selfSetters.get(card.cardId) !== userId)
+      .map((userId) => ({ ...card, userId })),
   );
 
   let insertedCount = 0;

@@ -22,45 +22,56 @@ kanera run start MKT-42 "Fix the login redirect" --quiet
 2. Move the card to the available list that represents active work in this board's workflow.
    Runs never move cards automatically. Skip a move if it is already appropriate.
    Discover the move anchor arguments with \`kanera help cards.move\`.
-3. Update at milestones and at least every ten minutes; fifteen minutes without a heartbeat marks
-   the run stalled. If genuinely waiting on a decision or access, set blocked, comment what you
+3. Check in at least every ten minutes; fifteen minutes without an update marks the run stalled.
+   With nothing new to say, run the update with only the run id. Use --now for what is happening this
+   minute (overwritten, never kept) and --steps for the plan: send the whole list whenever a step
+   starts, finishes or fails, with titles unchanged, and set a failed step back to running to record
+   a retry. Give a subagent's step an "agent", straight after the step it helps with. Use --summary
+   only for a result, decision, problem or change of plan. Every summary is kept on the card, so never
+   send elapsed time or "still running". If genuinely waiting on a decision or access, set blocked, comment what you
    need, and choose a list that reflects the blocker in this board's workflow. On resuming, set running and move
    back to the active list.
 
 \`\`\`bash
-kanera run update <runId> --summary "Fix implemented; running checks"
+kanera run update <runId> --steps '[{"title":"Fix the redirect","status":"done"},{"title":"Pass the checks","status":"running"}]' --now "Running the API tests"
+kanera run update <runId> --summary "Redirect fixed; it was dropping the return path"
+kanera run update <runId>
 kanera run update <runId> --status blocked --summary "Need the expected redirect target"
 kanera comment MKT-42 "Blocked: which redirect target should signed-in users see?"
 kanera run update <runId> --status running --summary "Target confirmed; applying the fix"
 \`\`\`
 
-4. Before ending, post an outcome comment written for the person following the card, often a
-   project manager or client rather than a developer. Open in plain language: what was wrong (or
-   asked), what changed, and what happens now (the next step and who must act; leave release status
-   to the team). No
-   file, setting, test or tool names there. Then, only if useful to a reviewer, add a
-   "Technical details" section: a clear, short explanation of cause and fix, checks and results
-   (including failures or skips), and PR/commit/artifact links, without file-by-file references. For partial, failed, or cancelled work, say what remains. Claim
-   only what was implemented, tested, merged, or deployed. Update only checklist items actually
-   completed. A run summary or chat reply does not replace this comment.
+4. Before ending, post an outcome comment for the people following the card—often teammates,
+   project managers, or clients rather than the developer at the terminal. Write naturally and
+   concisely in readable Markdown (separate paragraphs with blank lines), focusing on what changed,
+   was found, or is needed next; leave release status to the team. Kanera already shows the card's
+   title, list moves, and the connected user's name with a *via* badge, so skip repeating the
+   card's scope, narrating list moves, or referring to the user in the third person. Use mentions
+   (\`@[Display Name](kanera-user:<userId>)\`) when someone actually needs to respond or when asked.
+   Add brief technical details or links only when useful to a reviewer, and keep local-only or
+   uncommitted-code caveats in your chat reply. For partial, failed, or cancelled work, say what
+   was achieved and what remains. Update only checklist items actually completed. A run summary or
+   chat reply does not replace this comment.
 
 \`\`\`bash
-kanera comment MKT-42 "What was wrong: signed-in users landed on the login page again. What changed: they now go straight to their dashboard. What happens now: ready for review. Technical details: redirect guard fixed; focused checks pass, full suite not run. PR 318."
-kanera run done <runId> "Signed-in users now reach their dashboard; ready for review"
+kanera comment MKT-42 "Signed-in users now go straight to their dashboard instead of looping back to the login page. Ready for review (PR 318)."
+kanera run done <runId> "Fixed the login redirect so signed-in users go straight to their dashboard. Ready for review."
 \`\`\`
 
 5. End the run as succeeded when the assigned work is complete, or failed/cancelled when stopping
    unfinished work. Ended runs cannot be edited; start a new one if work resumes. Keep blocked
    only while genuinely waiting to resume; do not leave a stopped task running. A successful run
-   may cover only part of a card and does not mean the card is complete. The closing summary
-   shows in the card's activity feed: write it for a non-developer first,
-   in plain sentences; any brief technical note comes after.
-   Before moving it, re-read the card and board. Consider the original list, the currently
+   may cover only part of a card and does not mean the card is complete. The closing summary shows
+   directly under the finished run in card activity, so clearly summarise **what actually happened**
+   and what is next in plain language—enough that a reader can tell what was done without hunting
+   through the details.
+   Before moving the card, re-read the card and board. Consider the original list, the currently
    available lists and their meanings, what was completed, and what remains. Choose the list
    that best represents the card's actual state in this board's workflow. Returning to the
    original list may be appropriate, but is not automatic. Do not assume list names or choose
-   from list order or the inProgress flag alone. Explain the choice in the outcome comment.
-   Complete the card only when the agreed workflow permits it and its criteria are met.
+   from list order or the inProgress flag alone. Reflect the card's state through the practical
+   next step in the outcome comment (for example, "Ready for review") rather than narrating list
+   moves. Complete the card only when the agreed workflow permits it and its criteria are met.
 6. Re-read the card and check the comment/run write results; account for automations and avoid
    overwriting a teammate's intervening move. Before your final reply, verify the run status,
    outcome comment, and resulting list. Link the card and report any tracking write that failed.

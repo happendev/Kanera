@@ -1,14 +1,13 @@
+import { createCardApi, type CreatedCard } from "./support/helpers";
 import type { APIRequestContext, Page } from "@playwright/test";
-import { expect, test } from "./support/scenario";
+import { expect, test } from "./support/fixtures";
 import { users } from "./support/env";
-import { boardIdOf, openBoard } from "./support/ui";
+import { openBoard } from "./support/ui";
 
 // The board Timeline (Gantt) view. One member drags bars and draws a dependency; a second member
 // keeps the same view open and only ever learns about it through realtime, which is the part no
 // unit test can exercise. Dates are chosen relative to today so the bars sit inside the first
 // screen of the chart and the schedule's working-day arithmetic is the real one.
-
-type CreatedCard = { id: string; key: string; title: string };
 
 
 function isoDate(date: Date): string {
@@ -30,16 +29,8 @@ function plusDays(date: Date, days: number): Date {
   return next;
 }
 
-async function createScheduledCard(page: Page, api: APIRequestContext, title: string, start: Date, due: Date): Promise<CreatedCard> {
-  const boardId = await boardIdOf(page, "E2E primary board");
-  const board = await api.get(`/api/boards/${boardId}?includeCards=false`);
-  const { lists } = (await board.json()) as { lists: { id: string; name: string }[] };
-  const backlog = lists.find((list) => list.name === "Backlog") ?? lists[0]!;
-  const created = await api.post(`/api/boards/${boardId}/lists/${backlog.id}/cards`, {
-    data: { title, atTop: true, startDateLocalDate: isoDate(start), dueDateLocalDate: isoDate(due) },
-  });
-  expect(created.ok(), await created.text()).toBe(true);
-  return (await created.json()) as CreatedCard;
+async function createScheduledCard(api: APIRequestContext, boardId: string, listId: string, title: string, start: Date, due: Date) {
+  return createCardApi(api, boardId, listId, title, { atTop: true, startDateLocalDate: isoDate(start), dueDateLocalDate: isoDate(due) });
 }
 
 async function datesOf(api: APIRequestContext, boardId: string, cardId: string): Promise<{ start: string | null; due: string | null }> {
@@ -63,16 +54,17 @@ async function openTimeline(page: Page) {
   await expect(page).toHaveURL(/view=timeline/);
 }
 
-test("the timeline draws bars, reschedules by drag, flags conflicts and draws dependencies, live for a second member", async ({ page, signIn, pageAs, apiAs, uniqueName }) => {
+test("the timeline draws bars, reschedules by drag, flags conflicts and draws dependencies, live for a second member", async ({ testWorkspace, page, signIn, pageAs, apiAs, uniqueName }) => {
+  const backlogId = testWorkspace.lists.get("Backlog")!;
   await signIn(page, "amelia");
-  await openBoard(page, "E2E primary board");
+  await openBoard(page, testWorkspace.boardName);
   const api = await apiAs("amelia");
-  const boardId = await boardIdOf(page, "E2E primary board");
+  const boardId = testWorkspace.boardId;
   const monday = nextPlanningMonday();
   // first: Mon–Wed; second: Thu–Fri of the same week and waiting on first; third: the next Monday.
-  const first = await createScheduledCard(page, api, uniqueName("E2E timeline first"), monday, plusDays(monday, 2));
-  const second = await createScheduledCard(page, api, uniqueName("E2E timeline second"), plusDays(monday, 3), plusDays(monday, 4));
-  const third = await createScheduledCard(page, api, uniqueName("E2E timeline third"), plusDays(monday, 7), plusDays(monday, 8));
+  const first = await createScheduledCard(api, testWorkspace.boardId, backlogId, uniqueName("E2E timeline first"), monday, plusDays(monday, 2));
+  const second = await createScheduledCard(api, testWorkspace.boardId, backlogId, uniqueName("E2E timeline second"), plusDays(monday, 3), plusDays(monday, 4));
+  const third = await createScheduledCard(api, testWorkspace.boardId, backlogId, uniqueName("E2E timeline third"), plusDays(monday, 7), plusDays(monday, 8));
   const created = [first, second, third];
 
   try {
@@ -80,7 +72,7 @@ test("the timeline draws bars, reschedules by drag, flags conflicts and draws de
     expect(link.status(), await link.text()).toBe(201);
     // A second member watches the same chart; nothing below reloads their page.
     const viewer = await pageAs("marcus");
-    await openBoard(viewer, "E2E primary board");
+    await openBoard(viewer, testWorkspace.boardName);
     await openTimeline(viewer);
     await expect(bar(viewer, first)).toBeVisible();
     const viewerBefore = (await bar(viewer, first).boundingBox())!;
@@ -171,11 +163,64 @@ test("the timeline draws bars, reschedules by drag, flags conflicts and draws de
   }
 });
 
-test("off-board constraints refresh live and observers can open bars", async ({ page, signIn, pageAs, apiAs, uniqueName }) => {
+test("the timeline keeps scrolling past the plan without moving the bars, and lights the day under the pointer", async ({ testWorkspace, page, signIn, apiAs, uniqueName }) => {
+  const backlogId = testWorkspace.lists.get("Backlog")!;
   await signIn(page, "amelia");
-  await openBoard(page, "E2E primary board");
+  await openBoard(page, testWorkspace.boardName);
   const api = await apiAs("amelia");
-  const existing = await boardIdOf(page, "E2E primary board");
+  const monday = nextPlanningMonday();
+  const card = await createScheduledCard(api, testWorkspace.boardId, backlogId, uniqueName("E2E timeline endless"), monday, plusDays(monday, 2));
+
+  try {
+    await openTimeline(page);
+    await expect(bar(page, card)).toBeVisible();
+    const scroller = page.locator("k-board-timeline-view .tl-scroller");
+    const scroll = () => scroller.evaluate((element) => ({ left: element.scrollLeft, width: element.scrollWidth }));
+    const barX = async () => (await bar(page, card).boundingBox())!.x;
+
+    // Scrolling to the very start grows the scale earlier. The scroll moves by what was added, so
+    // the view stays where the viewer left it: the bar ends up exactly as far right as scrolled.
+    const before = await scroll();
+    const xBefore = await barX();
+    await scroller.evaluate((element) => { element.scrollLeft = 0; });
+    await expect.poll(async () => (await scroll()).width).toBeGreaterThan(before.width);
+    const grown = await scroll();
+    expect(grown.left).toBeGreaterThan(0);
+    expect(Math.abs(await barX() - (xBefore + before.left))).toBeLessThan(2);
+
+    // And at the far end it grows later, so there is always more calendar to pan into.
+    await scroller.evaluate((element) => { element.scrollLeft = element.scrollWidth; });
+    await expect.poll(async () => (await scroll()).width).toBeGreaterThan(grown.width);
+
+    // The crosshair: the day column under the pointer, across the header and the lanes.
+    // Bring the bar back to the middle of the chart, past the sticky name pane.
+    await bar(page, card).evaluate((element) => {
+      const chart = element.closest<HTMLElement>(".tl-scroller")!;
+      chart.scrollLeft += element.getBoundingClientRect().left - chart.getBoundingClientRect().left - chart.clientWidth * 0.6;
+    });
+    await expect(bar(page, card)).toBeInViewport();
+    const box = (await bar(page, card).boundingBox())!;
+    const pointerX = box.x + box.width / 2;
+    await page.mouse.move(pointerX, box.y + box.height / 2);
+    const column = page.locator("k-board-timeline-view .tl-bands .tl-hover-day");
+    await expect(column).toBeVisible();
+    const columnBox = (await column.boundingBox())!;
+    expect(columnBox.x).toBeLessThanOrEqual(pointerX);
+    expect(columnBox.x + columnBox.width).toBeGreaterThan(pointerX);
+    await expect(page.locator("k-board-timeline-view .tl-header-lane .tl-hover-day")).toHaveCount(1);
+    // Leaving the chart clears it.
+    await page.mouse.move(0, 0);
+    await expect(column).toHaveCount(0);
+  } finally {
+    expect((await api.patch(`/api/cards/${card.id}/archive`, { data: { archived: true } })).ok()).toBe(true);
+  }
+});
+
+test("off-board constraints refresh live and observers can open bars", async ({ testWorkspace, page, signIn, pageAs, apiAs, uniqueName }) => {
+  await signIn(page, "amelia");
+  await openBoard(page, testWorkspace.boardName);
+  const api = await apiAs("amelia");
+  const existing = testWorkspace.boardId;
   const { board, lists } = await (await api.get(`/api/boards/${existing}?includeCards=false`)).json() as { board: { workspaceId: string }; lists: { id: string }[] };
   const createdBoards: string[] = [];
   const monday = nextPlanningMonday();
@@ -224,16 +269,17 @@ test("off-board constraints refresh live and observers can open bars", async ({ 
   }
 });
 
-test("Team Cards offers the Timeline over every board, live for a second member", async ({ page, signIn, pageAs, apiAs, uniqueName }) => {
+test("Team Cards offers the Timeline over every board, live for a second member", async ({ testWorkspace, page, signIn, pageAs, apiAs, uniqueName }) => {
+  const backlogId = testWorkspace.lists.get("Backlog")!;
   await signIn(page, "amelia");
-  await openBoard(page, "E2E primary board");
+  await openBoard(page, testWorkspace.boardName);
   const api = await apiAs("amelia");
   const monday = nextPlanningMonday();
-  const card = await createScheduledCard(page, api, uniqueName("E2E team timeline"), monday, plusDays(monday, 2));
+  const card = await createScheduledCard(api, testWorkspace.boardId, backlogId, uniqueName("E2E team timeline"), monday, plusDays(monday, 2));
   // Fixed boundaries keep the chart's date axis stable while the middle card moves. All three
   // share the search prefix, so filtering does not discard the anchors and refit the chart.
-  const earlier = await createScheduledCard(page, api, `${card.title} earlier boundary`, plusDays(monday, -28), plusDays(monday, -24));
-  const later = await createScheduledCard(page, api, `${card.title} later boundary`, plusDays(monday, 56), plusDays(monday, 60));
+  const earlier = await createScheduledCard(api, testWorkspace.boardId, backlogId, `${card.title} earlier boundary`, plusDays(monday, -28), plusDays(monday, -24));
+  const later = await createScheduledCard(api, testWorkspace.boardId, backlogId, `${card.title} later boundary`, plusDays(monday, 56), plusDays(monday, 60));
   const scheduled = [card, earlier, later];
   // Team Cards is the team's assigned work minus the viewer's own, so the card belongs to a third
   // teammate before either member's chart shows it.

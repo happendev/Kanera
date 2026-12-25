@@ -1,0 +1,2087 @@
+@use "sass:math";
+
+// One timeline drives the whole scene. Every animation runs for the scene's full length from the
+// moment it mounts, and its keyframes name the second each change happens through t(), so the
+// beats read as a script and can't drift apart. Each element's resting style is where it ends,
+// which is also the frame reduced motion shows.
+//
+//    0.3–4.3s  the Kanera mark assembles; the greeting
+//    4.0–10.8  its three cards fly into a board; a card is dragged from To do to Done
+//   11.0–15.9  the camera pulls back to a workspace of three boards with one shared setup, and one
+//              change to that setup reaches every board
+//   16.0–20.6  the boards step aside and cards from all three fly into one personal list
+//   20.6–27.0  that list folds into Team overview: counts, a comment, a notification, an overdue
+//              card, a card finished
+//   27.0–33.5  the notifications drawer opens over it and fills, newest on top: a comment, a mention,
+//              a moved card, an assignment, a due date coming up; one is opened and read
+//   33.7–39.5  Work done: the activity grid fills in and the finished card joins today
+//   39.8–48.9  AI agents connect, take cards on a board, post progress and finish two of them, and
+//              each finish reaches your work, Team overview and Work done at the same moment
+//   48.9–52.5  everything folds back into the mark, then the greeting and the way in
+
+$length: 52.5;
+
+@function t($seconds) {
+  @return math.percentage(math.div($seconds, $length));
+}
+
+@mixin play($name) {
+  animation: $name var(--kw-length) linear both;
+}
+
+// Lines draw themselves by sliding a dash (pathLength="1") along the path, from stroke-dashoffset 1
+// to 0. The gap is twice the path so nothing shows before they draw: with a gap of just 1, a
+// zero-length dash sits at the path's end and a round linecap paints it as a dot.
+
+%self-origin {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+%corner-origin {
+  transform-box: fill-box;
+  transform-origin: 0 0;
+}
+
+// Above the app and its dialogs, below the cookie consent layer (2000), which must stay answerable.
+:host {
+  position: fixed;
+  inset: 0;
+  z-index: 1500;
+  display: block;
+}
+
+.kw {
+  --kw-length: #{$length}s;
+  // The mark's own colours, like the logo file: constant across themes and accents.
+  --kw-teal: #14b8a6;
+  --kw-sky: #38bdf8;
+  --kw-indigo: #6366f1;
+  // Easing for things that travel between two resting places.
+  --kw-travel: cubic-bezier(.6, 0, .25, 1);
+
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(8px, 2.5dvh, 24px);
+  padding: max(56px, env(safe-area-inset-top)) max(20px, env(safe-area-inset-right)) max(40px, env(safe-area-inset-bottom)) max(20px, env(safe-area-inset-left));
+  overflow: hidden;
+  background: var(--bg);
+  transition: opacity .32s var(--ease-out), transform .32s var(--ease-out);
+  animation: kw-in .45s var(--ease-out) both;
+
+  &.is-leaving {
+    opacity: 0;
+    transform: scale(1.015);
+    pointer-events: none;
+  }
+}
+
+@keyframes kw-in {
+  from { opacity: 0; }
+}
+
+// A hidden tab holds the scene where it is.
+.kw.is-paused,
+.kw.is-paused * {
+  animation-play-state: paused !important;
+}
+
+// ─── Chrome: skip, glow, progress ────────────────────────────────────────────
+
+.kw-skip,
+.kw-replay {
+  height: var(--h-md);
+  padding: 0 12px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+  font-weight: 500;
+
+  &:hover:not(:disabled) {
+    background: var(--surface-2);
+    color: var(--text);
+  }
+}
+
+// Always on screen and plainly a button, so nobody feels held hostage by the animation.
+.kw-skip {
+  position: absolute;
+  top: max(16px, env(safe-area-inset-top));
+  right: max(16px, env(safe-area-inset-right));
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 14px;
+  border-color: var(--border);
+  background: color-mix(in srgb, var(--surface) 85%, transparent);
+  color: var(--text);
+  box-shadow: var(--shadow-sm);
+
+  // Restated: the global button hover would flood it with accent.
+  &:hover:not(:disabled) {
+    border-color: var(--border-strong);
+    background: var(--surface);
+    color: var(--text);
+  }
+
+  @media (hover: none), (pointer: coarse), (any-pointer: coarse) {
+    min-height: 44px;
+  }
+}
+
+.kw-replay {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+@media (hover: none), (pointer: coarse), (any-pointer: coarse) {
+  .kw-skip,
+  .kw-replay,
+  .kw-cta {
+    min-height: 44px;
+  }
+}
+
+.kw-glow {
+  position: absolute;
+  top: 40%;
+  left: 50%;
+  width: min(900px, 130vw);
+  aspect-ratio: 1;
+  translate: -50% -50%;
+  background: radial-gradient(closest-side,
+    color-mix(in srgb, var(--kw-teal) 20%, transparent),
+    color-mix(in srgb, var(--kw-sky) 12%, transparent) 45%,
+    color-mix(in srgb, var(--kw-indigo) 6%, transparent) 65%,
+    transparent);
+  pointer-events: none;
+
+  @include play(kw-glow);
+}
+
+@keyframes kw-glow {
+  #{t(0)}, #{t(.5)} { opacity: 0; transform: scale(.85); animation-timing-function: var(--ease-out); }
+  #{t(2)} { opacity: 1; transform: none; }
+  #{t(4)} { opacity: 1; transform: none; }
+  #{t(5)} { opacity: .35; transform: scale(1.1); }
+  #{t(49.1)} { opacity: .35; transform: scale(1.1); animation-timing-function: var(--ease-out); }
+  #{t(50.3)}, 100% { opacity: 1; transform: none; }
+}
+
+.kw-progress {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  height: 2px;
+
+  i {
+    display: block;
+    height: 100%;
+    background: linear-gradient(90deg, var(--kw-teal), var(--kw-sky), var(--kw-indigo));
+    transform-origin: left;
+
+    @include play(kw-progress);
+  }
+}
+
+@keyframes kw-progress {
+  from { transform: scaleX(0); }
+}
+
+// ─── Stage ───────────────────────────────────────────────────────────────────
+
+.kw-stage {
+  position: relative;
+  display: block;
+  // As wide as fits beside the text block below; never so small the drawing stops reading.
+  width: min(100%, 960px, max(320px, calc((100dvh - 280px) * 16 / 9)));
+  height: auto;
+  aspect-ratio: 16 / 9;
+  flex: none;
+  overflow: visible;
+  font-family: inherit;
+}
+
+.kw-glyph {
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 2;
+}
+
+.kw-accent-stroke {
+  stroke: var(--accent);
+}
+
+.kw-bar {
+  fill: color-mix(in srgb, var(--text) 30%, transparent);
+}
+
+.kw-bar-soft {
+  fill: color-mix(in srgb, var(--text) 14%, transparent);
+}
+
+.kw-face {
+  stroke: var(--surface);
+  stroke-width: 2.5;
+}
+
+.kw-check-bg {
+  fill: var(--color-green);
+}
+
+.kw-check-mark {
+  fill: none;
+  stroke: #fff;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 2.5;
+}
+
+// ─── 0 / 5 · The mark ────────────────────────────────────────────────────────
+
+.kw-mark-card-0 { fill: var(--kw-teal); }
+.kw-mark-card-1 { fill: var(--kw-sky); }
+.kw-mark-card-2 { fill: var(--kw-indigo); }
+.kw-end-card-0 { fill: var(--kw-teal); }
+.kw-end-card-1 { fill: var(--kw-sky); }
+.kw-end-card-2 { fill: var(--kw-indigo); }
+
+.kw-mark-bar,
+.kw-mark-arm {
+  fill: var(--text);
+}
+
+.kw-mark-bar {
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+}
+
+.kw-intro-logo {
+  opacity: 0;
+
+  @include play(kw-intro-logo);
+}
+
+@keyframes kw-intro-logo {
+  #{t(0)}, #{t(5.3)} { opacity: 1; }
+  #{t(5.35)}, 100% { opacity: 0; }
+}
+
+// Each card drops into the mark, then flies to its slot on the first board (offsets and scale in
+// the mark's own units: slot box minus card box, see the component's geometry).
+@mixin mark-card($name, $in, $fly-at, $fly) {
+  @keyframes #{$name} {
+    #{t(0)}, #{t($in)} { opacity: 0; transform: translateY(-46px); animation-timing-function: var(--spring); }
+    #{t($in + .2)} { opacity: 1; }
+    #{t($in + .55)}, #{t($fly-at)} { transform: none; animation-timing-function: var(--kw-travel); }
+    #{t($fly-at + .9)} { opacity: 1; transform: $fly; }
+    #{t($fly-at + 1.15)}, 100% { opacity: 0; transform: $fly; }
+  }
+}
+
+@include mark-card(kw-mark-card-0, .3, 3.95, translate(-192.4px, 17.4px) scale(2.236, .848));
+@include mark-card(kw-mark-card-1, .45, 4, translate(42.4px, -53.5px) scale(2.236, .848));
+@include mark-card(kw-mark-card-2, .6, 4.05, translate(277.2px, -123.6px) scale(2.236, .848));
+
+.kw-intro-logo .kw-mark-card {
+  @extend %corner-origin;
+}
+
+.kw-mark-card-0 { @include play(kw-mark-card-0); }
+.kw-mark-card-1 { @include play(kw-mark-card-1); }
+.kw-mark-card-2 { @include play(kw-mark-card-2); }
+
+.kw-intro-k {
+  @include play(kw-intro-k);
+
+  .kw-mark-bar { @include play(kw-intro-bar); }
+  .kw-mark-arm-0 { @include play(kw-intro-arm-0); }
+  .kw-mark-arm-1 { @include play(kw-intro-arm-1); }
+}
+
+@keyframes kw-intro-k {
+  #{t(0)}, #{t(3.85)} { opacity: 1; transform: none; animation-timing-function: var(--ease-out); }
+  #{t(4.2)}, 100% { opacity: 0; transform: translateX(30px); }
+}
+
+@mixin bar-in($name, $at) {
+  @keyframes #{$name} {
+    #{t(0)}, #{t($at)} { transform: scaleY(0); animation-timing-function: var(--ease-out); }
+    #{t($at + .45)}, 100% { transform: none; }
+  }
+}
+
+@mixin arm-in($name, $at) {
+  @keyframes #{$name} {
+    #{t(0)}, #{t($at)} { opacity: 0; transform: translateX(-40px); animation-timing-function: var(--ease-out); }
+    #{t($at + .45)}, 100% { opacity: 1; transform: none; }
+  }
+}
+
+@include bar-in(kw-intro-bar, .95);
+@include arm-in(kw-intro-arm-0, 1.2);
+@include arm-in(kw-intro-arm-1, 1.32);
+@include bar-in(kw-outro-bar, 49.95);
+@include arm-in(kw-outro-arm-0, 50.15);
+@include arm-in(kw-outro-arm-1, 50.27);
+
+@mixin end-card($name, $in) {
+  @keyframes #{$name} {
+    #{t(0)}, #{t($in)} { opacity: 0; transform: translateY(-46px); animation-timing-function: var(--spring); }
+    #{t($in + .2)} { opacity: 1; }
+    #{t($in + .55)}, 100% { opacity: 1; transform: none; }
+  }
+}
+
+@include end-card(kw-end-card-0, 49.4);
+@include end-card(kw-end-card-1, 49.55);
+@include end-card(kw-end-card-2, 49.7);
+
+.kw-end-card-0 { @include play(kw-end-card-0); }
+.kw-end-card-1 { @include play(kw-end-card-1); }
+.kw-end-card-2 { @include play(kw-end-card-2); }
+
+.kw-outro-k {
+  .kw-mark-bar { @include play(kw-outro-bar); }
+  .kw-mark-arm-0 { @include play(kw-outro-arm-0); }
+  .kw-mark-arm-1 { @include play(kw-outro-arm-1); }
+}
+
+// ─── 1–2 · Boards and the workspace ──────────────────────────────────────────
+
+// The boards step away as Your work folds into Team overview; the panel goes with its fold.
+.kw-act-boards,
+.kw-act-panel {
+  opacity: 0;
+}
+
+.kw-act-boards { @include play(kw-act-boards); }
+.kw-act-panel { @include play(kw-act-panel); }
+
+@keyframes kw-act-boards {
+  #{t(0)}, #{t(20.35)} { opacity: 1; transform: none; animation-timing-function: var(--ease-out); }
+  #{t(20.85)}, 100% { opacity: 0; transform: translateX(-24px); }
+}
+
+@keyframes kw-act-panel {
+  #{t(0)}, #{t(21.4)} { opacity: 1; }
+  #{t(21.45)}, 100% { opacity: 0; }
+}
+
+.kw-board-bg {
+  fill: var(--surface);
+  stroke: var(--border);
+  filter: drop-shadow(0 2px 6px rgb(0 0 0 / .08));
+}
+
+.kw-board-tile {
+  fill: color-mix(in srgb, var(--board) 18%, transparent);
+}
+
+.kw-col-bg {
+  fill: color-mix(in srgb, var(--text) 5%, var(--surface));
+}
+
+.kw-card-bg {
+  fill: var(--surface);
+  stroke: var(--border);
+}
+
+// The camera. Boards sit at full size for beat 1, in a row inside the workspace for beat 2 and in
+// a column beside the personal list for beats 3–4 (translate, then scale about the stage origin).
+.kw-board-a { @include play(kw-board-a); }
+.kw-board-b { @include play(kw-board-b); }
+.kw-board-c { @include play(kw-board-c); }
+
+@keyframes kw-board-a {
+  #{t(0)}, #{t(11)} { transform: none; animation-timing-function: var(--kw-travel); }
+  #{t(12)}, #{t(16.1)} { transform: translate(-22.5px, 170.6px) scale(.42); animation-timing-function: var(--kw-travel); }
+  #{t(16.9)}, 100% { transform: translate(-3px, 59.8px) scale(.26); }
+}
+
+@mixin side-board($name, $in, $row-x, $column-y) {
+  @keyframes #{$name} {
+    #{t(0)}, #{t($in)} { opacity: 0; transform: translate($row-x + 40px, 170.6px) scale(.42); animation-timing-function: var(--ease-out); }
+    #{t($in + .6)}, #{t(16.1)} { opacity: 1; transform: translate($row-x, 170.6px) scale(.42); animation-timing-function: var(--kw-travel); }
+    #{t(16.9)}, 100% { opacity: 1; transform: translate(-3px, $column-y) scale(.26); }
+  }
+}
+
+@include side-board(kw-board-b, 11.6, 279px, 167.8px);
+@include side-board(kw-board-c, 11.75, 580px, 275.8px);
+
+.kw-board-enter {
+  @include play(kw-board-enter);
+}
+
+@keyframes kw-board-enter {
+  #{t(0)}, #{t(4.1)} { opacity: 0; transform: translateY(10px); animation-timing-function: var(--ease-out); }
+  #{t(4.6)}, 100% { opacity: 1; transform: none; }
+}
+
+// An accent outline draws around the first board as it appears, then gives way to its border.
+.kw-board-line {
+  fill: none;
+  stroke: color-mix(in srgb, var(--accent) 60%, var(--border));
+  stroke-dasharray: 1 2;
+  stroke-width: 1.5;
+
+  @include play(kw-board-line);
+}
+
+@keyframes kw-board-line {
+  #{t(0)}, #{t(4.1)} { opacity: 1; stroke-dashoffset: 1; animation-timing-function: var(--kw-travel); }
+  #{t(4.9)}, #{t(5.4)} { opacity: 1; stroke-dashoffset: 0; }
+  #{t(6)}, 100% { opacity: 0; stroke-dashoffset: 0; }
+}
+
+.kw-board-a .kw-col {
+  @include play(kw-col);
+}
+
+.kw-board-a .kw-col-1 { animation-delay: .1s; }
+.kw-board-a .kw-col-2 { animation-delay: .2s; }
+
+@keyframes kw-col {
+  #{t(0)}, #{t(4.35)} { opacity: 0; transform: translateY(8px); animation-timing-function: var(--ease-out); }
+  #{t(4.75)}, 100% { opacity: 1; transform: none; }
+}
+
+// Cards: the two the mark's other cards became appear as those land, the rest drop in after them.
+.kw-card {
+  @include play(kw-card);
+
+  animation-delay: calc(var(--i, 0) * 70ms);
+
+  &.is-cover {
+    animation-name: kw-card-cover;
+    animation-delay: 0s;
+  }
+}
+
+@keyframes kw-card {
+  #{t(0)}, #{t(5)} { opacity: 0; transform: translateY(-8px); animation-timing-function: var(--ease-out); }
+  #{t(5.35)}, 100% { opacity: 1; transform: none; }
+}
+
+@keyframes kw-card-cover {
+  #{t(0)}, #{t(4.85)} { opacity: 0; }
+  #{t(5.15)}, 100% { opacity: 1; }
+}
+
+// The drag, To do → Doing → Done: 216 units a column. The cards it passes make room for it.
+.kw-drag { @include play(kw-drag); }
+
+@keyframes kw-drag {
+  #{t(0)}, #{t(6.45)} { transform: none; animation-timing-function: var(--kw-travel); }
+  #{t(7.15)}, #{t(7.65)} { transform: translateX(216px); animation-timing-function: var(--kw-travel); }
+  #{t(8.4)}, 100% { transform: translateX(432px); }
+}
+
+.kw-lift {
+  @extend %self-origin;
+  @include play(kw-lift);
+}
+
+@keyframes kw-lift {
+  #{t(0)}, #{t(6.25)} { transform: none; animation-timing-function: var(--ease-out); }
+  #{t(6.45)}, #{t(7.15)} { transform: translateY(-4px) scale(1.05); animation-timing-function: var(--ease-out); }
+  #{t(7.3)}, #{t(7.5)} { transform: none; animation-timing-function: var(--ease-out); }
+  #{t(7.65)}, #{t(8.4)} { transform: translateY(-4px) scale(1.05); animation-timing-function: var(--ease-out); }
+  #{t(8.55)}, 100% { transform: none; }
+}
+
+.kw-lift .kw-card-bg {
+  filter: drop-shadow(0 6px 10px rgb(0 0 0 / .14));
+}
+
+.kw-shift-todo { @include play(kw-shift-todo); }
+.kw-shift-doing { @include play(kw-shift-doing); }
+.kw-shift-done { @include play(kw-shift-done); }
+
+@keyframes kw-shift-todo {
+  #{t(0)}, #{t(6.75)} { transform: none; animation-timing-function: var(--kw-travel); }
+  #{t(7.1)}, 100% { transform: translateY(-54px); }
+}
+
+@keyframes kw-shift-doing {
+  #{t(0)}, #{t(6.85)} { transform: none; animation-timing-function: var(--kw-travel); }
+  #{t(7.15)}, #{t(7.6)} { transform: translateY(54px); animation-timing-function: var(--kw-travel); }
+  #{t(7.9)}, 100% { transform: none; }
+}
+
+@keyframes kw-shift-done {
+  #{t(0)}, #{t(7.95)} { transform: none; animation-timing-function: var(--kw-travel); }
+  #{t(8.3)}, 100% { transform: translateY(54px); }
+}
+
+.kw-cursor {
+  fill: var(--text);
+  stroke: var(--surface);
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+
+  @extend %corner-origin;
+  @include play(kw-cursor);
+}
+
+@keyframes kw-cursor {
+  #{t(0)}, #{t(5.9)} { opacity: 0; transform: translate(26px, 22px); animation-timing-function: var(--ease-out); }
+  #{t(6.2)} { opacity: 1; transform: none; animation-timing-function: var(--ease-out); }
+  #{t(6.3)} { transform: none; }
+  #{t(6.42)}, #{t(8.45)} { opacity: 1; transform: scale(.86); }
+  #{t(8.6)} { transform: none; animation-timing-function: var(--ease-out); }
+  #{t(8.75)} { opacity: 1; transform: none; }
+  #{t(9.2)}, 100% { opacity: 0; transform: translate(22px, 18px); }
+}
+
+.kw-done-dim { @include play(kw-done-dim); }
+
+@keyframes kw-done-dim {
+  #{t(0)}, #{t(8.6)} { opacity: 1; }
+  #{t(8.9)}, 100% { opacity: .45; }
+}
+
+.kw-strike {
+  fill: none;
+  stroke: var(--text-muted);
+  stroke-dasharray: 1 2;
+  stroke-linecap: round;
+  stroke-width: 1.5;
+
+  @include play(kw-strike);
+}
+
+@keyframes kw-strike {
+  #{t(0)}, #{t(8.6)} { stroke-dashoffset: 1; animation-timing-function: var(--ease-out); }
+  #{t(8.95)}, 100% { stroke-dashoffset: 0; }
+}
+
+.kw-check-pop {
+  @extend %self-origin;
+  @include play(kw-check-pop);
+}
+
+@keyframes kw-check-pop {
+  #{t(0)}, #{t(8.55)} { transform: scale(0); animation-timing-function: var(--spring); }
+  #{t(8.85)}, 100% { transform: none; }
+}
+
+.kw-land-ping {
+  fill: none;
+  stroke: var(--color-green);
+  stroke-width: 2;
+
+  @extend %self-origin;
+  @include play(kw-ping);
+}
+
+@keyframes kw-ping {
+  #{t(0)}, #{t(8.5)} { opacity: 0; transform: none; }
+  #{t(8.56)} { opacity: .9; transform: none; animation-timing-function: var(--ease-out); }
+  #{t(9.1)}, 100% { opacity: 0; transform: scale(1.08); }
+}
+
+.kw-bit {
+  @extend %self-origin;
+  @include play(kw-bit);
+}
+
+@keyframes kw-bit {
+  #{t(0)}, #{t(8.5)} { opacity: 0; transform: scale(.3); }
+  #{t(8.56)} { opacity: 1; transform: scale(.6); animation-timing-function: cubic-bezier(.15, .7, .3, 1); }
+  #{t(9.1)} { opacity: 1; }
+  #{t(9.45)}, 100% { opacity: 0; transform: translate(var(--cx), var(--cy)) rotate(var(--cr)); }
+}
+
+// Workspace: frame, heading, shared setup and connectors, all fading as beat 3 begins.
+.kw-ws {
+  opacity: 0;
+
+  @include play(kw-ws);
+}
+
+@keyframes kw-ws {
+  #{t(0)}, #{t(15.95)} { opacity: 1; }
+  #{t(16.35)}, 100% { opacity: 0; }
+}
+
+.kw-ws-fill {
+  fill: color-mix(in srgb, var(--accent) 5%, var(--surface));
+
+  @include play(kw-ws-fill);
+}
+
+@keyframes kw-ws-fill {
+  #{t(0)}, #{t(12.3)} { opacity: 0; }
+  #{t(12.8)}, 100% { opacity: 1; }
+}
+
+.kw-ws-line {
+  fill: none;
+  stroke: color-mix(in srgb, var(--accent) 38%, var(--border));
+  stroke-dasharray: 1 2;
+  stroke-width: 1.25;
+
+  @include play(kw-ws-line);
+}
+
+@keyframes kw-ws-line {
+  #{t(0)}, #{t(12)} { stroke-dashoffset: 1; animation-timing-function: var(--kw-travel); }
+  #{t(12.8)}, 100% { stroke-dashoffset: 0; }
+}
+
+.kw-ws-head { @include play(kw-ws-head); }
+
+@keyframes kw-ws-head {
+  #{t(0)}, #{t(12.4)} { opacity: 0; transform: translateX(-6px); animation-timing-function: var(--ease-out); }
+  #{t(12.8)}, 100% { opacity: 1; transform: none; }
+}
+
+.kw-ws-tile {
+  fill: var(--surface);
+  stroke: color-mix(in srgb, var(--accent) 34%, var(--border));
+}
+
+.kw-ws-name {
+  fill: var(--text);
+  font-size: 17px;
+  font-weight: 700;
+}
+
+.kw-setup {
+  @extend %self-origin;
+  @include play(kw-setup);
+}
+
+@keyframes kw-setup {
+  #{t(0)}, #{t(12.6)} { opacity: 0; transform: scale(.9); animation-timing-function: var(--spring); }
+  #{t(13)}, 100% { opacity: 1; transform: none; }
+}
+
+.kw-setup-label {
+  fill: var(--text-muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.kw-setup-bg {
+  fill: var(--surface);
+  stroke: var(--border);
+  filter: drop-shadow(0 1px 2px rgb(0 0 0 / .08));
+}
+
+.kw-setup-divider {
+  stroke: var(--divider, var(--border));
+}
+
+.kw-stem {
+  fill: none;
+  stroke: color-mix(in srgb, var(--accent) 45%, var(--border));
+  stroke-dasharray: 1 2;
+  stroke-linecap: round;
+  stroke-width: 2;
+
+  @include play(kw-stem);
+}
+
+@keyframes kw-stem {
+  #{t(0)}, #{t(12.9)} { stroke-dashoffset: 1; animation-timing-function: var(--kw-travel); }
+  #{t(13.4)}, 100% { stroke-dashoffset: 0; }
+}
+
+// One change: To do turns amber in the shared setup, travels down every connector, and every
+// board's To do list follows at the same moment.
+.kw-swatch.is-recolor {
+  @extend %self-origin;
+  @include play(kw-swatch-recolor);
+}
+
+@keyframes kw-swatch-recolor {
+  #{t(0)}, #{t(14)} { fill: var(--color-gray); transform: none; animation-timing-function: var(--ease-out); }
+  #{t(14.2)} { fill: var(--color-amber); transform: scale(1.4); }
+  #{t(14.45)}, 100% { fill: var(--color-amber); transform: none; }
+}
+
+.kw-list-bar.is-recolor {
+  @extend %self-origin;
+  @include play(kw-list-recolor);
+}
+
+@keyframes kw-list-recolor {
+  #{t(0)}, #{t(14.9)} { fill: var(--color-gray); transform: none; animation-timing-function: var(--ease-out); }
+  #{t(15.05)} { fill: var(--color-amber); transform: scaleY(2.2); }
+  #{t(15.3)}, 100% { fill: var(--color-amber); transform: none; }
+}
+
+.kw-ping {
+  fill: none;
+  stroke: var(--color-amber);
+  stroke-width: 2;
+  opacity: 0;
+
+  @extend %self-origin;
+  @include play(kw-board-ping);
+}
+
+@keyframes kw-board-ping {
+  #{t(0)}, #{t(14.95)} { opacity: 0; transform: none; }
+  #{t(15)} { opacity: .9; transform: none; animation-timing-function: var(--ease-out); }
+  #{t(15.5)}, 100% { opacity: 0; transform: scale(1.04); }
+}
+
+.kw-pulse {
+  fill: var(--color-amber);
+  opacity: 0;
+  filter: drop-shadow(0 0 4px color-mix(in srgb, var(--color-amber) 70%, transparent));
+}
+
+.kw-pulse-0 { @include play(kw-pulse-0); }
+.kw-pulse-1 { @include play(kw-pulse-1); }
+.kw-pulse-2 { @include play(kw-pulse-2); }
+
+// Pulses ride the connectors: down 22, across ~300, down 22 (segment lengths set the stops).
+@keyframes kw-pulse-0 {
+  #{t(0)}, #{t(14.45)} { opacity: 0; transform: translate(480px, 156px); }
+  #{t(14.5)} { opacity: 1; }
+  #{t(14.95)} { opacity: 1; transform: translate(480px, 200px); }
+  #{t(15.05)}, 100% { opacity: 0; transform: translate(480px, 200px); }
+}
+
+@mixin side-pulse($name, $x) {
+  @keyframes #{$name} {
+    #{t(0)}, #{t(14.45)} { opacity: 0; transform: translate(480px, 156px); }
+    #{t(14.5)} { opacity: 1; }
+    #{t(14.55)} { transform: translate(480px, 178px); }
+    #{t(14.85)} { transform: translate($x, 178px); }
+    #{t(14.95)} { opacity: 1; transform: translate($x, 200px); }
+    #{t(15.05)}, 100% { opacity: 0; transform: translate($x, 200px); }
+  }
+}
+
+@include side-pulse(kw-pulse-1, 179px);
+@include side-pulse(kw-pulse-2, 781.6px);
+
+// ─── 3 · Your work ───────────────────────────────────────────────────────────
+
+// The panel slides in beside the boards, then folds into the first column of Team overview: from
+// its own box (248,60, 672 × 400) to that column's (62,110, 200 × 342), about the stage origin.
+.kw-panel {
+  transform-box: view-box;
+  transform-origin: 0 0;
+
+  @include play(kw-panel);
+}
+
+@keyframes kw-panel {
+  #{t(0)}, #{t(16.45)} { opacity: 0; transform: translateX(24px); animation-timing-function: var(--ease-out); }
+  #{t(16.95)}, #{t(20.6)} { opacity: 1; transform: none; animation-timing-function: var(--kw-travel); }
+  #{t(21.05)} { opacity: 1; }
+  #{t(21.35)}, 100% { opacity: 0; transform: translate(-11.81px, 58.7px) scale(.2976, .855); }
+}
+
+.kw-panel-bg {
+  fill: var(--surface);
+  stroke: var(--border);
+  filter: drop-shadow(0 8px 24px rgb(0 0 0 / .1));
+}
+
+.kw-panel-divider {
+  stroke: var(--divider, var(--border));
+}
+
+.kw-you {
+  fill: var(--accent);
+}
+
+.kw-you-initial {
+  fill: var(--accent-contrast, #fff);
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.kw-you-small {
+  font-size: 13px;
+}
+
+.kw-panel-title {
+  fill: var(--text);
+  font-size: 15px;
+  font-weight: 700;
+}
+
+// Each row starts as its card on a shrunken board (offsets from the component) and grows into place.
+.kw-row {
+  transform-box: view-box;
+  transform-origin: 0 0;
+
+  @include play(kw-row);
+
+  animation-delay: calc(var(--i, 0) * 220ms);
+}
+
+@keyframes kw-row {
+  #{t(0)}, #{t(17)} {
+    opacity: 0;
+    transform: translate(var(--fx), var(--fy)) scale(var(--fsx), var(--fsy));
+    animation-timing-function: var(--kw-travel);
+  }
+  #{t(17.12)} { opacity: 1; }
+  #{t(17.8)}, 100% { opacity: 1; transform: none; }
+}
+
+.kw-row-bg {
+  fill: var(--surface);
+  stroke: var(--border);
+}
+
+.kw-list-chip {
+  rect { fill: color-mix(in srgb, var(--list) 20%, transparent); }
+  circle { fill: var(--list); }
+}
+
+.kw-due {
+  fill: color-mix(in srgb, var(--text) 10%, transparent);
+
+  &.is-today { fill: color-mix(in srgb, var(--color-amber) 24%, transparent); }
+  &.is-overdue { fill: color-mix(in srgb, var(--color-rose) 24%, transparent); }
+}
+
+.kw-chip {
+  fill: color-mix(in srgb, var(--chip) 22%, transparent);
+}
+
+.kw-head-tile {
+  fill: color-mix(in srgb, var(--accent) 14%, var(--surface));
+  stroke: color-mix(in srgb, var(--accent) 30%, var(--border));
+}
+
+.kw-presence {
+  fill: var(--color-green);
+  stroke: var(--surface);
+  stroke-width: 2;
+}
+
+// Agent logos sit on a white tile in their brand colours. Literal white: a brand tile must not
+// follow the theme.
+.kw-agent-disc {
+  fill: #fff;
+  stroke: color-mix(in srgb, var(--text) 14%, transparent);
+  stroke-width: 1;
+}
+
+// A bell that rings once and a badge that pops, at a given second.
+.kw-bell-glyph {
+  stroke: var(--text-muted);
+}
+
+.kw-bell {
+  transform-box: fill-box;
+  transform-origin: 50% 0;
+
+  @include play(kw-team-bell);
+}
+
+.kw-badge {
+  fill: var(--color-rose);
+  stroke: var(--surface);
+  stroke-width: 2;
+
+  @extend %self-origin;
+  @include play(kw-team-badge);
+}
+
+.kw-mini-0 .kw-bell { animation-name: kw-mini-bell; }
+.kw-mini-0 .kw-badge { animation-name: kw-mini-badge; }
+
+@mixin ring($name, $at) {
+  @keyframes #{$name} {
+    #{t(0)}, #{t($at)} { transform: none; }
+    #{t($at + .1)} { transform: rotate(16deg); }
+    #{t($at + .2)} { transform: rotate(-13deg); }
+    #{t($at + .3)} { transform: rotate(9deg); }
+    #{t($at + .4)} { transform: rotate(-5deg); }
+    #{t($at + .5)}, 100% { transform: none; }
+  }
+}
+
+@mixin badge($name, $at) {
+  @keyframes #{$name} {
+    #{t(0)}, #{t($at)} { transform: scale(0); animation-timing-function: var(--spring); }
+    #{t($at + .25)}, 100% { transform: none; }
+  }
+}
+
+@include ring(kw-team-bell, 24.1);
+@include badge(kw-team-badge, 24.2);
+@include ring(kw-mini-bell, 45.65);
+@include badge(kw-mini-badge, 45.75);
+
+// Someone types, then the comment lands.
+.kw-typing {
+  transform-box: fill-box;
+  transform-origin: 20% 100%;
+
+  @include play(kw-typing);
+}
+
+.kw-bubble {
+  fill: var(--surface-2);
+  stroke: var(--border);
+}
+
+.kw-dot {
+  fill: var(--text-muted);
+
+  @include play(kw-dot);
+}
+
+.kw-dot-1 { animation-delay: .12s; }
+.kw-dot-2 { animation-delay: .24s; }
+
+.kw-said {
+  @include play(kw-said);
+}
+
+@mixin typing($typing, $dot, $said, $at) {
+  @keyframes #{$typing} {
+    #{t(0)}, #{t($at)} { opacity: 0; transform: scale(.6); animation-timing-function: var(--spring); }
+    #{t($at + .3)}, 100% { opacity: 1; transform: none; }
+  }
+
+  @keyframes #{$dot} {
+    #{t(0)}, #{t($at + .3)}, #{t($at + .6)}, #{t($at + .9)} { opacity: 1; transform: none; }
+    #{t($at + .45)}, #{t($at + .75)}, #{t($at + 1.05)} { transform: translateY(-3px); }
+    #{t($at + 1.2)} { opacity: 1; transform: none; }
+    #{t($at + 1.3)}, 100% { opacity: 0; transform: none; }
+  }
+
+  @keyframes #{$said} {
+    #{t(0)}, #{t($at + 1.25)} { opacity: 0; }
+    #{t($at + 1.45)}, 100% { opacity: 1; }
+  }
+}
+
+@include typing(kw-typing, kw-dot, kw-said, 22.6);
+@include typing(kw-ab-typing, kw-ab-dot, kw-ab-said, 43.6);
+
+.kw-ab-typing { animation-name: kw-ab-typing; }
+.kw-ab-dot { animation-name: kw-ab-dot; }
+.kw-ab-said { animation-name: kw-ab-said; }
+
+// Shows a group only while its beat is on (the parts inside handle their own entrances).
+@mixin act($name, $in, $in-fade, $out, $out-fade: .4) {
+  @keyframes #{$name} {
+    #{t(0)}, #{t($in)} { opacity: 0; transform: translateY(10px); animation-timing-function: var(--ease-out); }
+    #{t($in + $in-fade)}, #{t($out)} { opacity: 1; transform: none; animation-timing-function: var(--ease-out); }
+    #{t($out + $out-fade)}, 100% { opacity: 0; transform: translateY(-10px); }
+  }
+}
+
+@include act(kw-act-team, 20.55, .05, 33.5);
+@include act(kw-act-done, 33.65, .45, 39.5);
+@include act(kw-act-agents, 39.8, .05, 48.9, .5);
+
+.kw-act-team,
+.kw-act-done,
+.kw-act-agents {
+  opacity: 0;
+}
+
+.kw-act-team { @include play(kw-act-team); }
+.kw-act-done { @include play(kw-act-done); }
+.kw-act-agents { @include play(kw-act-agents); }
+
+// ─── 4 · Team overview ───────────────────────────────────────────────────────
+
+.kw-team-frame {
+  transform-box: view-box;
+  transform-origin: 480px 254px;
+
+  @include play(kw-team-frame);
+}
+
+@keyframes kw-team-frame {
+  #{t(0)}, #{t(20.65)} { opacity: 0; transform: scale(.97); animation-timing-function: var(--ease-out); }
+  #{t(21.15)}, 100% { opacity: 1; transform: none; }
+}
+
+.kw-strip-on {
+  fill: var(--accent-soft);
+  stroke: color-mix(in srgb, var(--accent) 45%, transparent);
+}
+
+.kw-strip-bar {
+  fill: var(--accent);
+  opacity: .7;
+}
+
+.kw-strip-chip {
+  fill: var(--surface);
+  stroke: var(--border);
+}
+
+.kw-chip-pop {
+  @extend %self-origin;
+  @include play(kw-chip-pop);
+
+  animation-delay: calc(var(--i, 0) * 90ms);
+}
+
+@keyframes kw-chip-pop {
+  #{t(0)}, #{t(21.3)} { opacity: 0; transform: scale(.6); animation-timing-function: var(--spring); }
+  #{t(21.6)}, 100% { opacity: 1; transform: none; }
+}
+
+.kw-person-bg {
+  fill: color-mix(in srgb, var(--text) 4%, var(--surface));
+  stroke: var(--border);
+}
+
+// Your column takes over from the folding panel; the others rise in after it.
+.kw-person {
+  @include play(kw-person);
+
+  animation-delay: calc((var(--i, 1) - 1) * 120ms);
+
+  &.is-you {
+    animation-name: kw-person-you;
+    animation-delay: 0s;
+  }
+}
+
+@keyframes kw-person {
+  #{t(0)}, #{t(21.15)} { opacity: 0; transform: translateY(18px); animation-timing-function: var(--ease-out); }
+  #{t(21.6)}, 100% { opacity: 1; transform: none; }
+}
+
+@keyframes kw-person-you {
+  #{t(0)}, #{t(21)} { opacity: 0; }
+  #{t(21.35)}, 100% { opacity: 1; }
+}
+
+.kw-stat-bg {
+  fill: color-mix(in srgb, var(--text) 6%, transparent);
+
+  &.is-alert {
+    fill: var(--danger-soft);
+
+    @include play(kw-alert);
+  }
+}
+
+@keyframes kw-alert {
+  #{t(0)}, #{t(24.4)}, #{t(24.8)}, #{t(25.2)} { fill: var(--danger-soft); }
+  #{t(24.6)}, #{t(25)} { fill: color-mix(in srgb, var(--color-rose) 45%, transparent); }
+}
+
+// A count-up: each digit on the way shows for a moment (--k is its place, --i the person), and the
+// last one stays.
+.kw-stat {
+  fill: var(--text);
+  font-size: 17px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  opacity: 0;
+
+  @include play(kw-tick);
+
+  animation-delay: calc(var(--k, 0) * 90ms + var(--i, 0) * 70ms);
+
+  &.is-last {
+    opacity: 1;
+    animation-name: kw-tick-last;
+  }
+
+  &.is-alert { fill: var(--color-rose); }
+  &.is-done { fill: var(--color-green); }
+}
+
+@keyframes kw-tick {
+  #{t(0)}, #{t(21.8)} { opacity: 0; }
+  #{t(21.81)}, #{t(21.89)} { opacity: 1; }
+  #{t(21.9)}, 100% { opacity: 0; }
+}
+
+@keyframes kw-tick-last {
+  #{t(0)}, #{t(21.8)} { opacity: 0; }
+  #{t(21.81)}, 100% { opacity: 1; }
+}
+
+// One more done this week when the third person finishes their card.
+.kw-stat-old { @include play(kw-stat-old); }
+
+@keyframes kw-stat-old {
+  #{t(0)}, #{t(25.7)} { opacity: 1; transform: none; }
+  #{t(25.9)}, 100% { opacity: 0; transform: translateY(-6px); }
+}
+
+.kw-stat.kw-stat-new {
+  opacity: 1;
+  animation-name: kw-stat-new;
+  animation-delay: 0s;
+}
+
+@keyframes kw-stat-new {
+  #{t(0)}, #{t(25.75)} { opacity: 0; transform: translateY(6px); animation-timing-function: var(--ease-out); }
+  #{t(26)}, 100% { opacity: 1; transform: none; }
+}
+
+.kw-time {
+  fill: color-mix(in srgb, var(--color-teal) 22%, transparent);
+
+  &.is-warm { fill: color-mix(in srgb, var(--color-amber) 24%, transparent); }
+  &.is-late { fill: color-mix(in srgb, var(--color-rose) 28%, transparent); }
+}
+
+.kw-late-ring {
+  fill: none;
+  stroke: var(--color-rose);
+  stroke-width: 2;
+  opacity: 0;
+
+  @extend %self-origin;
+  @include play(kw-late-ring);
+}
+
+@keyframes kw-late-ring {
+  #{t(0)}, #{t(24.5)} { opacity: 0; transform: none; }
+  #{t(24.6)} { opacity: .9; transform: none; animation-timing-function: var(--ease-out); }
+  #{t(25.05)} { opacity: 0; transform: scale(1.05); }
+  #{t(25.1)} { opacity: .9; transform: none; animation-timing-function: var(--ease-out); }
+  #{t(25.6)}, 100% { opacity: 0; transform: scale(1.05); }
+}
+
+.kw-finish { @include play(kw-finish); }
+
+@keyframes kw-finish {
+  #{t(0)}, #{t(25.45)} { opacity: 1; }
+  #{t(25.75)}, 100% { opacity: .5; }
+}
+
+.kw-strike.kw-finish-strike { animation-name: kw-finish-strike; }
+
+@keyframes kw-finish-strike {
+  #{t(0)}, #{t(25.45)} { stroke-dashoffset: 1; animation-timing-function: var(--ease-out); }
+  #{t(25.8)}, 100% { stroke-dashoffset: 0; }
+}
+
+.kw-finish-check {
+  @extend %self-origin;
+  @include play(kw-finish-check);
+}
+
+@keyframes kw-finish-check {
+  #{t(0)}, #{t(25.4)} { transform: scale(0); animation-timing-function: var(--spring); }
+  #{t(25.7)}, 100% { transform: none; }
+}
+
+// ─── 4b · Notifications ──────────────────────────────────────────────────────
+
+// The drawer slides in from the right over a dimmed Team overview, as it does in the app, and leaves
+// with it. Five notifications arrive $note-gap apart from $note-at; the fourth is opened at $note-read.
+$note-at: 27.9;
+$note-gap: .7;
+$note-read: 31.6;
+$note-step: 62px;
+
+.kw-dim {
+  fill: var(--bg);
+  opacity: 0;
+
+  @include play(kw-dim);
+}
+
+@keyframes kw-dim {
+  #{t(0)}, #{t(26.9)} { opacity: 0; }
+  #{t(27.3)}, 100% { opacity: .6; }
+}
+
+.kw-drawer { @include play(kw-drawer); }
+
+@keyframes kw-drawer {
+  #{t(0)}, #{t(26.95)} { opacity: 0; transform: translateX(80px); animation-timing-function: var(--ease-out); }
+  #{t(27.45)}, 100% { opacity: 1; transform: none; }
+}
+
+.kw-muted-stroke {
+  stroke: var(--text-muted);
+}
+
+// Each arrival lands in the top slot and pushes the earlier ones down a slot. A row's resting place
+// is its final slot, so its offset is (slot it is in now − final slot) × $note-step.
+@for $k from 0 through 4 {
+  .kw-note-#{$k} { @include play(kw-note-#{$k}); }
+
+  @keyframes kw-note-#{$k} {
+    $a: $note-at + $k * $note-gap;
+
+    #{t(0)}, #{t($a)} { opacity: 0; transform: translateY(($k - 4) * $note-step - 14px); animation-timing-function: var(--ease-out); }
+    #{t($a + .3)} { opacity: 1; transform: translateY(($k - 4) * $note-step); }
+
+    @if $k < 4 {
+      @for $j from $k + 1 through 4 {
+        $b: $note-at + $j * $note-gap;
+
+        #{t($b)} { transform: translateY(($j - 5) * $note-step); animation-timing-function: var(--kw-travel); }
+        #{t($b + .3)} { transform: translateY(($j - 4) * $note-step); }
+      }
+    }
+
+    100% { opacity: 1; transform: none; }
+  }
+}
+
+.kw-note-bg {
+  fill: var(--surface);
+  stroke: var(--divider, var(--border));
+}
+
+.kw-note-tint {
+  fill: color-mix(in srgb, var(--accent) 8%, transparent);
+}
+
+.kw-note-dot {
+  fill: var(--accent);
+}
+
+// Opening a notification reads it: the tint and the unread dot go.
+.kw-note-opened {
+  .kw-note-tint,
+  .kw-note-dot {
+    opacity: 0;
+
+    @include play(kw-note-read);
+  }
+}
+
+@keyframes kw-note-read {
+  #{t(0)}, #{t($note-read)} { opacity: 1; }
+  #{t($note-read + .3)}, 100% { opacity: 0; }
+}
+
+.kw-note-bell {
+  transform-box: fill-box;
+  transform-origin: 50% 0;
+
+  @include play(kw-note-bell);
+}
+
+@keyframes kw-note-bell {
+  #{t(0)} { transform: none; }
+
+  @for $k from 0 through 4 {
+    $a: $note-at + $k * $note-gap;
+
+    #{t($a)} { transform: none; }
+    #{t($a + .08)} { transform: rotate(14deg); }
+    #{t($a + .16)} { transform: rotate(-11deg); }
+    #{t($a + .24)} { transform: rotate(7deg); }
+    #{t($a + .32)} { transform: none; }
+  }
+
+  100% { transform: none; }
+}
+
+.kw-count { @include play(kw-count); }
+
+@keyframes kw-count {
+  #{t(0)}, #{t($note-at)} { opacity: 0; transform: scale(.6); animation-timing-function: var(--spring); }
+  #{t($note-at + .25)}, 100% { opacity: 1; transform: none; }
+}
+
+.kw-count {
+  @extend %self-origin;
+}
+
+.kw-count-bg {
+  fill: var(--accent);
+}
+
+.kw-count-n {
+  fill: var(--accent-contrast, #fff);
+  font-size: 12px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  opacity: 0;
+}
+
+// Digit n shows from the nth arrival until the next one (5 until the read), then 4 again.
+@for $n from 1 through 5 {
+  .kw-count-n:nth-of-type(#{$n}) { @include play(kw-count-#{$n}); }
+
+  @keyframes kw-count-#{$n} {
+    $from: $note-at + ($n - 1) * $note-gap;
+    $to: $note-at + $n * $note-gap;
+
+    @if $n == 5 {
+      $to: $note-read;
+    }
+
+    #{t(0)}, #{t($from)} { opacity: 0; }
+    #{t($from + .01)}, #{t($to)} { opacity: 1; }
+    #{t($to + .01)}, 100% { opacity: 0; }
+  }
+}
+
+// Its own full animation: unlike the digits above it has no count-up rule to inherit a duration from.
+.kw-count-n.kw-count-read {
+  opacity: 1;
+
+  @include play(kw-count-read);
+}
+
+@keyframes kw-count-read {
+  #{t(0)}, #{t($note-read)} { opacity: 0; }
+  #{t($note-read + .01)}, 100% { opacity: 1; }
+}
+
+.kw-cursor.kw-note-cursor { animation-name: kw-note-cursor; }
+
+@keyframes kw-note-cursor {
+  #{t(0)}, #{t(30.9)} { opacity: 0; transform: translate(90px, 150px); animation-timing-function: var(--kw-travel); }
+  #{t(31)} { opacity: 1; }
+  #{t(31.4)} { transform: none; }
+  #{t(31.5)} { transform: scale(.86); }
+  #{t(31.62)} { opacity: 1; transform: none; animation-timing-function: var(--ease-out); }
+  #{t(32.3)}, 100% { opacity: 0; transform: translate(22px, 18px); }
+}
+
+// ─── 5 · Work done ───────────────────────────────────────────────────────────
+
+.kw-seg {
+  fill: color-mix(in srgb, var(--text) 6%, transparent);
+}
+
+.kw-seg-on {
+  fill: var(--surface);
+  stroke: var(--border);
+}
+
+.kw-heat-box {
+  fill: color-mix(in srgb, var(--text) 3%, var(--surface));
+  stroke: var(--border);
+}
+
+.kw-cell {
+  &.is-0 { fill: color-mix(in srgb, var(--text) 8%, transparent); }
+  &.is-1 { fill: color-mix(in srgb, var(--kw-teal) 28%, transparent); }
+  &.is-2 { fill: color-mix(in srgb, var(--kw-teal) 50%, transparent); }
+  &.is-3 { fill: color-mix(in srgb, var(--kw-teal) 75%, transparent); }
+  &.is-4 { fill: var(--kw-teal); }
+}
+
+// The grid fills in as a wave, oldest week first.
+.kw-act-done .kw-cell {
+  @extend %self-origin;
+  @include play(kw-cell);
+
+  animation-delay: calc(var(--c, 0) * 28ms + var(--r, 0) * 60ms);
+}
+
+@keyframes kw-cell {
+  #{t(0)}, #{t(34.1)} { opacity: 0; transform: scale(.3); animation-timing-function: var(--spring); }
+  #{t(34.35)}, 100% { opacity: 1; transform: none; }
+}
+
+.kw-heat-today {
+  fill: none;
+  stroke: var(--kw-teal);
+  stroke-width: 2;
+  opacity: 0;
+
+  @include play(kw-heat-today);
+}
+
+@keyframes kw-heat-today {
+  #{t(0)}, #{t(36.8)} { opacity: 0; }
+  #{t(37)}, 100% { opacity: 1; }
+}
+
+.kw-group-bg {
+  fill: color-mix(in srgb, var(--text) 5%, transparent);
+}
+
+.kw-group-faces {
+  @include play(kw-group-faces);
+}
+
+@keyframes kw-group-faces {
+  #{t(0)}, #{t(35)} { opacity: 0; transform: translateX(8px); animation-timing-function: var(--ease-out); }
+  #{t(35.4)}, 100% { opacity: 1; transform: none; }
+}
+
+.kw-done-row-bg {
+  fill: none;
+}
+
+.kw-done-tile {
+  fill: var(--success-soft);
+}
+
+.kw-done-tick {
+  fill: none;
+  stroke: var(--color-green);
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 2;
+}
+
+.kw-done-word {
+  fill: var(--color-green);
+  opacity: .8;
+}
+
+.kw-done-in {
+  @include play(kw-done-in);
+
+  animation-delay: calc(var(--i, 0) * 80ms);
+}
+
+@keyframes kw-done-in {
+  #{t(0)}, #{t(34.8)} { opacity: 0; transform: translateY(8px); animation-timing-function: var(--ease-out); }
+  #{t(35.2)}, 100% { opacity: 1; transform: none; }
+}
+
+// The card finished in Team overview arrives at the top of today, and the rest make room.
+.kw-done-shift { @include play(kw-done-shift); }
+
+@keyframes kw-done-shift {
+  #{t(0)}, #{t(36.4)} { transform: translateY(-36px); animation-timing-function: var(--kw-travel); }
+  #{t(36.85)}, 100% { transform: none; }
+}
+
+.kw-done-new {
+  @extend %self-origin;
+  @include play(kw-done-new);
+}
+
+@keyframes kw-done-new {
+  #{t(0)}, #{t(36.6)} { opacity: 0; transform: scale(.96); animation-timing-function: var(--ease-out); }
+  #{t(36.95)}, 100% { opacity: 1; transform: none; }
+}
+
+.kw-done-flash {
+  fill: var(--success-soft);
+  opacity: 0;
+
+  @include play(kw-done-flash);
+}
+
+@keyframes kw-done-flash {
+  #{t(0)}, #{t(36.7)} { opacity: 0; }
+  #{t(36.95)}, #{t(37.5)} { opacity: 1; }
+  #{t(38.7)}, 100% { opacity: 0; }
+}
+
+// ─── 6 · AI agents ───────────────────────────────────────────────────────────
+
+.kw-link,
+.kw-wire {
+  fill: none;
+  stroke: color-mix(in srgb, var(--accent) 45%, var(--border));
+  stroke-dasharray: 1 2;
+  stroke-linecap: round;
+  stroke-width: 2;
+}
+
+.kw-link-agent {
+  @include play(kw-link-agent);
+
+  animation-delay: calc(var(--i, 0) * 300ms);
+}
+
+@keyframes kw-link-agent {
+  #{t(0)}, #{t(40.9)} { stroke-dashoffset: 1; animation-timing-function: var(--kw-travel); }
+  #{t(41.4)}, 100% { stroke-dashoffset: 0; }
+}
+
+.kw-link-board { @include play(kw-link-board); }
+
+@keyframes kw-link-board {
+  #{t(0)}, #{t(42.1)} { stroke-dashoffset: 1; animation-timing-function: var(--kw-travel); }
+  #{t(42.5)}, 100% { stroke-dashoffset: 0; }
+}
+
+.kw-wire { @include play(kw-wire); }
+
+@keyframes kw-wire {
+  #{t(0)}, #{t(40.5)} { stroke-dashoffset: 1; animation-timing-function: var(--kw-travel); }
+  #{t(41.1)}, 100% { stroke-dashoffset: 0; }
+}
+
+.kw-agent {
+  @extend %self-origin;
+  @include play(kw-agent);
+
+  animation-delay: calc(var(--i, 0) * 300ms);
+}
+
+@keyframes kw-agent {
+  #{t(0)}, #{t(40.5)} { opacity: 0; transform: scale(.4); animation-timing-function: var(--spring); }
+  #{t(40.9)}, 100% { opacity: 1; transform: none; }
+}
+
+.kw-agent-halo {
+  fill: none;
+  stroke-width: 2;
+  opacity: 0;
+
+  @extend %self-origin;
+  @include play(kw-agent-halo);
+
+  animation-delay: calc(var(--i, 0) * 300ms);
+}
+
+@keyframes kw-agent-halo {
+  #{t(0)}, #{t(41.35)} { opacity: 0; transform: none; }
+  #{t(41.4)} { opacity: .8; transform: none; animation-timing-function: var(--ease-out); }
+  #{t(42)}, 100% { opacity: 0; transform: scale(1.35); }
+}
+
+// Connected: a green dot, like presence.
+.kw-linked {
+  fill: var(--color-green);
+  stroke: var(--bg);
+  stroke-width: 2.5;
+
+  @extend %self-origin;
+  @include play(kw-linked);
+
+  animation-delay: calc(var(--i, 0) * 300ms);
+}
+
+@keyframes kw-linked {
+  #{t(0)}, #{t(41.75)} { transform: scale(0); animation-timing-function: var(--spring); }
+  #{t(42)}, 100% { transform: none; }
+}
+
+.kw-hub {
+  @extend %self-origin;
+  @include play(kw-hub);
+}
+
+@keyframes kw-hub {
+  #{t(0)}, #{t(40.2)} { opacity: 0; transform: scale(.5); animation-timing-function: var(--spring); }
+  #{t(40.6)}, 100% { opacity: 1; transform: none; }
+}
+
+.kw-hub-bg {
+  fill: var(--surface);
+  stroke: color-mix(in srgb, var(--accent) 40%, var(--border));
+  stroke-width: 1.5;
+  filter: drop-shadow(0 6px 16px rgb(0 0 0 / .12));
+}
+
+.kw-hub-c0 { fill: var(--kw-teal); }
+.kw-hub-c1 { fill: var(--kw-sky); }
+.kw-hub-c2 { fill: var(--kw-indigo); }
+
+// The hub answers each agent as its first signal arrives.
+.kw-hub-ping {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 2;
+  opacity: 0;
+
+  @extend %self-origin;
+  @include play(kw-hub-ping);
+}
+
+@keyframes kw-hub-ping {
+  #{t(0)}, #{t(41.7)} { opacity: 0; transform: none; }
+  #{t(41.75)}, #{t(42.05)}, #{t(42.35)} { opacity: .8; transform: none; animation-timing-function: var(--ease-out); }
+  #{t(42)}, #{t(42.3)} { opacity: 0; transform: scale(1.25); }
+  #{t(42.6)}, 100% { opacity: 0; transform: scale(1.25); }
+}
+
+// Sparks travel the wires: agents to Kanera, Kanera to the board, the board to every view.
+.kw-spark {
+  opacity: 0;
+}
+
+.kw-spark-in {
+  @include play(kw-spark-in);
+
+  animation-delay: calc(var(--i, 0) * 300ms);
+}
+
+@keyframes kw-spark-in {
+  #{t(0)}, #{t(41.35)} { opacity: 0; transform: translate(116px, var(--ay)); }
+  #{t(41.4)} { opacity: 1; }
+  #{t(41.75)} { opacity: 1; transform: translate(218px, 171px); }
+  #{t(41.85)}, 100% { opacity: 0; transform: translate(218px, 171px); }
+}
+
+.kw-spark-board {
+  @include play(kw-spark-board);
+
+  animation-delay: calc(var(--i, 0) * 300ms);
+}
+
+@keyframes kw-spark-board {
+  #{t(0)}, #{t(42.5)} { opacity: 0; transform: translate(282px, 171px); }
+  #{t(42.55)} { opacity: 1; }
+  #{t(42.8)} { opacity: 1; transform: translate(380px, 171px); }
+  #{t(42.9)}, 100% { opacity: 0; transform: translate(380px, 171px); }
+}
+
+.kw-spark-wire {
+  fill: var(--color-green);
+
+  @include play(kw-spark-wire);
+}
+
+// The second wave follows the second finished card.
+.kw-wave-2 { animation-delay: 1.9s; }
+
+@keyframes kw-spark-wire {
+  #{t(0)}, #{t(45.2)} { opacity: 0; transform: translate(650px, 288px); }
+  #{t(45.25)} { opacity: 1; }
+  #{t(45.3)} { transform: translate(650px, 302px); }
+  #{t(45.5)} { transform: translate(var(--wx), 302px); }
+  #{t(45.6)} { opacity: 1; transform: translate(var(--wx), 314px); }
+  #{t(45.7)}, 100% { opacity: 0; transform: translate(var(--wx), 314px); }
+}
+
+// The board and the views it feeds.
+.kw-ab { @include play(kw-ab); }
+
+@keyframes kw-ab {
+  #{t(0)}, #{t(39.9)} { opacity: 0; transform: translateY(10px); animation-timing-function: var(--ease-out); }
+  #{t(40.4)}, 100% { opacity: 1; transform: none; }
+}
+
+.kw-mini { @include play(kw-mini); }
+.kw-mini-1 { animation-delay: .1s; }
+.kw-mini-2 { animation-delay: .2s; }
+
+@keyframes kw-mini {
+  #{t(0)}, #{t(40.1)} { opacity: 0; transform: translateY(12px); animation-timing-function: var(--ease-out); }
+  #{t(40.6)}, 100% { opacity: 1; transform: none; }
+}
+
+.kw-mini-title {
+  fill: var(--text);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.kw-ab-member {
+  @extend %self-origin;
+  @include play(kw-ab-member);
+
+  animation-delay: calc(var(--i, 0) * 300ms);
+}
+
+@keyframes kw-ab-member {
+  #{t(0)}, #{t(41.8)} { opacity: 0; transform: scale(.4); animation-timing-function: var(--spring); }
+  #{t(42.1)}, 100% { opacity: 1; transform: none; }
+}
+
+// Each agent takes its card as its spark reaches the board.
+.kw-ab-on {
+  @extend %self-origin;
+  @include play(kw-ab-on);
+}
+
+.kw-ab-on-1 { animation-delay: .3s; }
+.kw-ab-on-2 { animation-delay: .6s; }
+
+@keyframes kw-ab-on {
+  #{t(0)}, #{t(42.8)} { opacity: 0; transform: scale(.3); animation-timing-function: var(--spring); }
+  #{t(43.1)}, 100% { opacity: 1; transform: none; }
+}
+
+.kw-ab-ring {
+  fill: none;
+  stroke-dasharray: .28 .72;
+  stroke-linecap: round;
+  stroke-width: 2.5;
+  opacity: 0;
+
+  @extend %self-origin;
+}
+
+.kw-ab-ring-0 { @include play(kw-ab-ring-0); }
+.kw-ab-ring-2 { @include play(kw-ab-ring-2); }
+
+@keyframes kw-ab-ring-0 {
+  #{t(0)}, #{t(43.1)} { opacity: 0; transform: none; }
+  #{t(43.2)} { opacity: 1; }
+  #{t(46.95)} { opacity: 1; transform: rotate(1800deg); }
+  #{t(47.05)}, 100% { opacity: 0; transform: rotate(1800deg); }
+}
+
+@keyframes kw-ab-ring-2 {
+  #{t(0)}, #{t(43.5)} { opacity: 0; transform: none; }
+  #{t(43.6)} { opacity: 1; }
+  #{t(45)} { opacity: 1; transform: rotate(720deg); }
+  #{t(45.1)}, 100% { opacity: 0; transform: rotate(720deg); }
+}
+
+// Progress the agents post, as a bar along the card.
+.kw-ab-track {
+  fill: color-mix(in srgb, var(--text) 10%, transparent);
+  opacity: 0;
+}
+
+.kw-ab-fill {
+  transform-box: fill-box;
+  transform-origin: 0 50%;
+  opacity: 0;
+}
+
+@mixin run($track, $fill, $from, $to, $off) {
+  @keyframes #{$track} {
+    #{t(0)}, #{t($from - .1)} { opacity: 0; }
+    #{t($from)}, #{t($off)} { opacity: 1; }
+    #{t($off + .2)}, 100% { opacity: 0; }
+  }
+
+  @keyframes #{$fill} {
+    #{t(0)}, #{t($from)} { opacity: 1; transform: scaleX(0); animation-timing-function: ease-in-out; }
+    #{t($to)}, #{t($off)} { opacity: 1; transform: none; }
+    #{t($off + .2)}, 100% { opacity: 0; transform: none; }
+  }
+}
+
+@include run(kw-ab-t0-track, kw-ab-t0-fill, 43.9, 46.4, 46.9);
+@include run(kw-ab-d0-track, kw-ab-d0-fill, 43.55, 44.4, 45);
+
+.kw-ab-t0-track { @include play(kw-ab-t0-track); }
+.kw-ab-t0-fill { @include play(kw-ab-t0-fill); }
+.kw-ab-d0-track { @include play(kw-ab-d0-track); }
+.kw-ab-d0-fill { @include play(kw-ab-d0-fill); }
+
+// Moves, in board columns (172 apart) and rows (46 apart). The cards left behind close up.
+.kw-ab-t0-move { @include play(kw-ab-t0-move); }
+
+@keyframes kw-ab-t0-move {
+  #{t(0)}, #{t(43.3)} { transform: none; animation-timing-function: var(--kw-travel); }
+  #{t(43.9)}, #{t(46.5)} { transform: translate(172px, 92px); animation-timing-function: var(--kw-travel); }
+  #{t(47)}, 100% { transform: translate(344px, 138px); }
+}
+
+.kw-ab-t0-shift { @include play(kw-ab-t0-shift); }
+
+@keyframes kw-ab-t0-shift {
+  #{t(0)}, #{t(45.1)} { transform: none; animation-timing-function: var(--kw-travel); }
+  #{t(45.4)}, 100% { transform: translateY(-46px); }
+}
+
+.kw-ab-t1 { @include play(kw-ab-t1); }
+
+@keyframes kw-ab-t1 {
+  #{t(0)}, #{t(43.9)} { transform: none; animation-timing-function: var(--kw-travel); }
+  #{t(44.2)}, 100% { transform: translateY(-46px); }
+}
+
+.kw-ab-d0 { @include play(kw-ab-d0); }
+
+@keyframes kw-ab-d0 {
+  #{t(0)}, #{t(44.5)} { transform: none; animation-timing-function: var(--kw-travel); }
+  #{t(45)}, 100% { transform: translate(172px, 46px); }
+}
+
+.kw-ab-d1 { @include play(kw-ab-d1); }
+
+@keyframes kw-ab-d1 {
+  #{t(0)}, #{t(45)} { transform: none; animation-timing-function: var(--kw-travel); }
+  #{t(45.3)}, 100% { transform: translateY(-46px); }
+}
+
+.kw-ab-check {
+  @extend %self-origin;
+}
+
+.kw-ab-check-d0 { @include play(kw-ab-check-d0); }
+.kw-ab-check-t0 { @include play(kw-ab-check-t0); }
+
+@mixin pop($name, $at) {
+  @keyframes #{$name} {
+    #{t(0)}, #{t($at)} { transform: scale(0); animation-timing-function: var(--spring); }
+    #{t($at + .3)}, 100% { transform: none; }
+  }
+}
+
+@include pop(kw-ab-check-d0, 45);
+@include pop(kw-ab-check-t0, 47);
+
+.kw-ab-ping {
+  fill: none;
+  stroke: var(--color-green);
+  stroke-width: 2;
+  opacity: 0;
+
+  @extend %self-origin;
+  @include play(kw-ab-ping);
+}
+
+@keyframes kw-ab-ping {
+  #{t(0)}, #{t(45)} { opacity: 0; transform: none; }
+  #{t(45.06)} { opacity: .9; transform: none; animation-timing-function: var(--ease-out); }
+  #{t(45.6)}, 100% { opacity: 0; transform: scale(1.08); }
+}
+
+// Every view updates as each wave lands (--w: 0 for the first finished card, 1 for the second).
+.kw-mini-done {
+  rect {
+    @include play(kw-mini-done-bg);
+
+    animation-delay: calc(var(--w, 0) * 1.9s);
+  }
+
+  circle {
+    @include play(kw-mini-done-dot);
+
+    animation-delay: calc(var(--w, 0) * 1.9s);
+  }
+}
+
+@keyframes kw-mini-done-bg {
+  #{t(0)}, #{t(45.55)} { fill: color-mix(in srgb, var(--list) 20%, transparent); }
+  #{t(45.75)}, 100% { fill: color-mix(in srgb, var(--color-green) 20%, transparent); }
+}
+
+@keyframes kw-mini-done-dot {
+  #{t(0)}, #{t(45.55)} { fill: var(--list); }
+  #{t(45.75)}, 100% { fill: var(--color-green); }
+}
+
+.kw-mini-stat {
+  fill: var(--color-green);
+  font-size: 18px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.kw-mini-old {
+  @include play(kw-stat-out);
+
+  animation-delay: calc(var(--w, 0) * 1.9s);
+}
+
+.kw-mini-new {
+  @include play(kw-stat-in);
+
+  animation-delay: calc(var(--w, 0) * 1.9s);
+}
+
+.kw-mini-gone {
+  @include play(kw-mini-gone);
+
+  animation-delay: calc(var(--w, 0) * 1.9s);
+}
+
+@keyframes kw-stat-out {
+  #{t(0)}, #{t(45.6)} { opacity: 1; transform: none; }
+  #{t(45.8)}, 100% { opacity: 0; transform: translateY(-6px); }
+}
+
+@keyframes kw-stat-in {
+  #{t(0)}, #{t(45.65)} { opacity: 0; transform: translateY(6px); animation-timing-function: var(--ease-out); }
+  #{t(45.9)}, 100% { opacity: 1; transform: none; }
+}
+
+@keyframes kw-mini-gone {
+  #{t(0)}, #{t(45.6)} { opacity: 1; }
+  #{t(45.9)}, 100% { opacity: 0; }
+}
+
+.kw-mini-new-row { @include play(kw-mini-new-row); }
+
+@keyframes kw-mini-new-row {
+  #{t(0)}, #{t(45.6)} { opacity: 0; transform: translateY(-6px); animation-timing-function: var(--ease-out); }
+  #{t(45.9)}, 100% { opacity: 1; transform: none; }
+}
+
+.kw-mini-shift { @include play(kw-mini-shift); }
+
+@keyframes kw-mini-shift {
+  #{t(0)}, #{t(45.55)} { transform: translateY(-28px); animation-timing-function: var(--kw-travel); }
+  #{t(45.85)}, 100% { transform: none; }
+}
+
+.kw-mini-today {
+  @extend %self-origin;
+  @include play(kw-mini-today);
+}
+
+@keyframes kw-mini-today {
+  #{t(0)}, #{t(45.6)}, #{t(45.95)}, #{t(47.5)} { transform: none; animation-timing-function: var(--ease-out); }
+  #{t(45.7)}, #{t(47.6)} { transform: scale(1.45); }
+  #{t(47.85)}, 100% { transform: none; }
+}
+
+// ─── Words ───────────────────────────────────────────────────────────────────
+
+.kw-text {
+  position: relative;
+  display: grid;
+  width: min(100%, 640px);
+  flex: none;
+  text-align: center;
+
+  > * {
+    grid-area: 1 / 1;
+  }
+}
+
+// The intro line and the captions share a grid cell with Get started and are only ever faded out,
+// never removed. Their opacity makes each one a stacking context painted above the button, so they
+// would swallow its clicks. That is what happens with reduced motion, where nothing animates and
+// they rest at opacity 0 over the button for good. They are text, never targets.
+.kw-intro-lede,
+.kw-captions {
+  pointer-events: none;
+}
+
+.kw-hello {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+
+  > .kw-intro-lede,
+  > .kw-outro {
+    grid-area: 2 / 1;
+  }
+}
+
+// Display sizes, off the UI type scale on purpose: this is a title card, not a page.
+.kw-title {
+  margin: 0;
+  color: var(--text);
+  font-size: clamp(24px, 4.2vw, 40px);
+  font-weight: 700;
+  letter-spacing: -.02em;
+  line-height: 1.15;
+  overflow-wrap: anywhere;
+
+  @include play(kw-title);
+}
+
+@keyframes kw-title {
+  #{t(0)}, #{t(1.6)} { opacity: 0; transform: translateY(10px); animation-timing-function: var(--ease-out); }
+  #{t(2.2)}, #{t(3.9)} { opacity: 1; transform: none; animation-timing-function: var(--ease-out); }
+  #{t(4.3)} { opacity: 0; transform: translateY(-8px); }
+  #{t(50.35)} { opacity: 0; transform: translateY(10px); animation-timing-function: var(--ease-out); }
+  #{t(50.9)}, 100% { opacity: 1; transform: none; }
+}
+
+.kw-lede {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: clamp(15px, 2vw, 18px);
+  line-height: 1.5;
+}
+
+.kw-intro-lede {
+  opacity: 0;
+
+  @include play(kw-intro-lede);
+}
+
+@keyframes kw-intro-lede {
+  #{t(0)}, #{t(2)} { opacity: 0; transform: translateY(8px); animation-timing-function: var(--ease-out); }
+  #{t(2.6)}, #{t(3.9)} { opacity: 1; transform: none; animation-timing-function: var(--ease-out); }
+  #{t(4.3)}, 100% { opacity: 0; transform: translateY(-8px); }
+}
+
+// Hidden (and out of the tab order) until the last frame.
+.kw-outro {
+  display: grid;
+  justify-items: center;
+  gap: 16px;
+
+  @include play(kw-outro);
+}
+
+@keyframes kw-outro {
+  #{t(0)}, #{t(50.65)} { opacity: 0; transform: translateY(8px); visibility: hidden; animation-timing-function: var(--ease-out); }
+  #{t(51.2)}, 100% { opacity: 1; transform: none; visibility: visible; }
+}
+
+.kw-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 8px;
+}
+
+.kw-cta {
+  padding: 0 22px;
+  border-radius: 999px;
+  font-weight: 600;
+}
+
+.kw-captions {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.kw-caption {
+  grid-area: 1 / 1;
+  align-self: center;
+  color: var(--text);
+  font-size: clamp(16px, 2.3vw, 22px);
+  font-weight: 600;
+  line-height: 1.4;
+  text-wrap: balance;
+  opacity: 0;
+}
+
+@mixin caption($name, $in, $out) {
+  @keyframes #{$name} {
+    #{t(0)}, #{t($in)} { opacity: 0; transform: translateY(6px); animation-timing-function: var(--ease-out); }
+    #{t($in + .4)}, #{t($out - .4)} { opacity: 1; transform: none; animation-timing-function: var(--ease-out); }
+    #{t($out)}, 100% { opacity: 0; transform: translateY(-6px); }
+  }
+}
+
+@include caption(kw-caption-0, 4.6, 10.9);
+@include caption(kw-caption-1, 11.1, 15.95);
+@include caption(kw-caption-2, 16.3, 20.6);
+@include caption(kw-caption-3, 21, 27);
+@include caption(kw-caption-notes, 27.2, 33.5);
+@include caption(kw-caption-4, 33.9, 39.5);
+@include caption(kw-caption-5, 39.9, 48.9);
+
+.kw-caption-0 { @include play(kw-caption-0); }
+.kw-caption-1 { @include play(kw-caption-1); }
+.kw-caption-2 { @include play(kw-caption-2); }
+.kw-caption-3 { @include play(kw-caption-3); }
+.kw-caption-notes { @include play(kw-caption-notes); }
+.kw-caption-4 { @include play(kw-caption-4); }
+.kw-caption-5 { @include play(kw-caption-5); }
+
+// On a phone the drawing renders at about a third of its size, where its few words stop being
+// legible; the captions carry the words there.
+@media (max-width: 480px) {
+  .kw-ws-name,
+  .kw-setup-label,
+  .kw-panel-title,
+  .kw-mini-title {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .kw,
+  .kw * {
+    animation: none !important;
+  }
+}

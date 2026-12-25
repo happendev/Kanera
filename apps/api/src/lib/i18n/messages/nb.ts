@@ -746,6 +746,7 @@ const nb: ServerMessages = {
   flaggedSchedulingConflict: "varslet at dette kortet skal starte før blokkeringen er ferdig",
   addedChecklist: "la til sjekkliste",
   deletedChecklist: "slettet sjekkliste",
+  addedSubChecklist: "la til undersjekkliste",
   completedSubChecklist: "fullførte undersjekkliste",
   subChecklistOn: (title, parentItem) => title
     ? `${title} på ${parentItem}`

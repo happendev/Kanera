@@ -5,26 +5,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiClient } from "../../core/api/api.client";
 import { AuthService } from "../../core/auth/auth.service";
 import { OfflineCacheService } from "../../core/offline/offline-cache.service";
+import { SocketStub } from "../../../test/socket-stub";
 import { SocketService } from "../../core/realtime/socket.service";
 import { HomeState } from "./home.state";
-
-type Handler = (payload?: never) => void;
-
-class SocketStub {
-  readonly handlers = new Map<string, Handler>();
-  readonly on = vi.fn((event: string, handler: Handler) => {
-    this.handlers.set(event, handler);
-    return this;
-  });
-  readonly off = vi.fn((event: string) => {
-    this.handlers.delete(event);
-    return this;
-  });
-
-  trigger(event: string, payload?: unknown): void {
-    this.handlers.get(event)?.(payload as never);
-  }
-}
 
 function item(overrides: Partial<HomeItem> = {}): HomeItem {
   return {

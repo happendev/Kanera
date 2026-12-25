@@ -1,0 +1,557 @@
+@use "sass:math";
+
+// One loop drives everything. Every element's resting style is its finished state; the keyframes
+// below only say when and how it arrives. That keeps the layout fixed (nothing reflows, so the
+// drawer's height never changes) and lets reduced motion show the finished picture by dropping
+// animation. Keyframes name the second each change happens through t(), so the beats read as a
+// script, as in the welcome scene.
+//
+// Beats, in seconds of the 22s loop (percent of the loop):
+//    0.0–0.6   (0–3%)    scene hidden; it fades in as the boards arrive
+//    0.6–3.4   (3–15%)   three boards arrive, centred on the stage; the card assigned to you on
+//                        each is ringed in turn                                      caption 1
+//    3.8–8.0   (17–36%)  the boards rise to the top as Up next opens below; a copy of each of your
+//                        cards flies into it and lands as rows 1, 2, 3               caption 2
+//   10.4–12.4  (47–56%)  row 3 is picked up and dragged to the top; the others shift down
+//   12.8–15.8  (58–72%)  the top card is being worked on: a ring and a progress line caption 3
+//   16.0–18.4  (73–84%)  it is completed (on its board too), leaves the queue, and the next card
+//                        moves up to the top                                         caption 4
+//   20.9–22.0  (95–100%) the whole scene fades and starts over
+//
+// Nothing uses animation-delay: staggered elements each have their own keyframes, so no element
+// can wrap late and flash its end state at the loop restart.
+
+$length: 22;
+
+@function t($seconds) {
+  @return math.percentage(math.div($seconds, $length));
+}
+
+:host {
+  display: block;
+  width: 100%;
+}
+
+.uns {
+  --uns-loop: #{$length}s;
+  // Easing for things that travel between two resting places.
+  --uns-travel: cubic-bezier(.6, 0, .25, 1);
+
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+}
+
+// Sized for the drawer: 500px wide on desktop and the full width of a phone, so the drawing renders
+// at about 1:1 everywhere and its few marks stay legible without a phone-only variant.
+.uns-svg {
+  display: block;
+  width: min(100%, 340px);
+  height: auto;
+  aspect-ratio: 320 / 272;
+  overflow: visible;
+  font-family: inherit;
+}
+
+%loop {
+  animation-duration: var(--uns-loop);
+  animation-iteration-count: infinite;
+  animation-fill-mode: both;
+  animation-timing-function: linear;
+}
+
+// Centre-origin transforms on SVG shapes.
+%self-origin {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.uns-scene {
+  @extend %loop;
+  animation-name: uns-scene;
+}
+
+@keyframes uns-scene {
+  0%, #{t(.3)} { opacity: 0; }
+  #{t(.7)}, #{t(20.9)} { opacity: 1; }
+  100% { opacity: 0; }
+}
+
+.uns-glyph {
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 2;
+}
+
+// ─── Boards ──────────────────────────────────────────────────────────────────
+
+.uns-board {
+  @extend %loop;
+}
+
+.uns-board-a { animation-name: uns-board-a; }
+.uns-board-b { animation-name: uns-board-b; }
+.uns-board-c { animation-name: uns-board-c; }
+
+// The boards open 92 units down, centred on the stage rather than above an empty space where Up
+// next will be, then rise to the top row as the panel opens under them.
+@keyframes uns-board-a {
+  0%, #{t(.6)} { opacity: 0; transform: translateY(100px); animation-timing-function: var(--ease-out); }
+  #{t(1.2)}, #{t(3.8)} { opacity: 1; transform: translateY(92px); animation-timing-function: var(--uns-travel); }
+  #{t(4.8)}, 100% { opacity: 1; transform: none; }
+}
+
+@keyframes uns-board-b {
+  0%, #{t(.8)} { opacity: 0; transform: translateY(100px); animation-timing-function: var(--ease-out); }
+  #{t(1.4)}, #{t(3.8)} { opacity: 1; transform: translateY(92px); animation-timing-function: var(--uns-travel); }
+  #{t(4.8)}, 100% { opacity: 1; transform: none; }
+}
+
+@keyframes uns-board-c {
+  0%, #{t(1)} { opacity: 0; transform: translateY(100px); animation-timing-function: var(--ease-out); }
+  #{t(1.6)}, #{t(3.8)} { opacity: 1; transform: translateY(92px); animation-timing-function: var(--uns-travel); }
+  #{t(4.8)}, 100% { opacity: 1; transform: none; }
+}
+
+.uns-board-bg {
+  fill: var(--surface);
+  stroke: var(--border);
+  filter: drop-shadow(0 1px 3px rgb(0 0 0 / .08));
+}
+
+// A board's identity is its tinted tile, as `k-board-icon` draws it.
+.uns-board-tile {
+  fill: color-mix(in srgb, var(--board-color) 18%, transparent);
+}
+
+.uns-board-glyph {
+  stroke: var(--board-color);
+}
+
+.uns-board-title {
+  fill: color-mix(in srgb, var(--text) 28%, var(--surface));
+}
+
+.uns-col-bg {
+  fill: color-mix(in srgb, var(--text) 5%, var(--surface));
+}
+
+// Cards read as raised tiles on the column in both themes.
+.uns-card {
+  fill: color-mix(in srgb, var(--text) 16%, var(--surface));
+}
+
+// Your card on each board: ringed with your dot. It stays on its board after it joins Up next,
+// because queueing only orders your work; it doesn't move the card.
+.uns-mine {
+  @extend %self-origin;
+  @extend %loop;
+}
+
+.uns-mine-a { animation-name: uns-mine-a; }
+.uns-mine-b { animation-name: uns-mine-b; }
+.uns-mine-c { animation-name: uns-mine-c; }
+
+@keyframes uns-mine-a {
+  0%, #{t(2.2)} { opacity: 0; transform: scale(1.3); animation-timing-function: var(--ease-out); }
+  #{t(2.6)}, 100% { opacity: 1; transform: none; }
+}
+
+@keyframes uns-mine-b {
+  0%, #{t(2.6)} { opacity: 0; transform: scale(1.3); animation-timing-function: var(--ease-out); }
+  #{t(3)}, 100% { opacity: 1; transform: none; }
+}
+
+@keyframes uns-mine-c {
+  0%, #{t(3)} { opacity: 0; transform: scale(1.3); animation-timing-function: var(--ease-out); }
+  #{t(3.4)}, 100% { opacity: 1; transform: none; }
+}
+
+.uns-mine-ring {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 1.5;
+}
+
+.uns-mine-dot {
+  fill: var(--accent);
+}
+
+// Board C's card is the one completed from the queue, so it turns to done on its board as well.
+.uns-mine-c .uns-mine-ring {
+  stroke: var(--success);
+
+  @extend %loop;
+  animation-name: uns-done-stroke;
+}
+
+.uns-mine-c .uns-mine-dot {
+  fill: var(--success);
+
+  @extend %loop;
+  animation-name: uns-done-fill;
+}
+
+@keyframes uns-done-stroke {
+  0%, #{t(16.2)} { stroke: var(--accent); }
+  #{t(16.6)}, 100% { stroke: var(--success); }
+}
+
+@keyframes uns-done-fill {
+  0%, #{t(16.2)} { fill: var(--accent); }
+  #{t(16.6)}, 100% { fill: var(--success); }
+}
+
+// ─── Up next panel and ranks ─────────────────────────────────────────────────
+
+.uns-panel {
+  @extend %loop;
+  animation-name: uns-panel;
+}
+
+@keyframes uns-panel {
+  0%, #{t(4.2)} { opacity: 0; transform: translateY(10px); animation-timing-function: var(--ease-out); }
+  #{t(5)}, 100% { opacity: 1; transform: none; }
+}
+
+.uns-panel-bg {
+  fill: color-mix(in srgb, var(--accent) 4%, var(--surface));
+  stroke: color-mix(in srgb, var(--accent) 30%, var(--border));
+  filter: drop-shadow(0 1px 3px rgb(0 0 0 / .08));
+}
+
+.uns-panel-glyph {
+  stroke: var(--accent);
+}
+
+.uns-panel-title {
+  fill: var(--text);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.uns-rank {
+  fill: var(--text-muted);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+
+  @extend %self-origin;
+  @extend %loop;
+}
+
+.uns-rank-0 { animation-name: uns-rank-0; }
+.uns-rank-1 { animation-name: uns-rank-1; }
+
+// Slot 3 empties when the top card is completed, so its number ends hidden.
+.uns-rank-2 {
+  opacity: 0;
+  animation-name: uns-rank-2;
+}
+
+@keyframes uns-rank-0 {
+  0%, #{t(6.3)} { opacity: 0; transform: scale(.5); animation-timing-function: var(--spring); }
+  #{t(6.7)}, 100% { opacity: 1; transform: none; }
+}
+
+@keyframes uns-rank-1 {
+  0%, #{t(7.1)} { opacity: 0; transform: scale(.5); animation-timing-function: var(--spring); }
+  #{t(7.5)}, 100% { opacity: 1; transform: none; }
+}
+
+@keyframes uns-rank-2 {
+  0%, #{t(7.9)} { opacity: 0; transform: scale(.5); animation-timing-function: var(--spring); }
+  #{t(8.3)}, #{t(17.4)} { opacity: 1; transform: none; }
+  #{t(17.8)}, 100% { opacity: 0; transform: none; }
+}
+
+// ─── Queue rows ──────────────────────────────────────────────────────────────
+
+// Each row is drawn in the slot it finally rests in; slots are 42 apart. Translations here are in
+// the row's own units (its group is placed with a transform attribute), with the default SVG origin
+// at the row's top-left corner.
+.uns-slot {
+  @extend %loop;
+}
+
+.uns-slot-a { animation-name: uns-slot-a; }
+.uns-slot-b { animation-name: uns-slot-b; }
+
+// C ends completed and out of the queue.
+.uns-slot-c {
+  opacity: 0;
+  transform: translateX(36px);
+  animation-name: uns-slot-c;
+}
+
+// A: slot 1, pushed to slot 2 as C passes it, back to slot 1 once C is completed.
+@keyframes uns-slot-a {
+  0%, #{t(11)} { transform: none; animation-timing-function: var(--uns-travel); }
+  #{t(11.7)}, #{t(17.4)} { transform: translateY(42px); animation-timing-function: var(--uns-travel); }
+  #{t(18.2)}, 100% { transform: none; }
+}
+
+// B: slot 2, pushed to slot 3, then back to slot 2 just behind A.
+@keyframes uns-slot-b {
+  0%, #{t(11.2)} { transform: none; animation-timing-function: var(--uns-travel); }
+  #{t(11.9)}, #{t(17.6)} { transform: translateY(42px); animation-timing-function: var(--uns-travel); }
+  #{t(18.4)}, 100% { transform: none; }
+}
+
+// C: lands in slot 3 (84 below slot 1), is dragged to slot 1, then slides out when completed.
+@keyframes uns-slot-c {
+  0%, #{t(10.8)} { opacity: 1; transform: translateY(84px); animation-timing-function: var(--uns-travel); }
+  #{t(12)}, #{t(16.8)} { opacity: 1; transform: none; animation-timing-function: var(--ease-out); }
+  #{t(17.6)}, 100% { opacity: 0; transform: translateX(36px); }
+}
+
+// Picked up: a slight lift with a drag shadow, and dropped in its new slot.
+.uns-lift.is-dragged {
+  @extend %self-origin;
+  @extend %loop;
+  animation-name: uns-lift;
+}
+
+@keyframes uns-lift {
+  0%, #{t(10.4)} { transform: none; animation-timing-function: var(--ease-out); }
+  #{t(10.7)}, #{t(12.1)} { transform: scale(1.04); animation-timing-function: var(--ease-out); }
+  #{t(12.4)}, 100% { transform: none; }
+}
+
+.uns-drag-shadow {
+  fill: var(--surface);
+  stroke: color-mix(in srgb, var(--accent) 50%, var(--border));
+  filter: drop-shadow(0 6px 12px rgb(0 0 0 / .18));
+  opacity: 0;
+
+  @extend %loop;
+  animation-name: uns-drag-shadow;
+}
+
+@keyframes uns-drag-shadow {
+  0%, #{t(10.4)} { opacity: 0; }
+  #{t(10.7)}, #{t(12.1)} { opacity: 1; }
+  #{t(12.4)}, 100% { opacity: 0; }
+}
+
+// The pointer that picks C up, riding with the card.
+.uns-pointer {
+  fill: var(--surface);
+  stroke: var(--text);
+  stroke-width: 1.6;
+  opacity: 0;
+
+  @extend %loop;
+  animation-name: uns-pointer;
+}
+
+@keyframes uns-pointer {
+  0%, #{t(9.9)} { opacity: 0; transform: translate(10px, 8px); animation-timing-function: var(--ease-out); }
+  #{t(10.3)}, #{t(12.3)} { opacity: 1; transform: none; }
+  #{t(12.7)}, 100% { opacity: 0; transform: none; }
+}
+
+// Fly-in: each row starts shrunk onto your card on its board (32 × 12 of the row's 228 × 34) and
+// grows into place as it travels. The offsets are the board card's top-left minus the slot the row
+// lands in (A slot 1, B slot 2, C slot 3); see BOARDS in the component for the source geometry.
+.uns-fly {
+  @extend %loop;
+}
+
+.uns-fly-a { animation-name: uns-fly-a; }
+.uns-fly-b { animation-name: uns-fly-b; }
+.uns-fly-c { animation-name: uns-fly-c; }
+
+@keyframes uns-fly-a {
+  0%, #{t(5.4)} { opacity: 0; transform: translate(-37px, -79px) scale(.1404, .353); }
+  #{t(5.5)} { opacity: 1; transform: translate(-37px, -79px) scale(.1404, .353); animation-timing-function: var(--uns-travel); }
+  #{t(6.4)}, 100% { opacity: 1; transform: none; }
+}
+
+@keyframes uns-fly-b {
+  0%, #{t(6.2)} { opacity: 0; transform: translate(109px, -136px) scale(.1404, .353); }
+  #{t(6.3)} { opacity: 1; transform: translate(109px, -136px) scale(.1404, .353); animation-timing-function: var(--uns-travel); }
+  #{t(7.2)}, 100% { opacity: 1; transform: none; }
+}
+
+@keyframes uns-fly-c {
+  0%, #{t(7)} { opacity: 0; transform: translate(171px, -178px) scale(.1404, .353); }
+  #{t(7.1)} { opacity: 1; transform: translate(171px, -178px) scale(.1404, .353); animation-timing-function: var(--uns-travel); }
+  #{t(8)}, 100% { opacity: 1; transform: none; }
+}
+
+.uns-row-bg {
+  fill: var(--surface);
+  stroke: var(--border);
+  // Keeps the border hairline while the row is shrunk to card size in flight.
+  vector-effect: non-scaling-stroke;
+  filter: drop-shadow(0 1px 2px rgb(0 0 0 / .08));
+}
+
+// The row's details appear once it has landed; in flight it is a plain card.
+.uns-row-content {
+  @extend %loop;
+}
+
+.uns-content-a { animation-name: uns-content-a; }
+.uns-content-b { animation-name: uns-content-b; }
+.uns-content-c { animation-name: uns-content-c; }
+
+@keyframes uns-content-a {
+  0%, #{t(6.3)} { opacity: 0; }
+  #{t(6.7)}, 100% { opacity: 1; }
+}
+
+@keyframes uns-content-b {
+  0%, #{t(7.1)} { opacity: 0; }
+  #{t(7.5)}, 100% { opacity: 1; }
+}
+
+@keyframes uns-content-c {
+  0%, #{t(7.9)} { opacity: 0; }
+  #{t(8.3)}, 100% { opacity: 1; }
+}
+
+.uns-grip {
+  stroke: var(--text-muted);
+}
+
+.uns-row-title {
+  fill: color-mix(in srgb, var(--text) 32%, var(--surface));
+}
+
+// The board · list trail under the title.
+.uns-row-trail {
+  fill: color-mix(in srgb, var(--text) 14%, var(--surface));
+}
+
+.uns-row-dot {
+  fill: var(--accent);
+}
+
+// C's dot gives way to the completion check.
+.uns-row-dot.is-done {
+  opacity: 0;
+
+  @extend %loop;
+  animation-name: uns-dot-out;
+}
+
+@keyframes uns-dot-out {
+  0%, #{t(16)} { opacity: 1; }
+  #{t(16.2)}, 100% { opacity: 0; }
+}
+
+// ─── Working on the top card, then completing it ─────────────────────────────
+
+.uns-focus {
+  fill: none;
+  stroke: var(--success);
+  stroke-width: 1.5;
+
+  @extend %loop;
+  animation-name: uns-focus;
+}
+
+@keyframes uns-focus {
+  0%, #{t(12.8)} { opacity: 0; stroke: var(--accent); }
+  #{t(13.1)}, #{t(16)} { opacity: 1; stroke: var(--accent); }
+  #{t(16.4)}, 100% { opacity: 1; stroke: var(--success); }
+}
+
+.uns-progress {
+  fill: none;
+  stroke: var(--success);
+  // Gap twice the path: with a gap of 1, an undrawn line leaves a zero-length dash at its end
+  // that a round linecap paints as a dot.
+  stroke-dasharray: 1 2;
+  stroke-linecap: round;
+  stroke-width: 2;
+
+  @extend %loop;
+  animation-name: uns-progress;
+}
+
+@keyframes uns-progress {
+  0%, #{t(13.1)} { stroke-dashoffset: 1; stroke: var(--accent); animation-timing-function: ease-in-out; }
+  #{t(15.8)} { stroke-dashoffset: 0; stroke: var(--accent); }
+  #{t(16)} { stroke: var(--accent); }
+  #{t(16.4)}, 100% { stroke-dashoffset: 0; stroke: var(--success); }
+}
+
+.uns-check {
+  stroke: var(--success);
+
+  @extend %self-origin;
+  @extend %loop;
+  animation-name: uns-check;
+}
+
+@keyframes uns-check {
+  0%, #{t(16)} { opacity: 0; transform: scale(.4); animation-timing-function: var(--spring); }
+  #{t(16.4)}, 100% { opacity: 1; transform: none; }
+}
+
+// ─── Captions ────────────────────────────────────────────────────────────────
+
+.uns-captions {
+  display: grid;
+  max-width: 36ch;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.uns-caption {
+  grid-area: 1 / 1;
+  color: var(--text);
+  font-size: var(--text-sm);
+  font-weight: 500;
+  line-height: 1.45;
+  text-align: center;
+  opacity: 0;
+
+  @extend %loop;
+}
+
+// The finished picture's caption, for reduced motion.
+.uns-caption-3 {
+  opacity: 1;
+}
+
+.uns-caption-0 { animation-name: uns-caption-0; }
+.uns-caption-1 { animation-name: uns-caption-1; }
+.uns-caption-2 { animation-name: uns-caption-2; }
+.uns-caption-3 { animation-name: uns-caption-3; }
+
+@keyframes uns-caption-0 {
+  0%, #{t(.6)} { opacity: 0; transform: translateY(4px); }
+  #{t(.9)}, #{t(3.6)} { opacity: 1; transform: none; }
+  #{t(3.9)}, 100% { opacity: 0; transform: translateY(-4px); }
+}
+
+@keyframes uns-caption-1 {
+  0%, #{t(3.9)} { opacity: 0; transform: translateY(4px); }
+  #{t(4.2)}, #{t(9.8)} { opacity: 1; transform: none; }
+  #{t(10.1)}, 100% { opacity: 0; transform: translateY(-4px); }
+}
+
+@keyframes uns-caption-2 {
+  0%, #{t(10.1)} { opacity: 0; transform: translateY(4px); }
+  #{t(10.4)}, #{t(14.6)} { opacity: 1; transform: none; }
+  #{t(14.9)}, 100% { opacity: 0; transform: translateY(-4px); }
+}
+
+@keyframes uns-caption-3 {
+  0%, #{t(14.9)} { opacity: 0; transform: translateY(4px); }
+  #{t(15.2)}, #{t(20.9)} { opacity: 1; transform: none; }
+  100% { opacity: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .uns * {
+    animation: none !important;
+  }
+}

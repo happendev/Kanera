@@ -4,8 +4,9 @@ import { InProgressHintService } from "./in-progress-hint.service";
 import type { CdkDragDrop, CdkDragMove, CdkDragStart } from "@angular/cdk/drag-drop";
 import { CdkDrag, CdkDragPreview, CdkDropList } from "@angular/cdk/drag-drop";
 import type { OnDestroy, OnInit } from "@angular/core";
-import { ChangeDetectionStrategy, Component, ElementRef, HostBinding, computed, effect, inject, input, output, signal, untracked, viewChild } from "@angular/core";
+import { ChangeDetectionStrategy, Component, ElementRef, computed, effect, inject, input, output, signal, untracked, viewChild } from "@angular/core";
 import type { CardAttachmentRow, WireCard, WireCardSummary, WireList } from "@kanera/shared/events";
+import type { MoveListCardsResponse } from "@kanera/shared/dto";
 import type { Card, CardCustomFieldValue, List } from "@kanera/shared/schema";
 import { ApiClient } from "../../core/api/api.client";
 import { visibleSignedMediaUrl } from "../../core/media/signed-media-url";
@@ -28,6 +29,7 @@ import { BoardState, committedItemOrderForDrop, laneItemAnchor, laneItemKey, sam
 import { suppressDropCommitTransitions } from "./drop-commit-transition";
 import { SeparatorComponent } from "./separator.component";
 import { ViewportDropTargetDirective } from "./viewport-drop-target.directive";
+import { GlyphColorPipe } from "../../shared/glyph-color";
 
 // Catalog-backed consolidated boards intentionally carry only presentation fields. Keeping this
 // shape here lets them use the same list/card renderer without inventing fake timestamps.
@@ -111,8 +113,13 @@ export interface BulkListSelectionPayload {
 @Component({
   selector: "k-list",
   standalone: true,
-  imports: [CdkDropList, CdkDrag, CdkDragPreview, CloseCardChecklistsBeforeDragDirective, CardComponent, SeparatorComponent, AnchoredPanelDirective, MenuDirective, TooltipDirective, ViewportDropTargetDirective],
+  imports: [GlyphColorPipe, CdkDropList, CdkDrag, CdkDragPreview, CloseCardChecklistsBeforeDragDirective, CardComponent, SeparatorComponent, AnchoredPanelDirective, MenuDirective, TooltipDirective, ViewportDropTargetDirective],
   changeDetection: ChangeDetectionStrategy.OnPush,
+  host: {
+    "[class.is-drop-target]": "receiving()",
+    "[class.is-drag-active]": "dragCoordinator.active()",
+    "[attr.data-list-id]": "list().id",
+  },
   templateUrl: "./list.component.html",
   styleUrl: "./list.component.scss",
 })
@@ -405,21 +412,6 @@ export class ListComponent implements OnInit, OnDestroy {
   readonly draggingOut = signal(false);
   readonly cardDragging = signal(false);
 
-  @HostBinding("class.is-drop-target")
-  get isDropTarget() {
-    return this.receiving();
-  }
-
-  @HostBinding("class.is-drag-active")
-  get isDragActive() {
-    return this.dragCoordinator.active();
-  }
-
-  @HostBinding("attr.data-list-id")
-  get hostListId() {
-    return this.list().id;
-  }
-
   constructor() {
     effect((onCleanup) => {
       this.renderedItems();
@@ -575,8 +567,23 @@ export class ListComponent implements OnInit, OnDestroy {
     const targetName = this.allLists().find((list) => list.id === targetListId)?.name ?? $localize`:Stand-in when the destination list is unknown:the selected list`;
     this.movingCards.set(true);
     try {
-      await this.api.post(`/lists/${this.list().id}/cards/move`, { targetListId, boardId: this.boardId() });
-      this.toasts.success($localize`Cards in ${sourceName}:sourceList: moved to ${targetName}:targetList:.`, "arrows-transfer-down");
+      const sourceListId = this.list().id;
+      const boardId = this.boardId();
+      // The move includes cards this board isn't showing (finished ones), so Undo restores the cards
+      // the server reports, to the positions they left.
+      const { cards } = await this.api.post<MoveListCardsResponse>(`/lists/${sourceListId}/cards/move`, { targetListId, boardId, includeCards: true });
+      const message = $localize`Cards in ${sourceName}:sourceList: moved to ${targetName}:targetList:.`;
+      if (cards?.length) {
+        this.toasts.undoable({
+          message,
+          icon: "arrows-transfer-down",
+          undo: async () => {
+            await this.api.post(`/lists/${targetListId}/cards/move`, { targetListId: sourceListId, boardId, cards });
+          },
+        });
+      } else {
+        this.toasts.success(message, "arrows-transfer-down");
+      }
       this.menuOpen.set(false);
       this.showMoveListPicker.set(false);
     } finally {
@@ -759,9 +766,11 @@ export class ListComponent implements OnInit, OnDestroy {
   }
 
   onDragMoved(event: CdkDragMove<BoardLaneItem>) {
-    this.lastDragPointer = event.pointerPosition;
     this.dragCoordinator.move(event.pointerPosition);
     this.dispatchTargetedListDragMove(event.pointerPosition);
+    // After the dispatch: leaving this list clears the pointer, and the move that leaves it for the
+    // phone drop bar can be the last one before the release that needs it.
+    this.lastDragPointer = event.pointerPosition;
   }
 
   private dispatchTargetedListDragMove(pointer: { x: number; y: number }) {

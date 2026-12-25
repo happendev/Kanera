@@ -11,6 +11,7 @@ import { emitBulkCardDueDates, patchBulkCardAssignees, patchBulkCardLabels, setB
 import { emitBulkCardCustomField, loadBulkCustomField, setBulkCardCustomField } from "./bulk-card-custom-fields.js";
 import { emitBulkCardMoves, moveBulkCards } from "./bulk-card-move.js";
 import { loadBulkBoardCards, activeBulkCards, emitCardLabels, emitCardAssignees, emitCardCompletion } from "./route-support.js";
+import { boardMediaTenants } from "../../lib/media-keys.js";
 
 /**
  * Board-scoped bulk card writes. Called from `cardRoutes` rather than registered on its own, so
@@ -28,8 +29,9 @@ export function cardBulkRoutes(app: FastifyInstance) {
 
     const updates = await setBulkCardCompletion({ auth: req.auth, ctx, cards: changingCards, completed: body.completed });
 
-    await emitCardCompletion(updates, { clientId: req.auth.cid, completed: body.completed, mailer: app.mailer, log: req.log });
-    return { updated: updates.length, cards: updates.map(({ finalCard }) => toWireCard(finalCard, req.auth.cid)), skippedCardIds };
+    const media = boardMediaTenants(ctx.clientId, req.auth.cid);
+    await emitCardCompletion(updates, { clientId: media, completed: body.completed, mailer: app.mailer, log: req.log });
+    return { updated: updates.length, cards: updates.map(({ finalCard }) => toWireCard(finalCard, media)), skippedCardIds };
   });
 
   app.patch("/boards/:boardId/cards/bulk/due-date", async (req) => {
@@ -42,8 +44,9 @@ export function cardBulkRoutes(app: FastifyInstance) {
     // Appends cards archived since the load to `skippedCardIds`.
     const updates = await setBulkCardDueDates({ auth: req.auth, ctx, boardId, cards: targetCards, skippedCardIds, body });
 
-    await emitBulkCardDueDates(updates, { boardId, auth: req.auth, mailer: app.mailer });
-    return { updated: updates.length, cards: updates.map(({ card }) => toWireCard(card, req.auth.cid)), skippedCardIds };
+    const media = boardMediaTenants(ctx.clientId, req.auth.cid);
+    await emitBulkCardDueDates(updates, { boardId, auth: req.auth, mailer: app.mailer, media });
+    return { updated: updates.length, cards: updates.map(({ card }) => toWireCard(card, media)), skippedCardIds };
   });
 
   app.patch("/boards/:boardId/cards/bulk/labels", async (req) => {
@@ -87,7 +90,7 @@ export function cardBulkRoutes(app: FastifyInstance) {
     const moves = await moveBulkCards({ auth: req.auth, ctx, boardId, cards: movingCards, listId: body.listId });
 
     await emitBulkCardMoves(moves, { boardId, listId: body.listId });
-    return { moved: moves.length, cards: moves.map(({ finalCard }) => toWireCard(finalCard, req.auth.cid)), skippedCardIds };
+    return { moved: moves.length, cards: moves.map(({ finalCard }) => toWireCard(finalCard, boardMediaTenants(ctx.clientId, req.auth.cid))), skippedCardIds };
   });
 
   app.patch("/boards/:boardId/cards/bulk/archive", async (req) => {
@@ -107,7 +110,7 @@ export function cardBulkRoutes(app: FastifyInstance) {
       bulk: true,
     });
 
-    const cards = await emitCardArchiveTransition(result, { clientId: req.auth.cid, mailer: app.mailer, log: req.log });
+    const cards = await emitCardArchiveTransition(result, { clientId: boardMediaTenants(ctx.clientId, req.auth.cid), mailer: app.mailer, log: req.log });
     return { archived: cards.length, cards, skippedCardIds: [] };
   });
 

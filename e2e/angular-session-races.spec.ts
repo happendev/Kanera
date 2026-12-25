@@ -1,4 +1,5 @@
-import type { APIResponse, Page, WebSocketRoute } from "@playwright/test";
+import { json as result } from "./support/helpers";
+import type { Page, WebSocketRoute } from "@playwright/test";
 import { TEST_PASSWORD, users, type TestUser } from "./support/env";
 import { expect, test } from "./support/fixtures";
 
@@ -6,11 +7,6 @@ function deferred() {
   let resolve!: () => void;
   const promise = new Promise<void>((done) => { resolve = done; });
   return { promise, resolve };
-}
-
-async function result<T>(response: APIResponse): Promise<T> {
-  expect(response.ok(), await response.text()).toBe(true);
-  return response.json() as Promise<T>;
 }
 
 async function logout(page: Page, user: TestUser) {
@@ -128,6 +124,48 @@ test("appearance realtime subscriptions work after logout and same-document logi
     await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
     await page.screenshot({ path: testInfo.outputPath("second-session-live-appearance.png"), fullPage: true });
   } finally {
+    await owner.patch("/api/auth/me", { data: { theme: original.theme, accent: original.accent } });
+  }
+});
+
+test("a picked theme holds while its save is pending and after the save fails", async ({ page, signIn, apiAs }, testInfo) => {
+  const owner = await apiAs("amelia");
+  const original = await result<{ theme: string | null; accent: string | null }>(await owner.get("/api/me"));
+  const release = deferred();
+  try {
+    // The account needs a stored theme: without one there is no old value to flash back to.
+    await result(await owner.patch("/api/auth/me", { data: { theme: "light", accent: "default" } }));
+    await page.route("**/api/auth/me", async (route) => {
+      if (route.request().method() !== "PATCH") return route.fallback();
+      await release.promise;
+      await route.abort();
+    });
+    await signIn(page, "amelia");
+    await page.goto("/settings");
+    const html = page.locator("html");
+    await expect(html).toHaveAttribute("data-theme", "light");
+    await html.evaluate((root) => {
+      const seen: string[] = [];
+      (window as unknown as { seenThemes: string[] }).seenThemes = seen;
+      new MutationObserver(() => seen.push(root.dataset.theme ?? "")).observe(root, { attributes: true, attributeFilter: ["data-theme"] });
+    });
+    const save = page.waitForRequest((request) => request.method() === "PATCH" && request.url().endsWith("/api/auth/me"));
+    await page.locator("k-theme-picker").getByText("Carbon", { exact: true }).click();
+    await save;
+    await expect(html).toHaveAttribute("data-theme", "carbon");
+    const failed = page.waitForEvent("requestfailed", (request) => request.method() === "PATCH" && request.url().endsWith("/api/auth/me"));
+    release.resolve();
+    await failed;
+    await expect(html).toHaveAttribute("data-theme", "carbon");
+    // Bootstrap can stamp light again while Playwright waits for the picker to be clickable.
+    // From the first Carbon render onward, any flash back to the old theme must fail the test.
+    const seen = await page.evaluate(() => (window as unknown as { seenThemes: string[] }).seenThemes);
+    const firstPick = seen.indexOf("carbon");
+    expect(firstPick).toBeGreaterThanOrEqual(0);
+    expect(new Set(seen.slice(firstPick))).toEqual(new Set(["carbon"]));
+    await page.screenshot({ path: testInfo.outputPath("picked-theme-kept.png"), fullPage: true });
+  } finally {
+    release.resolve();
     await owner.patch("/api/auth/me", { data: { theme: original.theme, accent: original.accent } });
   }
 });

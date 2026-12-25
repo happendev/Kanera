@@ -56,12 +56,11 @@ async function readResource(apiKey: string, publicApiUrl: string, uri: string) {
 }
 
 function parseToolText<T>(result: CallToolResult): T {
-  if (result.structuredContent && "result" in result.structuredContent) return result.structuredContent.result as T;
-  if (result.structuredContent) {
-    const keys = Object.keys(result.structuredContent);
-    return (keys.length === 1 && "items" in result.structuredContent
-      ? result.structuredContent.items
-      : result.structuredContent) as T;
+  const structured = result.structuredContent as Record<string, unknown> | undefined;
+  if (structured && "result" in structured) return structured.result as T;
+  if (structured) {
+    const keys = Object.keys(structured);
+    return (keys.length === 1 && "items" in structured ? structured.items : structured) as T;
   }
   const item = result.content[0];
   assert.equal(item?.type, "text");
@@ -446,15 +445,15 @@ void test("MCP bootstrap tools create a standalone board, a templated workspace,
     assert.equal(templates.defaultTemplateId, "development-team");
     assert.ok(templates.items.some((item) => item.id === "simple-todo"));
 
-    const createStandalone = toolHandler(fixture.personalKey, publicApiUrl, "boards.create_standalone");
+    const createStandalone = toolHandler(fixture.personalKey, publicApiUrl, "boards.create");
     const standaloneResult = await createStandalone({ name: "Reading list", templateId: "simple-todo" });
     assert.notEqual(standaloneResult.isError, true, JSON.stringify(standaloneResult.structuredContent));
     const standalone = parseToolText(standaloneResult) as { board: { id: string; name: string }; workspaceId: string; templateId: string };
     assert.equal(standalone.board.name, "Reading list");
     assert.equal(standalone.templateId, "simple-todo");
 
-    // Hidden from the workspace directory, present in complete board discovery, readable via the
-    // standalone settings tool: the same contract the web app relies on.
+    // Hidden from the workspace directory, present in complete board discovery, its configuration
+    // readable via workspaces.get with the board id: the same contract the web app relies on.
     const listWorkspaces = toolHandler(fixture.personalKey, publicApiUrl, "workspaces.list");
     const workspacesPage = parseToolText(await listWorkspaces({ limit: 25 })) as { items: Array<{ id: string }> };
     assert.equal(workspacesPage.items.some((item) => item.id === standalone.workspaceId), false);
@@ -463,7 +462,7 @@ void test("MCP bootstrap tools create a standalone board, a templated workspace,
     const discovered = boardsPage.items.find((item) => item.id === standalone.board.id);
     assert.ok(discovered);
     assert.equal(discovered.workspaceKind, "board");
-    const standaloneSettings = toolHandler(fixture.personalKey, publicApiUrl, "boards.get_standalone_settings");
+    const standaloneSettings = toolHandler(fixture.personalKey, publicApiUrl, "workspaces.get");
     const settings = parseToolText(await standaloneSettings({ boardId: standalone.board.id })) as { lists: unknown[] };
     assert.ok(settings.lists.length >= 2, "the template's lists were seeded");
 

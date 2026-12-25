@@ -939,11 +939,11 @@ k-support-session-banner {
     color: var(--nav-text-strong);
 
     // The directive enables one pulse every 30 seconds, only while visible and motion is allowed.
-    .utility-badge.is-pulsing {
+    .utility-badge.is-pulsing::after {
       animation: utility-badge-breathe 4s ease-in-out 1;
     }
 
-    &:hover .utility-badge {
+    &:hover .utility-badge::after {
       animation-play-state: paused;
     }
   }
@@ -992,6 +992,20 @@ k-support-session-banner {
     background: var(--danger);
     box-shadow: 0 0 0 2px var(--surface);
     color: var(--surface);
+  }
+
+  // The unread pulse's halo, in the badge's own hue (--badge-halo), painted once outside the 2px surface ring. Only its opacity and
+  // scale animate, which the compositor runs off the main thread. Animating box-shadow itself
+  // repainted the page on every frame of each 4s pulse, which on a 500-card board was most of an
+  // idle tab's CPU.
+  &::after {
+    content: "";
+    position: absolute;
+    inset: -2px;
+    border-radius: inherit;
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--badge-halo, var(--accent)) 35%, transparent);
+    opacity: 0;
+    pointer-events: none;
   }
 
   // Up next changed by someone else but now empty: nothing to count, still news.
@@ -1169,7 +1183,7 @@ k-support-session-banner {
   border: 1px solid var(--overlay-border);
   border-radius: var(--radius-md);
   box-shadow: var(--shadow-pop);
-  padding: 6px;
+  padding: var(--space-1);
   display: flex;
   flex-direction: column;
   // Groups own their own vertical rhythm so labelled sections read as separate
@@ -1343,46 +1357,15 @@ k-support-session-banner {
   overscroll-behavior: contain;
 }
 
-// Create/Join are actions, not more organisations. They sit below a hairline as outlined
-// buttons with centred labels so they never read as another switchable row in the list.
+// Create/Join are actions, not more organisations, so a hairline sets them apart from the
+// switchable rows. The rows themselves are ordinary menu items.
 .organisation-actions {
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  margin-top: 8px;
-  padding-top: 8px;
-  border-top: 1px solid var(--border);
-}
-
-.organisation-action {
-  justify-content: center;
-  gap: 7px;
-  min-height: 32px;
-  padding: 0 10px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm, 4px);
-  color: var(--text-muted);
-  font-size: var(--text-sm);
-  font-weight: 500;
-
-  // Centred content, so drop the fixed leading slot that aligns list rows and the label's fill.
-  > span {
-    flex: none;
-  }
-
-  > i:first-child {
-    width: auto;
-    font-size: var(--text-lg);
-  }
-
-  &:hover:not(:disabled) {
-    background: var(--surface-2);
-    color: var(--text);
-  }
-
-  &:disabled {
-    opacity: 0.6;
-  }
+  gap: 1px;
+  margin-top: 4px;
+  padding-top: 4px;
+  border-top: 1px solid var(--overlay-separator);
 }
 
 // Explicit flex: the shared .k-menu-item rule gives every direct <span> flex: 1 so labels fill the
@@ -1396,6 +1379,8 @@ k-support-session-banner {
   border-radius: 6px;
   object-fit: contain;
   flex-shrink: 0;
+  // Takes the 16px of a menu icon, so its label starts on the same line as every other row's.
+  margin-inline: -3px;
 
   &.fallback {
     display: inline-flex;
@@ -1421,10 +1406,6 @@ k-support-session-banner {
 .organisation-active {
   margin-left: auto;
   color: var(--accent) !important;
-}
-
-.spinning {
-  animation: spin 0.8s linear infinite;
 }
 
 .popover-kbd {
@@ -1468,9 +1449,8 @@ k-support-session-banner {
   flex: none;
   width: 13px;
   height: 13px;
-  // Centred in the 22px slot of the organisation avatar on the row below, so both labels start
-  // on the same line.
-  margin: 1.5px 4.5px;
+  // Centred in the 16px slot of a menu icon, so every label in the menu starts on the same line.
+  margin: 1.5px;
   border-radius: 50%;
   background: conic-gradient(var(--accent) calc(var(--gs-progress, 0) * 1%), var(--border-strong) 0);
   mask: radial-gradient(farthest-side, transparent calc(100% - 3px), #000 calc(100% - 2.5px));
@@ -1679,10 +1659,6 @@ k-support-session-banner {
     min-height: 42px;
   }
 
-  .organisation-action {
-    min-height: 38px;
-  }
-
   .user-popover .getting-started-remove {
     width: 44px;
   }
@@ -1865,14 +1841,15 @@ k-support-session-banner {
   }
 }
 
-// The badge's own hue (--badge-halo) grows outside the badge's 2px surface ring, which holds throughout.
+// The halo (.utility-badge::after) swells and fades outside the badge's 2px surface ring,
+// which holds throughout. Opacity and transform only, so it stays on the compositor.
 @keyframes utility-badge-breathe {
-  0%, 100% { box-shadow: 0 0 0 2px var(--surface), 0 0 0 2px color-mix(in srgb, var(--badge-halo, var(--accent)) 0%, transparent); }
-  45% { box-shadow: 0 0 0 2px var(--surface), 0 0 0 5px color-mix(in srgb, var(--badge-halo, var(--accent)) 35%, transparent); }
+  0%, 100% { opacity: 0; transform: scale(0.85); }
+  45% { opacity: 1; transform: scale(1); }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .utility-btn.is-alert .utility-badge.is-pulsing {
+  .utility-btn.is-alert .utility-badge.is-pulsing::after {
     animation: none;
   }
 }

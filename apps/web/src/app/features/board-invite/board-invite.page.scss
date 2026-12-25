@@ -3,7 +3,7 @@
 }
 
 .invite-page {
-  min-height: 100vh;
+  min-height: 100dvh;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -155,12 +155,4 @@
   font-size: var(--text-base);
   color: var(--danger);
   margin: 10px 0 0;
-}
-
-.spin {
-  animation: spin 1s linear infinite;
-}
-
-@keyframes spin {
-  to { transform: rotate(360deg); }
 }

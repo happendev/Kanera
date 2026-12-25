@@ -1,5 +1,8 @@
 @let vm = model();
-      <!-- Description -->
+      <!-- Description. Hidden when detail failed to load and the description is still unknown: the
+           error state below the header says so, and an empty, editable box here would invite
+           overwriting the real description. -->
+      @if (vm.descriptionKnown() || !vm.detailError()) {
       <section class="detail-section card-detail-section">
         @if (vm.mirrorStatus(); as status) {
           @if (status.asTarget.length) {
@@ -14,11 +17,20 @@
           <i aria-hidden="true" class="ti ti-align-left"></i>
           &ngsp;<ng-container i18n="Card detail section heading">Description</ng-container>
         </div>
-        @if (vm.editingDescription() && vm.canEditRole()) {
+        @if (!vm.descriptionKnown()) {
+        <div class="k-skeleton is-block detail-skeleton-block" aria-hidden="true"></div>
+        } @else if (vm.editingDescription() && vm.canEditRole()) {
         @if (vm.recoveredDescriptionDraft()) {
         <k-draft-banner mode="recovered" (discard)="vm.discardDescriptionDraft()" />
         }
+        <!-- Deferred: TipTap is the largest chunk in the app, and most card opens never edit. CardDetail warms it while idle. -->
+        @defer (on immediate) {
         <k-description-editor #descriptionEditor [value]="vm.editorInitialValue()" [unsavedBaseline]="vm.draftDescription()" [cardId]="vm.cardId()" [mentionMembers]="vm.members()" (contentChange)="vm.onDescriptionDraftChange($event)" (save)="vm.onSaveDescription($event)" (cancel)="vm.cancelEditDescription()" />
+        } @loading {
+        <k-editor-pending [text]="vm.editorInitialValue()" (cancel)="vm.cancelEditDescription()" />
+        } @error {
+        <k-editor-pending [text]="vm.editorInitialValue()" [failed]="true" (cancel)="vm.cancelEditDescription()" />
+        }
         } @else if (vm.recoveredDescriptionDraft() && vm.canEditRole()) {
         <k-draft-banner mode="saved" [canEdit]="vm.canEdit()" (edit)="vm.startEditDescription()" (discard)="vm.discardDescriptionDraft()" />
         <div class="description-viewer-wrap dv-copy-hover-scope" [class.is-readonly]="!vm.canEdit()" [class.is-empty]="!vm.editorInitialValue().trim()" (click)="vm.startEditDescription()" [kTooltip]="vm.canEdit() ? vm.labels.clickToEdit : ''">
@@ -45,4 +57,4 @@
         }
         }
       </section>
-
+      }

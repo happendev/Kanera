@@ -6,7 +6,6 @@ import type {
 import {
   ChangeDetectionStrategy,
   Component,
-  ViewChild,
   ViewEncapsulation,
   effect,
   inject,
@@ -39,6 +38,8 @@ import { AnchoredPanelDirective } from "../../shared/anchored-panel.directive";
 import { AvatarComponent } from "../../shared/avatar.component";
 import { hasMarkdownContent, stripEmptyTaskItems } from "@kanera/shared/markdown-content";
 import { TooltipDirective } from "../../shared/tooltip.directive";
+import { CODE_BLOCK_STYLES, loadCodeHighlighter, loadedCodeHighlighter } from "../../shared/code-highlight";
+import { HighlightedCodeBlock, refreshCodeHighlighting } from "./description-editor-code-block";
 import { DescriptionEditorToolbarComponent } from "./description-editor-toolbar.component";
 import { DESCRIPTION_EDITOR_ACCEPT, DescriptionEditorUploader, type AttachmentTarget } from "./description-editor-uploader.service";
 import { clipboardAttachmentFiles, hasDraggedFiles } from "../../shared/attachments/file-transfer";
@@ -590,7 +591,7 @@ function isMarkdownTableWrapperFalsePositive(error: Error): boolean {
             }
             <button type="button" class="primary sm" (click)="onSave()" [disabled]="saving() || uploader.uploading()">
               @if (saving()) {
-                <i aria-hidden="true" class="ti ti-loader-2 kanera-spin"></i>
+                <i aria-hidden="true" class="ti ti-loader-2"></i>
               } @else {
                 {{ submitLabel() }}
               }
@@ -604,7 +605,7 @@ function isMarkdownTableWrapperFalsePositive(error: Error): boolean {
           }
           <button type="button" class="primary sm" (click)="onSave()" [disabled]="saving() || uploader.uploading()">
             @if (saving()) {
-              <i aria-hidden="true" class="ti ti-loader-2 kanera-spin"></i>&ngsp;<ng-container i18n="Button label while saving">Saving…</ng-container>
+              <i aria-hidden="true" class="ti ti-loader-2"></i>&ngsp;<ng-container i18n="Button label while saving">Saving…</ng-container>
             } @else {
               {{ submitLabel() }}
             }
@@ -613,7 +614,7 @@ function isMarkdownTableWrapperFalsePositive(error: Error): boolean {
       }
     </div>
   `,
-  styles: `
+  styles: [CODE_BLOCK_STYLES, `
     :host { display: block; }
 
     .de-shell {
@@ -669,7 +670,7 @@ function isMarkdownTableWrapperFalsePositive(error: Error): boolean {
     .de-host {
       padding: 10px 12px;
       min-height: 160px;
-      max-height: 60vh;
+      max-height: 60dvh;
       overflow-y: auto;
     }
 
@@ -724,7 +725,8 @@ function isMarkdownTableWrapperFalsePositive(error: Error): boolean {
     .de-host .ProseMirror li[data-type="taskItem"] input[type="checkbox"] {
       width: 14px;
       height: 14px;
-      margin: 4px 0 0;
+      margin: 0;
+      vertical-align: 3px;
       accent-color: var(--accent);
     }
     .de-host .ProseMirror li[data-type="taskItem"] > div {
@@ -749,8 +751,15 @@ function isMarkdownTableWrapperFalsePositive(error: Error): boolean {
       border-radius: var(--radius-sm, 4px);
       padding: 10px 12px;
       overflow-x: auto;
-      margin: 0 0 10px;
+      /* Spacing sits on the .k-code-block wrapper (code-highlight.ts). */
+      margin: 0;
       color: var(--text);
+    }
+    /* Keep the last characters reachable beside the always-visible touch copy button. */
+    @media (hover: none), (pointer: coarse), (any-pointer: coarse) {
+      .de-host .ProseMirror .k-code-block > pre {
+        padding-right: 46px;
+      }
     }
     .de-host .ProseMirror pre code {
       background: transparent;
@@ -828,9 +837,9 @@ function isMarkdownTableWrapperFalsePositive(error: Error): boolean {
 
     .de-error {
       padding: 6px 12px;
-      background: rgba(220, 38, 38, 0.08);
+      background: var(--danger-soft);
       border-top: 1px solid var(--border);
-      color: #dc2626;
+      color: var(--danger);
       font-size: var(--text-sm);
     }
 
@@ -893,7 +902,7 @@ function isMarkdownTableWrapperFalsePositive(error: Error): boolean {
       background: var(--accent);
       border: 1px solid var(--accent);
       border-radius: var(--radius-sm, 4px);
-      color: #fff;
+      color: var(--accent-fg);
       cursor: pointer;
       white-space: nowrap;
       &:hover { opacity: 0.9; }
@@ -913,7 +922,7 @@ function isMarkdownTableWrapperFalsePositive(error: Error): boolean {
       border: 1px solid var(--overlay-border);
       border-radius: var(--radius-md, 8px);
       background: var(--surface-overlay);
-      box-shadow: 0 14px 36px rgba(15, 23, 42, 0.18);
+      box-shadow: var(--shadow-pop);
     }
 
     .de-bubble-menu .de-toolbar {
@@ -940,17 +949,17 @@ function isMarkdownTableWrapperFalsePositive(error: Error): boolean {
       height: var(--h-md);
       flex: 1;
       min-width: 0;
-      border: 1px solid var(--border);
-      border-radius: var(--radius);
-      background: var(--bg);
+      border: 1px solid var(--overlay-border);
+      border-radius: var(--radius-sm);
+      background: var(--input-bg);
       color: var(--text-muted);
       overflow: hidden;
       transition: border-color 0.12s, box-shadow 0.12s;
     }
 
     .de-emoji-search:focus-within {
-      border-color: var(--border-strong);
-      box-shadow: 0 0 0 1px var(--border-strong);
+      border-color: var(--accent);
+      box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 18%, transparent);
     }
 
     .de-emoji-search > i {
@@ -963,7 +972,8 @@ function isMarkdownTableWrapperFalsePositive(error: Error): boolean {
       pointer-events: none;
     }
 
-    .de-emoji-search input {
+    /* [type] outranks the global input reset, which otherwise restores its height and padding. */
+    .de-emoji-popover .de-emoji-search input[type] {
       min-width: 0;
       flex: 1;
       align-self: center;
@@ -1172,7 +1182,7 @@ function isMarkdownTableWrapperFalsePositive(error: Error): boolean {
     }
 
     .de-compact-spacer { flex: 1; }
-  `,
+  `],
 })
 export class DescriptionEditorComponent implements AfterViewInit, OnDestroy {
   protected readonly uploader = inject(DescriptionEditorUploader);
@@ -1213,8 +1223,8 @@ export class DescriptionEditorComponent implements AfterViewInit, OnDestroy {
    */
   readonly filesForHost = output<File[]>();
 
-  @ViewChild("host", { static: true }) hostRef!: ElementRef<HTMLDivElement>;
-  @ViewChild("shell", { static: true }) shellRef!: ElementRef<HTMLDivElement>;
+  private readonly hostRef = viewChild.required<ElementRef<HTMLDivElement>>("host");
+  private readonly shellRef = viewChild.required<ElementRef<HTMLDivElement>>("shell");
 
   editor: Editor | null = null;
 
@@ -1278,12 +1288,12 @@ export class DescriptionEditorComponent implements AfterViewInit, OnDestroy {
 
   ngAfterViewInit() {
     this.editor = new Editor({
-      element: this.hostRef.nativeElement,
+      element: this.hostRef().nativeElement,
       extensions: [
         MarkdownStarterKit.configure({
           paragraph: false,
           horizontalRule: false,
-          codeBlock: { enableTabIndentation: true, tabSize: CODE_BLOCK_TAB_SIZE },
+          codeBlock: false,
           link: {
             openOnClick: false,
             autolink: true,
@@ -1292,6 +1302,7 @@ export class DescriptionEditorComponent implements AfterViewInit, OnDestroy {
           },
         }),
         MarkdownParagraph,
+        HighlightedCodeBlock.configure({ enableTabIndentation: true, tabSize: CODE_BLOCK_TAB_SIZE }),
         Image.configure({ inline: false, allowBase64: false }),
         MarkdownHorizontalRule,
         MarkdownTable.configure({ resizable: false }),
@@ -1354,7 +1365,7 @@ export class DescriptionEditorComponent implements AfterViewInit, OnDestroy {
       this.unsavedBaseline() !== null && this.differsFromClean(this.value()),
     );
 
-    const shell = this.shellRef.nativeElement;
+    const shell = this.shellRef().nativeElement;
     shell.addEventListener("keydown", this.handleEditorKeydownCapture, { capture: true });
     shell.addEventListener("keyup", this.handleEditorKeyupCapture, { capture: true });
     shell.addEventListener("paste", this.handlePaste, { capture: true });
@@ -1363,6 +1374,14 @@ export class DescriptionEditorComponent implements AfterViewInit, OnDestroy {
     shell.addEventListener("drop", this.handleDrop, { capture: true });
     window.addEventListener("resize", this.handleViewportChange);
     window.addEventListener("scroll", this.handleViewportChange, true);
+
+    // The editor opens without waiting for the grammar chunk; highlight existing code once it lands.
+    if (!loadedCodeHighlighter()) {
+      void loadCodeHighlighter().then(
+        () => this.editor && refreshCodeHighlighting(this.editor),
+        () => undefined,
+      );
+    }
 
     // Tiptap's create callback runs after the editor is editable. Set the initial selection now
     // so a delayed autofocus cannot overwrite an early selection made by the user.
@@ -1374,7 +1393,7 @@ export class DescriptionEditorComponent implements AfterViewInit, OnDestroy {
     window.removeEventListener("resize", this.handleViewportChange);
     window.removeEventListener("scroll", this.handleViewportChange, true);
     if (this.editor) {
-      const shell = this.shellRef.nativeElement;
+      const shell = this.shellRef().nativeElement;
       shell.removeEventListener("keydown", this.handleEditorKeydownCapture, { capture: true });
       shell.removeEventListener("keyup", this.handleEditorKeyupCapture, { capture: true });
       shell.removeEventListener("paste", this.handlePaste, { capture: true });
@@ -1679,7 +1698,7 @@ export class DescriptionEditorComponent implements AfterViewInit, OnDestroy {
     if (event.currentTarget instanceof HTMLElement) this.emojiAnchor.set(event.currentTarget);
     this.emojiOpen.set(true);
     queueMicrotask(() => {
-      const input = this.shellRef.nativeElement.querySelector<HTMLInputElement>(".de-emoji-search input");
+      const input = this.shellRef().nativeElement.querySelector<HTMLInputElement>(".de-emoji-search input");
       input?.focus();
     });
   }
@@ -1860,7 +1879,7 @@ export class DescriptionEditorComponent implements AfterViewInit, OnDestroy {
     this.filteredEmojis.set(this.emojisForCategory(key));
     this.emojiIndex.set(0);
     queueMicrotask(() => {
-      const input = this.shellRef.nativeElement.querySelector<HTMLInputElement>(".de-emoji-search input");
+      const input = this.shellRef().nativeElement.querySelector<HTMLInputElement>(".de-emoji-search input");
       input?.focus();
     });
   }

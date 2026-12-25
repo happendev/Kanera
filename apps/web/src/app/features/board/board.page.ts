@@ -7,12 +7,12 @@ import { NgTemplateOutlet } from "@angular/common";
 import { Router } from "@angular/router";
 import { cardPath } from "@kanera/shared/card-links";
 import type { CompactCardCustomFieldValue, CompactCardSummary, ServerToClientEvents, WireAgentRun, WireBoardMemberUser, WireCard, WireCardSummary, WireChecklistTemplate, WireSeparator } from "@kanera/shared/events";
-import { expandCardCustomFieldValue, expandCardSummary, SERVER_EVENTS } from "@kanera/shared/events";
+import { expandCardCustomFieldValue, expandCardSummary, inProgressClockOf, SERVER_EVENTS } from "@kanera/shared/events";
 import type { ReportedInProgressClock } from "./time-in-progress.util";
 import type { BoardExportArchive, DependencyGraphCard, DependencyGraphEdge, DependencyGraphResponse, WorkDoneEventType } from "@kanera/shared/dto";
 import type { Board, BoardRole, BoardSeparator, Card, CardCustomFieldValue, CardLabel, CustomField, List } from "@kanera/shared/schema";
 import { AnalyticsService } from "../../core/analytics/analytics.service";
-import { ApiClient, ApiError } from "../../core/api/api.client";
+import { ApiClient, ApiError, apiErrorMessage } from "../../core/api/api.client";
 import { AuthService } from "../../core/auth/auth.service";
 import { icu } from "../../core/i18n/icu";
 import { appLocale } from "../../core/i18n/locale";
@@ -50,6 +50,7 @@ import { BoardState, type BoardLaneItem, type LaneAnchor } from "./board-state";
 import { BoardMenuCoordinator } from "./board-menu-coordinator.service";
 import { isCardInactive } from "@kanera/shared/card-timing";
 import { BulkCardActionsMenuPopover } from "./bulk-card-actions-menu.popover";
+import { cardIdBatchesByBoard } from "./bulk-card-batches.util";
 import { BulkCustomFieldsDialogComponent } from "./bulk-custom-fields.dialog";
 import { BoardCalendarViewComponent } from "./calendar-view/board-calendar-view.component";
 import { BoardTimelineViewComponent, type TimelineScheduleScope } from "./timeline-view/board-timeline-view.component";
@@ -93,6 +94,7 @@ import { addDays, localDateKey } from "../../shared/day-key.util";
 import { applyAccentScope } from "../../shared/accent-scope";
 import { byPosition } from "../../shared/position-sort";
 import { isInProgressRunning, isInProgressTooLong } from "./time-in-progress.util";
+import { glyphColor } from "../../shared/glyph-color";
 
 type AnyCard = Card | WireCard | WireCardSummary;
 
@@ -301,8 +303,7 @@ export class BoardPage implements OnDestroy {
 
   /** The board accent as a CSS colour, for the header's lead icon. */
   readonly boardIconColor = computed(() => {
-    const color = this.boardAccentColor();
-    return color ? `var(--color-${color})` : null;
+    return glyphColor(this.boardAccentColor());
   });
   // Derived, not stored: the route's card id is its only source. As a signal fed by an effect it
   // also scheduled a second change-detection pass on every navigation for no reason.
@@ -321,7 +322,22 @@ export class BoardPage implements OnDestroy {
   });
   readonly hiddenListCount = computed(() => Math.max(0, this.state.visibleLists().length - this.listRenderCap()));
 
-  onListsScroll(el: HTMLElement) {
+  private readonly hasHiddenLists = computed(() => this.hiddenListCount() > 0);
+  /**
+   * A template or host `(scroll)` binding marks the board page dirty on every scroll event, even
+   * though the handler only ever matters near the right edge while columns are still hidden. Listen
+   * natively and passively instead, and only while there is a column left to grow; a signal written
+   * by the growth path still schedules its own render. Same pattern as the table's row slice.
+   */
+  private readonly listsScrollListener = effect((onCleanup) => {
+    const el = this.listsEl()?.nativeElement;
+    if (!el || !this.hasHiddenLists()) return;
+    const onScroll = () => this.onListsScroll(el);
+    el.addEventListener("scroll", onScroll, { passive: true });
+    onCleanup(() => el.removeEventListener("scroll", onScroll));
+  });
+
+  private onListsScroll(el: HTMLElement) {
     // Append columns ahead of idle horizontal traversal. During a gesture the scheduler defers
     // growth until release so it cannot expose a new column that CDK cannot receive a drop in.
     const remaining = el.scrollWidth - el.scrollLeft - el.clientWidth;
@@ -429,6 +445,13 @@ export class BoardPage implements OnDestroy {
    * header's search and filter icons (k-page-toolbar headerTriggers).
    */
   readonly phoneHeader = mediaQuerySignal("(max-width: 720px)");
+  private readonly phoneViewMenu = viewChild<unknown, ElementRef<HTMLElement>>("phoneViewMenu", { read: ElementRef });
+  /**
+   * Where Board overview, Watch board and the background picker open on a phone. Their own triggers
+   * are rows of the view menu there, leaving empty wrappers with no height, so a panel anchored to
+   * one opened over the header.
+   */
+  readonly foldedPanelAnchor = computed(() => this.phoneHeader() ? this.phoneViewMenu()?.nativeElement ?? null : null);
   readonly boardSyncAvailable = computed(() => {
     if (!this.state.boardSyncAllowed()) return false;
     // The board-open value describes the board owner and is essential for guest boards. When the
@@ -660,40 +683,68 @@ export class BoardPage implements OnDestroy {
 
   readonly boardOverview = computed(() => {
     const now = this.cardTimingClock();
-    const cards = this.state.cards().filter((card) => !card.archivedAt);
-    const incomplete = cards.filter((card) => !card.completedAt);
-    const overdue = incomplete.filter((card) => isOverdue(card.dueDateLocalDate, card.dueDateSlot, card.dueDateTimezone, new Date(now))).length;
-    const nextWeek = localDateKey(addDays(new Date(), 7));
-    const dueSoon = incomplete.filter((card) => {
+    const nowDate = new Date(now);
+    const todayKey = localDateKey(nowDate);
+    const nextWeek = localDateKey(addDays(nowDate, 7));
+    const assigneesByCard = this.state.assigneesByCard();
+    const inactiveDays = this.state.inactiveCardsDays();
+    const alertDays = this.state.inProgressAlertDays();
+    let total = 0;
+    let active = 0;
+    let overdue = 0;
+    let dueSoon = 0;
+    let blocked = 0;
+    let unassigned = 0;
+    let inactive = 0;
+    let inProgress = 0;
+    let inProgressTooLong = 0;
+    const countsByList = new Map<string, number>();
+
+    for (const card of this.state.cards()) {
+      if (card.archivedAt) continue;
+      total += 1;
+      countsByList.set(card.listId, (countsByList.get(card.listId) ?? 0) + 1);
+      if (card.completedAt) continue;
+      active += 1;
+      if (isOverdue(card.dueDateLocalDate, card.dueDateSlot, card.dueDateTimezone, nowDate)) overdue += 1;
       const due = card.dueDateLocalDate;
-      return !!due && due >= localDateKey(new Date()) && due <= nextWeek;
-    }).length;
-    // Open blockers only (blockedByCountOf), and a done card is not waiting on anything.
-    const blocked = incomplete.filter((card) => blockedByCountOf(card) > 0).length;
-    const unassigned = incomplete.filter((card) => (this.state.assigneesByCard().get(card.id)?.length ?? 0) === 0).length;
-    const inactive = incomplete.filter((card) => isCardInactive(card.updatedAt, now, this.state.inactiveCardsDays())).length;
-    // Open work with a running clock, and the part of it whose current stint is past the alert (the
-    // amber clocks on the board; never while the workspace alert is 0).
-    const inProgressCards = incomplete.filter((card) => isInProgressRunning(card));
-    const inProgressTooLong = inProgressCards.filter((card) => isInProgressTooLong(card, now, this.state.inProgressAlertDays())).length;
+      if (due && due >= todayKey && due <= nextWeek) dueSoon += 1;
+      // Open blockers only (blockedByCountOf), and a done card is not waiting on anything.
+      if (blockedByCountOf(card) > 0) blocked += 1;
+      if ((assigneesByCard.get(card.id)?.length ?? 0) === 0) unassigned += 1;
+      if (isCardInactive(card.updatedAt, now, inactiveDays)) inactive += 1;
+      // Open work with a running clock, and the part of it whose current stint is past the alert (the
+      // amber clocks on the board; never while the workspace alert is 0).
+      if (isInProgressRunning(card)) {
+        inProgress += 1;
+        if (isInProgressTooLong(card, now, alertDays)) inProgressTooLong += 1;
+      }
+    }
+
     // Counts support triage without inferring delivery status from card bookkeeping.
-    const listCounts: StatusBarSegment[] = this.state.visibleLists().map((list) => ({
-      id: list.id,
-      name: list.name,
-      icon: list.icon || "list",
-      color: list.color,
-      count: cards.filter((card) => card.listId === list.id).length,
-    })).filter((entry) => entry.count > 0);
+    const listCounts: StatusBarSegment[] = [];
+    for (const list of this.state.visibleLists()) {
+      const count = countsByList.get(list.id) ?? 0;
+      if (count > 0) {
+        listCounts.push({
+          id: list.id,
+          name: list.name,
+          icon: list.icon || "list",
+          color: list.color,
+          count,
+        });
+      }
+    }
     return {
-      total: cards.length,
-      active: incomplete.length,
+      total,
+      active,
       overdue,
       dueSoon,
       blocked,
       atRisk: this.atRiskCardIds()?.size ?? null,
       unassigned,
       inactive,
-      inProgress: inProgressCards.length,
+      inProgress,
       inProgressTooLong,
       listCounts,
     };
@@ -970,8 +1021,11 @@ export class BoardPage implements OnDestroy {
   private listGrowthIdle: number | null = null;
   private listGrowthFrame: number | null = null;
   private listTitleResizeObserver: ResizeObserver | null = null;
-  private listTitleMutationObserver: MutationObserver | null = null;
+  private observedListTitles = new Set<HTMLElement>();
+  private lastListTitleSignature = "";
   private listTitleHeightFrame: number | null = null;
+  private fieldWarmIdleId: number | null = null;
+  private fieldWarmTimerId: ReturnType<typeof setTimeout> | null = null;
   private cardDragActive = false;
   private largeBoardClassApplied = false;
 
@@ -1014,6 +1068,7 @@ export class BoardPage implements OnDestroy {
     window.removeEventListener(NEW_CARD_EVENT, this.handlePaletteNewCard);
     this.clearSearchDebounce();
     this.cancelScheduledListGrowth();
+    this.cancelScheduledFieldWarm();
     this.stopListTitleHeightSync();
     this.setLargeBoardClass(false);
     this.workspaceService.setActiveAccentColor(null);
@@ -1028,20 +1083,24 @@ export class BoardPage implements OnDestroy {
   private startListTitleHeightSync(el: HTMLElement) {
     this.stopListTitleHeightSync();
     this.listTitleResizeObserver = new ResizeObserver(() => this.scheduleListTitleHeightSync(el));
-    this.listTitleMutationObserver = new MutationObserver(() => {
-      this.observeListTitles(el);
-      this.scheduleListTitleHeightSync(el);
-    });
     this.observeListTitles(el);
-    this.listTitleMutationObserver.observe(el, { childList: true, subtree: true, characterData: true });
     this.scheduleListTitleHeightSync(el);
   }
 
   private observeListTitles(el: HTMLElement) {
-    this.listTitleResizeObserver?.disconnect();
-    for (const title of this.listTitleEls(el)) {
-      this.listTitleResizeObserver?.observe(title);
+    const observer = this.listTitleResizeObserver;
+    if (!observer) return;
+    // Only (un)observe titles that came or went. Observing an element afresh always delivers one
+    // resize notification, so re-observing every title on each sync would schedule the next sync
+    // from inside this one and re-measure every frame for as long as the board is open.
+    const current = new Set(this.listTitleEls(el));
+    for (const title of this.observedListTitles) {
+      if (!current.has(title)) observer.unobserve(title);
     }
+    for (const title of current) {
+      if (!this.observedListTitles.has(title)) observer.observe(title);
+    }
+    this.observedListTitles = current;
   }
 
   private scheduleListTitleHeightSync(el: HTMLElement) {
@@ -1052,32 +1111,42 @@ export class BoardPage implements OnDestroy {
     if (this.listTitleHeightFrame !== null) return;
     this.listTitleHeightFrame = window.requestAnimationFrame(() => {
       this.listTitleHeightFrame = null;
+      this.observeListTitles(el);
       this.syncListTitleHeight(el);
     });
   }
 
   private syncListTitleHeight(el: HTMLElement) {
     const titles = this.listTitleEls(el);
-    const maxHeight = titles.reduce((height, title) => Math.max(height, this.measureNaturalListTitleHeight(title)), 0);
+    if (titles.length === 0) return;
+    // Batch all width reads before writing any DOM nodes, then measure all clones in a single
+    // offscreen container so N lists cause 1 reflow instead of N forced synchronous layouts.
+    const widths = titles.map((title) => title.getBoundingClientRect().width);
+    const probe = document.createElement("div");
+    probe.style.position = "absolute";
+    probe.style.visibility = "hidden";
+    probe.style.pointerEvents = "none";
+    probe.style.inset = "0 auto auto 0";
+    const clones: HTMLElement[] = [];
+    for (let i = 0; i < titles.length; i += 1) {
+      const width = widths[i]!;
+      if (width === 0) continue;
+      const clone = titles[i]!.cloneNode(true) as HTMLElement;
+      clone.style.minHeight = "0";
+      clone.style.height = "auto";
+      clone.style.width = `${width}px`;
+      probe.appendChild(clone);
+      clones.push(clone);
+    }
+    if (clones.length === 0) return;
+    document.body.appendChild(probe);
+    let maxHeight = 0;
+    for (const clone of clones) {
+      const height = clone.getBoundingClientRect().height;
+      if (height > maxHeight) maxHeight = height;
+    }
+    probe.remove();
     if (maxHeight > 0) el.style.setProperty("--list-title-height", `${Math.ceil(maxHeight)}px`);
-  }
-
-  private measureNaturalListTitleHeight(title: HTMLElement): number {
-    const width = title.getBoundingClientRect().width;
-    if (width === 0) return 0;
-    const clone = title.cloneNode(true) as HTMLElement;
-    // Measure outside the observed board subtree so the observer does not react to its own probe.
-    clone.style.position = "absolute";
-    clone.style.visibility = "hidden";
-    clone.style.pointerEvents = "none";
-    clone.style.minHeight = "0";
-    clone.style.height = "auto";
-    clone.style.width = `${width}px`;
-    clone.style.inset = "0 auto auto 0";
-    document.body.appendChild(clone);
-    const height = clone.getBoundingClientRect().height;
-    clone.remove();
-    return height;
   }
 
   private listTitleEls(el: HTMLElement): HTMLElement[] {
@@ -1091,9 +1160,34 @@ export class BoardPage implements OnDestroy {
     }
     this.listTitleResizeObserver?.disconnect();
     this.listTitleResizeObserver = null;
-    this.listTitleMutationObserver?.disconnect();
-    this.listTitleMutationObserver = null;
+    this.observedListTitles = new Set();
+    this.lastListTitleSignature = "";
     this.listsEl()?.nativeElement.style.removeProperty("--list-title-height");
+  }
+
+  private scheduleFieldWarm() {
+    this.cancelScheduledFieldWarm();
+    const run = () => {
+      this.fieldWarmIdleId = null;
+      this.fieldWarmTimerId = null;
+      this.ensureCustomFieldValuesLoaded();
+    };
+    if (typeof window !== "undefined" && typeof window.requestIdleCallback === "function") {
+      this.fieldWarmIdleId = window.requestIdleCallback(run, { timeout: 3000 });
+    } else {
+      this.fieldWarmTimerId = setTimeout(run, 1000);
+    }
+  }
+
+  private cancelScheduledFieldWarm() {
+    if (this.fieldWarmIdleId !== null && typeof window !== "undefined" && typeof window.cancelIdleCallback === "function") {
+      window.cancelIdleCallback(this.fieldWarmIdleId);
+      this.fieldWarmIdleId = null;
+    }
+    if (this.fieldWarmTimerId !== null) {
+      clearTimeout(this.fieldWarmTimerId);
+      this.fieldWarmTimerId = null;
+    }
   }
 
   private scheduleListGrowthNearRightEdge(el: HTMLElement, urgent = false) {
@@ -1182,6 +1276,10 @@ export class BoardPage implements OnDestroy {
       ...views.map(([key, mode, label]) => ({ keys: key, label, when: () => ready() && this.viewAvailable(mode), run: () => this.setView(mode) })),
       { keys: "w", label: $localize`:Keyboard shortcut:Board watchers`, when: ready, run: () => this.toggleBoardWatcherPopover() },
       { keys: "shift+d", label: $localize`:Keyboard shortcut:Toggle compact cards`, when: () => ready() && this.effectiveView() === "board", run: () => this.toggleCompactCards() },
+      // Same keys as the open card's list step (card-detail.component.ts). They stand down while a card
+      // dialog is open, so there the card's own binding wins; here they act on the bulk selection.
+      { keys: ">", label: $localize`:Keyboard shortcut description:Move selected cards to the next list`, when: () => this.canStepSelection(), run: () => void this.moveSelectionToAdjacentList(1) },
+      { keys: "<", label: $localize`:Keyboard shortcut description:Move selected cards to the previous list`, when: () => this.canStepSelection(), run: () => void this.moveSelectionToAdjacentList(-1) },
     ], this.destroyRef);
     document.addEventListener("click", this.handleDocumentClick);
     document.addEventListener("keydown", this.handleDocumentKeydown);
@@ -1207,11 +1305,38 @@ export class BoardPage implements OnDestroy {
       onCleanup(() => window.clearInterval(timer));
     });
     effect((onCleanup) => {
-      // Re-measure list titles whenever the kanban scroller mounts.
+      // Re-measure list titles whenever the kanban scroller mounts or rendered list headers change.
       const el = this.listsEl()?.nativeElement;
       if (!el) return;
       this.startListTitleHeightSync(el);
       onCleanup(() => this.stopListTitleHeightSync());
+    });
+
+    effect(() => {
+      const el = this.listsEl()?.nativeElement;
+      // Track what each rendered title shows (name, icon, in-progress marker, count width) so
+      // re-measurement runs when a title's content changes rather than via a board-wide subtree
+      // MutationObserver that fires on every card/popover/drag DOM mutation. Titles carry the shared
+      // min-height, so the ResizeObserver alone never sees a title shrink. Filters change the counts
+      // a title shows, so they re-measure too.
+      const inProgressEnabled = this.state.inProgressEnabled();
+      const cardsByList = this.cardsByList();
+      const filteredIds = this.filteredCardIds();
+      // Count what the header shows (k-list's cardCount): the lane's cards that pass the filter.
+      const shownCount = (listId: string): number => {
+        const cards = cardsByList.get(listId) ?? [];
+        if (!filteredIds) return cards.length;
+        let count = 0;
+        for (const card of cards) if (filteredIds.has(card.id)) count++;
+        return count;
+      };
+      const listSignature = this.renderedLists()
+        .map((list) => `${list.id}:${list.name}:${list.icon ?? ""}:${inProgressEnabled && list.inProgress ? 1 : 0}:${String(shownCount(list.id)).length}`)
+        .join("|");
+      // Card events re-run this effect constantly; only an actual title change is worth a re-measure.
+      if (!el || !listSignature || listSignature === this.lastListTitleSignature) return;
+      this.lastListTitleSignature = listSignature;
+      this.scheduleListTitleHeightSync(el);
     });
 
     effect(() => {
@@ -1426,8 +1551,9 @@ export class BoardPage implements OnDestroy {
         this.offlineBoardCachedAt.set(null);
         hydrated = true;
         this.saveCurrentBoardSnapshot();
-        // Warm omitted field values once per board load so switching views remains useful offline.
-        this.ensureCustomFieldValuesLoaded();
+        // Warm omitted field values when idle so switching views remains useful offline without
+        // competing with initial board paint.
+        this.scheduleFieldWarm();
       };
       const applyCachedBoard = (snapshot: OfflineBoardSnapshot) => {
         if (cancelled) return;
@@ -2433,6 +2559,54 @@ export class BoardPage implements OnDestroy {
     this.bulkCustomFieldsOpen.set(true);
   }
 
+  /** Set while a keyboard list step is in flight, so a held key can't stack overlapping moves. */
+  private selectionStepInFlight = false;
+
+  private canStepSelection(): boolean {
+    // canEdit is false until the board and its socket are up, so it also covers the skeleton. No
+    // selection check here: the shortcuts sheet lists only bindings whose guard passes, and these
+    // belong on it whenever the Board view is editable. With nothing selected a press does nothing.
+    return this.state.canEdit() && this.effectiveView() === "board";
+  }
+
+  /**
+   * Keyboard `>` / `<` on the Board view: every selected card steps one list along from its own list,
+   * in the order the board renders its columns (`visibleLists`). Cards already at that end stay put.
+   * It is the bulk menu's move (same endpoint, so the same access check, activity and realtime
+   * events), one request per target list. The selection is kept so repeated presses keep stepping.
+   */
+  async moveSelectionToAdjacentList(step: 1 | -1): Promise<void> {
+    if (this.selectionStepInFlight) return;
+    const lists = this.state.visibleLists();
+    const listIndex = new Map(lists.map((list, index) => [list.id, index]));
+    const byTarget = new Map<string, AnyCard[]>();
+    for (const card of this.bulkSelectedCards()) {
+      const index = listIndex.get(card.listId);
+      // Stryker disable next-line ConditionalExpression: lists[undefined + step] is lists[NaN], also undefined
+      const target = index === undefined ? undefined : lists[index + step];
+      if (!target) continue;
+      byTarget.set(target.id, [...(byTarget.get(target.id) ?? []), card]);
+    }
+    // Stryker disable next-line ConditionalExpression: an empty map loops nothing; the early return only skips the flag
+    if (byTarget.size === 0) return;
+    this.selectionStepInFlight = true;
+    try {
+      for (const [listId, cards] of byTarget) {
+        // Board order, so the cards keep their relative order in the list they land in.
+        const ordered = [...cards].sort((a, b) => Number(a.position) - Number(b.position));
+        for (const [boardId, cardIds] of cardIdBatchesByBoard(ordered.map((card) => card.id), ordered, this.boardId())) {
+          const result = await this.api.post<{ cards: WireCard[] }>(`/boards/${boardId}/cards/bulk/move`, { cardIds, listId });
+          // Stryker disable next-line all: the endpoint always returns cards; the fallback matches the bulk menu
+          for (const card of result.cards ?? []) this.state.moveCard(card.id, card.listId, card.position, inProgressClockOf(card));
+        }
+      }
+    } catch {
+      this.toasts.error($localize`Couldn't update all selected cards. Refresh to see the current state.`);
+    } finally {
+      this.selectionStepInFlight = false;
+    }
+  }
+
   clearBulkSelection() {
     this.bulkSelectedCardIds.set(new Set());
     this.lastBulkSelectedCardId.set(null);
@@ -2516,17 +2690,22 @@ export class BoardPage implements OnDestroy {
     if (!this.state.canEdit()) return;
     const cards = this.bulkSelectedCardIds().has(p.cardId)
       ? this.bulkSelectedCards() : [this.state.cardById(p.cardId)].filter((card) => card !== undefined && card !== null);
-    await this.trackDropWrite(async () => {
-      // Place each card against the preceding card's confirmed position. Preparing
-      // the whole selection up front makes later server positions reshuffle the group.
-      // A failure stops the batch: earlier writes are durable, later cards have not moved, and
-      // sendCardMove restores only the failed card (unless a newer move of it has landed).
-      let next = p;
-      for (const card of cards) {
-        await this.sendDroppedCard({ ...next, cardId: card.id });
-        next = { cardId: card.id, toListId: p.toListId, afterItem: { type: "card", id: card.id } };
-      }
-    });
+    try {
+      await this.trackDropWrite(async () => {
+        // Place each card against the preceding card's confirmed position. Preparing
+        // the whole selection up front makes later server positions reshuffle the group.
+        // A failure stops the batch: earlier writes are durable, later cards have not moved, and
+        // sendCardMove restores only the failed card (unless a newer move of it has landed).
+        let next = p;
+        for (const card of cards) {
+          await this.sendDroppedCard({ ...next, cardId: card.id });
+          next = { cardId: card.id, toListId: p.toListId, afterItem: { type: "card", id: card.id } };
+        }
+      });
+    } catch (error) {
+      this.toasts.error(apiErrorMessage(error, $localize`:Toast when moving a card to another list fails:Couldn't move the card. Try again.`));
+      return;
+    }
     if (cards.length > 1) {
       this.toasts.success(icu($localize`:Toast after dragging several cards:{count, plural, other {# cards moved.}}`, { count: cards.length }), "arrows-transfer-down");
     }

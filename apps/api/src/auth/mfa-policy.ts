@@ -1,5 +1,5 @@
 import { boardMembers, boards, clientMembers, clients, workspaces, type AuthMethod } from "@kanera/shared/schema";
-import { and, eq, ne, sql } from "drizzle-orm";
+import { and, eq, isNull, ne, sql } from "drizzle-orm";
 import { db } from "../db.js";
 import { createMfaChallenge, getMfaCredential } from "./mfa.js";
 
@@ -23,6 +23,13 @@ export async function requiresMfaForAccess(userId: string, activeClientId: strin
       ne(clients.id, activeClientId),
       trustedSsoOrg ? ne(clients.id, trustedSsoOrg) : undefined,
       eq(clients.requireMfa, true),
+      // The host's policy follows its data, so only boards the guest can actually open count: an
+      // archived board or workspace, or a suspended or deleted host organisation, grants nothing.
+      // Refresh re-evaluates this, so restoring any of them brings the requirement back.
+      isNull(boards.archivedAt),
+      isNull(workspaces.archivedAt),
+      isNull(clients.suspendedAt),
+      isNull(clients.deletedAt),
       sql`not exists (
         select 1 from ${clientMembers} cm
         where cm.client_id = ${clients.id}

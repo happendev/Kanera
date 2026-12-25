@@ -47,7 +47,7 @@
       <span class="storage-breakdown-label">{{ category.label }}</span>
       <span class="storage-breakdown-count" i18n>{ category.count, plural, =1 {1 file} other {{{ category.count }} files} }</span>
       <span class="storage-breakdown-bytes">{{ formatBytes(category.bytes) }}</span>
-      <span class="storage-bar" aria-hidden="true"><span [style.width.%]="category.share"></span></span>
+      <span class="storage-bar" aria-hidden="true">@if (category.share > 0) { <span [style.width.%]="category.share"></span> }</span>
     </div>
     }
   </div>
@@ -55,7 +55,7 @@
     Personal notes and scratchpads count toward the total, but only their owners can see or remove those files.
   </p>
   } @else {
-  <p class="settings-section-help"><i aria-hidden="true" class="ti ti-loader-2 kanera-spin"></i> <ng-container i18n>Loading storage usage…</ng-container></p>
+  <p class="settings-section-help"><i aria-hidden="true" class="ti ti-loader-2"></i> <ng-container i18n>Loading storage usage…</ng-container></p>
   }
 </div>
 
@@ -125,7 +125,7 @@
     }
     <button type="button" class="sm destructive storage-delete-button" (click)="deleteSelected()" [disabled]="selectedCount() === 0 || deleting()">
       @if (deleting()) {
-      <i aria-hidden="true" class="ti ti-loader-2 kanera-spin"></i> <ng-container i18n="Button state">Deleting…</ng-container>
+      <i aria-hidden="true" class="ti ti-loader-2"></i> <ng-container i18n="Button state">Deleting…</ng-container>
       } @else {
       <i aria-hidden="true" class="ti ti-trash"></i>
       @if (selectedCount() > 0) { <ng-container i18n="Button: delete the selected files, with count and total size">Delete {{ selectedCount() // i18n(ph="count") }} · {{ formatBytes(selectedBytes()) // i18n(ph="size") }}</ng-container> } @else { <ng-container i18n="Button: delete the selected files">Delete</ng-container> }
@@ -186,63 +186,63 @@
   <p class="settings-section-help" i18n>
     Where uploaded files are stored. Default is local disk; switch to S3-compatible object storage for production.
   </p>
-  <div class="storage-switch" [class.disabled]="!settings.isClientAdmin() || settings.storageBusy() || settings.storageFromEnv()">
-    <button type="button" class="storage-option" [class.active]="settings.storageKind() === 'local'" (click)="settings.storageKind.set('local')" [disabled]="!settings.isClientAdmin() || settings.storageBusy() || settings.storageFromEnv()">
+  <div class="storage-switch" [class.disabled]="!settings.isClientAdmin() || storageBusy() || storageFromEnv()">
+    <button type="button" class="storage-option" [class.active]="storageKind() === 'local'" (click)="storageKind.set('local')" [disabled]="!settings.isClientAdmin() || storageBusy() || storageFromEnv()">
       <i aria-hidden="true" class="ti ti-server"></i>
       <ng-container i18n="Storage backend option">Local disk</ng-container>
     </button>
-    <button type="button" class="storage-option" [class.active]="settings.storageKind() === 's3'" (click)="settings.storageKind.set('s3')" [disabled]="!settings.isClientAdmin() || settings.storageBusy() || settings.storageFromEnv()">
+    <button type="button" class="storage-option" [class.active]="storageKind() === 's3'" (click)="storageKind.set('s3')" [disabled]="!settings.isClientAdmin() || storageBusy() || storageFromEnv()">
       <i aria-hidden="true" class="ti ti-cloud"></i>
       <ng-container i18n="Storage backend option">S3-compatible</ng-container>
     </button>
   </div>
 
-  @if (settings.storageKind() === 's3') {
+  @if (storageKind() === 's3') {
   <div class="settings-form">
     <label class="settings-field">
       <span i18n="S3 storage field label">Region</span>
-      <input [value]="settings.s3Region()" (input)="settings.s3Region.set($any($event.target).value)" name="s3Region" placeholder="us-east-1" [disabled]="!settings.isClientAdmin() || settings.storageBusy() || settings.storageFromEnv()" />
+      <input [value]="s3Region()" (input)="s3Region.set($any($event.target).value)" name="s3Region" placeholder="us-east-1" [disabled]="!settings.isClientAdmin() || storageBusy() || storageFromEnv()" />
     </label>
     <label class="settings-field">
       <span i18n="S3 storage field label">Bucket</span>
-      <input [value]="settings.s3Bucket()" (input)="settings.s3Bucket.set($any($event.target).value)" name="s3Bucket" placeholder="my-bucket" [disabled]="!settings.isClientAdmin() || settings.storageBusy() || settings.storageFromEnv()" />
+      <input [value]="s3Bucket()" (input)="s3Bucket.set($any($event.target).value)" name="s3Bucket" placeholder="my-bucket" [disabled]="!settings.isClientAdmin() || storageBusy() || storageFromEnv()" />
     </label>
     <label class="settings-field">
       <span i18n="S3 storage field label">Endpoint (optional)</span>
-      <input [value]="settings.s3Endpoint()" (input)="settings.s3Endpoint.set($any($event.target).value)" name="s3Endpoint" placeholder="https://s3.example.com"
-        [disabled]="!settings.isClientAdmin() || settings.storageBusy() || settings.storageFromEnv()" />
+      <input [value]="s3Endpoint()" (input)="s3Endpoint.set($any($event.target).value)" name="s3Endpoint" placeholder="https://s3.example.com"
+        [disabled]="!settings.isClientAdmin() || storageBusy() || storageFromEnv()" />
     </label>
     <label class="settings-field">
       <span i18n="S3 storage field label">Access key ID</span>
-      <input [value]="settings.s3AccessKeyId()" (input)="settings.s3AccessKeyId.set($any($event.target).value)" name="s3AccessKeyId" autocomplete="off" [placeholder]="settings.s3AccessKeyIsSaved() ? savedKeyPlaceholder : ''"
-        [disabled]="!settings.isClientAdmin() || settings.storageBusy() || settings.storageFromEnv()" />
+      <input [value]="s3AccessKeyId()" (input)="s3AccessKeyId.set($any($event.target).value)" name="s3AccessKeyId" autocomplete="off" [placeholder]="s3AccessKeyIsSaved() ? savedKeyPlaceholder : ''"
+        [disabled]="!settings.isClientAdmin() || storageBusy() || storageFromEnv()" />
     </label>
     <label class="settings-field">
       <span i18n="S3 storage field label">Secret access key</span>
-      <input type="password" [value]="settings.s3SecretAccessKey()" (input)="settings.s3SecretAccessKey.set($any($event.target).value)" name="s3SecretAccessKey" autocomplete="off"
-        [placeholder]="settings.s3SecretIsSaved() ? savedSecretPlaceholder : ''" [disabled]="!settings.isClientAdmin() || settings.storageBusy() || settings.storageFromEnv()" />
+      <input type="password" [value]="s3SecretAccessKey()" (input)="s3SecretAccessKey.set($any($event.target).value)" name="s3SecretAccessKey" autocomplete="off"
+        [placeholder]="s3SecretIsSaved() ? savedSecretPlaceholder : ''" [disabled]="!settings.isClientAdmin() || storageBusy() || storageFromEnv()" />
     </label>
     <label class="settings-field">
       <span i18n="S3 storage field label">Public URL prefix (optional)</span>
-      <input [value]="settings.s3PublicUrlPrefix()" (input)="settings.s3PublicUrlPrefix.set($any($event.target).value)" name="s3PublicUrlPrefix" placeholder="https://cdn.example.com"
-        [disabled]="!settings.isClientAdmin() || settings.storageBusy() || settings.storageFromEnv()" />
+      <input [value]="s3PublicUrlPrefix()" (input)="s3PublicUrlPrefix.set($any($event.target).value)" name="s3PublicUrlPrefix" placeholder="https://cdn.example.com"
+        [disabled]="!settings.isClientAdmin() || storageBusy() || storageFromEnv()" />
     </label>
   </div>
   }
 
-  @if (settings.storageError()) { <p class="form-error">{{ settings.storageError() }}</p> }
-  @if (settings.storageTestError()) {
-  <p class="form-error storage-test-feedback"><i aria-hidden="true" class="ti ti-circle-x"></i>{{ settings.storageTestError() }}</p>
+  @if (storageError()) { <p class="form-error">{{ storageError() }}</p> }
+  @if (storageTestError()) {
+  <p class="form-error storage-test-feedback"><i aria-hidden="true" class="ti ti-circle-x"></i>{{ storageTestError() }}</p>
   }
 
   <div class="button-row">
-    <button class="sm" type="button" (click)="settings.saveStorage()" [disabled]="!settings.isClientAdmin() || settings.storageBusy() || settings.storageFromEnv()">
-      @if (settings.storageSaving()) { <ng-container i18n="Button state">Saving...</ng-container> } @else { <ng-container i18n="Button">Save storage settings</ng-container> }
+    <button class="sm" type="button" (click)="saveStorage()" [disabled]="!settings.isClientAdmin() || storageBusy() || storageFromEnv()">
+      @if (storageSaving()) { <ng-container i18n="Button state">Saving...</ng-container> } @else { <ng-container i18n="Button">Save storage settings</ng-container> }
     </button>
-    @if (settings.storageKind() === 's3') {
-    <button class="ghost sm" type="button" (click)="settings.testStorage()" [disabled]="!settings.isClientAdmin() || settings.storageBusy()">
-      @if (settings.storageTesting()) {
-      <i aria-hidden="true" class="ti ti-loader-2 kanera-spin"></i>
+    @if (storageKind() === 's3') {
+    <button class="ghost sm" type="button" (click)="testStorage()" [disabled]="!settings.isClientAdmin() || storageBusy()">
+      @if (storageTesting()) {
+      <i aria-hidden="true" class="ti ti-loader-2"></i>
       <ng-container i18n="Button state">Testing storage...</ng-container>
       } @else {
       <i aria-hidden="true" class="ti ti-cloud-check"></i>
@@ -251,7 +251,7 @@
     </button>
     }
   </div>
-  @if (settings.storageKind() === 's3') {
+  @if (storageKind() === 's3') {
   <p class="settings-section-help storage-test-help" i18n>Uploads a 1KB test file with the current S3 form values, then deletes it immediately.</p>
   }
 </div>

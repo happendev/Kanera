@@ -2,6 +2,7 @@ import { environment } from "../../../environments/environment";
 import {
   ChangeDetectionStrategy,
   Component,
+  DestroyRef,
   ViewEncapsulation,
   computed,
   effect,
@@ -22,6 +23,7 @@ import { ApiClient, ApiError } from "../../core/api/api.client";
 import { MediaDownloadService } from "../../core/media/media-download.service";
 import { isSignedMediaUrlExpired, visibleSignedMediaUrl } from "../../core/media/signed-media-url";
 import { attachmentIconClass } from "../../shared/attachment-icons";
+import { CODE_BLOCK_STYLES, copyCodeBlock, createCodeCopyButton, highlightCodeElement, loadCodeHighlighter, loadedCodeHighlighter } from "../../shared/code-highlight";
 import { attachmentPreviewType, type AttachmentPreviewType } from "../../shared/attachment-preview";
 import { avatarFallbackColorStyle, avatarFallbackUri, documentThemeIsDark } from "../../shared/avatar.component";
 import { stripEmptyTaskItems, trimBlankMarkdown } from "@kanera/shared/markdown-content";
@@ -228,7 +230,7 @@ function normalizePlainText(value: string): string {
       </div>
     }
   `,
-  styles: `
+  styles: [CODE_BLOCK_STYLES, `
     :host { display: block; }
 
     .dv-shell {
@@ -242,7 +244,7 @@ function normalizePlainText(value: string): string {
     }
 
     /* Media-first content sits below copy instead of narrowing the entire block beside it. */
-    .dv-has-copy .dv-body > :is(table, pre, figure) {
+    .dv-has-copy .dv-body > :is(table, pre, figure, .k-code-block) {
       clear: right;
     }
 
@@ -339,13 +341,16 @@ function normalizePlainText(value: string): string {
     .dv-body li:has(> input[type="checkbox"]) {
       list-style: none;
       margin-left: -20px;
+      /* Room for the box, which hangs into it, so a wrapped line starts under the text. */
+      padding-left: 21px;
     }
 
     .dv-body input[type="checkbox"] {
       width: 14px;
       height: 14px;
-      margin: 0 7px 0 0;
-      vertical-align: -2px;
+      /* 3px plus the space Markdown leaves after the box fills the 21px. */
+      margin: 0 3px 0 -21px;
+      vertical-align: 2px;
       accent-color: var(--accent);
       pointer-events: none;
     }
@@ -572,8 +577,8 @@ function normalizePlainText(value: string): string {
       background: var(--surface);
     }
 
-    .dv-body .github-link-additions { color: #047857; }
-    .dv-body .github-link-deletions { color: #dc2626; }
+    .dv-body .github-link-additions { color: var(--success); }
+    .dv-body .github-link-deletions { color: var(--danger); }
 
     .dv-body .internal-link-title,
     .dv-body .internal-link-hint {
@@ -606,6 +611,16 @@ function normalizePlainText(value: string): string {
       overflow-x: auto;
       margin: 0 0 10px;
       color: var(--text);
+    }
+
+    .dv-body .k-code-block > pre {
+      margin: 0;
+    }
+    /* Keep the last characters reachable beside the always-visible touch copy button. */
+    @media (hover: none), (pointer: coarse), (any-pointer: coarse) {
+      .dv-body .k-code-block > pre {
+        padding-right: 46px;
+      }
     }
 
     .dv-body pre code {
@@ -755,6 +770,41 @@ function normalizePlainText(value: string): string {
       margin: 8px 0;
     }
 
+    /* About four lines of quoted text, fading out so it reads as "there is more". */
+    .dv-body blockquote.dv-reply-quote.is-collapsed {
+      max-height: 6.2em;
+      overflow: hidden;
+      cursor: pointer;
+      margin-bottom: 0;
+      mask-image: linear-gradient(to bottom, #000 45%, transparent);
+    }
+
+    /* Plain text button: undo the global button reset (36px, accent fill and hover). */
+    .dv-body button.dv-quote-toggle,
+    .dv-body button.dv-quote-toggle:hover:not(:disabled) {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      height: auto;
+      margin: 2px 0 10px;
+      padding: 2px 0 2px 15px;
+      border: 0;
+      background: transparent;
+      box-shadow: none;
+      color: var(--text-muted);
+      font-size: var(--text-sm);
+      font-weight: 500;
+      cursor: pointer;
+    }
+
+    .dv-body button.dv-quote-toggle:hover:not(:disabled) {
+      color: var(--text);
+    }
+
+    @media (hover: none), (pointer: coarse), (any-pointer: coarse) {
+      .dv-body button.dv-quote-toggle { min-height: 44px; }
+    }
+
     /* Quoted images (a screenshot quoted into a comment, or a quoted comment that had one) are context,
        not the subject, so they shrink to a thumbnail. */
     .dv-body blockquote img {
@@ -819,7 +869,7 @@ function normalizePlainText(value: string): string {
       outline-offset: 2px;
       border-radius: 3px;
     }
-  `,
+  `],
 })
 export class DescriptionViewerComponent {
   private readonly sanitizer = inject(DomSanitizer);
@@ -862,6 +912,15 @@ export class DescriptionViewerComponent {
    * removed words are shown struck through in place (the description change view).
    */
   readonly changedFrom = input<string | null>(null);
+  /**
+   * Comment rows only. Reply quotes copy the whole parent comment into the reply, so a long parent
+   * pushes the reply itself below the fold. A long blockquote that opens the body is clamped to a
+   * short preview with a toggle; the stored Markdown, copy and notifications keep the full quote.
+   */
+  readonly collapseLeadingQuote = input<boolean>(false);
+  readonly leadingQuoteExpanded = signal(false);
+  private readonly showQuoteLabel = $localize`:Button under a collapsed quote at the top of a comment - shows the whole quoted text:Show full quote`;
+  private readonly hideQuoteLabel = $localize`:Button under an expanded quote at the top of a comment - collapses it again:Hide quote`;
   readonly imageClick = output<string>();
   readonly attachmentClick = output<{
     src: string;
@@ -880,6 +939,14 @@ export class DescriptionViewerComponent {
   private readonly resolvedLinks = signal<Record<string, ResolvedInternalLink>>({});
   private seenLinkRevision: number | null = null;
   private readonly resolvedGitHubLinks = signal<Record<string, ResolvedGitHubLink>>({});
+  /**
+   * URLs already sent for resolution. The resolve effects write the resolved maps, so they read
+   * them untracked and remember what they asked for: an unresolvable URL (or one the server
+   * canonicalises to a different key) is then asked about once, not on every write-triggered rerun.
+   * Link-revision refreshes re-resolve explicitly below.
+   */
+  private readonly requestedLinks = new Set<string>();
+  private readonly requestedGitHubLinks = new Set<string>();
   private readonly resolvedMentionUsers = signal<Record<string, MentionUser>>({});
   private copyResetTimer: number | null = null;
   private readonly diagramSources = computed(() => (this.diagrams() ? mermaidSources(this.visibleValue()) : []));
@@ -896,6 +963,8 @@ export class DescriptionViewerComponent {
    */
   private readonly diagramZoom = new Map<number, number>();
   private diagramPan: { frame: HTMLElement; pointerId: number; x: number; y: number; left: number; top: number; moved: boolean } | null = null;
+  /** Grammars for code blocks, loaded the first time a body with a code block renders. */
+  private readonly codeHighlighter = signal(loadedCodeHighlighter());
   /** Set when a drag-pan ends so the click that follows it doesn't reach the host (which opens the editor). */
   private swallowNextClick = false;
 
@@ -907,13 +976,60 @@ export class DescriptionViewerComponent {
     return from === null ? html : markInlineChanges(this.renderMarkdown(stripEmptyTaskItems(from)), html);
   });
 
+  private readonly extractedUrls = computed(() => {
+    const html = this.cleanHtml();
+    if (!html.includes("<a")) return { internal: [] as string[], github: [] as string[] };
+    const doc = this.parseHtml(html);
+    if (!doc) return { internal: [] as string[], github: [] as string[] };
+    const internal: string[] = [];
+    const github: string[] = [];
+    for (const anchor of Array.from(doc.querySelectorAll("a[href]"))) {
+      const href = anchor.getAttribute("href") ?? "";
+      if (this.isKaneraInternalHref(href)) internal.push(href);
+      else if (this.isSupportedGitHubHref(href)) github.push(href);
+    }
+    return { internal, github };
+  });
+
   readonly html = computed(() => {
-    const decoratedInternal = this.decorateInternalLinks(this.cleanHtml(), this.resolvedLinks());
-    const decoratedGitHub = this.decorateGitHubLinks(decoratedInternal, this.resolvedGitHubLinks());
-    const decorated = this.decorateAttachmentLinks(decoratedGitHub);
-    const withVisibleMedia = this.suppressExpiredMediaImages(decorated);
-    const withDiagrams = this.insertDiagrams(withVisibleMedia, this.diagramSources(), this.diagramTheme(), this.renderedDiagrams());
-    return this.sanitizer.bypassSecurityTrustHtml(withDiagrams);
+    const base = this.cleanHtml();
+    const resolvedInternal = this.resolvedLinks();
+    const resolvedGitHub = this.resolvedGitHubLinks();
+    const sources = this.diagramSources();
+    const theme = this.diagramTheme();
+    const rendered = this.renderedDiagrams();
+    const hasAnchors = base.includes("<a");
+    const hasMedia = base.includes("/api/media/");
+    const hasDiagrams = sources.length > 0;
+    // The change view marks words inside code, and its copy would include removed text: leave it plain.
+    const hasCode = this.changedFrom() === null && base.includes("<pre");
+    const highlighter = this.codeHighlighter();
+    // Cheap string check so ordinary comments skip the DOM parse; marked never emits leading space.
+    // Stryker disable next-line StringLiteral,MethodExpression: widening the fast path only parses more bodies
+    const hasLeadingQuote = this.collapseLeadingQuote() && base.trimStart().startsWith("<blockquote");
+    const quoteExpanded = hasLeadingQuote && this.leadingQuoteExpanded();
+    if (!hasAnchors && !hasMedia && !hasDiagrams && !hasCode && !hasLeadingQuote) {
+      return this.sanitizer.bypassSecurityTrustHtml(base);
+    }
+    const doc = this.parseHtml(base);
+    if (!doc) return this.sanitizer.bypassSecurityTrustHtml(base);
+
+    let changed = false;
+    if (hasAnchors) {
+      const hasResolvedInternal = Object.keys(resolvedInternal).length > 0;
+      const hasResolvedGitHub = Object.keys(resolvedGitHub).length > 0;
+      if (hasResolvedInternal || hasResolvedGitHub || hasMedia) {
+        if (this.decorateLinksInDocument(doc, resolvedInternal, resolvedGitHub, hasResolvedInternal, hasResolvedGitHub, hasMedia)) {
+          changed = true;
+        }
+      }
+    }
+    if (hasMedia && this.suppressExpiredMediaImagesInDocument(doc)) changed = true;
+    if (hasDiagrams && this.insertDiagramsInDocument(doc, sources, theme, rendered)) changed = true;
+    // After diagrams, so a drawn ```mermaid fence is no longer a code block.
+    if (hasCode && this.decorateCodeBlocksInDocument(doc, highlighter)) changed = true;
+    if (hasLeadingQuote && this.collapseLeadingQuoteInDocument(doc, quoteExpanded)) changed = true;
+    return this.sanitizer.bypassSecurityTrustHtml(changed ? doc.body.innerHTML : base);
   });
 
   private renderMarkdown(markdown: string): string {
@@ -930,6 +1046,10 @@ export class DescriptionViewerComponent {
   }
 
   constructor() {
+    inject(DestroyRef).onDestroy(() => {
+      if (this.copyResetTimer !== null) window.clearTimeout(this.copyResetTimer);
+    });
+
     effect(() => {
       const theme = this.diagramTheme();
       const rendered = untracked(() => this.renderedDiagrams());
@@ -941,6 +1061,11 @@ export class DescriptionViewerComponent {
           .then((svg) => this.renderedDiagrams.update((all) => ({ ...all, [key]: svg })))
           .catch(() => undefined);
       }
+    });
+
+    effect(() => {
+      if (this.codeHighlighter() || !this.cleanHtml().includes("<pre")) return;
+      void loadCodeHighlighter().then((highlighter) => this.codeHighlighter.set(highlighter), () => undefined);
     });
 
     effect(() => {
@@ -956,17 +1081,20 @@ export class DescriptionViewerComponent {
     });
 
     effect(() => {
-      const resolved = this.resolvedLinks();
-      const urls = this.extractResolvableUrls(this.cleanHtml()).filter((url) => !resolved[url]);
-      if (!urls.length || !this.api) return;
+      if (!this.api) return;
+      const resolved = untracked(() => this.resolvedLinks());
+      const urls = this.extractedUrls().internal.filter((url) => !resolved[url] && !this.requestedLinks.has(url));
+      if (!urls.length) return;
 
       const unique = [...new Set(urls)].slice(0, 50);
+      for (const url of unique) this.requestedLinks.add(url);
       void this.api.post<ResolveInternalLinksResponse>("/internal-links/resolve", { urls: unique })
         .then((response) => {
           if (!response.links || Object.keys(response.links).length === 0) return;
           this.resolvedLinks.update((links) => ({ ...links, ...response.links }));
         })
-        .catch(() => undefined);
+        // A failed request (offline) may be retried by the next change to the body.
+        .catch(() => { for (const url of unique) this.requestedLinks.delete(url); });
     });
 
     effect(() => {
@@ -974,7 +1102,7 @@ export class DescriptionViewerComponent {
       const first = this.seenLinkRevision === null;
       this.seenLinkRevision = revision;
       if (first || !this.api) return;
-      const urls = [...new Set(this.extractResolvableUrls(untracked(() => this.cleanHtml())))].slice(0, 50);
+      const urls = [...new Set(untracked(() => this.extractedUrls().internal))].slice(0, 50);
       if (!urls.length) return;
       void this.api.post<ResolveInternalLinksResponse>("/internal-links/resolve", { urls })
         .then((response) => {
@@ -995,20 +1123,23 @@ export class DescriptionViewerComponent {
     });
 
     effect(() => {
-      const resolved = this.resolvedGitHubLinks();
-      const urls = this.extractGitHubUrls(this.cleanHtml()).filter((url) => !resolved[url]);
-      if (!urls.length || !this.api) return;
+      const workspaceId = this.workspaceId() ?? undefined;
+      if (!this.api) return;
+      const resolved = untracked(() => this.resolvedGitHubLinks());
+      const urls = this.extractedUrls().github.filter((url) => !resolved[url] && !this.requestedGitHubLinks.has(url));
+      if (!urls.length) return;
 
       const unique = [...new Set(urls)].slice(0, 50);
+      for (const url of unique) this.requestedGitHubLinks.add(url);
       void this.api.post<ResolveGitHubLinksResponse>("/github-links/resolve", {
         urls: unique,
-        workspaceId: this.workspaceId() ?? undefined,
+        workspaceId,
       })
         .then((response) => {
           if (!response.links || Object.keys(response.links).length === 0) return;
           this.resolvedGitHubLinks.update((links) => ({ ...links, ...response.links }));
         })
-        .catch(() => undefined);
+        .catch(() => { for (const url of unique) this.requestedGitHubLinks.delete(url); });
     });
   }
 
@@ -1039,6 +1170,26 @@ export class DescriptionViewerComponent {
       return;
     }
     const target = event.target as HTMLElement | null;
+    if (target?.closest(".dv-quote-toggle")) {
+      event.stopPropagation();
+      this.leadingQuoteExpanded.update((expanded) => !expanded);
+      return;
+    }
+    // The faded preview is itself a target: tapping the quote opens it, except on a link or mention.
+    if (target?.closest("blockquote.dv-reply-quote.is-collapsed") && !target.closest("a")) {
+      event.stopPropagation();
+      this.leadingQuoteExpanded.set(true);
+      return;
+    }
+    const codeCopy = target?.closest<HTMLButtonElement>("button.k-code-copy");
+    if (codeCopy) {
+      // Hosts open the editor (or a notification) on click; copying must not do either.
+      event.preventDefault();
+      event.stopPropagation();
+      // marked ends block code with a newline that is not part of the code.
+      void copyCodeBlock(codeCopy, (codeCopy.parentElement?.querySelector("pre")?.textContent ?? "").replace(/\n$/, ""));
+      return;
+    }
     const zoomButton = target?.closest<HTMLButtonElement>(".dv-mermaid-zoom button[data-zoom]");
     if (zoomButton) {
       event.stopPropagation();
@@ -1186,22 +1337,6 @@ export class DescriptionViewerComponent {
     return `<span class="mention-chip" data-user-id="${this.escapeAttr(userId)}" style="${this.escapeAttr(style)}">${avatar}<span>@${this.escapeHtml(label)}</span></span>`;
   }
 
-  private extractResolvableUrls(html: string): string[] {
-    const doc = this.parseHtml(html);
-    if (!doc) return [];
-    return Array.from(doc.querySelectorAll("a[href]"))
-      .map((anchor) => anchor.getAttribute("href") ?? "")
-      .filter((href) => this.isKaneraInternalHref(href));
-  }
-
-  private extractGitHubUrls(html: string): string[] {
-    const doc = this.parseHtml(html);
-    if (!doc) return [];
-    return Array.from(doc.querySelectorAll("a[href]"))
-      .map((anchor) => anchor.getAttribute("href") ?? "")
-      .filter((href) => this.isSupportedGitHubHref(href));
-  }
-
   private linkBareInternalUrls(markdown: string): string {
     const uuid = "[0-9a-fA-F-]{36}";
     const organisationKey = "[A-Fa-f0-9]{16}";
@@ -1229,52 +1364,48 @@ export class DescriptionViewerComponent {
     });
   }
 
-  private decorateInternalLinks(html: string, resolved: Record<string, ResolvedInternalLink>): string {
-    const doc = this.parseHtml(html);
-    if (!doc) return html;
-
+  private decorateLinksInDocument(
+    doc: Document,
+    resolvedInternal: Record<string, ResolvedInternalLink>,
+    resolvedGitHub: Record<string, ResolvedGitHubLink>,
+    hasResolvedInternal: boolean,
+    hasResolvedGitHub: boolean,
+    hasMedia: boolean,
+  ): boolean {
+    let changed = false;
     for (const anchor of Array.from(doc.querySelectorAll<HTMLAnchorElement>("a[href]"))) {
       const href = anchor.getAttribute("href") ?? "";
-      if (!this.isKaneraInternalHref(href)) continue;
-      const link = resolved[href];
-      if (!link) continue;
-
-      anchor.classList.add("internal-link-chip", link.kind === "card" ? "is-card" : link.kind === "note" ? "is-note" : "is-board");
-      anchor.setAttribute("href", link.href);
-      anchor.setAttribute("title", this.internalLinkTitle(link));
-      const fallbackIcon = link.kind === "card" ? "cardboards" : link.kind === "note" ? "file-text" : "layout-board";
-      const candidateIcon = link.kind === "card" ? link.boardIcon : link.icon;
-      // This decoration happens after DOMPurify. Escaping quotes does not stop
-      // whitespace from introducing a second application CSS class.
-      const iconSlug = candidateIcon && /^[a-z0-9-]{1,60}$/.test(candidateIcon) ? candidateIcon : fallbackIcon;
-      const iconColor = link.kind === "card" ? link.boardIconColor : link.kind === "board" ? link.iconColor : link.color;
-      if (iconColor) anchor.setAttribute("style", `--internal-link-color: var(--color-${this.escapeAttr(iconColor)})`);
-      const hint = this.internalLinkHint(link);
-      anchor.innerHTML = `
+      if (hasResolvedInternal && this.isKaneraInternalHref(href)) {
+        const link = resolvedInternal[href];
+        if (!link) continue;
+        anchor.classList.add("internal-link-chip", link.kind === "card" ? "is-card" : link.kind === "note" ? "is-note" : "is-board");
+        anchor.setAttribute("href", link.href);
+        anchor.setAttribute("title", this.internalLinkTitle(link));
+        const fallbackIcon = link.kind === "card" ? "cardboards" : link.kind === "note" ? "file-text" : "layout-board";
+        const candidateIcon = link.kind === "card" ? link.boardIcon : link.icon;
+        // This decoration happens after DOMPurify. Escaping quotes does not stop
+        // whitespace from introducing a second application CSS class.
+        const iconSlug = candidateIcon && /^[a-z0-9-]{1,60}$/.test(candidateIcon) ? candidateIcon : fallbackIcon;
+        const iconColor = link.kind === "card" ? link.boardIconColor : link.kind === "board" ? link.iconColor : link.color;
+        if (iconColor) anchor.setAttribute("style", `--internal-link-color: var(--color-${this.escapeAttr(iconColor)})`);
+        const hint = this.internalLinkHint(link);
+        anchor.innerHTML = `
         <i class="ti ti-${this.escapeAttr(iconSlug)}" aria-hidden="true"></i>
         <span class="internal-link-title">${this.escapeHtml(link.title)}</span>
         <span class="internal-link-hint">${this.escapeHtml(hint)}</span>
       `;
-    }
+        changed = true;
+        continue;
+      }
 
-    return doc.body.innerHTML;
-  }
-
-  private decorateGitHubLinks(html: string, resolved: Record<string, ResolvedGitHubLink>): string {
-    const doc = this.parseHtml(html);
-    if (!doc) return html;
-
-    for (const anchor of Array.from(doc.querySelectorAll<HTMLAnchorElement>("a[href]"))) {
-      const href = anchor.getAttribute("href") ?? "";
-      if (!this.isSupportedGitHubHref(href)) continue;
-      const link = resolved[href];
-      if (!link) continue;
-
-      anchor.classList.add("github-link-card", `is-${link.kind}`);
-      anchor.setAttribute("href", link.href);
-      anchor.setAttribute("title", this.githubTitle(link));
-      const iconSlug = link.kind === "pull" ? "git-pull-request" : link.kind === "issue" ? "circle-dot" : link.kind === "release" ? "tag" : link.kind === "commit" ? "git-commit" : "brand-github";
-      anchor.innerHTML = `
+      if (hasResolvedGitHub && this.isSupportedGitHubHref(href)) {
+        const link = resolvedGitHub[href];
+        if (!link) continue;
+        anchor.classList.add("github-link-card", `is-${link.kind}`);
+        anchor.setAttribute("href", link.href);
+        anchor.setAttribute("title", this.githubTitle(link));
+        const iconSlug = link.kind === "pull" ? "git-pull-request" : link.kind === "issue" ? "circle-dot" : link.kind === "release" ? "tag" : link.kind === "commit" ? "git-commit" : "brand-github";
+        anchor.innerHTML = `
         <span class="github-link-card-header">
           <span>
             <span class="github-link-card-title">
@@ -1293,30 +1424,23 @@ export class DescriptionViewerComponent {
         </span>
         ${this.githubStatsHtml(link)}
       `;
-    }
+        changed = true;
+        continue;
+      }
 
-    return doc.body.innerHTML;
-  }
-
-  private decorateAttachmentLinks(html: string): string {
-    const doc = this.parseHtml(html);
-    if (!doc) return html;
-
-    for (const anchor of Array.from(doc.querySelectorAll<HTMLAnchorElement>("a[href]"))) {
-      const href = anchor.getAttribute("href") ?? "";
-      if (!this.isKaneraMediaHref(href)) continue;
-      const fileName = this.attachmentFileNameForLink(anchor);
-      if (!fileName) continue;
-
-      anchor.classList.add("attachment-link-chip");
-      anchor.setAttribute("title", fileName);
-      anchor.innerHTML = `
+      if (hasMedia && this.isKaneraMediaHref(href)) {
+        const fileName = this.attachmentFileNameForLink(anchor);
+        if (!fileName) continue;
+        anchor.classList.add("attachment-link-chip");
+        anchor.setAttribute("title", fileName);
+        anchor.innerHTML = `
         <i class="ti ${this.escapeAttr(attachmentIconClass(this.mediaMimeHint(href), fileName))}"></i>
         <span class="attachment-link-title">${this.escapeHtml(fileName)}</span>
       `;
+        changed = true;
+      }
     }
-
-    return doc.body.innerHTML;
+    return changed;
   }
 
   // Strip embedded <img> whose signed-media src has already expired (e.g. a
@@ -1324,10 +1448,31 @@ export class DescriptionViewerComponent {
   // only produces a 404; the live fetch re-supplies markup with re-signed URLs,
   // and offline the URL could not be served anyway. Non-media images are left
   // untouched.
-  private suppressExpiredMediaImages(html: string): string {
-    if (!html.includes("/api/media/")) return html;
-    const doc = this.parseHtml(html);
-    if (!doc) return html;
+  /**
+   * Short quotes (an attachment chip, a one-line remark) already read at a glance, so only a quote
+   * past roughly four lines of comment text, or with several blocks, collapses.
+   */
+  private collapseLeadingQuoteInDocument(doc: Document, expanded: boolean): boolean {
+    // The caller only calls this when the body opens with a blockquote.
+    const quote = doc.body.firstElementChild!;
+    const blocks = quote.querySelectorAll("p, li, pre, table, img").length;
+    // Stryker disable next-line BooleanLiteral: an untouched document renders the same either way
+    if (quote.textContent!.trim().length <= 280 && blocks <= 4) return false;
+    quote.classList.add("dv-reply-quote");
+    quote.classList.toggle("is-collapsed", !expanded);
+    const toggle = doc.createElement("button");
+    toggle.type = "button";
+    toggle.className = "dv-quote-toggle";
+    toggle.setAttribute("aria-expanded", String(expanded));
+    const icon = doc.createElement("i");
+    icon.className = `ti ${expanded ? "ti-chevron-up" : "ti-chevron-down"}`;
+    icon.setAttribute("aria-hidden", "true");
+    toggle.append(icon, doc.createTextNode(expanded ? this.hideQuoteLabel : this.showQuoteLabel));
+    quote.after(toggle);
+    return true;
+  }
+
+  private suppressExpiredMediaImagesInDocument(doc: Document): boolean {
     let changed = false;
     for (const img of Array.from(doc.querySelectorAll<HTMLImageElement>("img[src]"))) {
       if (isSignedMediaUrlExpired(img.getAttribute("src"))) {
@@ -1335,7 +1480,7 @@ export class DescriptionViewerComponent {
         changed = true;
       }
     }
-    return changed ? doc.body.innerHTML : html;
+    return changed;
   }
 
   /**
@@ -1343,10 +1488,7 @@ export class DescriptionViewerComponent {
    * `pre > code.language-mermaid` per fence the lexer found. A block still rendering (or offline,
    * before the Mermaid chunk loads) keeps its source; one that failed to parse keeps it with a note.
    */
-  private insertDiagrams(html: string, sources: string[], theme: MermaidTheme, rendered: Record<string, string | null>): string {
-    if (!sources.length) return html;
-    const doc = this.parseHtml(html);
-    if (!doc) return html;
+  private insertDiagramsInDocument(doc: Document, sources: string[], theme: MermaidTheme, rendered: Record<string, string | null>): boolean {
     let changed = false;
     doc.querySelectorAll("pre > code.language-mermaid").forEach((code, index) => {
       const source = sources[index];
@@ -1390,7 +1532,27 @@ export class DescriptionViewerComponent {
       this.applyDiagramZoom(figure, this.diagramZoom.get(index) ?? 1);
       pre.replaceWith(figure);
     });
-    return changed ? doc.body.innerHTML : html;
+    return changed;
+  }
+
+  /**
+   * Wraps each code block with a copy button and, once the grammars have loaded, highlights it.
+   * Runs on the sanitised DOM: highlighting only adds spans built from the code's own text.
+   */
+  private decorateCodeBlocksInDocument(doc: Document, highlighter: ReturnType<typeof loadedCodeHighlighter>): boolean {
+    let changed = false;
+    for (const pre of Array.from(doc.querySelectorAll("pre"))) {
+      const code = pre.querySelector(":scope > code");
+      if (!(code instanceof HTMLElement)) continue;
+      const language = /(?:^|\s)language-(\S+)/.exec(code.className)?.[1] ?? null;
+      if (highlighter) highlightCodeElement(highlighter, code, language);
+      const wrapper = doc.createElement("div");
+      wrapper.className = "k-code-block";
+      pre.replaceWith(wrapper);
+      wrapper.append(pre, createCodeCopyButton(doc));
+      changed = true;
+    }
+    return changed;
   }
 
   private parseHtml(html: string): Document | null {

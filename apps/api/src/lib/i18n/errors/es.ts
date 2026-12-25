@@ -23,6 +23,8 @@ export const es: ErrorCatalog = {
     "La GitHub App ya está configurada en el entorno de despliegue.",
   "GitHub App is configured through the deployment environment":
     "La GitHub App se configura en el entorno de despliegue.",
+  "GitHub App is shared with other organisations and can only be changed through the deployment environment":
+    "La GitHub App la comparten otras organizaciones y solo se puede cambiar desde el entorno de despliegue.",
   "GitHub App is not configured":
     "La GitHub App no está configurada.",
   "GitHub App manifest could not be completed":
@@ -771,6 +773,8 @@ export const es: ErrorCatalog = {
     "El día de trabajo realizado no puede estar en el futuro.",
   "work-history cursor does not match this query":
     "El cursor del historial de trabajo no corresponde a esta consulta.",
+  "workspace must be a standard workspace":
+    "El espacio de trabajo debe ser un espacio de trabajo estándar.",
   "workspace name does not match":
     "El nombre del espacio de trabajo no coincide.",
   "workspace not found":

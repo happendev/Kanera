@@ -11,7 +11,7 @@
         </div>
         <div class="move-list-wrap">
           <button type="button" class="move-list-btn" [class.is-active]="vm.moveToListOpen()" [disabled]="!vm.canEdit()" (click)="vm.toggleMoveToList($event)" kTooltip="Move to a different list" i18n-kTooltip
-            [style.--list-color]="vm.currentList()?.color ? 'var(--color-' + vm.currentList()?.color + ')' : null" [attr.aria-expanded]="vm.moveToListOpen()">
+            [style.--list-color]="vm.currentList()?.color | glyphColor" [attr.aria-expanded]="vm.moveToListOpen()">
             <i aria-hidden="true" [class]="'ti ti-' + (vm.currentList()?.icon || 'list')"></i>
             <span class="move-list-name">{{ vm.currentList()?.name ?? '…' }}</span>
             <i aria-hidden="true" class="ti ti-chevron-down move-caret"></i>
@@ -69,7 +69,7 @@
               <i aria-hidden="true" class="ti ti-calendar-time"></i>
               <span class="due-badge-kind" i18n="Prefix on the card's start date badge, e.g. Start 12 Oct">Start</span>
               {{ vm.startDateText() }}
-              <span type="button" class="due-clear" (click)="vm.setStartDate(''); $event.stopPropagation()" kTooltip="Clear start date" i18n-kTooltip>
+              <span class="due-clear" (click)="vm.setStartDate(''); $event.stopPropagation()" kTooltip="Clear start date" i18n-kTooltip>
                 <i aria-hidden="true" class="ti ti-x"></i>
               </span>
             </button>
@@ -106,7 +106,7 @@
               @if (vm.dueDateLateText(); as late) {
               <span class="due-late"><span aria-hidden="true">·</span> {{ late }}</span>
               }
-              <span type="button" class="due-clear" (click)="vm.setDueDate(''); $event.stopPropagation()" kTooltip="Clear due date" i18n-kTooltip>
+              <span class="due-clear" (click)="vm.setDueDate(''); $event.stopPropagation()" kTooltip="Clear due date" i18n-kTooltip>
                 <i aria-hidden="true" class="ti ti-x"></i>
               </span>
             </button>

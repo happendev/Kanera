@@ -50,6 +50,7 @@ describe("BulkCardActionsMenuPopover", () => {
     patch?: ReturnType<typeof vi.fn>;
   } = {}) {
     const patch = options.patch ?? vi.fn(() => Promise.resolve({ cards: [] }));
+    TestBed.overrideComponent(BulkCardActionsMenuPopover, { set: { template: "", imports: [] } });
     await TestBed.configureTestingModule({
       imports: [BulkCardActionsMenuPopover],
       providers: [

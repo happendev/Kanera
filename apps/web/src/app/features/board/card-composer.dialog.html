@@ -94,7 +94,7 @@
         <span class="cmp-prop">
           <button type="button" class="cmp-chip" [class.is-open]="isPickerOpen('board')" [disabled]="busy()" (click)="togglePicker('board')">
             @if (selectedBoard(); as board) {
-            <i aria-hidden="true" [class]="'ti ti-' + (board.icon || 'layout-kanban')" [style.color]="board.color ? 'var(--color-' + board.color + ')' : null"></i>
+            <i aria-hidden="true" [class]="'ti ti-' + (board.icon || 'layout-kanban')" [style.color]="board.color | glyphColor"></i>
             <span>{{ board.label }}</span>
             } @else {
             <i aria-hidden="true" class="ti ti-layout-kanban"></i>
@@ -110,7 +110,7 @@
         <span class="cmp-prop">
           <button type="button" class="cmp-chip" [class.is-open]="isPickerOpen('list')" [disabled]="busy() || !lists().length" (click)="togglePicker('list')">
             @if (selectedList(); as list) {
-            <i aria-hidden="true" [class]="'ti ti-' + (list.icon || 'list')" [style.color]="list.color ? 'var(--color-' + list.color + ')' : null"></i>
+            <i aria-hidden="true" [class]="'ti ti-' + (list.icon || 'list')" [style.color]="list.color | glyphColor"></i>
             <span>{{ list.name }}</span>
             } @else {
             <i aria-hidden="true" class="ti ti-list"></i>
@@ -307,7 +307,7 @@
       <span class="cmp-actions-spacer"></span>
       <button type="button" class="cmp-cancel" (click)="cancel()" [disabled]="busy()" i18n>Cancel</button>
       <button type="submit" class="cmp-submit" [disabled]="!canSubmit()">
-        @if (busy()) { <i class="ti ti-loader-2 kanera-spin" aria-hidden="true"></i> }
+        @if (busy()) { <i class="ti ti-loader-2" aria-hidden="true"></i> }
         @if (uploadProgress(); as progress) {
         <ng-container i18n>Uploading {{ progress.current // i18n(ph="current") }} of {{ progress.total // i18n(ph="total") }}…</ng-container>
         } @else if (busy()) {

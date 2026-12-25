@@ -10,7 +10,7 @@ import { env } from "../../env.js";
 import { insertTestUsers } from "../../test/user-fixtures.js";
 import { processBoardMirrors } from "./drain.js";
 
-// Browser coverage in performance-async.spec.ts drives real worker/realtime pause+resume. These
+// Browser coverage in board-mirrors.spec.ts drives real worker/realtime pause+resume. These
 // DB checks cover retention gaps requiring weeks of history, retry-only dirty work, and suppressed
 // idle writes, which a normal browser flow cannot reliably observe. Concrete failures include
 // checkpointing before gap recovery, starving dirty retries without new events, writing every

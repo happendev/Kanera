@@ -1,0 +1,152 @@
+<div class="bms">
+  <!-- Decorative drawing; the captions below tell the same story as text. Glyphs are Tabler
+       outline paths (layout-kanban, bug, arrow-bar-to-down, message-circle, paperclip, link, user,
+       ban), drawn inline so they can move with the SVG. -->
+  <svg class="bms-svg" viewBox="0 0 600 218" aria-hidden="true" focusable="false">
+    <!-- The bug card, drawn at its own origin (87 × 44). The source card and its copy both stamp
+         it; `side` names their badges so each side's badges keep their own timing. -->
+    <ng-template #bugCard let-side="side">
+      <svg:rect class="bms-card-bg bms-card-bg-rich" x="0" y="0" width="87" height="44" rx="5" />
+      <svg:rect class="bms-pill" x="8" y="8" width="20" height="5" rx="2.5" />
+      <svg:rect class="bms-line" x="8" y="17" width="60" height="5" rx="2.5" />
+      <svg:g [attr.class]="'bms-badge bms-badge-comment-' + side">
+        <svg:g class="bms-glyph bms-badge-glyph" transform="translate(8 28) scale(.46)">
+          <svg:path d="M3 20l1.3 -3.9c-2.324 -3.437 -1.426 -7.872 2.1 -10.374c3.526 -2.501 8.59 -2.296 11.845 .48c3.255 2.777 3.695 7.266 1.029 10.501c-2.666 3.235 -7.615 4.215 -11.574 2.293l-4.7 1" />
+        </svg:g>
+      </svg:g>
+      <svg:g [attr.class]="'bms-badge bms-badge-attach-' + side">
+        <svg:g class="bms-glyph bms-badge-glyph" transform="translate(23 28) scale(.46)">
+          <svg:path d="M15 7l-6.5 6.5a1.5 1.5 0 0 0 3 3l6.5 -6.5a3 3 0 0 0 -6 -6l-6.5 6.5a4.5 4.5 0 0 0 9 9l6.5 -6.5" />
+        </svg:g>
+      </svg:g>
+    </ng-template>
+
+    <!-- A plain card on a list: two text lines, nothing else. -->
+    <ng-template #plainCard>
+      <svg:rect class="bms-card-bg" x="0" y="0" width="87" height="44" rx="5" />
+      <svg:rect class="bms-line" x="8" y="12" width="52" height="5" rx="2.5" />
+      <svg:rect class="bms-line bms-line-soft" x="8" y="22" width="34" height="5" rx="2.5" />
+    </ng-template>
+
+    <ng-template #boardGlyph>
+      <svg:path d="M4 4l6 0" /><svg:path d="M14 4l6 0" />
+      <svg:path d="M4 10a2 2 0 0 1 2 -2h2a2 2 0 0 1 2 2v8a2 2 0 0 1 -2 2h-2a2 2 0 0 1 -2 -2l0 -8" />
+      <svg:path d="M14 10a2 2 0 0 1 2 -2h2a2 2 0 0 1 2 2v2a2 2 0 0 1 -2 2h-2a2 2 0 0 1 -2 -2l0 -2" />
+    </ng-template>
+
+    <g class="bms-scene">
+      <!-- ─── Source board: an ordinary list, then the mirrored bugs list beside the link ─── -->
+      <g transform="translate(16 16)">
+        <g class="bms-board bms-board-src">
+          <rect class="bms-board-bg" x="0" y="0" width="232" height="186" rx="10" />
+          <rect class="bms-board-tile" x="12" y="12" width="22" height="22" rx="6" style="--board-color: var(--color-teal)" />
+          <g class="bms-glyph bms-board-glyph" transform="translate(17 17) scale(.5)" style="--board-color: var(--color-teal)">
+            <ng-container [ngTemplateOutlet]="boardGlyph" />
+          </g>
+          <text class="bms-board-name" x="44" y="28">{{ sourceName }}</text>
+
+          <rect class="bms-col-bg" x="12" y="44" width="99" height="130" rx="6" />
+          <rect class="bms-col-bar" x="12" y="44" width="99" height="3" rx="1.5" style="fill: var(--color-gray)" />
+          <rect class="bms-col-name" x="18" y="54" width="40" height="5" rx="2.5" />
+          <g transform="translate(18 70)"><ng-container [ngTemplateOutlet]="plainCard" /></g>
+          <g transform="translate(18 122)"><ng-container [ngTemplateOutlet]="plainCard" /></g>
+
+          <rect class="bms-col-bg" x="121" y="44" width="99" height="130" rx="6" />
+          <rect class="bms-col-bar" x="121" y="44" width="99" height="3" rx="1.5" style="fill: var(--color-rose)" />
+          <g class="bms-glyph bms-col-glyph" transform="translate(126 50) scale(.5)" style="--list-color: var(--color-rose)">
+            <path d="M9 9v-1a3 3 0 0 1 6 0v1" /><path d="M8 9h8a6 6 0 0 1 1 3v3a5 5 0 0 1 -10 0v-3a6 6 0 0 1 1 -3" />
+            <path d="M3 13l4 0" /><path d="M17 13l4 0" /><path d="M12 20l0 -6" /><path d="M4 19l3.35 -2" />
+            <path d="M20 19l-3.35 -2" /><path d="M4 7l3.75 2.4" /><path d="M20 7l-3.75 2.4" />
+          </g>
+          <rect class="bms-col-name" x="143" y="54" width="32" height="5" rx="2.5" />
+
+          <!-- Marks the list the mirror reads from. -->
+          <rect class="bms-lens bms-lens-src" x="119" y="42" width="103" height="134" rx="8" />
+        </g>
+      </g>
+
+      <!-- ─── Target board: the queue the mirror writes into, then an ordinary list ─── -->
+      <g transform="translate(352 16)">
+        <g class="bms-board bms-board-tgt">
+          <rect class="bms-board-bg" x="0" y="0" width="232" height="186" rx="10" />
+          <rect class="bms-board-tile" x="12" y="12" width="22" height="22" rx="6" style="--board-color: var(--color-violet)" />
+          <g class="bms-glyph bms-board-glyph" transform="translate(17 17) scale(.5)" style="--board-color: var(--color-violet)">
+            <ng-container [ngTemplateOutlet]="boardGlyph" />
+          </g>
+          <text class="bms-board-name" x="44" y="28">{{ targetName }}</text>
+
+          <rect class="bms-col-bg" x="12" y="44" width="99" height="130" rx="6" />
+          <rect class="bms-col-bar" x="12" y="44" width="99" height="3" rx="1.5" style="fill: var(--color-blue)" />
+          <g class="bms-glyph bms-col-glyph" transform="translate(17 50) scale(.5)" style="--list-color: var(--color-blue)">
+            <path d="M4 20l16 0" /><path d="M12 14l0 -10" /><path d="M12 14l4 -4" /><path d="M12 14l-4 -4" />
+          </g>
+          <rect class="bms-col-name" x="34" y="54" width="36" height="5" rx="2.5" />
+          <!-- The team's own card: it starts in the top slot and steps down as the copy lands. -->
+          <g transform="translate(18 122)">
+            <g class="bms-own"><ng-container [ngTemplateOutlet]="plainCard" /></g>
+          </g>
+
+          <rect class="bms-col-bg" x="121" y="44" width="99" height="130" rx="6" />
+          <rect class="bms-col-bar" x="121" y="44" width="99" height="3" rx="1.5" style="fill: var(--color-green)" />
+          <rect class="bms-col-name" x="127" y="54" width="44" height="5" rx="2.5" />
+          <g transform="translate(127 70)"><ng-container [ngTemplateOutlet]="plainCard" /></g>
+
+          <!-- Marks the list the mirror writes into. -->
+          <rect class="bms-lens bms-lens-tgt" x="10" y="42" width="103" height="134" rx="8" />
+        </g>
+      </g>
+
+      <!-- ─── The link: forward lane with its arrow, and the reverse lane that is never taken ─── -->
+      <path class="bms-link" d="M256 100 H344" pathLength="1" />
+      <path class="bms-arrow" d="M339 95 L345 100 L339 105" />
+      <path class="bms-back" d="M342 118 H310" />
+      <g class="bms-ban">
+        <circle class="bms-ban-bg" cx="300" cy="118" r="8.5" />
+        <g class="bms-glyph bms-ban-glyph" transform="translate(292.5 110.5) scale(.625)">
+          <path d="M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0" /><path d="M5.7 5.7l12.6 12.6" />
+        </g>
+      </g>
+
+      <!-- ─── The bug card on the source, and its copy, drawn where the copy finishes ─── -->
+      <g transform="translate(143 86)">
+        <g class="bms-src-card">
+          <ng-container [ngTemplateOutlet]="bugCard" [ngTemplateOutletContext]="{ side: 'src' }" />
+        </g>
+      </g>
+
+      <rect class="bms-ping" x="368" y="84" width="91" height="48" rx="7" />
+      <g transform="translate(370 86)">
+        <g class="bms-copy">
+          <ng-container [ngTemplateOutlet]="bugCard" [ngTemplateOutletContext]="{ side: 'copy' }" />
+          <!-- Marks the card as a mirrored copy. -->
+          <g class="bms-copy-link">
+            <g class="bms-glyph bms-copy-link-glyph" transform="translate(70 5) scale(.5)">
+              <path d="M9 15l6 -6" /><path d="M11 6l.463 -.536a5 5 0 0 1 7.071 7.072l-.534 .464" />
+              <path d="M13 18l-.397 .534a5.068 5.068 0 0 1 -7.127 0a4.972 4.972 0 0 1 0 -7.071l.524 -.463" />
+            </g>
+          </g>
+          <!-- The target team's own edit: an assignee, which stays on this board. -->
+          <g class="bms-avatar">
+            <circle class="bms-avatar-bg" cx="75" cy="33" r="7" />
+            <g class="bms-glyph bms-avatar-glyph" transform="translate(70.5 28.5) scale(.375)">
+              <path d="M8 7a4 4 0 1 0 8 0a4 4 0 0 0 -8 0" /><path d="M6 21v-2a4 4 0 0 1 4 -4h4a4 4 0 0 1 4 4v2" />
+            </g>
+          </g>
+        </g>
+      </g>
+
+      <!-- Pulses: source changes riding to the copy, and the copy's edit that stops at the ban. -->
+      <circle class="bms-pulse bms-pulse-comment" r="3.5" />
+      <circle class="bms-pulse bms-pulse-attach" r="3.5" />
+      <circle class="bms-return" r="3.5" />
+    </g>
+  </svg>
+
+  <!-- All captions share one grid cell, so the block keeps the tallest caption's height and the
+       dialog never shifts as they take turns. -->
+  <ol class="bms-captions">
+    @for (caption of captions; track $index) {
+    <li class="bms-caption" [class]="'bms-caption-' + $index">{{ caption }}</li>
+    }
+  </ol>
+</div>

@@ -21,7 +21,10 @@
       "@kanera/shared": ["packages/shared/src/index.ts"],
       "@kanera/shared/colors": ["packages/shared/src/lib/colors.ts"],
       "@kanera/shared/activity-summary": ["packages/shared/src/lib/activity-summary.ts"],
-      "@kanera/shared/*": ["packages/shared/src/*"]
+      "@kanera/shared/*": ["packages/shared/src/*"],
+      // Internal source alias, not a published SDK entry point: lets apps/mcp (and the CLI bundle
+      // that includes it) share the SDK's card reference syntax without building the SDK first.
+      "@kanera/sdk/card-reference-syntax": ["packages/sdk/src/card-reference-syntax.ts"]
     }
   }
 }

@@ -83,7 +83,7 @@
         }
         <li class="rp-hbar" [class.is-zero]="bar.value === 0" [kTooltip]="barTooltip(bar.name, bar.value, bar.hint)">
           <span class="rp-hbar-name">
-            <i class="ti ti-{{ bar.icon }}" [style.color]="bar.color ? 'var(--color-' + bar.color + ')' : null" aria-hidden="true"></i>
+            <i class="ti ti-{{ bar.icon }}" [style.color]="bar.color | glyphColor" aria-hidden="true"></i>
             <span>{{ bar.name }}</span>
             @if (bar.inProgress && inProgressEnabled()) {
             <i class="ti ti-progress rp-hbar-flag" aria-label="In progress list" i18n-aria-label="Marker on a list that tracks time in progress"></i>
@@ -167,7 +167,7 @@
       @for (person of r.people; track person.key) {
       <li class="rp-person" [class.is-idle]="person.completed + person.other === 0">
         <span class="rp-person-who">
-          <k-avatar [url]="person.avatarUrl" [name]="person.name" [userId]="person.userId" [size]="24" [showTooltip]="false" [workspaceId]="workspaceId()" />
+          <k-avatar [url]="person.avatarUrl" [name]="person.name" [userId]="person.avatarUserId" [size]="24" [showTooltip]="false" [workspaceId]="workspaceId()" />
           <span class="rp-person-name">
             {{ person.name }}
             @if (person.agentName) {
@@ -200,7 +200,7 @@
       @for (row of r.heat; track row.personKey) {
       <div class="rp-heat-row" role="row">
         <span class="rp-heat-name" role="rowheader">
-          <k-avatar [url]="row.avatarUrl" [name]="row.name" [userId]="row.userId" [size]="18" [showTooltip]="false" [workspaceId]="workspaceId()" />
+          <k-avatar [url]="row.avatarUrl" [name]="row.name" [userId]="row.avatarUserId" [size]="18" [showTooltip]="false" [workspaceId]="workspaceId()" />
           <span>{{ row.name }}</span>
         </span>
         <div class="rp-heat-cells">
@@ -229,7 +229,7 @@
         @for (bar of r.workspaces; track bar.id) {
         <li class="rp-hbar" [class.is-zero]="bar.value === 0" [kTooltip]="barTooltip(bar.name, bar.value, bar.hint)">
           <span class="rp-hbar-name">
-            <i class="ti ti-{{ bar.icon }}" [style.color]="bar.color ? 'var(--color-' + bar.color + ')' : null" aria-hidden="true"></i>
+            <i class="ti ti-{{ bar.icon }}" [style.color]="bar.color | glyphColor" aria-hidden="true"></i>
             <span>{{ bar.name }}</span>
           </span>
           <span class="rp-hbar-track"><i class="rp-hbar-fill" [style.width.%]="bar.share * 100"></i></span>
@@ -252,7 +252,7 @@
         @for (bar of r.boards; track bar.id) {
         <li class="rp-hbar" [class.is-zero]="bar.value === 0" [kTooltip]="barTooltip(bar.name, bar.value, bar.hint)">
           <span class="rp-hbar-name">
-            <i class="ti ti-{{ bar.icon }}" [style.color]="bar.color ? 'var(--color-' + bar.color + ')' : null" aria-hidden="true"></i>
+            <i class="ti ti-{{ bar.icon }}" [style.color]="bar.color | glyphColor" aria-hidden="true"></i>
             <span>{{ bar.name }}</span>
           </span>
           <span class="rp-hbar-track"><i class="rp-hbar-fill" [style.width.%]="bar.share * 100"></i></span>

@@ -9,7 +9,10 @@ if (integrationArg) {
   process.exit(1);
 }
 
-const child = spawn("tsx", ["--import", "./src/test/setup.ts", "--test", "src/**/*.test.ts", ...args], {
+// A focused run names its files; only fall back to the whole suite when none are given, or the
+// glob would run every unit test alongside the requested ones.
+const namesFiles = args.some((arg) => /\.test\.[cm]?[jt]s$/u.test(arg));
+const child = spawn("tsx", ["--import", "./src/test/setup.ts", "--test", ...(namesFiles ? [] : ["src/**/*.test.ts"]), ...args], {
   stdio: "inherit",
   shell: process.platform === "win32",
 });

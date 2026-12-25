@@ -57,6 +57,7 @@
         <k-avatar
           [url]="actor.avatarUrl"
           [name]="actor.name"
+          [userId]="actor.avatarUserId"
           [size]="20"
           [showTooltip]="false"
           [workspaceId]="workspaceId()"
@@ -111,7 +112,7 @@
           @if (showCardKeys()) { <span class="wd-card-key">{{ digest.card.key }}</span> }
           @if (boardFor(digest); as board) {
           <span class="wd-board">
-            <i aria-hidden="true" class="ti ti-{{ board.icon || 'layout-kanban' }}" [style.color]="board.iconColor ? 'var(--color-' + board.iconColor + ')' : null"></i>
+            <i aria-hidden="true" class="ti ti-{{ board.icon || 'layout-kanban' }}" [style.color]="board.iconColor | glyphColor"></i>
             <span>{{ board.name }}</span>
           </span>
           }
@@ -192,6 +193,7 @@
           <k-avatar
             [url]="actor.avatarUrl"
             [name]="actor.name"
+            [userId]="actor.avatarUserId"
             [size]="18"
             [showTooltip]="false"
             [workspaceId]="workspaceId()"

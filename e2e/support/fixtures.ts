@@ -1,15 +1,18 @@
-import { execFile } from "node:child_process";
+import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { promisify } from "node:util";
+import { createInterface } from "node:readline";
 import { test as base, expect, type APIRequestContext, type BrowserContext, type Page } from "@playwright/test";
-import { contextDefaults, TEST_PASSWORD, users, webOrigin, type TestUser } from "./env";
+import { contextDefaults, TEST_PASSWORD, userDomain, users, webOrigin, type TestUser } from "./env";
+import { skipWelcome } from "./ui";
 
 type LoginResult = { status: string; accessToken?: string };
 
 type Fixtures = {
-  accounts: void;
+  accounts: {
+    /** Removes an organisation the test created (with its own accounts and work) in teardown. */
+    removeWithTest: (clientId: string) => void;
+  };
   workspaceOptions: { boardName?: string; lists?: { name: string; inProgress?: boolean }[] };
   /** An empty workspace owned by this test, removed even when an assertion fails. */
   testWorkspace: {
@@ -22,12 +25,19 @@ type Fixtures = {
   /**
    * A signed-in page for another test user, in its own browser context (closed after the test).
    * `beforeSignIn` runs on the fresh context first, for routes that must exist before the app loads.
+   * `destination` opens that route directly after API login, skipping an unused Home boot.
    */
-  pageAs: (user: TestUser, options?: { beforeSignIn?: (context: BrowserContext) => Promise<void> }) => Promise<Page>;
+  pageAs: (user: TestUser, options?: { beforeSignIn?: (context: BrowserContext) => Promise<void>; destination?: string }) => Promise<Page>;
   /** An authenticated app-API client for setup that is not the subject of the test; paths start with `/api/`. */
   apiAs: (user: TestUser) => Promise<APIRequestContext>;
   /** A name unique to this test and repeat, so `--repeat-each` and shared titles never collide. */
   uniqueName: (label: string) => string;
+  /**
+   * Creates a brand-new account and organisation through the signup form and stops at onboarding.
+   * Returns the email, for API calls made as that account. The organisation is removed in teardown.
+   * The first-login welcome is skipped on the way unless `keepWelcome` is set.
+   */
+  signUp: (page: Page, name: string, options?: { keepWelcome?: boolean }) => Promise<string>;
   runtimeGuard: RuntimeGuard;
 };
 
@@ -65,24 +75,126 @@ async function login(request: APIRequestContext, user: TestUser): Promise<string
   return body.accessToken!;
 }
 
-export const test = base.extend<Fixtures>({
-  accounts: [async ({}, use, testInfo) => {
-    const manifestPath = testInfo.outputPath("accounts.json");
-    await mkdir(path.dirname(manifestPath), { recursive: true });
-    await writeFile(manifestPath, JSON.stringify({
-      clientIds: [randomUUID(), randomUUID()], password: TEST_PASSWORD,
-      users: Object.entries(users).map(([key, person]) => ({
-        ...person, external: key === "maya", role: key === "amelia" || key === "maya" ? "owner" : key === "marcus" ? "admin" : "member",
-      })),
-    }));
-    const run = (action: string) => promisify(execFile)("pnpm", ["--filter", "@kanera/api", "exec", "tsx", "src/scripts/e2e-accounts.ts", action, manifestPath], {
-      cwd: path.resolve(__dirname, "../.."), timeout: 30_000,
+type AccountManifest = {
+  clientIds: string[];
+  password: string;
+  users: { email: string; name: string; role: "owner" | "admin" | "member"; external: boolean }[];
+};
+
+class AccountHelperClient {
+  private child: ChildProcessWithoutNullStreams | null = null;
+  private nextId = 1;
+  private readonly pending = new Map<number, { resolve: () => void; reject: (error: Error) => void; timer: ReturnType<typeof setTimeout> }>();
+  private stderrChunks: string[] = [];
+
+  private ensureStarted(): ChildProcessWithoutNullStreams {
+    if (this.child && !this.child.killed && this.child.exitCode === null) return this.child;
+    this.stderrChunks = [];
+    const child = spawn("pnpm", ["--filter", "@kanera/api", "exec", "tsx", "src/scripts/e2e-accounts.ts", "--daemon"], {
+      cwd: path.resolve(__dirname, "../.."),
+      stdio: ["pipe", "pipe", "pipe"],
     });
+    this.child = child;
+    child.stderr.on("data", (chunk: Buffer) => { this.stderrChunks.push(chunk.toString("utf8")); });
+    const rl = createInterface({ input: child.stdout, crlfDelay: Infinity });
+    rl.on("line", (line) => {
+      let msg: { id?: number; ok?: boolean; error?: string };
+      try {
+        msg = JSON.parse(line) as { id?: number; ok?: boolean; error?: string };
+      } catch {
+        return;
+      }
+      if (typeof msg.id !== "number") return;
+      const waiter = this.pending.get(msg.id);
+      if (!waiter) return;
+      clearTimeout(waiter.timer);
+      this.pending.delete(msg.id);
+      if (msg.ok) waiter.resolve();
+      else waiter.reject(new Error(`e2e-accounts helper failed: ${msg.error ?? "unknown error"}`));
+    });
+    child.on("exit", (code, signal) => {
+      if (this.child === child) this.child = null;
+      const detail = this.stderrChunks.join("").trim();
+      const err = new Error(`e2e-accounts helper exited (${signal ?? code ?? "unknown"})${detail ? `: ${detail}` : ""}`);
+      for (const [id, waiter] of this.pending) {
+        clearTimeout(waiter.timer);
+        this.pending.delete(id);
+        waiter.reject(err);
+      }
+    });
+    return child;
+  }
+
+  run(action: "create" | "delete", manifest: AccountManifest): Promise<void> {
+    const child = this.ensureStarted();
+    const id = this.nextId++;
+    return new Promise<void>((resolve, reject) => {
+      const timer = setTimeout(() => {
+        this.pending.delete(id);
+        reject(new Error(`e2e-accounts ${action} timed out after 30s`));
+      }, 30_000);
+      this.pending.set(id, { resolve, reject, timer });
+      child.stdin.write(`${JSON.stringify({ id, action, manifest })}\n`);
+    });
+  }
+
+  async close(): Promise<void> {
+    const child = this.child;
+    if (!child) return;
+    this.child = null;
+    await new Promise<void>((resolve) => {
+      const timer = setTimeout(() => {
+        child.kill("SIGKILL");
+        resolve();
+      }, 5_000);
+      child.once("exit", () => {
+        clearTimeout(timer);
+        resolve();
+      });
+      child.stdin.end();
+    });
+  }
+}
+
+type WorkerFixtures = {
+  accountHelper: AccountHelperClient;
+};
+
+export const test = base.extend<Fixtures, WorkerFixtures>({
+  accountHelper: [async ({}, use) => {
+    const client = new AccountHelperClient();
     try {
-      await run("create");
-      await use();
+      await use(client);
     } finally {
-      await run("delete");
+      await client.close();
+    }
+  }, { scope: "worker" }],
+
+  // Auto and a dependency of runtimeGuard: Playwright tears fixtures down in reverse setup order, so
+  // the accounts must be set up before the default context/page and deleted only after them. Deleting
+  // users while a page is still open with its socket connected can surface 5xx or console errors
+  // that runtimeGuard then reports as a random test failure.
+  accounts: [async ({ accountHelper }, use) => {
+    const manifest: AccountManifest = {
+      clientIds: [randomUUID(), randomUUID()],
+      password: TEST_PASSWORD,
+      users: Object.entries(users).map(([key, person]) => ({
+        ...person,
+        external: key === "maya",
+        role: key === "amelia" || key === "maya" ? "owner" : key === "marcus" ? "admin" : "member",
+      })),
+    };
+    // Organisations created through signup during the test. Deleting them also removes accounts
+    // anchored there, which includes everyone who joined through one of their invites.
+    const created: string[] = [];
+    try {
+      await accountHelper.run("create", manifest);
+      await use({ removeWithTest: (clientId) => { created.push(clientId); } });
+    } finally {
+      const deleteManifest = created.length > 0
+        ? { ...manifest, clientIds: [...manifest.clientIds, ...created] }
+        : manifest;
+      await accountHelper.run("delete", deleteManifest);
     }
   }, { auto: true }],
   workspaceOptions: [{}, { option: true }],
@@ -124,8 +236,9 @@ export const test = base.extend<Fixtures>({
         },
       });
     } finally {
+      // Soft, so a failed cleanup is reported alongside a setup failure above instead of replacing it.
       const removed = await api.delete(`/api/workspaces/${workspace.id}`, { data: { confirmationName: name } });
-      expect(removed.ok(), await removed.text()).toBe(true);
+      expect.soft(removed.ok(), await removed.text()).toBe(true);
     }
   },
   runtimeGuard: [
@@ -160,7 +273,7 @@ export const test = base.extend<Fixtures>({
       runtimeGuard.watchContext(context, user);
       await options?.beforeSignIn?.(context);
       const page = await context.newPage();
-      await signIn(page, user);
+      await signIn(page, user, options?.destination);
       return page;
     });
     for (const context of contexts) await context.close();
@@ -191,6 +304,24 @@ export const test = base.extend<Fixtures>({
       return session;
     });
     for (const client of clients) await client.dispose();
+  },
+
+  signUp: async ({ accounts }, use) => {
+    await use(async (page, name, options) => {
+      const email = `${name.toLowerCase().replace(/[^a-z0-9]+/g, "-")}@${userDomain}`;
+      await page.goto("/signup");
+      await page.locator("#dn").fill(name);
+      await page.locator("#email").fill(email);
+      await page.locator("#password").fill(TEST_PASSWORD);
+      const signedUp = page.waitForResponse((response) => response.request().method() === "POST" && new URL(response.url()).pathname === "/api/auth/signup");
+      await page.locator("form").getByRole("button", { name: "Continue" }).click();
+      const response = await signedUp;
+      expect(response.ok(), await response.text()).toBe(true);
+      accounts.removeWithTest(((await response.json()) as { user: { clientId: string } }).user.clientId);
+      await expect(page).toHaveURL(/\/onboarding/);
+      if (!options?.keepWelcome) await skipWelcome(page);
+      return email;
+    });
   },
 
   uniqueName: async ({}, use, testInfo) => {

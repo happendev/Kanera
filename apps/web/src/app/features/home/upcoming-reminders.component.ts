@@ -7,6 +7,7 @@ import { addDays } from "../../shared/day-key.util";
 import { formatDateTime, formatTime } from "../../shared/date-format";
 import { ToastService } from "../../shared/toast.service";
 import { TooltipDirective } from "../../shared/tooltip.directive";
+import { GlyphColorPipe } from "../../shared/glyph-color";
 
 /** Rows shown before "Show all": the head of the list, like Up next above it. */
 const VISIBLE_LIMIT = 5;
@@ -22,7 +23,7 @@ const VISIBLE_LIMIT = 5;
 @Component({
   selector: "k-upcoming-reminders",
   standalone: true,
-  imports: [TooltipDirective],
+  imports: [GlyphColorPipe, TooltipDirective],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (reminders().length > 0) {
@@ -42,7 +43,7 @@ const VISIBLE_LIMIT = 5;
                 @if (showCardKeys()) { <span class="reminder-key">{{ row.card.key }}</span> }
               </span>
               @if (boardFor(row.card.boardId); as board) {
-              <span class="reminder-board" [style.--board-color]="board.iconColor ? 'var(--color-' + board.iconColor + ')' : 'var(--text-muted)'">
+              <span class="reminder-board" [style.--board-color]="(board.iconColor | glyphColor) ?? 'var(--text-muted)'">
                 <i aria-hidden="true" class="ti ti-{{ board.icon || 'layout-kanban' }}"></i>
                 <span>{{ board.name }}</span>
               </span>

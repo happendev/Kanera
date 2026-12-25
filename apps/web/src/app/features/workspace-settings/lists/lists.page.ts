@@ -6,18 +6,22 @@ import { ColorPickerComponent } from "../../../shared/color-picker.component";
 import { DocsLinkComponent } from "../../../shared/docs-link.component";
 import { IconPickerComponent } from "../../../shared/icon-picker.component";
 import { TooltipDirective } from "../../../shared/tooltip.directive";
-import { WorkspaceSettingsPage } from "../workspace-settings.page";
+import { WorkspaceSettingsContext } from "../workspace-settings.context";
+import { ListsSettingsService } from "./lists-settings.service";
+import { GlyphColorPipe } from "../../../shared/glyph-color";
 
 @Component({
   selector: "k-workspace-settings-lists",
   standalone: true,
-  imports: [EmptyStateComponent, AutofocusDirective, CdkDrag, CdkDragHandle, CdkDropList, ColorPickerComponent, DocsLinkComponent, IconPickerComponent, TooltipDirective],
+  imports: [GlyphColorPipe, EmptyStateComponent, AutofocusDirective, CdkDrag, CdkDragHandle, CdkDropList, ColorPickerComponent, DocsLinkComponent, IconPickerComponent, TooltipDirective],
   changeDetection: ChangeDetectionStrategy.OnPush,
+  providers: [ListsSettingsService],
   templateUrl: "./lists.page.html",
   styleUrl: "./lists.page.scss",
 })
 export class WorkspaceSettingsListsPage {
-  protected readonly settings = inject(WorkspaceSettingsPage);
+  private readonly ctx = inject(WorkspaceSettingsContext);
+  readonly settings = inject(ListsSettingsService);
 
   protected renameLabel(name: string): string {
     return $localize`:Button aria-label:Rename ${name}:list:`;
@@ -37,6 +41,6 @@ export class WorkspaceSettingsListsPage {
   }
 
   constructor() {
-    this.settings.selectedTab.set("lists");
+    this.ctx.selectedTab.set("lists");
   }
 }

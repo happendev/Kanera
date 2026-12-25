@@ -54,6 +54,12 @@ export async function scratchpadRoutes(
     return rows.map(wire);
   });
 
+  app.get("/scratchpad/notes/:id", async (req) => {
+    const { id } = dto.uuidParams("id").parse(req.params);
+    const note = await loadOwned(id, req.auth);
+    return wire(note);
+  });
+
   // Every mutating route below calls assertWriteCapableCredential. The scratchpad has no workspace
   // and no role ranks — ownership alone is the only check — so on the public API this is the only
   // thing stopping a read-scoped personal key from writing the owner's private pages.

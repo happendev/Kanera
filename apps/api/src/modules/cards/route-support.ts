@@ -1,3 +1,4 @@
+import { autoQueueCards } from "../../lib/auto-queue.js";
 import { SERVER_EVENTS } from "@kanera/shared/events";
 import { ACTIVITY_ACTION, cardAssignees, cardChecklists, cardLabelAssignments, cards, users, type ActivityEvent } from "@kanera/shared/schema";
 import { and, eq, inArray } from "drizzle-orm";
@@ -36,6 +37,7 @@ import { emitClearedCardReminders, type ClearedCardReminder } from "../../lib/ca
 import { captureUnblockedDependents, captureBlockedDependents, emitDependentsChanged, emitRelationNeighboursChanged } from "../../lib/card-relations.js";
 import { notifyDependencyHandoffs, type DependencyHandoff } from "../../lib/dependency-notifications.js";
 import type { AuthClaims } from "../../auth/plugin.js";
+import type { MediaTenants } from "../../lib/media-keys.js";
 
 const CARD_ASSIGNEE_MISTAKE_WINDOW_MS = 2 * 60 * 1000; // 2 minutes
 
@@ -165,7 +167,7 @@ export async function emitCreatedItemTrees(
       await emitToBoard(card.boardId, SERVER_EVENTS.CARD_CHECKLIST_CREATED, { boardId: card.boardId, cardId: card.id, checklist: subChecklist });
     }
   }
-  for (const activity of [...activities.created, ...activities.subChecklistsCreated, ...activities.dueDates]) {
+  for (const activity of [...activities.created, ...activities.dueDates]) {
     await emitCardActivityFeedItem(card.boardId, card.id, activity, { notify: false });
   }
   for (const { activity, assigneeId } of activities.assigned) {
@@ -174,6 +176,7 @@ export async function emitCreatedItemTrees(
   }
 }
 
+// A head insert has no lower neighbour, so `between` always leaves a full step: no rebalance needed.
 export async function topPositionForList(boardId: string, listId: string, tx: Tx = db): Promise<string> {
   return (await positionForLaneInsert({ boardId, listId, afterItem: null, tx })).position;
 }
@@ -348,6 +351,11 @@ export async function emitCardAssignees(rows: readonly CardAssigneesWrite[], mai
   }
   // Assignment changes alter live "Up next" visibility without touching queue rows.
   await invalidateQueuesForCards(rows.map((update) => update.cardId));
+  // Only the newly added people: an existing assignee who took the card out of their queue keeps
+  // it out when someone else joins the card.
+  for (const update of rows) {
+    await autoQueueCards({ cardIds: [update.cardId], userIds: update.addedUserIds, actorId });
+  }
   // Related cards show these assignees in their Dependencies section.
   await emitRelationNeighboursChanged(rows.map((update) => update.cardId));
 }
@@ -433,7 +441,7 @@ export async function applyCardCompletion(
 /** Post-commit fanout for `applyCardCompletion`, including the queue audiences board rooms miss. */
 export async function emitCardCompletion(
   rows: readonly CardCompletionWrite[],
-  opts: { clientId: string; completed: boolean; mailer: Mailer; log: FastifyBaseLogger },
+  opts: { clientId: MediaTenants; completed: boolean; mailer: Mailer; log: FastifyBaseLogger },
 ): Promise<void> {
   for (const { card, activity, automationEffects, clearedReminders } of rows) {
     await emitToBoard(card.boardId, SERVER_EVENTS.CARD_UPDATED, { boardId: card.boardId, card: toWireCard(card, opts.clientId) });

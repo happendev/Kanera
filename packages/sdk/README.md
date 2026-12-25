@@ -201,8 +201,9 @@ Reads and `DELETE`/`PUT` are retried automatically on rate limits and transient 
 with exponential backoff, full jitter, and `Retry-After` honoured when the server sends it.
 
 **Mutations are not retried unless you supply an idempotency key**, because a retry after an
-ambiguous failure would create a second card or post a second comment. Supply one and the API
-replays the first outcome instead of repeating the write:
+ambiguous failure would create a second card or post a second comment. File uploads are never
+retried, even with a key, because the API does not apply idempotency to them. Supply a key on any
+other mutation and the API replays the first outcome instead of repeating the write:
 
 ```ts
 await kanera.comments.create("MKT-42", { body: "Deployed." }, {
@@ -272,8 +273,7 @@ that in a trusted first-party context — for anything user-facing, call Kanera 
 
 ## License
 
-[MIT](LICENSE). The SDK is deliberately more permissive than the Kanera server (Elastic License
-2.0), so embedding it in your application raises no license-policy questions.
+[Apache License 2.0](LICENSE). See [NOTICE](NOTICE) for attribution.
 
 ### Create cards with custom fields and external references
 

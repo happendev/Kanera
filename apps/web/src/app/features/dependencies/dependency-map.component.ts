@@ -3,7 +3,8 @@ import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, afterNextRe
 import { cardPath } from "@kanera/shared/card-links";
 import type { CardRelationSummary, DependencyGraphBody, DependencyGraphResponse } from "@kanera/shared/dto";
 import { expandCardSummary, SERVER_EVENTS, type WireCardSummary, type WireCustomField } from "@kanera/shared/events";
-import { ApiClient, ApiError } from "../../core/api/api.client";
+import { ApiClient } from "../../core/api/api.client";
+import { extractApiOrFallback as apiMessage } from "../../core/api/api-error.util";
 import { APP_DOM_EVENTS } from "../../core/browser/browser-contracts";
 import { AuthService } from "../../core/auth/auth.service";
 import { OfflineCacheService } from "../../core/offline/offline-cache.service";
@@ -41,6 +42,7 @@ import {
   type MapNode,
 } from "./dependency-map.layout";
 import { DependencyChainViewportDirective } from "./dependency-chain-viewport.directive";
+import { DependencySceneComponent } from "./dependency-scene.component";
 import { readDependencyPreference, updateDependencyPreference, type DependencyLayout } from "./dependency-layout";
 import { tileContent, tileFields, tileHeight, type TileContent, type TileDensity } from "./dependency-map.tile";
 
@@ -116,7 +118,7 @@ let nextInstanceId = 0;
 @Component({
   selector: "k-dependency-map",
   standalone: true,
-  imports: [DependencyChainViewportDirective, AvatarComponent, CardActionsMenuPopover, CardLabelsComponent, EmptyStateComponent, SegmentedComponent, TooltipDirective],
+  imports: [DependencyChainViewportDirective, DependencySceneComponent, AvatarComponent, CardActionsMenuPopover, CardLabelsComponent, EmptyStateComponent, SegmentedComponent, TooltipDirective],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: "./dependency-map.component.html",
   styleUrl: "./dependency-map.component.scss",
@@ -1224,13 +1226,4 @@ function readPreference(scope: string): StoredPreference {
 function writePreference(scope: string, value: StoredPreference): void {
   // Explicit falses clear a toggle the merge would otherwise keep.
   updateDependencyPreference(scope, { slim: false, critical: false, ...value });
-}
-
-/** The API's own message (already in the viewer's language, e.g. the loop rejection), else a fallback. */
-function apiMessage(error: unknown, fallback: string): string {
-  if (error instanceof ApiError) {
-    const message = (error.body as { message?: unknown } | null)?.message;
-    if (typeof message === "string" && message.trim()) return message;
-  }
-  return fallback;
 }

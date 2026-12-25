@@ -152,7 +152,7 @@ services:
       retries: 10
 
   valkey:
-    image: valkey/valkey:9.2.1-alpine
+    image: valkey/valkey:9.2.2-alpine
     restart: unless-stopped
     healthcheck:
       test: ["CMD", "valkey-cli", "ping"]
@@ -271,8 +271,7 @@ services:
     environment:
       <<: *app-env
       WORKER_PORT: 3003
-      # The worker subtracts two retired LISTEN slots, preserving its ordinary-query budget.
-      PG_POOL_MAX: ${WORKER_PG_POOL_MAX:-5}
+      # The worker's whole connection budget, including its shared LISTEN session.
       WORKER_PG_POOL_MAX: ${WORKER_PG_POOL_MAX:-5}
       # Recipient for the Monday 07:00 UTC system recap (also seeds the first admin account).
       ADMIN_EMAIL: ${ADMIN_EMAIL:-}
@@ -558,7 +557,7 @@ services:
   # ---------------------------------------------------------------------------
 
   prometheus:
-    image: prom/prometheus:v3.15.1
+    image: prom/prometheus:v3.17.0
     restart: unless-stopped
     profiles: ["monitoring"]
     # Runs as root so it can both write the scrape token file and own the TSDB volume without a
@@ -676,7 +675,7 @@ services:
       - "3100"
 
   alloy:
-    image: grafana/alloy:v1.22.0
+    image: grafana/alloy:v1.23.0
     restart: unless-stopped
     profiles: ["monitoring"]
     command:
@@ -797,7 +796,7 @@ services:
       - "9100"
 
   redis-exporter:
-    image: oliver006/redis_exporter:v1.97.0
+    image: oliver006/redis_exporter:v1.100.0
     restart: unless-stopped
     profiles: ["monitoring"]
     environment:

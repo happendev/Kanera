@@ -73,6 +73,8 @@
     grid-column: 1 / -1;
     display: inline-flex;
     align-self: start;
+    // As wide as its text: a grid item stretches by default, which drew a bar across the tile.
+    justify-self: start;
     align-items: center;
     gap: 4px;
     margin-top: 2px;

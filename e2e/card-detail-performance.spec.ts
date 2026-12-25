@@ -1,12 +1,8 @@
-import type { APIResponse, Locator, Page } from "@playwright/test";
+import { json } from "./support/helpers";
+import type { Locator, Page } from "@playwright/test";
 import { expect, test } from "./support/fixtures";
 import { openCard } from "./support/ui";
 import ports from "./ports.json";
-
-async function json<T>(response: APIResponse): Promise<T> {
-  expect(response.ok(), await response.text()).toBe(true);
-  return response.json() as Promise<T>;
-}
 
 async function dragItem(page: Page, source: Locator, target: Locator) {
   await source.scrollIntoViewIfNeeded();
@@ -98,11 +94,18 @@ test("first-open revision race hydrates the latest cross-process edit without re
     expect(edited.ok(), await edited.text()).toBe(true);
     await expect.poll(() => BigInt(eventRevision) > BigInt(responseRevision)).toBe(true);
     // Duplicate callers must keep the original journal, including this already-delivered edit.
-    await page.locator("k-card-detail").evaluate((element) => {
-      const component = (window as typeof window & { ng: { getComponent: (element: Element) => { retryDetail: () => void } } }).ng.getComponent(element);
+    // The Retry button that calls retryDetail() only renders after a failed load, so call it through
+    // Angular's dev-mode debugging API. That exists only because the e2e build is unoptimised
+    // (angular.json `e2e` configuration); fail plainly rather than with a TypeError if that changes.
+    const retried = await page.locator("k-card-detail").evaluate((element) => {
+      const ng = (window as typeof window & { ng?: { getComponent: (element: Element) => { retryDetail: () => void } } }).ng;
+      if (!ng) return false;
+      const component = ng.getComponent(element);
       component.retryDetail();
       component.retryDetail();
+      return true;
     });
+    expect(retried, "window.ng is missing: the e2e web build must keep Angular's dev-mode debugging API").toBe(true);
     release();
     const detail = await opening;
     await expect(detail.locator(".checklist-item-text")).toHaveText("After request");
@@ -110,4 +113,32 @@ test("first-open revision race hydrates the latest cross-process edit without re
     release();
     await api.delete(`/api/workspaces/${testWorkspace.id}/api-keys/${key.id}`);
   }
+});
+
+// Board cards carry no description, so until detail loads the real one is unknown, not empty. A
+// failed load once showed "Add a description…" in an editable box: the editor starts from that
+// empty value, so saving would have replaced the real description. Now the description waits for
+// detail, a failure shows one retryable error, and Retry brings the real text back.
+test("a failed detail load never offers an empty, editable description and Retry recovers it", async ({ page, apiAs, signIn, testWorkspace, uniqueName }, testInfo) => {
+  const api = await apiAs("amelia");
+  const card = await json<{ id: string; title: string }>(await api.post(`/api/boards/${testWorkspace.boardId}/lists/${testWorkspace.lists.get("Backlog")}/cards`, {
+    data: { title: uniqueName("Detail offline"), description: "Large workspaces take 4–6 seconds to show the board on a cold load." },
+  }));
+  let offline = true;
+  await page.route(`**/api/cards/${card.id}/detail*`, (route) => (offline ? route.abort("internetdisconnected") : route.continue()));
+  await signIn(page, "amelia", `/b/${testWorkspace.boardId}`);
+  const detail = await openCard(page, card.title);
+  const error = detail.locator(".detail-body-error");
+  await expect(error).toContainText("Couldn't load card details.", { timeout: 30_000 });
+  await expect(detail.getByText("Add a description…")).toHaveCount(0);
+  await expect(detail.locator(".description-viewer-wrap")).toHaveCount(0);
+  await page.screenshot({ path: testInfo.outputPath("detail-error-desktop.png") });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await error.scrollIntoViewIfNeeded();
+  await page.screenshot({ path: testInfo.outputPath("detail-error-phone.png") });
+
+  offline = false;
+  await error.getByRole("button", { name: "Retry" }).click();
+  await expect(error).toHaveCount(0);
+  await expect(detail.locator(".description-viewer-wrap")).toContainText("Large workspaces take");
 });

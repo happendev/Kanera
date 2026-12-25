@@ -1,5 +1,5 @@
 import { Injectable, computed, DestroyRef, effect, inject, signal, type WritableSignal } from "@angular/core";
-import type { CardFollowState, NotificationGroupBy, NotificationGroupCountsResponse, NotificationRow, NotificationsPage, WatcherUser, NotificationFeedCounts, WireCardReminder, WireCardReminderListItem } from "@kanera/shared/dto";
+import type { CardFollowState, NotificationGroupBy, NotificationGroupCountsResponse, NotificationRow, NotificationsPage, NotificationSummaryResponse, WatcherUser, NotificationFeedCounts, WireCardReminder, WireCardReminderListItem } from "@kanera/shared/dto";
 import { SERVER_EVENTS, type ServerToClientEvents } from "@kanera/shared/events";
 import { ApiClient } from "../api/api.client";
 import { AuthService } from "../auth/auth.service";
@@ -311,6 +311,38 @@ export class NotificationsService {
     const duringWrite = this.pendingReadChanges > 0;
     const result = await this.api.get<T>(path);
     if (!duringWrite && this.pendingReadChanges === 0 && revision === this.stateRevision && version === this.countRequests.get(path)) apply(result);
+  }
+
+  /**
+   * One request for every badge count. If it fails (one count query erroring server side, or an API
+   * that predates the endpoint during a deploy), fall back to the per-count endpoints so a single
+   * failing count leaves only its own badge stale, as before the counts were combined.
+   */
+  async refreshSummary(): Promise<void> {
+    try {
+      await this.refreshCombinedSummary();
+    } catch {
+      const results = await Promise.allSettled([
+        this.refreshUnreadCount(),
+        this.refreshFeedCounts(),
+        this.refreshOrganisationUnreadCounts(),
+        this.refreshBoardUnreadCounts(),
+        this.refreshCardUnreadCounts(),
+      ]);
+      const failed = results.find((result): result is PromiseRejectedResult => result.status === "rejected");
+      if (failed && results.every((result) => result.status === "rejected")) throw failed.reason;
+    }
+  }
+
+  private async refreshCombinedSummary(): Promise<void> {
+    await this.refreshCount<NotificationSummaryResponse>("/notifications/summary", (summary) => {
+      this.unreadCount.set(summary.unreadCount);
+      this.organisationUnreadCounts.set(Object.fromEntries(summary.orgUnreadCounts.map((row) => [row.clientId, row.count])));
+      this.boardUnreadCounts.set(Object.fromEntries(summary.boardUnreadCounts.map((row) => [row.boardId, row.count])));
+      this.cardUnreadCounts.set(Object.fromEntries(summary.cardUnreadCounts.map((row) => [row.cardId, row.count])));
+      this.feedCounts.mentions.set({ total: summary.mentionCounts.total ?? 0, unread: summary.mentionCounts.unread ?? 0 });
+      this.feedCounts.agent.set({ total: summary.agentCounts.total ?? 0, unread: summary.agentCounts.unread ?? 0 });
+    });
   }
 
   async refreshUnreadCount(): Promise<void> {
@@ -809,12 +841,8 @@ export class NotificationsService {
       await this.postReadChange(`/notifications/read-all`, {});
     } catch {
       if (session !== this.sessionVersion) return;
-      await Promise.all([
-        this.refreshUnreadCount().catch(() => undefined),
-        this.refreshBoardUnreadCounts().catch(() => undefined),
-        this.refreshCardUnreadCounts().catch(() => undefined),
-      ]);
-      await this.loadFirstPage();
+      await this.refreshSummary().catch(() => undefined);
+      await this.loadFirstPage({ refreshFeedCounts: false });
     }
   }
 
@@ -906,12 +934,8 @@ export class NotificationsService {
       await this.postReadChange(`/notifications/cards/${cardId}/read`, {});
     } catch {
       if (session !== this.sessionVersion) return;
-      await Promise.all([
-        this.refreshUnreadCount().catch(() => undefined),
-        this.refreshBoardUnreadCounts().catch(() => undefined),
-        this.refreshCardUnreadCounts().catch(() => undefined),
-      ]);
-      if (hadLoadedItems) await this.loadFirstPage().catch(() => undefined);
+      await this.refreshSummary().catch(() => undefined);
+      if (hadLoadedItems) await this.loadFirstPage({ refreshFeedCounts: false }).catch(() => undefined);
     }
   }
 
@@ -1356,11 +1380,7 @@ export class NotificationsService {
   private async resync(readActiveCards = false): Promise<void> {
     const revision = this.stateRevision;
     await Promise.all([
-      this.refreshUnreadCount().catch(() => undefined),
-      this.refreshBoardUnreadCounts().catch(() => undefined),
-      this.refreshCardUnreadCounts().catch(() => undefined),
-      this.refreshFeedCounts().catch(() => undefined),
-      this.refreshOrganisationUnreadCounts().catch(() => undefined),
+      this.refreshSummary().catch(() => undefined),
       ...(readActiveCards ? [
         this.loadWatchedCards().catch(() => undefined),
         this.loadWatchedBoards().catch(() => undefined),
@@ -1413,7 +1433,8 @@ export class NotificationsService {
           }
         }
         if (visible && !alreadyKnown && !notification.readAt && this.shouldPlayAttentionSound(notification)) {
-          this.mentionSound.playMention();
+          // Agent (MCP) work gets its own motif; REST API keys and automations sound like people.
+          this.mentionSound.playMention(notification.activity?.actorKind === "agent" ? "agent" : "people");
         }
       },
       [SERVER_EVENTS.NOTIFICATION_UPDATED]: ({ notification }) => {

@@ -157,7 +157,13 @@ void test("partial multi-device failure retries only the failed subscription", a
       payload: { kind: "comment_mentioned", title: "Mentioned", body: "Please review" },
     });
 
-    assert.equal(await runPushQueueSweep({ db, log: app.log }), 2);
+    assert.equal(await runPushQueueSweep({ db, log: app.log }), 1);
+    const [retrying] = await db.select().from(pushQueue).where(eq(pushQueue.id, row.id));
+    assert.equal(retrying!.status, "queued");
+    assert.ok(retrying!.nextAttemptAt.getTime() > Date.now(), "the retry waits for its backoff");
+    // The backoff elapses.
+    await db.update(pushQueue).set({ nextAttemptAt: new Date() }).where(eq(pushQueue.id, row.id));
+    assert.equal(await runPushQueueSweep({ db, log: app.log }), 1);
     assert.equal(attempts.get(desktop!.endpoint), 1);
     assert.equal(attempts.get(phone!.endpoint), 2);
     const [processed] = await db.select().from(pushQueue).where(eq(pushQueue.id, row.id));
@@ -291,6 +297,10 @@ void test("personal channel adapters send provider contracts, sign webhooks, can
 
     await db.update(notificationSettings).set({ ntfyEnabled: false }).where(eq(notificationSettings.userId, user!.id));
     const cancelled = await enqueuePersonalNotification(db, { clientId: client!.id, userId: user!.id, reason: "mentioned", channel: "ntfy", payload });
+    // PostgreSQL's enqueue timestamp has sub-millisecond precision. Make the fixtures due
+    // explicitly so an immediate sweep using JavaScript's millisecond clock can claim them.
+    const due = new Date(0);
+    await db.update(pushQueue).set({ nextAttemptAt: due }).where(eq(pushQueue.id, cancelled.id));
     assert.equal(await runPushQueueSweep({ db, log: app.log }), 1);
     const [cancelledRow] = await db.select().from(pushQueue).where(eq(pushQueue.id, cancelled.id)).limit(1);
     assert.equal(cancelledRow?.status, "cancelled");
@@ -298,9 +308,14 @@ void test("personal channel adapters send provider contracts, sign webhooks, can
     failWebhook = true;
     await db.update(notificationSettings).set({ webhookUrl: `${origin}/failing` }).where(eq(notificationSettings.userId, user!.id));
     const failing = await enqueuePersonalNotification(db, { clientId: client!.id, userId: user!.id, reason: "mentioned", channel: "webhook", payload });
-    // A drain keeps claiming queued work, including retryable failures, until every row reaches a
-    // terminal state. The scheduler only starts its 30-second wait after all three attempts finish.
-    assert.equal(await runPushQueueSweep({ db, log: app.log }), 3);
+    // A failed attempt waits out its backoff rather than being re-claimed by the same drain, so a
+    // briefly unavailable endpoint gets time to recover before the next attempt.
+    for (let attempt = 1; attempt <= 3; attempt += 1) {
+      await db.update(pushQueue).set({ nextAttemptAt: due }).where(eq(pushQueue.id, failing.id));
+      assert.equal(await runPushQueueSweep({ db, log: app.log }), 1);
+      assert.equal(requests.filter((request) => request.url === "/failing").length, attempt);
+      assert.equal(await runPushQueueSweep({ db, log: app.log }), 0);
+    }
     const [failedRow] = await db.select().from(pushQueue).where(eq(pushQueue.id, failing.id)).limit(1);
     assert.equal(failedRow?.status, "error");
     assert.equal(failedRow?.retries, 3);

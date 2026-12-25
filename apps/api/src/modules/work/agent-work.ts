@@ -11,6 +11,8 @@ import { addDays, localDateInTimezone } from "../../lib/due-date.js";
 import { badRequest, forbidden, notFound } from "../../lib/errors.js";
 import { assertWorkDoneWindow, loadWorkDonePage } from "../../lib/work-done.js";
 import { absoluteCardUrl } from "../../lib/wire-card.js";
+import { loadPriorities } from "../card-priorities/priority-queries.js";
+import { scheduleAttention } from "./schedule-attention.js";
 import { visibleTeamUsers, workCards } from "./work-cards-query.js";
 
 type AgentWorkCursor = {
@@ -193,8 +195,12 @@ export async function agentWorkHistory(auth: AuthClaims, input: unknown): Promis
   };
 }
 
-export async function agentWorkCards(auth: AuthClaims, input: unknown): Promise<AgentWorkQueryResponse> {
-  const accessibleBoards = await loadAccessibleBoards(auth);
+export async function agentWorkCards(
+  auth: AuthClaims,
+  input: unknown,
+  preloadedAccessibleBoards?: AccessibleBoard[],
+): Promise<AgentWorkQueryResponse> {
+  const accessibleBoards = preloadedAccessibleBoards ?? await loadAccessibleBoards(auth);
   const query = dto.workCardsQueryBody.parse(input);
   const scopedBoards = applyWorkScope(accessibleBoards, query.scope);
   const result = await workCards(auth, accessibleBoards, query);
@@ -213,5 +219,57 @@ export async function agentWorkCards(auth: AuthClaims, input: unknown): Promise<
     cards,
     checklistItems,
     sources: await agentWorkSources(scopedBoards, sourceCards),
+  };
+}
+
+/**
+ * Single-request My Day briefing for public API / MCP clients: resolves accessible boards and the
+ * user's timezone once, then executes the four bounded work queries, schedule attention, and Up next
+ * priority queue without triggering 7–8 HTTP round trips or burst rate-limit throttling.
+ */
+export async function agentMyDay(auth: AuthClaims, input: unknown) {
+  const query = dto.agentMyDayQueryBody.parse(input ?? {});
+  const [accessibleBoards, profileRow] = await Promise.all([
+    loadAccessibleBoards(auth),
+    query.timeZone
+      ? Promise.resolve(null)
+      : db.select({ timezone: users.timezone }).from(users).where(eq(users.id, auth.sub)).limit(1).then((rows) => rows[0] ?? null),
+  ]);
+  const timeZone = query.timeZone ?? profileRow?.timezone ?? "UTC";
+  const today = localDateInTimezone(new Date(), timeZone);
+  const dueTo = addDays(today, 6);
+  const cardQuery = (filters: Record<string, unknown>) => agentWorkCards(
+    auth,
+    { lens: "my", filters: { completion: "active", ...filters }, sort: "dueAsc", limit: query.limit },
+    accessibleBoards,
+  );
+  // Sections run one after another. Each work query already fans out to several parallel queries
+  // internally, so running all six sections at once peaked at ~25-30 concurrent connection requests
+  // against a default PG_POOL_MAX of 10 and queued every other request on the process behind one
+  // briefing. One request with sequential sections still replaces 7-8 HTTP round trips.
+  const overdue = await cardQuery({ overdueOnly: true });
+  const dueThisWeek = await cardQuery({ dueFrom: today, dueTo });
+  const overdueChecklists = await cardQuery({ overdueChecklistOnly: true });
+  const stale = await cardQuery({ inactiveOnly: true });
+  const schedule = await scheduleAttention(auth, query.limit, timeZone, accessibleBoards);
+  const upNext = query.upNextLimit === 0
+    ? null
+    : await loadPriorities(auth, auth.sub, { limit: query.upNextLimit, accessibleBoards });
+  const overdueIds = new Set(overdue.cards.map((card) => card.id));
+  return {
+    timeZone,
+    today,
+    dueThisWeekThrough: dueTo,
+    overdue,
+    dueThisWeek: { ...dueThisWeek, cards: dueThisWeek.cards.filter((card) => !overdueIds.has(card.id)) },
+    overdueChecklists,
+    stale,
+    upNext,
+    schedule: {
+      conflicts: schedule.conflicts,
+      critical: schedule.critical,
+      lateToStart: schedule.lateToStart,
+      truncated: schedule.truncated,
+    },
   };
 }

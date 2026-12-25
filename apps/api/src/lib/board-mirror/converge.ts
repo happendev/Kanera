@@ -251,6 +251,8 @@ async function linkSourceCard(mirror: BoardMirror, sourceCardId: string): Promis
   await emitDuplicatedCardIntoBoard({
     actor,
     boardId: mirror.targetBoardId,
+    // The mirror actor already carries the target workspace's organisation.
+    media: actor.cid,
     card: duplicated.newCard,
     activity: duplicated.activity,
     labelIds: duplicated.labelIds,

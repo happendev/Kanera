@@ -1,8 +1,8 @@
 {
   "name": "@kanera/sdk",
-  "version": "1.12.0",
+  "version": "1.13.0",
   "description": "TypeScript client for the Kanera public API",
-  "license": "MIT",
+  "license": "Apache-2.0",
   "type": "module",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
@@ -15,7 +15,8 @@
   "sideEffects": false,
   "files": [
     "dist",
-    "README.md"
+    "README.md",
+    "NOTICE"
   ],
   "publishConfig": {
     "access": "public"

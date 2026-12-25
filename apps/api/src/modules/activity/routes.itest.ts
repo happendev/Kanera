@@ -98,18 +98,7 @@ void test("board activity shows card creation before same-timestamp card activit
 void test("checklist item adds coalesce per checklist without notifications; deletion records nothing", async () => {
   const app = await buildIntegrationServer();
 
-  const signup = await app.inject({
-    method: "POST",
-    url: "/auth/signup",
-    payload: {
-      orgName: "Acme Activity",
-      email: "owner-activity@example.com",
-      password: "Abc12345",
-      displayName: "Owner",
-    },
-  });
-  assert.equal(signup.statusCode, 200);
-  const { accessToken, user: owner } = signup.json();
+  const { accessToken, user: owner } = await signupOwner(app, { orgName: "Acme Activity", email: "owner-activity@example.com" });
 
   const wsCreated = await app.inject({
     method: "POST",
@@ -261,18 +250,7 @@ void test("checklist item adds coalesce per checklist without notifications; del
 void test("quickly deleting a newly created checklist hides the creation activity and removes notifications", async () => {
   const app = await buildIntegrationServer();
 
-  const signup = await app.inject({
-    method: "POST",
-    url: "/auth/signup",
-    payload: {
-      orgName: "Acme Checklist Mistake",
-      email: "owner-checklist-mistake@example.com",
-      password: "Abc12345",
-      displayName: "Owner",
-    },
-  });
-  assert.equal(signup.statusCode, 200);
-  const { accessToken, user: owner } = signup.json();
+  const { accessToken, user: owner } = await signupOwner(app, { orgName: "Acme Checklist Mistake", email: "owner-checklist-mistake@example.com" });
 
   const wsCreated = await app.inject({
     method: "POST",
@@ -380,18 +358,7 @@ void test("quickly deleting a newly created checklist hides the creation activit
 void test("checklist deletion only logs and notifies when the checklist contained items", async () => {
   const app = await buildIntegrationServer();
 
-  const signup = await app.inject({
-    method: "POST",
-    url: "/auth/signup",
-    payload: {
-      orgName: "Acme Checklist Delete",
-      email: "owner-checklist-delete@example.com",
-      password: "Abc12345",
-      displayName: "Owner",
-    },
-  });
-  assert.equal(signup.statusCode, 200);
-  const { accessToken, user: owner } = signup.json();
+  const { accessToken, user: owner } = await signupOwner(app, { orgName: "Acme Checklist Delete", email: "owner-checklist-delete@example.com" });
 
   const wsCreated = await app.inject({
     method: "POST",
@@ -530,18 +497,7 @@ void test("checklist deletion only logs and notifies when the checklist containe
 void test("completing the final checklist item records a checklist completion activity", async () => {
   const app = await buildIntegrationServer();
 
-  const signup = await app.inject({
-    method: "POST",
-    url: "/auth/signup",
-    payload: {
-      orgName: "Acme Checklist Complete",
-      email: "owner-checklist-complete@example.com",
-      password: "Abc12345",
-      displayName: "Owner",
-    },
-  });
-  assert.equal(signup.statusCode, 200);
-  const { accessToken, user: owner } = signup.json();
+  const { accessToken, user: owner } = await signupOwner(app, { orgName: "Acme Checklist Complete", email: "owner-checklist-complete@example.com" });
 
   const wsCreated = await app.inject({
     method: "POST",

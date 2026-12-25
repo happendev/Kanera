@@ -5,7 +5,6 @@ import type {
 import {
   ChangeDetectionStrategy,
   Component,
-  HostListener,
   computed,
   effect,
   inject,
@@ -50,6 +49,7 @@ import { appLocale } from "../../core/i18n/locale";
 import { viewerTimeZone } from "../../shared/day-key.util";
 import { clipboardAttachmentFiles, dragTargetElement, fileDragActiveSignal, hasDraggedFiles, isEditablePasteTarget, isEditorDropTarget } from "../../shared/attachments/file-transfer";
 import { openAttachmentPreview, toLightboxAttachments } from "../../shared/attachments/attachment-lightbox";
+import { GlyphColorPipe } from "../../shared/glyph-color";
 
 const LOCK_HEARTBEAT_MS = 30_000; // 30 seconds
 const OFFLINE_DRAFT_MESSAGE = $localize`:Error banner when a note edit is interrupted by going offline:You're offline - your draft was preserved. Reconnect before editing notes.`;
@@ -68,10 +68,15 @@ const SIZE_FORMAT_OPTIONS: Intl.NumberFormatOptions = { minimumFractionDigits: 1
 @Component({
   selector: "k-note-editor",
   standalone: true,
-  imports: [EmptyStateComponent, DescriptionEditorComponent, DescriptionViewerComponent, DraftBannerComponent, IconPickerComponent, ColorPickerComponent, TooltipDirective, AttachmentUploadListComponent, AvatarComponent],
+  imports: [GlyphColorPipe, EmptyStateComponent, DescriptionEditorComponent, DescriptionViewerComponent, DraftBannerComponent, IconPickerComponent, ColorPickerComponent, TooltipDirective, AttachmentUploadListComponent, AvatarComponent],
   // Component-scoped so each open note has its own upload queue.
   providers: [AttachmentUploadQueue],
   changeDetection: ChangeDetectionStrategy.OnPush,
+  host: {
+    "(document:visibilitychange)": "onVisibilityChange()",
+    "(document:dragover)": "onDocumentAttachmentDragOver($event)",
+    "(document:drop)": "onDocumentAttachmentDrop($event)",
+  },
   template: `
     @if (note(); as n) {
       <div #shell class="ne-shell" [class.is-attachment-drag-active]="attachmentDragActive()" (paste)="onNotePaste($event)">
@@ -171,7 +176,7 @@ const SIZE_FORMAT_OPTIONS: Intl.NumberFormatOptions = { minimumFractionDigits: 1
                   @for (link of backlinks(); track link.kind + ':' + link.id) {
                     <a class="ne-backlink" [href]="backlinkHref(link)" (click)="openBacklink($event, link)">
                       <i aria-hidden="true" [class]="'ti ti-' + backlinkIcon(link)"
-                        [style.color]="backlinkColor(link) ? 'var(--color-' + backlinkColor(link) + ')' : null"></i>
+                        [style.color]="backlinkColor(link) | glyphColor"></i>
                       <span class="ne-backlink-title">{{ link.title || untitledLabel }}</span>
                       <span class="ne-backlink-hint">{{ backlinkHint(link) }}</span>
                     </a>
@@ -255,7 +260,7 @@ const SIZE_FORMAT_OPTIONS: Intl.NumberFormatOptions = { minimumFractionDigits: 1
                       @if (isImageMime(a.mimeType)) {
                         <button type="button" class="ne-attach-thumb is-image" (click)="openAttachmentImage(a.id, $event)" [kTooltip]="a.fileName">
                           @if (visibleMediaUrl(a.url); as thumb) {
-                          <img [src]="thumb" [alt]="a.fileName" />
+                          <img [src]="thumb" [alt]="a.fileName" loading="lazy" decoding="async" />
                           } @else {
                           <i aria-hidden="true" class="ti ti-photo"></i>
                           }
@@ -539,7 +544,6 @@ export class NoteEditorComponent implements OnDestroy {
     this.currentLockedId = null;
   }
 
-  @HostListener("document:visibilitychange")
   onVisibilityChange() {
     if (document.visibilityState === "hidden") {
       this.releaseCurrentLock();
@@ -1079,13 +1083,11 @@ export class NoteEditorComponent implements OnDestroy {
     await this.uploadAttachmentFiles(files);
   }
 
-  @HostListener("document:dragover", ["$event"])
   onDocumentAttachmentDragOver(event: DragEvent) {
     if (!this.canChangeAttachments()) return;
     this.onAttachmentDragOver(event);
   }
 
-  @HostListener("document:drop", ["$event"])
   async onDocumentAttachmentDrop(event: DragEvent) {
     if (!this.canChangeAttachments()) return;
     await this.onAttachmentDrop(event);

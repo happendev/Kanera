@@ -131,6 +131,21 @@ function observeAdapterErrors(client: RedisClient): void {
   };
 }
 
+/**
+ * A dedicated subscriber for one process-to-process channel. Pub/sub needs its own connection (a
+ * subscribed client cannot run commands), and like the adapter's it must not carry the request-path
+ * command timeout.
+ */
+export async function subscribeToChannel(channel: string, onMessage: (message: string) => void): Promise<() => Promise<void>> {
+  const subscriber = getRedis().duplicate({ commandTimeout: undefined });
+  subscriber.on("error", (err) => logRedisError(`${channel} sub`, err));
+  subscriber.on("message", (received: string, message: string) => {
+    if (received === channel) onMessage(message);
+  });
+  await subscriber.subscribe(channel);
+  return () => closeClient(subscriber);
+}
+
 export async function createAdapterPair(): Promise<{ pubClient: RedisClient; subClient: RedisClient; close: () => Promise<void> }> {
   // The adapter's subscriber is a long-lived pub/sub connection, so the request-path command timeout
   // does not apply here; clear it on the duplicates to avoid interfering with subscription delivery.

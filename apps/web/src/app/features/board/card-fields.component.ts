@@ -109,7 +109,7 @@ export class CardFieldsComponent {
     const value = this.valueFor(field.id);
     if (field.type === "date") return formatDate(value, "short") || value;
     if (field.type === "number" && value !== "" && Number.isFinite(Number(value))) {
-      return new Intl.NumberFormat(appLocale(), { maximumFractionDigits: 20 }).format(Number(value));
+      return cachedNumberFormat(appLocale()).format(Number(value));
     }
     return value;
   }
@@ -123,4 +123,15 @@ export class CardFieldsComponent {
       : this.badgeValueFor(field);
     return value ? `${field.name} · ${value}` : field.name;
   }
+}
+
+const cardNumberFormatCache = new Map<string, Intl.NumberFormat>();
+
+function cachedNumberFormat(locale: string): Intl.NumberFormat {
+  let formatter = cardNumberFormatCache.get(locale);
+  if (!formatter) {
+    formatter = new Intl.NumberFormat(locale, { maximumFractionDigits: 20 });
+    cardNumberFormatCache.set(locale, formatter);
+  }
+  return formatter;
 }

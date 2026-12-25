@@ -1,0 +1,114 @@
+<div class="uns">
+  <!-- Decorative drawing; the captions below tell the same story as text. Glyphs are Tabler
+       outline paths (layout-kanban, list-numbers, grip-vertical, pointer, circle-check), drawn
+       inline so they can move with the SVG. -->
+  <svg class="uns-svg" viewBox="0 0 320 272" aria-hidden="true" focusable="false">
+    <g class="uns-scene">
+      <!-- Three boards, each holding one card assigned to you (ringed, with your dot). -->
+      @for (board of boards; track board.key) {
+      <g [attr.transform]="'translate(' + board.x + ' 8)'">
+        <g class="uns-board" [class]="'uns-board-' + board.key" [style.--board-color]="board.color">
+          <rect class="uns-board-bg" x="0" y="0" width="96" height="72" rx="8" />
+          <rect class="uns-board-tile" x="8" y="7" width="14" height="14" rx="4" />
+          <g class="uns-glyph uns-board-glyph" transform="translate(10 9) scale(.42)">
+            <path d="M4 4l6 0" /><path d="M14 4l6 0" />
+            <path d="M4 10a2 2 0 0 1 2 -2h2a2 2 0 0 1 2 2v8a2 2 0 0 1 -2 2h-2a2 2 0 0 1 -2 -2l0 -8" />
+            <path d="M14 10a2 2 0 0 1 2 -2h2a2 2 0 0 1 2 2v2a2 2 0 0 1 -2 2h-2a2 2 0 0 1 -2 -2l0 -2" />
+          </g>
+          <rect class="uns-board-title" x="28" y="11.5" width="44" height="5" rx="2.5" />
+
+          @for (count of board.cards; track $index; let col = $index) {
+          <rect class="uns-col-bg" [attr.x]="columnX[col]" y="28" width="38" height="36" rx="4" />
+          @for (slot of cardSlots; track slot) {
+          @if (slot < count) {
+          <rect class="uns-card" [attr.x]="columnX[col] + 3" [attr.y]="cardY(slot)" width="32" height="12" rx="3" />
+          @if (isMine(board, col, slot)) {
+          <g class="uns-mine" [class]="'uns-mine-' + board.key">
+            <rect class="uns-mine-ring" [attr.x]="columnX[col] + 3" [attr.y]="cardY(slot)" width="32" height="12" rx="3" />
+            <circle class="uns-mine-dot" [attr.cx]="columnX[col] + 29" [attr.cy]="cardY(slot) + 6" r="2.5" />
+          </g>
+          }
+          }
+          }
+          }
+        </g>
+      </g>
+      }
+
+      <!-- The Up next panel. Ranks belong to the slots, not the cards, so a card that moves takes
+           the number of the slot it lands in. -->
+      <g class="uns-panel">
+        <rect class="uns-panel-bg" x="24" y="94" width="272" height="170" rx="12" />
+        <g class="uns-glyph uns-panel-glyph" transform="translate(36 104) scale(.667)">
+          <path d="M11 6h9" /><path d="M11 12h9" /><path d="M12 18h8" />
+          <path d="M4 16a2 2 0 1 1 4 0c0 .591 -.5 1 -1 1.5l-3 2.5h4" /><path d="M6 10v-6l-2 2" />
+        </g>
+        <text class="uns-panel-title" x="58" y="117" i18n="Name of the personal priority queue drawer">Up next</text>
+      </g>
+
+      @for (y of rankY; track $index; let i = $index) {
+      <text class="uns-rank" [class]="'uns-rank-' + i" x="40" [attr.y]="y + 21.5" text-anchor="middle">{{ i + 1 }}</text>
+      }
+
+      <!-- Queue rows, drawn in their final slot. Three nested groups keep the motions apart:
+           the slot offset (reordering), the lift while dragged, and the fly-in from the board.
+           C is last so it paints over A and B while it is dragged past them. -->
+      @for (row of rows; track row.key) {
+      <g [attr.transform]="'translate(56 ' + row.y + ')'">
+        <g class="uns-slot" [class]="'uns-slot-' + row.key">
+          <g class="uns-lift" [class.is-dragged]="row.key === 'c'">
+            <g class="uns-fly" [class]="'uns-fly-' + row.key" [style.--board-color]="row.color">
+              @if (row.key === "c") {
+              <rect class="uns-drag-shadow" x="0" y="0" width="228" height="34" rx="7" />
+              }
+              <rect class="uns-row-bg" x="0" y="0" width="228" height="34" rx="7" />
+              <g class="uns-row-content" [class]="'uns-content-' + row.key">
+                <g class="uns-glyph uns-grip" transform="translate(4 11) scale(.5)">
+                  <path d="M8 5a1 1 0 1 0 2 0a1 1 0 1 0 -2 0" /><path d="M8 12a1 1 0 1 0 2 0a1 1 0 1 0 -2 0" />
+                  <path d="M8 19a1 1 0 1 0 2 0a1 1 0 1 0 -2 0" /><path d="M14 5a1 1 0 1 0 2 0a1 1 0 1 0 -2 0" />
+                  <path d="M14 12a1 1 0 1 0 2 0a1 1 0 1 0 -2 0" /><path d="M14 19a1 1 0 1 0 2 0a1 1 0 1 0 -2 0" />
+                </g>
+                <rect class="uns-board-tile" x="20" y="9" width="16" height="16" rx="4.5" />
+                <g class="uns-glyph uns-board-glyph" transform="translate(22 11) scale(.5)">
+                  <path d="M4 4l6 0" /><path d="M14 4l6 0" />
+                  <path d="M4 10a2 2 0 0 1 2 -2h2a2 2 0 0 1 2 2v8a2 2 0 0 1 -2 2h-2a2 2 0 0 1 -2 -2l0 -8" />
+                  <path d="M14 10a2 2 0 0 1 2 -2h2a2 2 0 0 1 2 2v2a2 2 0 0 1 -2 2h-2a2 2 0 0 1 -2 -2l0 -2" />
+                </g>
+                <rect class="uns-row-title" x="44" y="10" [attr.width]="row.titleWidth" height="6" rx="3" />
+                <rect class="uns-row-trail" x="44" y="20" width="64" height="4" rx="2" />
+                <circle class="uns-row-dot" [class.is-done]="row.key === 'c'" cx="212" cy="17" r="4.5" />
+
+                @if (row.key === "c") {
+                <!-- Being worked on: a ring and a progress line, then the completion check. -->
+                <rect class="uns-focus" x="-2" y="-2" width="232" height="38" rx="9" />
+                <path class="uns-progress" d="M8 31 H220" pathLength="1" />
+                <!-- CSS transforms replace a transform attribute, so the animated glyphs sit inside a
+                     group that places them. -->
+                <g transform="translate(204 9) scale(.667)">
+                  <g class="uns-glyph uns-check">
+                    <path d="M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0" /><path d="M9 12l2 2l4 -4" />
+                  </g>
+                </g>
+                <g transform="translate(8 15) scale(.75)">
+                  <g class="uns-glyph uns-pointer">
+                    <path d="M7.904 17.563a1.2 1.2 0 0 0 2.228 .308l2.09 -3.093l4.907 4.907a1.067 1.067 0 0 0 1.509 0l1.047 -1.047a1.067 1.067 0 0 0 0 -1.509l-4.907 -4.907l3.113 -2.09a1.2 1.2 0 0 0 -.309 -2.228l-13.582 -3.904l3.904 13.563" />
+                  </g>
+                </g>
+                }
+              </g>
+            </g>
+          </g>
+        </g>
+      </g>
+      }
+    </g>
+  </svg>
+
+  <!-- All captions share one grid cell, so the block keeps the tallest caption's height and the
+       drawer never shifts as they take turns. -->
+  <ol class="uns-captions">
+    @for (caption of captions; track $index) {
+    <li class="uns-caption" [class]="'uns-caption-' + $index">{{ caption }}</li>
+    }
+  </ol>
+</div>

@@ -22,7 +22,7 @@ interface ResolvedCardKey {
         <h1 i18n>Card not found</h1>
         <p i18n>The card may not exist, or you may not have access to it.</p>
       } @else {
-        <i aria-hidden="true" class="ti ti-loader-2 spin"></i>
+        <i aria-hidden="true" class="ti ti-loader-2"></i>
         <span i18n>Opening card…</span>
       }
     </main>
@@ -32,8 +32,6 @@ interface ResolvedCardKey {
     .key-resolver i { font-size: 28px; }
     .key-resolver h1 { margin: 4px 0 0; color: var(--text); font-size: 20px; }
     .key-resolver p { margin: 0; font-size: var(--text-base); }
-    .spin { animation: spin .8s linear infinite; }
-    @keyframes spin { to { transform: rotate(360deg); } }
   `],
 })
 export class CardKeyRedirectPage implements OnInit {

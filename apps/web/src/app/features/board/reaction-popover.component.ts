@@ -31,7 +31,7 @@ import { AvatarComponent } from "../../shared/avatar.component";
         color: var(--text);
         border: 1px solid var(--overlay-border);
         border-radius: var(--radius-md, 8px);
-        box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28);
+        box-shadow: var(--shadow-pop);
         padding: 6px;
         min-width: 140px;
         max-width: 220px;

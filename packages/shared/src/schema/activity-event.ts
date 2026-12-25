@@ -267,9 +267,21 @@ export const activityEvents = pgTable(
   },
   (t) => [
     check("activity_events_actor_kind_ck", valueIn(t.actorKind, ACTIVITY_ACTOR_KINDS)),
+    index("activity_events_created_at_idx").on(t.createdAt),
     index("activity_events_board_id_created_at_idx").on(t.boardId, t.createdAt),
     index("activity_events_workspace_id_created_at_idx").on(t.workspaceId, t.createdAt),
     index("activity_events_client_id_created_at_idx").on(t.clientId, t.createdAt),
+    // Foreign keys with ON DELETE SET NULL otherwise full-scan activity_event when an API key,
+    // OAuth grant or support session is removed.
+    index("activity_events_agent_grant_id_idx")
+      .on(t.agentGrantId)
+      .where(sql`${t.agentGrantId} is not null`),
+    index("activity_events_api_key_id_idx")
+      .on(t.apiKeyId)
+      .where(sql`${t.apiKeyId} is not null`),
+    index("activity_events_support_session_id_idx")
+      .on(t.supportSessionId)
+      .where(sql`${t.supportSessionId} is not null`),
     // Comment mirror provenance and direct card activity filters know the entity, not its board.
     // Keeping entity identity first avoids scanning every tenant's audit history on a comment read.
     index("activity_events_entity_created_at_idx").on(t.entityType, t.entityId, t.createdAt),

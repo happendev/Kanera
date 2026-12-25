@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { index, numeric, pgTable, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { date, index, numeric, pgTable, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import { cards } from "./card.js";
 import { users } from "./user.js";
 
@@ -35,6 +35,10 @@ export const cardPriorities = pgTable(
       .notNull()
       .references(() => cards.id, { onDelete: "cascade" }),
     position: numeric("position", { precision: 20, scale: 10 }).notNull(),
+    // The due date this entry was last moved up for by auto-queue. Promotion happens once per due
+    // date, so a person who drags a due card back down keeps their order for the rest of the day;
+    // a new due date makes the card eligible again.
+    autoPromotedDueDate: date("auto_promoted_due_date", { mode: "string" }),
     createdById: uuid("created_by_id")
       .notNull()
       .references(() => users.id, { onDelete: "restrict" }),

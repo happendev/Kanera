@@ -25,21 +25,7 @@
         }
       </nav>
 
-      @let activeTab = selectedTab();
-      @switch (activeTab) {
-        @case ('account-security') { <k-account-settings-account-security /> }
-        @case ('preferences') { <k-account-settings-preferences /> }
-        @case ('profile') { <k-account-settings-profile /> }
-        @case ('notifications') { <k-account-settings-notifications /> }
-        @case ('api-keys') { <k-account-settings-api-keys /> }
-        @case ('users') { <k-account-settings-users /> }
-        @case ('org') { <k-account-settings-org /> }
-        @case ('security') { <k-account-settings-security /> }
-        @case ('integrations') { <k-account-settings-integrations /> }
-        @case ('storage') { <k-account-settings-storage /> }
-        @case ('account-plan') { <k-account-settings-plan /> }
-        @default never;
-      }
+      <router-outlet />
     </section>
 
     <div class="settings-build-meta" aria-label="Build information" i18n-aria-label>

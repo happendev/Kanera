@@ -2,15 +2,20 @@ import { automationTriggerBlockedBy } from "@kanera/shared/workspace-features";
 import { CdkDrag, CdkDragHandle, CdkDropList } from "@angular/cdk/drag-drop";
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from "@angular/core";
 import type { WireAutomation } from "@kanera/shared/events";
+import { AnchoredPanelDirective } from "../../../shared/anchored-panel.directive";
+import type { AnchoredPanelPlacement } from "../../../shared/anchored-panel";
 import { DocsLinkComponent } from "../../../shared/docs-link.component";
+import { MenuDirective } from "../../../shared/menu.directive";
 import type { PickerGroup } from "../../../shared/picker-list.component";
 import { TooltipDirective } from "../../../shared/tooltip.directive";
 import { BoardMenuCoordinator } from "../../board/board-menu-coordinator.service";
 import { CardLabelsComponent } from "../../board/card-labels.component";
 import { UserMultiSelectDropdownComponent } from "../user-multi-select-dropdown.component";
-import { WorkspaceSettingsPage } from "../workspace-settings.page";
+import { WorkspaceSettingsContext } from "../workspace-settings.context";
+import { AutomationsSettingsService } from "./automations-settings.service";
 import { AutomationActionFieldsComponent } from "./automation-action-fields.component";
 import { AutomationExamplesPopover } from "./automation-examples.popover";
+import { AutomationSceneComponent } from "./automation-scene.component";
 import { AutomationSelectDropdownComponent } from "./automation-select-dropdown.component";
 
 const automationEventPickerGroups = [
@@ -101,18 +106,19 @@ const automationActionPickerGroups = [
 @Component({
   selector: "k-workspace-settings-automations",
   standalone: true,
-  imports: [AutomationActionFieldsComponent, AutomationExamplesPopover, AutomationSelectDropdownComponent, CardLabelsComponent, CdkDrag, CdkDragHandle, CdkDropList, DocsLinkComponent, TooltipDirective, UserMultiSelectDropdownComponent],
+  imports: [AnchoredPanelDirective, AutomationActionFieldsComponent, AutomationExamplesPopover, AutomationSceneComponent, AutomationSelectDropdownComponent, CardLabelsComponent, CdkDrag, CdkDragHandle, CdkDropList, DocsLinkComponent, MenuDirective, TooltipDirective, UserMultiSelectDropdownComponent],
   // k-card-labels reads the shared compressed-labels preference from BoardMenuCoordinator, which is
   // deliberately not root-provided (it owns document listeners torn down in ngOnDestroy). Providing
   // it here — as home.page.ts does for the same reason — scopes it to this tab, and the parent's
   // @switch destroys this component on tab change, so the listeners go with it.
-  providers: [BoardMenuCoordinator],
+  providers: [BoardMenuCoordinator, AutomationsSettingsService],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: "./automations.page.html",
   styleUrl: "./automations.page.scss",
 })
 export class WorkspaceSettingsAutomationsPage {
-  protected readonly settings = inject(WorkspaceSettingsPage);
+  private readonly ctx = inject(WorkspaceSettingsContext);
+  readonly settings = inject(AutomationsSettingsService);
   protected readonly eventPickerGroups = computed(() => automationEventPickerGroups.map((group) => ({
     ...group,
     // Triggers for a planning feature this workspace has switched off could never fire.
@@ -141,7 +147,10 @@ export class WorkspaceSettingsAutomationsPage {
   protected readonly browseExamplesHint = $localize`:Tooltip on the Examples button:Browse example automations`;
   protected readonly collapseLabel = $localize`Collapse automation`;
   protected readonly expandLabel = $localize`Expand automation`;
-  protected readonly duplicateLabel = $localize`Duplicate automation`;
+
+  /** The automation whose overflow (duplicate / delete) menu is open, if any. One at a time. */
+  protected readonly menuFor = signal<string | null>(null);
+  protected readonly menuPlacement: AnchoredPanelPlacement = { side: "bottom", align: "end", gap: 4, margin: 6 };
 
   protected powerHint(automation: WireAutomation): string {
     if (automation.enabled) return $localize`Turn this automation off`;
@@ -159,7 +168,26 @@ export class WorkspaceSettingsAutomationsPage {
   }
 
   constructor() {
-    this.settings.selectedTab.set("automations");
+    this.ctx.selectedTab.set("automations");
+  }
+
+  protected toggleMenu(automationId: string): void {
+    this.menuFor.update((current) => (current === automationId ? null : automationId));
+  }
+
+  /** Same guard as closeExamples: a dismissal that lands after another row's menu opened must not close it. */
+  protected closeMenu(automationId: string): void {
+    this.menuFor.update((current) => (current === automationId ? null : current));
+  }
+
+  /**
+   * The menu item is aria-disabled rather than disabled so its plan-limit tooltip still shows, which
+   * means the click arrives here and has to be refused here.
+   */
+  protected duplicate(automationId: string): void {
+    if (!this.settings.canDuplicateAutomation()) return;
+    this.closeMenu(automationId);
+    void this.settings.duplicateAutomation(automationId);
   }
 
   protected toggleExamples(anchor: "toolbar" | "empty"): void {

@@ -30,3 +30,12 @@ void test("dotted and bracketed names expand into a nested payload", () => {
 void test("global flags never leak into tool arguments", () => {
   assert.deepEqual(expandFlagPaths({ json: true, quiet: true, "api-key": "k", url: "u", profile: "p" }), {});
 });
+
+void test("a boolean global flag before the command does not swallow the command", () => {
+  // `kanera --json whoami` used to read "whoami" as the value of --json and print the usage text.
+  assert.deepEqual(parseArgs(["--json", "whoami"]), { positionals: ["whoami"], flags: { json: true } });
+  assert.deepEqual(parseArgs(["--quiet", "card", "MKT-42"]).positionals, ["card", "MKT-42"]);
+  assert.deepEqual(parseArgs(["--help", "card"]).positionals, ["card"]);
+  // Value flags still take their value.
+  assert.equal(parseArgs(["--profile", "agent", "whoami"]).flags.profile, "agent");
+});

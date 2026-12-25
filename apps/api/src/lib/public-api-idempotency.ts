@@ -4,6 +4,9 @@ import { badRequest, conflict } from "./errors.js";
 import { getRedis, type RedisClient } from "../redis.js";
 
 const IDEMPOTENCY_TTL_SECONDS = 24 * 60 * 60;
+// A pending claim only has to outlive one request. If the process dies mid-request the claim must
+// lapse quickly, or every retry of that key would be refused as "in progress" for a whole day.
+const PENDING_TTL_SECONDS = 120;
 const MUTATION_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 const IDEMPOTENCY_KEY_PATTERN = /^[\x21-\x7e]{1,255}$/;
 
@@ -88,7 +91,7 @@ export function registerPublicApiIdempotency(app: FastifyInstance, options: { re
     const redisKey = storageKey(req, header);
     const owner = randomUUID();
     const pending: PendingRecord = { state: "pending", fingerprint, owner };
-    const claimed = await redis.set(redisKey, JSON.stringify(pending), "EX", IDEMPOTENCY_TTL_SECONDS, "NX");
+    const claimed = await redis.set(redisKey, JSON.stringify(pending), "EX", PENDING_TTL_SECONDS, "NX");
     if (claimed === "OK") {
       ownedRequests.set(req, { redisKey, fingerprint, owner });
       return;
@@ -97,7 +100,7 @@ export function registerPublicApiIdempotency(app: FastifyInstance, options: { re
     const existing = parseRecord(await redis.get(redisKey));
     if (!existing) {
       // An expired or malformed entry is safe to retry as a fresh request.
-      const reclaimed = await redis.set(redisKey, JSON.stringify(pending), "EX", IDEMPOTENCY_TTL_SECONDS, "NX");
+      const reclaimed = await redis.set(redisKey, JSON.stringify(pending), "EX", PENDING_TTL_SECONDS, "NX");
       if (reclaimed === "OK") {
         ownedRequests.set(req, { redisKey, fingerprint, owner });
         return;
@@ -113,15 +116,31 @@ export function registerPublicApiIdempotency(app: FastifyInstance, options: { re
     return replay(reply, existing);
   });
 
+const RELEASE_IF_OWNER_LUA = `
+local current = redis.call('GET', KEYS[1])
+if not current then return 0 end
+local ok, decoded = pcall(cjson.decode, current)
+if not ok or decoded.state ~= 'pending' or decoded.owner ~= ARGV[1] then return 0 end
+return redis.call('DEL', KEYS[1])
+`;
+
+const COMPLETE_IF_OWNER_LUA = `
+local current = redis.call('GET', KEYS[1])
+if not current then return 0 end
+local ok, decoded = pcall(cjson.decode, current)
+if not ok or decoded.state ~= 'pending' or decoded.owner ~= ARGV[1] then return 0 end
+redis.call('SET', KEYS[1], ARGV[2], 'EX', tonumber(ARGV[3]))
+return 1
+`;
+
   app.addHook("onSend", async (req, reply, payload) => {
     const owned = ownedRequests.get(req);
     if (!owned) return payload;
 
-    const current = parseRecord(await redis.get(owned.redisKey));
-    if (current?.state !== "pending" || current.owner !== owned.owner) return payload;
-    if (reply.statusCode >= 500) {
-      // Server failures are safe to retry; do not pin a transient failure to the key for 24 hours.
-      await redis.del(owned.redisKey);
+    if (reply.statusCode >= 500 || reply.statusCode === 429) {
+      // Server failures and rate limits (including organisation buckets charged inside handlers)
+      // are transient and the write did not happen; release atomically if we still own the lock.
+      await redis.eval(RELEASE_IF_OWNER_LUA, 1, owned.redisKey, owned.owner);
       return payload;
     }
 
@@ -135,7 +154,14 @@ export function registerPublicApiIdempotency(app: FastifyInstance, options: { re
       ...(location ? { location } : {}),
       body: typeof payload === "string" ? payload : payload?.toString() ?? "",
     };
-    await redis.set(owned.redisKey, JSON.stringify(complete), "EX", IDEMPOTENCY_TTL_SECONDS);
+    await redis.eval(
+      COMPLETE_IF_OWNER_LUA,
+      1,
+      owned.redisKey,
+      owned.owner,
+      JSON.stringify(complete),
+      String(IDEMPOTENCY_TTL_SECONDS),
+    );
     return payload;
   });
 }

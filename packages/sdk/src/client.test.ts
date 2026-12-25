@@ -104,3 +104,39 @@ void test("retryAfterMs accepts both delta-seconds and HTTP-date", () => {
   );
   assert.equal(new KaneraApiError(429, "RATE_LIMITED", "", {}).retryAfterMs(now), null);
 });
+
+void test("a body that fails mid-stream is a retryable connection error, not a raw stream error", async () => {
+  // Headers can arrive before the body does; a connection dropped or stalled while the body streams
+  // is the same transport failure as one before the headers, and a read deserves its retry.
+  const broken = () => new Response(new ReadableStream({ start(controller) { controller.error(new TypeError("terminated")); } }));
+  const { calls, fetchImpl } = stub([broken, () => json({ ok: true })]);
+  assert.deepEqual(await client(fetchImpl, { maxRetries: 1 }).get("/api/v1/session"), { ok: true });
+  assert.equal(calls.length, 2);
+
+  const once = stub([broken]);
+  await assert.rejects(client(once.fetchImpl, { maxRetries: 0 }).get("/api/v1/session"), KaneraConnectionError);
+});
+
+void test("an upload is never retried, even with an idempotency key", async () => {
+  // The API skips idempotency for multipart bodies, so the key cannot make a repeat safe: a second
+  // attempt after a lost response would attach the file twice.
+  const file = { bytes: new Uint8Array([1, 2, 3]), fileName: "a.bin" };
+  const key = "11111111-1111-4111-8111-111111111111";
+  const failed = stub([json({ code: "INTERNAL", message: "boom" }, 500)]);
+  await assert.rejects(client(failed.fetchImpl).upload("/api/v1/cards/x/attachments", file, { idempotencyKey: key }), KaneraApiError);
+  assert.equal(failed.calls.length, 1);
+
+  let attempts = 0;
+  const dropped = (() => { attempts += 1; return Promise.reject(new TypeError("socket hang up")); }) as unknown as typeof fetch;
+  await assert.rejects(client(dropped).upload("/api/v1/cards/x/attachments", file, { idempotencyKey: key }), KaneraConnectionError);
+  assert.equal(attempts, 1);
+});
+
+void test("an HTTP/2 failure without a reason phrase or problem document still has a message", async () => {
+  // HTTP/2 responses carry statusText "" rather than leaving it undefined.
+  const { fetchImpl } = stub([new Response("", { status: 502, statusText: "" })]);
+  const error = await client(fetchImpl, { maxRetries: 0 }).get("/api/v1/session").catch((e: unknown) => e);
+  assert.ok(error instanceof KaneraApiError);
+  assert.equal(error.code, "HTTP_502");
+  assert.equal(error.message, "the Kanera request failed");
+});

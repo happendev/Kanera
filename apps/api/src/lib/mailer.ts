@@ -86,6 +86,7 @@ import { serverMessages } from "./i18n/messages/index.js";
 import { recipientLocale } from "./i18n/request-locale.js";
 import { notificationUnsubscribeToken } from "./notification-unsubscribe.js";
 import { sendEmail, SmtpReplyError, type SendEmailOptions } from "./smtp.js";
+import { errorMessage } from "./error-message.js";
 
 /**
  * Every send takes the recipient's language (`locale`, directly or in `params`), resolved by the
@@ -602,10 +603,6 @@ export function permanentEmailFailure(err: unknown): "suppressed" | "rejected" |
   if (err instanceof UndeliverableRecipientError) return "suppressed";
   if (err instanceof SmtpReplyError && err.stage === "RCPT" && err.code >= 500 && err.code < 600) return "rejected";
   return null;
-}
-
-export function errorMessage(err: unknown): string {
-  return Error.isError(err) ? err.message : String(err);
 }
 
 export function shouldSendDailyDigest(memberRole: BoardRole, params: DailyDigestEmailParams): boolean {

@@ -750,6 +750,41 @@
       "when": 1796933910317,
       "tag": "0106_wealthy_bloodaxe",
       "breakpoints": true
+    },
+    {
+      "idx": 107,
+      "version": "7",
+      "when": 1797175967596,
+      "tag": "0107_silly_the_order",
+      "breakpoints": true
+    },
+    {
+      "idx": 108,
+      "version": "7",
+      "when": 1797201285352,
+      "tag": "0108_parched_photon",
+      "breakpoints": true
+    },
+    {
+      "idx": 109,
+      "version": "7",
+      "when": 1797249163820,
+      "tag": "0109_mysterious_silver_centurion",
+      "breakpoints": true
+    },
+    {
+      "idx": 110,
+      "version": "7",
+      "when": 1797345409061,
+      "tag": "0110_overjoyed_toad_men",
+      "breakpoints": true
+    },
+    {
+      "idx": 111,
+      "version": "7",
+      "when": 1798137041593,
+      "tag": "0111_true_spiral",
+      "breakpoints": true
     }
   ]
 }

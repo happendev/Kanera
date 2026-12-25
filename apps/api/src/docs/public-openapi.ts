@@ -521,6 +521,10 @@ export const publicOpenApiDocument: Record<string, unknown> = {
             type: "boolean",
             description: "This workspace's own switch for time in progress. Effective only while the organisation also has it on; each board can opt out beneath it. While off, clocks are paused (recorded time is kept) and correcting time in progress returns 403 `IN_PROGRESS_DISABLED`.",
           },
+          autoQueueEnabled: {
+            type: "boolean",
+            description: "Auto-queue. While on, giving one of this workspace's cards a due date (or assigning someone to a dated card) adds it to each assignee's Up next queue in due-date order, and a queued card moves up on the day it is due. It never moves above cards that are in progress or already due. On by default.",
+          },
           role: { type: "string", enum: ["admin", "member"] },
           createdAt: dateTime,
           updatedAt: dateTime,
@@ -558,7 +562,7 @@ export const publicOpenApiDocument: Record<string, unknown> = {
       },
       AgentRun: {
         type: "object",
-        required: ["id", "workspaceId", "boardId", "cardId", "userId", "agentGrantId", "agentName", "status", "title", "summary", "externalUrl", "startedAt", "heartbeatAt", "endedAt", "createdAt", "updatedAt"],
+        required: ["id", "workspaceId", "boardId", "cardId", "userId", "agentGrantId", "agentName", "status", "title", "summary", "now", "steps", "externalUrl", "startedAt", "heartbeatAt", "endedAt", "createdAt", "updatedAt"],
         properties: {
           id: uuid,
           workspaceId: uuid,
@@ -569,13 +573,57 @@ export const publicOpenApiDocument: Record<string, unknown> = {
           agentName: { type: "string" },
           status: { type: "string", enum: ["running", "blocked", "succeeded", "failed", "cancelled", "stalled"], description: "running/blocked are live; succeeded/failed/cancelled are terminal and immutable; stalled is set by Kanera when a live run stops heartbeating and may still be finished." },
           title: { type: "string" },
-          summary: nullable({ type: "string" }),
+          summary: nullable({ type: "string", description: "Latest milestone note, or the outcome once the run has ended." }),
+          now: nullable({ type: "string", description: "What the agent is doing right now. Overwritten in place, never kept as history, and cleared by a newer summary, a status change or the end of the run." }),
+          steps: arrayOf(ref("AgentRunStep")),
           externalUrl: nullable({ type: "string", format: "uri" }),
           startedAt: dateTime,
           heartbeatAt: dateTime,
           endedAt: nullable(dateTime),
           createdAt: dateTime,
           updatedAt: dateTime,
+        },
+      },
+      AgentRunStep: {
+        type: "object",
+        required: ["id", "title", "status", "agent", "detail", "attempts"],
+        properties: {
+          id: uuid,
+          title: { type: "string" },
+          status: { type: "string", enum: ["pending", "running", "done", "failed", "skipped"] },
+          agent: nullable({ type: "string", description: "The subagent doing this step. The step belongs to the nearest earlier step without an agent." }),
+          detail: nullable({ type: "string" }),
+          attempts: arrayOf({
+            type: "object",
+            required: ["startedAt", "endedAt", "status"],
+            properties: {
+              startedAt: dateTime,
+              endedAt: nullable(dateTime),
+              status: { type: "string", enum: ["running", "done", "failed", "skipped"] },
+            },
+          }),
+        },
+        description: "Kanera stamps ids and attempt times. Restarting a failed step adds an attempt.",
+      },
+      AgentRunStepInput: {
+        type: "object",
+        required: ["title", "status"],
+        properties: {
+          title: { type: "string", minLength: 1, maxLength: 120, description: "Keep the title unchanged between updates; it identifies the step." },
+          status: { type: "string", enum: ["pending", "running", "done", "failed", "skipped"] },
+          agent: nullable({ type: "string", minLength: 1, maxLength: 80, description: "Name of the subagent doing this step, listed after the step it helps with." }),
+          detail: nullable({ type: "string", maxLength: 200, description: "Short state, such as \"13 of 15 checks passed\"." }),
+        },
+      },
+      AgentRunUpdatesResponse: {
+        type: "object",
+        required: ["updates"],
+        properties: {
+          updates: arrayOf({
+            type: "object",
+            required: ["id", "summary", "status", "stepId", "createdAt"],
+            properties: { id: uuid, summary: { type: "string" }, status: { type: "string", enum: ["running", "blocked", "succeeded", "failed", "cancelled", "stalled"] }, stepId: nullable(uuid), createdAt: dateTime },
+          }),
         },
       },
       AgentRunsResponse: {
@@ -589,6 +637,8 @@ export const publicOpenApiDocument: Record<string, unknown> = {
         properties: {
           title: { type: "string", minLength: 1, maxLength: 200 },
           summary: { type: "string", maxLength: 4000 },
+          now: nullable({ type: "string", maxLength: 300 }),
+          steps: { type: "array", maxItems: 30, items: ref("AgentRunStepInput") },
           externalUrl: nullable({ type: "string", format: "uri", maxLength: 2000, description: "Where a person can watch or resume the work (a PR, session log, chat thread)." }),
         },
       },
@@ -609,7 +659,9 @@ export const publicOpenApiDocument: Record<string, unknown> = {
         properties: {
           status: { type: "string", enum: ["running", "blocked", "succeeded", "failed", "cancelled", "stalled"] },
           title: { type: "string", minLength: 1, maxLength: 200 },
-          summary: nullable({ type: "string", maxLength: 4000 }),
+          summary: nullable({ type: "string", maxLength: 4000, description: "A milestone for the card's history. Each changed summary is kept, so send one only when something changed." }),
+          now: nullable({ type: "string", maxLength: 300, description: "What is happening right now. Replaces the previous value and is never kept as history." }),
+          steps: { type: "array", maxItems: 30, items: ref("AgentRunStepInput"), description: "The whole step list; replaces the previous one." },
           externalUrl: nullable({ type: "string", format: "uri", maxLength: 2000 }),
         },
       },
@@ -1113,13 +1165,13 @@ export const publicOpenApiDocument: Record<string, unknown> = {
       },
       CardAttachment: {
         type: "object",
-        required: ["id", "cardId", "fileName", "mimeType", "sizeBytes", "url", "createdAt"],
+        required: ["id", "cardId", "fileName", "mimeType", "byteSize", "url", "createdAt"],
         properties: {
           id: uuid,
           cardId: uuid,
           fileName: { type: "string" },
           mimeType: { type: "string" },
-          sizeBytes: { type: "integer" },
+          byteSize: { type: "integer" },
           url: { type: "string", format: "uri" },
           thumbnailUrl: nullable({ type: "string", format: "uri" }),
           coverImageUrl: nullable({ type: "string", format: "uri" }),
@@ -1496,6 +1548,7 @@ export const publicOpenApiDocument: Record<string, unknown> = {
           boardId: uuid,
           listId: uuid,
           actorUserId: nullable(uuid),
+          actorAvatarUserId: nullable(uuid),
           actorName: { type: "string" },
           actorAvatarUrl: nullable({ type: "string", format: "uri" }),
           listPath: arrayOf(uuid),
@@ -2021,7 +2074,17 @@ export const publicOpenApiDocument: Record<string, unknown> = {
       delete: operation({ tags: ["Workspaces"], summary: "Delete a workspace", description: "Permanently deletes the workspace after `confirmationName` exactly matches its current name.", operationId: "deleteWorkspace", parameters: [idParam()], requestBody: jsonBody(ref("DeleteWorkspaceBody")), responses: authedResponses({ "204": noContent }) }),
     },
     "/workspaces/{id}/members": {
-      get: operation({ tags: ["Workspaces"], summary: "List workspace members", operationId: "listWorkspaceMembers", parameters: [idParam(), ...pagedQueryParams()], responses: authedResponses({ "200": ok(arrayOf(ref("WorkspaceMember"))) }) }),
+      get: operation({
+        tags: ["Workspaces"],
+        summary: "List workspace members",
+        operationId: "listWorkspaceMembers",
+        parameters: [
+          idParam(),
+          ...pagedQueryParams(),
+          queryParam("standardOnly", { type: "boolean" }, "When true, rejects standalone-board workspaces with 400."),
+        ],
+        responses: authedResponses({ "200": ok(arrayOf(ref("WorkspaceMember"))) }),
+      }),
       post: operation({ tags: ["Workspaces"], summary: "Add a workspace member", operationId: "addWorkspaceMember", parameters: [idParam()], requestBody: jsonBody(ref("AddWorkspaceMemberBody")), responses: authedResponses({ "200": ok(ref("WorkspaceMember")) }) }),
     },
     "/workspaces/{id}/member-candidates": pathItem("get", operation({ tags: ["Workspaces"], summary: "List users that can be added to a workspace", operationId: "listWorkspaceMemberCandidates", parameters: [idParam()], responses: authedResponses({ "200": ok(arrayOf(ref("User"))) }) })),
@@ -2193,7 +2256,10 @@ export const publicOpenApiDocument: Record<string, unknown> = {
         summary: "List workspace boards",
         description: "Use this after listing workspaces to find board ids. Board ids are needed for opening board detail, creating cards, and working with board notes.",
         operationId: "listWorkspaceBoards",
-        parameters: [idParam()],
+        parameters: [
+          idParam(),
+          queryParam("standardOnly", { type: "boolean" }, "When true, rejects standalone-board workspaces with 400."),
+        ],
         responses: authedResponses({ "200": ok(arrayOf(ref("Board"))) }),
       }),
       post: operation({ tags: ["Boards"], summary: "Create a board", description: "Creates a board in a standard workspace. Standalone-board workspaces reject a second board.", operationId: "createBoard", parameters: [idParam("id", "Workspace id.")], requestBody: jsonBody(ref("CreateBoardBody")), responses: authedResponses({ "201": created(ref("Board")) }) }),
@@ -2358,7 +2424,7 @@ export const publicOpenApiDocument: Record<string, unknown> = {
       patch: operation({ tags: ["Lists"], summary: "Update a list", operationId: "updateList", parameters: [idParam()], requestBody: jsonBody(ref("UpdateListBody")), responses: authedResponses({ "200": ok(ref("List")) }) }),
       delete: operation({ tags: ["Lists"], summary: "Archive a list", operationId: "archiveList", parameters: [idParam()], responses: authedResponses({ "204": noContent }) }),
     },
-    "/lists/{id}/cards/move": pathItem("post", operation({ tags: ["Lists"], summary: "Move cards between lists in bulk", operationId: "moveListCards", parameters: [idParam()], requestBody: jsonBody(ref("MoveListCardsBody")), responses: authedResponses({ "200": ok({ type: "object", required: ["moved"], properties: { moved: { type: "integer" } } }) }) })),
+    "/lists/{id}/cards/move": pathItem("post", operation({ tags: ["Lists"], summary: "Move cards between lists in bulk", operationId: "moveListCards", parameters: [idParam()], requestBody: jsonBody(ref("MoveListCardsBody")), responses: authedResponses({ "200": ok({ type: "object", required: ["moved"], properties: { moved: { type: "integer" }, cards: { type: "array", description: "The moved cards and the positions they left. Present only with includeCards; send as cards to undo the move.", items: { type: "object", required: ["id", "position"], properties: { id: { type: "string", format: "uuid" }, position: { type: "string" } } } } } }) }) })),
     "/lists/{id}/cards/archive": pathItem("patch", operation({ tags: ["Lists"], summary: "Archive cards in a list", operationId: "archiveListCards", parameters: [idParam()], requestBody: jsonBody(ref("ArchiveListCardsBody")), responses: authedResponses({ "200": ok({ type: "object", properties: { archived: { type: "integer" } }, required: ["archived"] }) }) })),
     "/lists/{id}/move": pathItem("post", operation({ tags: ["Lists"], summary: "Move a list", operationId: "moveList", parameters: [idParam()], requestBody: jsonBody(ref("MoveListBody")), responses: authedResponses({ "200": ok(ref("List")) }) })),
     "/boards/{boardId}/lists/{listId}/separators": pathItem("post", operation({
@@ -2428,7 +2494,10 @@ export const publicOpenApiDocument: Record<string, unknown> = {
       get: operation({ tags: ["Scratchpad"], summary: "List scratchpad pages", description: "Returns every page with full content, in tab order (position ascending). A scratchpad holds at most 50 pages.", operationId: "listScratchpadNotes", responses: authedResponses({ "200": ok(arrayOf(ref("ScratchpadNote"))) }) }),
       post: operation({ tags: ["Scratchpad"], summary: "Create a scratchpad page", description: "Appends a page at the end of the tab list.", operationId: "createScratchpadNote", requestBody: jsonBody(ref("CreateScratchpadNoteBody")), responses: authedResponses({ "201": created(ref("ScratchpadNote")) }) }),
     },
-    "/scratchpad/notes/{id}": pathItem("patch", operation({ tags: ["Scratchpad"], summary: "Update a scratchpad page", description: "Replaces the title and/or Markdown content. Pass `baseUpdatedAt` from your last read to receive 409 `SCRATCHPAD_STALE` instead of overwriting edits made since; without it the write is last-write-wins.", operationId: "updateScratchpadNote", parameters: [idParam()], requestBody: jsonBody(ref("UpdateScratchpadNoteBody")), responses: authedResponses({ "200": ok(ref("ScratchpadNote")), "409": { $ref: "#/components/responses/Conflict" } }) })),
+    "/scratchpad/notes/{id}": {
+      get: operation({ tags: ["Scratchpad"], summary: "Get a scratchpad page", description: "Returns a single personal scratchpad page with full Markdown content.", operationId: "getScratchpadNote", parameters: [idParam()], responses: authedResponses({ "200": ok(ref("ScratchpadNote")) }) }),
+      patch: operation({ tags: ["Scratchpad"], summary: "Update a scratchpad page", description: "Replaces the title and/or Markdown content. Pass `baseUpdatedAt` from your last read to receive 409 `SCRATCHPAD_STALE` instead of overwriting edits made since; without it the write is last-write-wins.", operationId: "updateScratchpadNote", parameters: [idParam()], requestBody: jsonBody(ref("UpdateScratchpadNoteBody")), responses: authedResponses({ "200": ok(ref("ScratchpadNote")), "409": { $ref: "#/components/responses/Conflict" } }) }),
+    },
     "/scratchpad/capture": pathItem("post", operation({ tags: ["Scratchpad"], summary: "Capture an item to the scratchpad inbox", description: "Atomically appends `text` as an open Markdown task (`- [ ] text`) to the first page titled `pageTitle` (default `Inbox`, case-insensitive), creating that page when it does not exist.", operationId: "captureScratchpadItem", requestBody: jsonBody(ref("CaptureScratchpadItemBody")), responses: authedResponses({ "200": ok(ref("ScratchpadCapture")), "201": created(ref("ScratchpadCapture")) }) })),
     "/notes/{id}": {
       get: operation({ tags: ["Notes"], summary: "Get a note", operationId: "getNote", parameters: [idParam()], responses: authedResponses({ "200": ok(ref("Note")) }) }),
@@ -2745,7 +2814,10 @@ export const publicOpenApiDocument: Record<string, unknown> = {
       }),
     },
     "/cards/{id}/cover": pathItem("patch", operation({ tags: ["Attachments"], summary: "Set or clear a card cover image", operationId: "setCardCover", parameters: [idParam()], requestBody: jsonBody({ type: "object", required: ["attachmentId"], properties: { attachmentId: nullable(uuid) } }), responses: authedResponses({ "200": ok(ref("CardDetail")) }) })),
-    "/cards/{id}/attachments/{attachmentId}": pathItem("delete", operation({ tags: ["Attachments"], summary: "Delete a card attachment", operationId: "deleteCardAttachment", parameters: [idParam(), idParam("attachmentId")], responses: authedResponses({ "204": noContent }) })),
+    "/cards/{id}/attachments/{attachmentId}": {
+      get: operation({ tags: ["Attachments"], summary: "Get a card attachment", operationId: "getCardAttachment", parameters: [idParam(), idParam("attachmentId")], responses: authedResponses({ "200": ok(ref("CardAttachment")) }) }),
+      delete: operation({ tags: ["Attachments"], summary: "Delete a card attachment", operationId: "deleteCardAttachment", parameters: [idParam(), idParam("attachmentId")], responses: authedResponses({ "204": noContent }) }),
+    },
     "/workspaces/{wsId}/custom-fields": pathItem("post", operation({ tags: ["Custom Fields"], summary: "Create a custom field", operationId: "createCustomField", parameters: [idParam("wsId")], requestBody: jsonBody(ref("CreateCustomFieldBody")), responses: authedResponses({ "201": created(ref("CustomField")) }) })),
     "/custom-fields/{id}": {
       patch: operation({ tags: ["Custom Fields"], summary: "Update a custom field", operationId: "updateCustomField", parameters: [idParam()], requestBody: jsonBody(ref("UpdateCustomFieldBody")), responses: authedResponses({ "200": ok(ref("CustomField")) }) }),
@@ -2946,6 +3018,14 @@ export const publicOpenApiDocument: Record<string, unknown> = {
       requestBody: jsonBody(ref("ScheduleAttentionBody")),
       responses: authedResponses({ "200": ok(ref("ScheduleAttention")) }),
     })),
+    "/work/my-day": pathItem("post", operation({
+      tags: ["Cards"],
+      summary: "Get your daily work briefing in one request",
+      description: "Combines the caller's overdue cards, cards due within 7 days, overdue checklist items, stale cards, \"Up next\" priority queue, and schedule conflicts/critical path using a single accessible-board lookup.",
+      operationId: "getWorkMyDay",
+      requestBody: jsonBody(zodSchema(dto.agentMyDayQueryBody)),
+      responses: authedResponses({ "200": ok({ type: "object", additionalProperties: true }) }),
+    })),
     "/work/portfolio/query": pathItem("post", operation({
       tags: ["Cards"],
       summary: "Get portfolio status rollups",
@@ -3004,12 +3084,18 @@ export const publicOpenApiDocument: Record<string, unknown> = {
       }),
       patch: operation({
         tags: ["Agent Runs"], summary: "Update, heartbeat, or finish an agent run", operationId: "updateAgentRun",
-        description: "Every PATCH is a heartbeat, so `{}` keeps a long run alive. A terminal status (succeeded, failed, cancelled) ends the run and records a card-activity row; ended runs reject further updates with 409. Use blocked while waiting on a person.",
+        description: "Every PATCH is a heartbeat, so `{}` keeps a long run alive and adds nothing to the card. Each changed summary is kept in card activity; use now and steps for state that changes often. A terminal status (succeeded, failed, cancelled) ends the run and records a card-activity row; ended runs reject further updates with 409. Use blocked while waiting on a person.",
         parameters: [idParam(), idempotencyKeyHeader()],
         requestBody: jsonBody(ref("UpdateAgentRunBody")),
         responses: authedResponses({ "200": ok(ref("AgentRun")), "409": { $ref: "#/components/responses/Conflict" } }),
       }),
     },
+    "/agent-runs/{id}/updates": pathItem("get", operation({
+      tags: ["Agent Runs"], summary: "List an agent run's milestone notes", operationId: "listAgentRunUpdates",
+      description: "The summaries a run reported while it was working, newest first, up to 500. Each names the step it was reported against, when there was one.",
+      parameters: [idParam()],
+      responses: authedResponses({ "200": ok(ref("AgentRunUpdatesResponse")) }),
+    })),
     "/feedback": pathItem("post", operation({
       tags: ["Feedback"], summary: "Send feedback to the Kanera team", operationId: "reportFeedback",
       description: "Kanera Cloud only; self-hosted installs return 404. Emails the report to the Kanera team together with the reporting user's name, email and organisation. Limited to 10 reports per user per hour. Returns 503 when the report could not be delivered.",

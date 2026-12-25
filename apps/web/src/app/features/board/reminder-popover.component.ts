@@ -187,7 +187,7 @@ function instantFor(dayKey: string, minutes: number): Date | null {
     }
 
     .rp-title {
-      font-size: var(--text-base);
+      font-size: var(--text-sm);
       font-weight: 700;
     }
 
@@ -483,6 +483,7 @@ function instantFor(dayKey: string, minutes: number): Date | null {
       .rp-clock-field,
       .rp-clear,
       .rp-set { height: 44px; }
+      .rp-month { grid-template-columns: 44px 1fr 44px; }
       .rp-icon-btn { width: 44px; }
     }
   `,

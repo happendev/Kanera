@@ -170,8 +170,6 @@ k-empty-state.board-empty {
 
 .board-overview-actions {
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 6px;
   margin-top: 12px;
   padding-top: 10px;
   border-top: 1px solid var(--ov-tile-border);
@@ -407,16 +405,6 @@ k-empty-state.board-empty {
   &:hover {
     color: var(--accent);
     background: color-mix(in srgb, var(--accent) 10%, transparent);
-  }
-}
-
-.spin {
-  animation: spin 1s linear infinite;
-}
-
-@keyframes spin {
-  to {
-    transform: rotate(360deg);
   }
 }
 

@@ -673,9 +673,9 @@
 }
 
 .tone-progress { --section-tone: var(--accent); }
-.tone-next { --section-tone: var(--color-violet); }
-.tone-assigned { --section-tone: var(--color-teal); }
-.tone-done { --section-tone: var(--color-green); }
+.tone-next { --section-tone: var(--color-violet-accent, var(--color-violet)); }
+.tone-assigned { --section-tone: var(--color-teal-accent, var(--color-teal)); }
+.tone-done { --section-tone: var(--color-green-accent, var(--color-green)); }
 .tone-overdue { --section-tone: var(--danger); }
 
 .section-title {

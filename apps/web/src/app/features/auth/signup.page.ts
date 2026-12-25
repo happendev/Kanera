@@ -1,9 +1,10 @@
 import type { AfterViewInit, ElementRef, OnDestroy, OnInit } from "@angular/core";
-import { ChangeDetectionStrategy, Component, ViewChild, computed, inject, signal } from "@angular/core";
+import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal, viewChild } from "@angular/core";
 import { disabled, form, FormField, submit, validate } from "@angular/forms/signals";
-import { ActivatedRoute, Router, RouterLink } from "@angular/router";
+import { Router, RouterLink } from "@angular/router";
 import type { BoardInvitationLookupResponse } from "@kanera/shared/dto";
 import { AuthService } from "../../core/auth/auth.service";
+import { AuthConfigService } from "../../core/auth/auth-config.service";
 import { PublicAuthClient } from "../../core/auth/public-auth.client";
 import { TurnstileChallenge } from "../../core/auth/turnstile-challenge";
 import { isMfaEnrollmentRequired, MFA_ENROLLMENT_HANDOFF_KEY, parseAuthResponse } from "../../core/auth/auth-response";
@@ -15,7 +16,17 @@ import { signupAcquisition } from "../../core/analytics/signup-attribution";
 import { reportSignupConversion } from "../../core/analytics/signup-conversion";
 import { AnalyticsService } from "../../core/analytics/analytics.service";
 import type { SignupStep } from "../../core/analytics/analytics-events";
+import { extractBodyMessage as errorMessage } from "../../core/api/api-error.util";
 import { CookieConsentService } from "../../core/consent/cookie-consent.service";
+import {
+  environmentBannerLabel,
+  parseSignupAuthConfig,
+  touchedFormError,
+  validateEmail,
+  validatePassword,
+  validationError,
+  type KaneraEnvironment,
+} from "./auth-form.util";
 
 // Signup asks only for what an account needs. A new organisation takes this default name, renamed
 // later in settings, and the theme follows the device until changed; each extra field visibly cost
@@ -28,15 +39,6 @@ interface InviteSummaryResponse {
   workspaces: { workspaceId: string; workspaceName: string; role: string }[];
 }
 
-interface AuthConfigResponse {
-  emailVerificationEnabled: boolean;
-  signupsEnabled: boolean;
-  turnstileSiteKey: string | null;
-  kaneraEnvironment: KaneraEnvironment;
-  deploymentMode: DeploymentMode;
-}
-
-type KaneraEnvironment = "development" | "test" | "staging" | "production";
 type DeploymentMode = "self_hosted" | "hosted";
 const ANALYTICS_EVENT_VERSION = 1;
 
@@ -52,11 +54,16 @@ const ANALYTICS_EVENT_VERSION = 1;
 export class SignupPage implements AfterViewInit, OnDestroy, OnInit {
   private readonly auth = inject(AuthService);
   private readonly publicAuth = inject(PublicAuthClient);
+  private readonly authConfig = inject(AuthConfigService);
   private readonly router = inject(Router);
-  private readonly route = inject(ActivatedRoute);
   private readonly analytics = inject(AnalyticsService);
   private readonly consent = inject(CookieConsentService);
 
+  // Query parameter bindings share their names with mutable signals (`invite`, `boardInviteToken`).
+  // eslint-disable-next-line @angular-eslint/no-input-rename
+  readonly inviteParam = input<string | null>(null, { alias: "invite" });
+  // eslint-disable-next-line @angular-eslint/no-input-rename
+  readonly boardInviteTokenParam = input<string | null>(null, { alias: "boardInviteToken" });
   readonly inviteToken = signal<string | null>(null);
   readonly boardInviteToken = signal<string | null>(null);
   readonly signupModel = signal({
@@ -127,10 +134,7 @@ export class SignupPage implements AfterViewInit, OnDestroy, OnInit {
   private readonly turnstile = new TurnstileChallenge(this.workflowError, () => this.turnstileReady.set(true));
   readonly turnstileSiteKey = this.turnstile.siteKey;
   readonly turnstileToken = this.turnstile.token;
-  @ViewChild("turnstileContainer")
-  set turnstileContainer(container: ElementRef<HTMLElement> | undefined) {
-    this.turnstile.setElement(container?.nativeElement ?? null);
-  }
+  private readonly turnstileContainerEl = viewChild<ElementRef<HTMLElement>>("turnstileContainer");
 
   // Two-step signup: collect the form ("details"), email a code, then confirm it ("code").
   // The account is only created once the code is verified, so an unverified email never
@@ -142,19 +146,25 @@ export class SignupPage implements AfterViewInit, OnDestroy, OnInit {
   private registrationStartedTracked = false;
 
   constructor() {
-    const token = this.route.snapshot.queryParamMap.get("invite");
+    effect(() => {
+      this.turnstile.setElement(this.turnstileContainerEl()?.nativeElement ?? null);
+    });
+  }
+
+  async ngOnInit(): Promise<void> {
+    const token = this.inviteParam();
     if (token) {
       this.inviteToken.set(token);
       void this.publicAuth.get(`/invites/lookup?token=${encodeURIComponent(token)}`)
         .then(async (res) => (res.ok ? parseInviteSummaryResponse(await res.json()) : null))
         .then((invite) => this.invite.set(invite));
     }
-    const boardToken = this.route.snapshot.queryParamMap.get("boardInviteToken");
+    const boardToken = this.boardInviteTokenParam();
     if (boardToken) {
       this.boardInviteToken.set(boardToken);
     }
-    void this.publicAuth.get("/auth/config")
-      .then(async (res) => (res.ok ? parseAuthConfigResponse(await res.json()) : { emailVerificationEnabled: false, signupsEnabled: true, turnstileSiteKey: null, kaneraEnvironment: "production" as const, deploymentMode: "self_hosted" as const }))
+    void this.authConfig.load()
+      .then((raw) => (raw ? parseSignupAuthConfig(raw) : { emailVerificationEnabled: false, signupsEnabled: true, turnstileSiteKey: null, kaneraEnvironment: "production" as const, deploymentMode: "self_hosted" as const }))
       .then((config) => {
         this.emailVerificationEnabled.set(config.emailVerificationEnabled);
         this.signupsEnabled.set(config.signupsEnabled);
@@ -170,13 +180,11 @@ export class SignupPage implements AfterViewInit, OnDestroy, OnInit {
         this.kaneraEnvironment.set("production");
         this.deploymentMode.set("self_hosted");
       });
-  }
 
-  async ngOnInit(): Promise<void> {
-    const token = this.boardInviteToken();
-    if (!token) return;
+    const resolvedBoardToken = this.boardInviteToken();
+    if (!resolvedBoardToken) return;
     try {
-      const res = await this.publicAuth.get(`/board-invitations/lookup?token=${encodeURIComponent(token)}`);
+      const res = await this.publicAuth.get(`/board-invitations/lookup?token=${encodeURIComponent(resolvedBoardToken)}`);
       if (res.status === 404) {
         // Only an authoritative "this invitation does not exist / has expired" drops the token.
         this.boardInviteToken.set(null);
@@ -421,12 +429,6 @@ function analyticsErrorCode(body: unknown, status: number): string {
   return typeof code === "string" && /^[A-Z_]{1,40}$/.test(code) ? code : `HTTP_${status}`;
 }
 
-function errorMessage(body: unknown): string | null {
-  if (!body || typeof body !== "object" || !("message" in body)) return null;
-  const message = body.message;
-  return typeof message === "string" ? message : null;
-}
-
 function parseInviteSummaryResponse(value: unknown): InviteSummaryResponse {
   if (!value || typeof value !== "object") throw new Error("Invalid invite response");
   const invite = value as Partial<InviteSummaryResponse>;
@@ -453,56 +455,10 @@ function parseBoardInviteSummaryResponse(value: unknown): BoardInvitationLookupR
   return invitation;
 }
 
-function parseAuthConfigResponse(value: unknown): AuthConfigResponse {
-  if (!value || typeof value !== "object") throw new Error("Invalid auth config response");
-  const config = value as Partial<AuthConfigResponse>;
-  if (typeof config.emailVerificationEnabled !== "boolean") throw new Error("Invalid auth config response");
-  if (typeof config.signupsEnabled !== "boolean") throw new Error("Invalid auth config response");
-  if (typeof config.turnstileSiteKey !== "string" && config.turnstileSiteKey !== null) throw new Error("Invalid auth config response");
-  if (!isKaneraEnvironment(config.kaneraEnvironment)) throw new Error("Invalid auth config response");
-  if (config.deploymentMode !== "self_hosted" && config.deploymentMode !== "hosted") throw new Error("Invalid auth config response");
-  return { emailVerificationEnabled: config.emailVerificationEnabled, signupsEnabled: config.signupsEnabled, turnstileSiteKey: config.turnstileSiteKey, kaneraEnvironment: config.kaneraEnvironment, deploymentMode: config.deploymentMode };
-}
-
-function isKaneraEnvironment(value: unknown): value is KaneraEnvironment {
-  return value === "development" || value === "test" || value === "staging" || value === "production";
-}
-
-function environmentBannerLabel(value: KaneraEnvironment): string | null {
-  switch (value) {
-    case "production": return null;
-    case "development": return $localize`:Banner naming a non-production deployment:Development`;
-    case "test": return $localize`:Banner naming a non-production deployment:Test`;
-    case "staging": return $localize`:Banner naming a non-production deployment:Staging`;
-  }
-}
-
 // Each field spells out its own messages, so every language can phrase "X is required" naturally
 // instead of splicing a field name into a shared sentence.
 function validateText(value: string, maxLength: number, messages: { required: string; tooLong: (max: number) => string }): string | null {
   if (!value) return messages.required;
   if (value.length > maxLength) return messages.tooLong(maxLength);
   return null;
-}
-
-function validateEmail(email: string): string | null {
-  if (!email) return $localize`Email is required.`;
-  if (email.length > 254) return $localize`Email must be 254 characters or fewer.`;
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return $localize`Enter a valid email address.`;
-  return null;
-}
-
-function validatePassword(password: string): string | null {
-  if (!password) return $localize`Password is required.`;
-  if (password.length < 8) return $localize`Password must be at least 8 characters.`;
-  if (password.length > 200) return $localize`Password must be 200 characters or fewer.`;
-  return null;
-}
-
-function validationError(message: string | null) {
-  return message ? { kind: "validation", message } : undefined;
-}
-
-function touchedFormError(formTree: () => { touched(): boolean; errorSummary(): readonly { message?: string }[] }): string | null {
-  return formTree().touched() ? formTree().errorSummary()[0]?.message ?? null : null;
 }

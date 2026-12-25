@@ -142,7 +142,7 @@
   .ob-subtext {
     margin-top: 6px;
     font-size: var(--text-sm);
-    color: var(--text-subtle, var(--text-muted));
+    color: var(--text-muted);
     opacity: 0.75;
   }
 }
@@ -290,133 +290,6 @@
   flex-direction: column;
   align-items: center;
   margin-bottom: 28px;
-}
-
-.ob-model-workspace {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 12px;
-  width: min(100%, 460px);
-  padding: 16px;
-  border: 1px solid color-mix(in srgb, var(--accent) 28%, var(--border));
-  border-radius: var(--radius);
-  background: color-mix(in srgb, var(--accent) 6%, var(--surface));
-}
-
-.ob-model-workspace-head {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  color: var(--text);
-  font-size: var(--text-md);
-  font-weight: 700;
-
-  i {
-    display: inline-flex;
-    width: 28px;
-    height: 28px;
-    align-items: center;
-    justify-content: center;
-    border: 1px solid color-mix(in srgb, var(--accent) 34%, var(--border));
-    border-radius: var(--radius);
-    background: var(--surface);
-    color: var(--accent);
-    font-size: 15px;
-  }
-}
-
-.ob-model-shared {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 8px;
-}
-
-.ob-model-shared-label {
-  font-size: var(--text-xs);
-  font-weight: 600;
-  color: var(--text-muted);
-}
-
-.ob-model-shared-chips {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 6px;
-
-  span {
-    display: inline-flex;
-    align-items: center;
-    gap: 5px;
-    padding: 4px 9px;
-    border: 1px solid var(--border);
-    border-radius: 999px;
-    background: var(--surface);
-    color: var(--text);
-    font-size: var(--text-sm);
-    font-weight: 600;
-    white-space: nowrap;
-
-    i {
-      color: var(--accent);
-      font-size: var(--text-base);
-    }
-  }
-}
-
-// Single stem from the workspace down to the boards; a fanning bracket ends
-// up overlapping the board tiles at most widths, so keep it simple.
-.ob-model-connector {
-  width: 1px;
-  height: 20px;
-  background: color-mix(in srgb, var(--accent) 30%, var(--border));
-}
-
-.ob-model-boards {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 8px;
-  width: 100%;
-}
-
-.ob-model-board {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  padding: 9px 14px;
-  border: 1px solid color-mix(in srgb, var(--accent) 18%, var(--border));
-  border-radius: var(--radius);
-  background: var(--surface);
-  color: var(--text);
-  font-size: var(--text-base);
-  font-weight: 600;
-
-  i {
-    color: var(--accent);
-    font-size: 15px;
-  }
-
-  // "New board" tile: hints that boards are cheap to add once the setup exists.
-  &.is-ghost {
-    border-style: dashed;
-    color: var(--text-muted);
-    font-weight: 500;
-
-    i {
-      color: var(--text-muted);
-    }
-  }
-}
-
-.ob-model-note {
-  max-width: 520px;
-  margin: 20px 0 0;
-  color: var(--text-muted);
-  font-size: var(--text-base);
-  line-height: 1.5;
-  text-align: center;
 }
 
 // ─── Step 1: fields ───────────────────────────────────────────────────────────
@@ -723,7 +596,8 @@
   flex-direction: column;
   align-items: stretch;
   gap: 8px;
-  padding: 8px 12px;
+  // 28px picker + 10px padding + the border: the 40px of the list and label rows.
+  padding: 5px 12px;
 
   > span:first-of-type {
     flex: initial;
@@ -734,6 +608,15 @@
   display: flex;
   align-items: center;
   gap: 10px;
+
+  > k-icon-picker {
+    --icon-picker-size: 28px;
+  }
+
+  .ob-field-actions button.icon {
+    width: 28px;
+    height: 28px;
+  }
 
   .ob-item-meta {
     margin-left: 0;
@@ -769,7 +652,7 @@
   display: flex;
   flex-direction: column;
   gap: 8px;
-  padding-left: 26px;
+  padding: 0 0 5px 26px;
 
   [cdkDropList] {
     display: flex;
@@ -790,8 +673,14 @@
   }
 
   k-color-picker {
+    --color-picker-size: 32px;
     flex: 0 0 auto;
   }
+}
+
+// No grip on the add row: indent past where one would be so it lines up with the options above.
+.ob-option-add {
+  padding-left: 23px;
 }
 
 .ob-option-input {
@@ -828,9 +717,10 @@
   }
 }
 
-.ob-add-icon-button {
+.ob-add-row .ob-add-icon-button {
   width: 36px;
   min-width: 36px;
+  height: 36px;
   padding: 0;
   border-color: var(--accent);
   background: var(--accent);
@@ -967,15 +857,6 @@
   // Ensure the name input fills remaining space beside the icon picker.
   .ob-name-row input {
     min-width: 0;
-  }
-
-  .ob-model-boards {
-    flex-direction: column;
-    align-items: stretch;
-  }
-
-  .ob-model-board {
-    justify-content: center;
   }
 
   .ob-kind-option {

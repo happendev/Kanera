@@ -1,33 +1,14 @@
 import "../../test/setup.integration.js";
 import { insertTestUsers } from "../../test/user-fixtures.js";
 import type { PortfolioSummary, SavedWorkView, ScheduleAttentionResponse, WorkCatalog, WorkQueryResponse } from "@kanera/shared/dto";
-import {
-  activityEvents,
-  boardGroups,
-  boardMembers,
-  boards,
-  cardAssignees,
-  cardChecklistItems,
-  cardChecklists,
-  cardCustomFieldValues,
-  cardLabelAssignments,
-  cardLabels,
-  cardPriorities,
-  cardRelations,
-  cards,
-  clients,
-  customFields,
-  globalWorkSeparators,
-  lists,
-  workspaceMembers,
-  workspaces,
-} from "@kanera/shared/schema";
+import { activityEvents, boardGroups, boardMembers, boards, cardAssignees, cardChecklistItems, cardChecklists, cardCustomFieldValues, cardLabelAssignments, cardLabels, cardPriorities, cardRelations, cards, clients, customFields, globalWorkSeparators, lists, workspaceMembers, workspaces } from "@kanera/shared/schema";
 import { and, eq } from "drizzle-orm";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { db } from "../../db.js";
 import { buildIntegrationServer } from "../../test/integration.js";
 import { agentWorkQueryRoutes } from "./routes.js";
+import { signupOwner } from "../../test/api-fixtures.js";
 
 async function seed() {
   const app = await buildIntegrationServer();
@@ -1249,6 +1230,115 @@ void test("schedule attention and portfolio health report the engine's verdict f
     }
     assert.equal(summary.totals.scheduleConflicts, 2);
     assert.equal(summary.totals.criticalCards, 3);
+  } finally {
+    await f.app.close();
+  }
+});
+
+type Event = { id: string; type: string; at: string; card: { id: string }; listPath?: string[]; itemId?: string; text?: string };
+type History = { events: Event[]; summary: Record<string, number>; nextCursor: string | null };
+
+// Missing events, repeated cursors, truncated move paths and page-local summaries are API failures;
+// no browser or cross-process delivery is involved in this contract.
+void test("request-generated history preserves exact events and summaries across cursor pages", async () => {
+  const app = await buildIntegrationServer();
+  const owner = await signupOwner(app, { orgName: "History", email: "history@example.com", displayName: "Owner" });
+  const api = {
+    post: (url: string, options: { data: object }) => app.inject({ method: "POST", url, headers: owner.auth, payload: options.data }),
+    patch: (url: string, options: { data: object }) => app.inject({ method: "PATCH", url, headers: owner.auth, payload: options.data }),
+    get: (url: string) => app.inject({ method: "GET", url, headers: owner.auth }),
+  };
+  async function result<T>(response: Awaited<ReturnType<typeof api.get>>): Promise<T> {
+    assert.ok(response.statusCode >= 200 && response.statusCode < 300, response.body);
+    return response.json<T>();
+  }
+  const workspace = await result<{ id: string }>(await api.post("/workspaces", { data: { name: "History" } }));
+  const board = { ...await result<{ id: string }>(await api.post(`/workspaces/${workspace.id}/boards`, { data: { name: "History" } })), workspaceId: workspace.id };
+  const firstList = await result<{ id: string }>(await api.post(`/workspaces/${board.workspaceId}/lists`, { data: { name: "History start" } }));
+  const secondList = await result<{ id: string }>(await api.post(`/workspaces/${board.workspaceId}/lists`, { data: { name: "History finish" } }));
+  const thirdList = await result<{ id: string }>(await api.post(`/workspaces/${board.workspaceId}/lists`, { data: { name: "History final" } }));
+  const from = new Date(Date.now() - 60_000).toISOString();
+  const card = await result<{ id: string }>(await api.post(`/boards/${board.id}/lists/${firstList.id}/cards`, { data: { title: "History card" } }));
+  // Use forward moves: an immediate return to the starting list intentionally cancels the move activity.
+  await result(await api.post(`/cards/${card.id}/move`, { data: { listId: secondList.id, afterCardId: null } }));
+  await result(await api.post(`/cards/${card.id}/move`, { data: { listId: thirdList.id, afterCardId: null } }));
+  await result(await api.patch(`/cards/${card.id}/completion`, { data: { completed: true } }));
+  await result(await api.post(`/cards/${card.id}/checklists`, { data: { title: "History checklist", items: [{ text: "Finish item" }] } }));
+  const detail = await result<{ checklists: { items: { id: string }[] }[] }>(await api.get(`/cards/${card.id}/detail`));
+  const checklistItemId = detail.checklists[0]!.items[0]!.id;
+  await result(await api.patch(`/cards/${card.id}/checklist-items/${checklistItemId}`, { data: { completed: true } }));
+  const to = new Date(Date.now() + 60_000).toISOString();
+  const scope = { allAccessible: false, boardIds: [board.id] };
+  // Keep this live-action fixture away from local midnight; deterministic integration fixtures
+  // separately check day/DST boundaries. A clock rollover must not split this intended move run.
+  const timeZone = [0, 23].includes(new Date(from).getUTCHours()) ? "Asia/Kolkata" : "UTC";
+  const range = { from, to, timeZone, scope };
+  // Derive expectations from the writes above so a missing checklist event or truncated move
+  // path fails independently of the event selection and hydration implementation.
+  const expectedTypes = ["checklistItemCompleted", "completed", "moved", "created"];
+  const expectedSummary = { created: 1, moved: 1, completed: 1, checklistItemCompleted: 1, cardsTouched: 1, totalEvents: 4 };
+  const pages: History[] = [];
+  let cursor: string | undefined;
+  for (let index = 0; index < expectedTypes.length; index++) {
+    const response = await result<History>(await api.post("/work/history/query", { data: { ...range, limit: 1, cursor } }));
+    assert.deepEqual(response.summary, expectedSummary);
+    assert.equal(response.events.length, 1);
+    assert.equal(response.events[0]!.type, expectedTypes[index]);
+    assert.equal(response.events[0]!.card.id, card.id);
+    if (index < expectedTypes.length - 1) assert.notEqual(response.nextCursor, null);
+    else assert.equal(response.nextCursor, null);
+    pages.push(response);
+    cursor = response.nextCursor ?? undefined;
+  }
+  const events = pages.flatMap((entry) => entry.events);
+  assert.equal(new Set(events.map((event) => event.id)).size, 4);
+  assert.equal(events[0]!.id, `checklistItem:${checklistItemId}`);
+  assert.equal(events[0]!.itemId, checklistItemId);
+  assert.equal(events[0]!.text, "Finish item");
+  assert.deepEqual(events[2]!.listPath, [firstList.id, secondList.id, thirdList.id]);
+});
+
+// The MCP's work.my_day is one call to this route; its contract test stubs the response, so the
+// section rules (lens, due window, de-duplication, Up next, time zone) are only asserted here.
+void test("My Day briefs the connected user on their own overdue, due-soon and Up next work", async () => {
+  const f = await seed();
+  try {
+    const today = new Date().toISOString().slice(0, 10);
+    const dayOffset = (days: number) => new Date(Date.parse(`${today}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10);
+    const due = (localDate: string) => ({ dueDateLocalDate: localDate, dueDateSlot: "anyTime" as const, dueDateTimezone: "UTC" });
+    const [dueSoon, dueLater, teammateOverdue] = await db.insert(cards).values([
+      { boardId: f.sharedBoard.id, listId: f.homeList.id, title: "Due in three days", position: "3000.0000000000", createdById: f.viewer.id, ...due(dayOffset(3)) },
+      { boardId: f.sharedBoard.id, listId: f.homeList.id, title: "Due next week", position: "4000.0000000000", createdById: f.viewer.id, ...due(dayOffset(7)) },
+      { boardId: f.sharedBoard.id, listId: f.homeList.id, title: "Teammate overdue", position: "5000.0000000000", createdById: f.viewer.id, ...due("2026-07-20") },
+    ]).returning();
+    assert.ok(dueSoon && dueLater && teammateOverdue);
+    await db.insert(cardAssignees).values([
+      { cardId: dueSoon.id, userId: f.viewer.id },
+      { cardId: dueLater.id, userId: f.viewer.id },
+      { cardId: teammateOverdue.id, userId: f.teammate.id },
+    ]);
+    await db.insert(cardPriorities).values({ targetUserId: f.viewer.id, cardId: f.otherWorkspaceMine.id, position: "1000.0000000000", createdById: f.viewer.id });
+
+    type Section = { cards: { id: string; title: string }[] };
+    type MyDay = { timeZone: string; today: string; dueThisWeekThrough: string; overdue: Section; dueThisWeek: Section; overdueChecklists: Section; stale: Section; upNext: unknown; schedule: Record<string, unknown> };
+    const response = await f.app.inject({ method: "POST", url: "/agent-public/work/my-day", headers: auth(f.viewerToken), payload: { timeZone: "UTC" } });
+    assert.equal(response.statusCode, 200, response.body);
+    const briefing = response.json<MyDay>();
+    assert.equal(briefing.timeZone, "UTC");
+    assert.equal(briefing.today, today);
+    assert.equal(briefing.dueThisWeekThrough, dayOffset(6));
+    assert.deepEqual(briefing.overdue.cards.map((card) => card.title), ["My shared card"], "my overdue card only, never a teammate's");
+    assert.deepEqual(briefing.dueThisWeek.cards.map((card) => card.title), ["Due in three days"], "inside the seven-day window, overdue cards not repeated");
+    assert.ok(Array.isArray(briefing.overdueChecklists.cards) && Array.isArray(briefing.stale.cards));
+    assert.deepEqual(Object.keys(briefing.schedule).sort(), ["conflicts", "critical", "lateToStart", "truncated"]);
+    assert.ok(JSON.stringify(briefing.upNext).includes(f.otherWorkspaceMine.id), "Up next carries the viewer's queue");
+
+    const withoutUpNext = await f.app.inject({ method: "POST", url: "/agent-public/work/my-day", headers: auth(f.viewerToken), payload: { upNextLimit: 0 } });
+    assert.equal(withoutUpNext.statusCode, 200, withoutUpNext.body);
+    assert.equal(withoutUpNext.json<MyDay>().upNext, null);
+
+    const badZone = await f.app.inject({ method: "POST", url: "/agent-public/work/my-day", headers: auth(f.viewerToken), payload: { timeZone: "Mars/Olympus" } });
+    assert.equal(badZone.statusCode, 400, badZone.body);
   } finally {
     await f.app.close();
   }

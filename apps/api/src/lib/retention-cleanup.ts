@@ -21,6 +21,7 @@ import type { PgColumn } from "drizzle-orm/pg-core";
 import type { FastifyBaseLogger } from "fastify";
 import type { Db } from "../db.js";
 import { env } from "../env.js";
+import { DEFAULT_RETENTION_DELETE_BATCH_SIZE, deleteInBatches, deleteInBatchesByKey, deleteInBatchesReturning } from "./batch-delete.js";
 import { emitDeletedNotifications, enqueueDeletedNotifications } from "./notifications.js";
 import { startSweepScheduler } from "./sweep-scheduler.js";
 
@@ -42,33 +43,46 @@ const cutoffFrom = (now: Date, days: number) => new Date(now.getTime() - daysMs(
  */
 async function runActivityRetentionCleanup({ db, log }: RetentionCleanupDeps, now = new Date()): Promise<number> {
   const cutoff = cutoffFrom(now, env.ACTIVITY_EVENT_RETENTION_DAYS);
-  const deleted = await db.transaction(async (tx) => {
-    // Purged history is not a change anyone is shown: nothing is published, and a feed re-read
-    // validates by content (ETag), not by revision. Skipping the per-row card revision bump keeps
-    // this sweep from holding a row lock on every card with old activity until it commits.
-    await tx.execute(sql`SET LOCAL kanera.skip_card_detail_revision = 'on'`);
-    // Retention windows are configurable. Capture remaining inbox recipients before the activity
-    // cascade, even when activity retention is shorter than notification retention.
-    const removed = await tx.delete(notifications)
-      .where(inArray(notifications.activityId, tx.select({ id: activityEvents.id }).from(activityEvents).where(lt(activityEvents.createdAt, cutoff))))
-      .returning({ id: notifications.id, userId: notifications.userId });
-    await enqueueDeletedNotifications(tx, removed);
-    return tx.delete(activityEvents).where(lt(activityEvents.createdAt, cutoff)).returning({ id: activityEvents.id });
-  });
-  if (deleted.length > 0) {
-    log.info({ deletedCount: deleted.length, retentionDays: env.ACTIVITY_EVENT_RETENTION_DAYS }, "purged activity events past retention");
+  let deletedTotal = 0;
+  for (;;) {
+    const batchDeleted = await db.transaction(async (tx) => {
+      // Purged history is not a change anyone is shown: nothing is published, and a feed re-read
+      // validates by content (ETag), not by revision. Skipping the per-row card revision bump keeps
+      // this sweep from holding a row lock on every card with old activity until it commits.
+      await tx.execute(sql`SET LOCAL kanera.skip_card_detail_revision = 'on'`);
+      const batchIds = await tx
+        .select({ id: activityEvents.id })
+        .from(activityEvents)
+        .where(lt(activityEvents.createdAt, cutoff))
+        .limit(DEFAULT_RETENTION_DELETE_BATCH_SIZE);
+      if (batchIds.length === 0) return 0;
+      const ids = batchIds.map((row) => row.id);
+      // Retention windows are configurable. Capture remaining inbox recipients before the activity
+      // cascade, even when activity retention is shorter than notification retention.
+      const removed = await tx.delete(notifications)
+        .where(inArray(notifications.activityId, ids))
+        .returning({ id: notifications.id, userId: notifications.userId });
+      await enqueueDeletedNotifications(tx, removed);
+      const res = await tx.delete(activityEvents).where(inArray(activityEvents.id, ids));
+      return res.rowCount ?? 0;
+    });
+    deletedTotal += batchDeleted;
+    if (batchDeleted < DEFAULT_RETENTION_DELETE_BATCH_SIZE) break;
   }
-  return deleted.length;
+  if (deletedTotal > 0) {
+    log.info({ deletedCount: deletedTotal, retentionDays: env.ACTIVITY_EVENT_RETENTION_DAYS }, "purged activity events past retention");
+  }
+  return deletedTotal;
 }
 
 /** Admin-console audit trail. Compliance-sensitive, so the default window is long (3 years). */
 export async function runAdminAuditRetentionCleanup({ db, log }: RetentionCleanupDeps, now = new Date()): Promise<number> {
   const cutoff = cutoffFrom(now, env.ADMIN_AUDIT_LOG_RETENTION_DAYS);
-  const deleted = await db.delete(adminAuditLogs).where(lt(adminAuditLogs.createdAt, cutoff)).returning({ id: adminAuditLogs.id });
-  if (deleted.length > 0) {
-    log.info({ deletedCount: deleted.length, retentionDays: env.ADMIN_AUDIT_LOG_RETENTION_DAYS }, "purged admin audit logs past retention");
+  const deletedCount = await deleteInBatches(db, adminAuditLogs, adminAuditLogs.id, lt(adminAuditLogs.createdAt, cutoff));
+  if (deletedCount > 0) {
+    log.info({ deletedCount, retentionDays: env.ADMIN_AUDIT_LOG_RETENTION_DAYS }, "purged admin audit logs past retention");
   }
-  return deleted.length;
+  return deletedCount;
 }
 
 /**
@@ -79,23 +93,24 @@ export async function runAdminAuditRetentionCleanup({ db, log }: RetentionCleanu
 export async function runNotificationRetentionCleanup({ db, log }: RetentionCleanupDeps, now = new Date()): Promise<number> {
   const readCutoff = cutoffFrom(now, env.NOTIFICATION_READ_RETENTION_DAYS);
   const maxCutoff = cutoffFrom(now, env.NOTIFICATION_MAX_RETENTION_DAYS);
-  const deleted = await db
-    .delete(notifications)
-    .where(
-      or(
-        and(isNotNull(notifications.readAt), lt(notifications.readAt, readCutoff)),
-        lt(notifications.createdAt, maxCutoff),
-      ),
-    )
-    .returning({ id: notifications.id, userId: notifications.userId });
-  emitDeletedNotifications(deleted);
-  if (deleted.length > 0) {
+  const deletedCount = await deleteInBatchesReturning<typeof notifications, { id: string; userId: string }>(
+    db,
+    notifications,
+    notifications.id,
+    or(
+      and(isNotNull(notifications.readAt), lt(notifications.readAt, readCutoff)),
+      lt(notifications.createdAt, maxCutoff),
+    ),
+    { id: notifications.id, userId: notifications.userId },
+    (rows) => { emitDeletedNotifications(rows); },
+  );
+  if (deletedCount > 0) {
     log.info(
-      { deletedCount: deleted.length, readRetentionDays: env.NOTIFICATION_READ_RETENTION_DAYS, maxRetentionDays: env.NOTIFICATION_MAX_RETENTION_DAYS },
+      { deletedCount, readRetentionDays: env.NOTIFICATION_READ_RETENTION_DAYS, maxRetentionDays: env.NOTIFICATION_MAX_RETENTION_DAYS },
       "purged notifications past retention",
     );
   }
-  return deleted.length;
+  return deletedCount;
 }
 
 /**
@@ -116,28 +131,32 @@ export async function runAuthTokenRetentionCleanup({ db, log }: RetentionCleanup
     return predicates.length === 1 ? predicates[0]! : or(...predicates)!;
   };
 
-  const [refresh, adminRefresh, emailCode, passwordReset, invite, adminInvite, boardInvite, oauthDeviceCode, oauthAuthorizationCode, oauthToken, providerFlow] = await Promise.all([
-    db.delete(refreshTokens).where(terminalBefore([refreshTokens.expiresAt, refreshTokens.revokedAt])).returning({ id: refreshTokens.id }),
-    db.delete(adminRefreshTokens).where(terminalBefore([adminRefreshTokens.expiresAt, adminRefreshTokens.revokedAt])).returning({ id: adminRefreshTokens.id }),
-    db.delete(emailVerificationCodes).where(terminalBefore([emailVerificationCodes.expiresAt, emailVerificationCodes.consumedAt])).returning({ id: emailVerificationCodes.id }),
-    db.delete(passwordResetTokens).where(terminalBefore([passwordResetTokens.expiresAt, passwordResetTokens.usedAt])).returning({ id: passwordResetTokens.id }),
-    db.delete(inviteTokens).where(terminalBefore([inviteTokens.expiresAt, inviteTokens.revokedAt])).returning({ id: inviteTokens.id }),
-    db.delete(adminInvites).where(terminalBefore([adminInvites.expiresAt, adminInvites.acceptedAt, adminInvites.revokedAt])).returning({ id: adminInvites.id }),
-    db.delete(boardInvitations).where(terminalBefore([boardInvitations.expiresAt, boardInvitations.acceptedAt, boardInvitations.revokedAt])).returning({ id: boardInvitations.id }),
-    db.delete(oauthDeviceCodes).where(terminalBefore([oauthDeviceCodes.expiresAt])).returning({ id: oauthDeviceCodes.id }),
-    db.delete(oauthAuthorizationCodes).where(terminalBefore([oauthAuthorizationCodes.expiresAt, oauthAuthorizationCodes.consumedAt])).returning({ id: oauthAuthorizationCodes.id }),
-    db.delete(oauthTokens).where(terminalBefore([oauthTokens.expiresAt, oauthTokens.revokedAt])).returning({ id: oauthTokens.id }),
-    db.delete(authProviderFlows).where(terminalBefore([authProviderFlows.expiresAt, authProviderFlows.consumedAt])).returning({ id: authProviderFlows.id }),
-  ]);
+  // Run sequentially in bounded chunks so the daily sweep never saturates WORKER_PG_POOL_MAX
+  // ahead of live event_outbox, email, push, or webhook delivery work. Tables whose terminal
+  // predicate no index serves walk their primary key (deleteInBatchesByKey) so a large backlog is one
+  // pass rather than one sequential scan per batch; index-backed ones (device-code and OAuth-token
+  // expiry, grant revocation) use the plain chunked delete.
+  const refresh = await deleteInBatchesByKey(db, refreshTokens, refreshTokens.id, terminalBefore([refreshTokens.expiresAt, refreshTokens.revokedAt]));
+  const adminRefresh = await deleteInBatchesByKey(db, adminRefreshTokens, adminRefreshTokens.id, terminalBefore([adminRefreshTokens.expiresAt, adminRefreshTokens.revokedAt]));
+  const emailCode = await deleteInBatchesByKey(db, emailVerificationCodes, emailVerificationCodes.id, terminalBefore([emailVerificationCodes.expiresAt, emailVerificationCodes.consumedAt]));
+  const passwordReset = await deleteInBatchesByKey(db, passwordResetTokens, passwordResetTokens.id, terminalBefore([passwordResetTokens.expiresAt, passwordResetTokens.usedAt]));
+  const invite = await deleteInBatchesByKey(db, inviteTokens, inviteTokens.id, terminalBefore([inviteTokens.expiresAt, inviteTokens.revokedAt]));
+  const adminInvite = await deleteInBatchesByKey(db, adminInvites, adminInvites.id, terminalBefore([adminInvites.expiresAt, adminInvites.acceptedAt, adminInvites.revokedAt]));
+  const boardInvite = await deleteInBatchesByKey(db, boardInvitations, boardInvitations.id, terminalBefore([boardInvitations.expiresAt, boardInvitations.acceptedAt, boardInvitations.revokedAt]));
+  const oauthDeviceCode = await deleteInBatches(db, oauthDeviceCodes, oauthDeviceCodes.id, terminalBefore([oauthDeviceCodes.expiresAt]));
+  const oauthAuthorizationCode = await deleteInBatchesByKey(db, oauthAuthorizationCodes, oauthAuthorizationCodes.id, terminalBefore([oauthAuthorizationCodes.expiresAt, oauthAuthorizationCodes.consumedAt]));
+  const oauthToken = await deleteInBatches(db, oauthTokens, oauthTokens.id, terminalBefore([oauthTokens.expiresAt, oauthTokens.revokedAt]));
+  const providerFlow = await deleteInBatchesByKey(db, authProviderFlows, authProviderFlows.id, terminalBefore([authProviderFlows.expiresAt, authProviderFlows.consumedAt]));
 
   // Grants and dynamically registered public clients are parents of the short-lived rows above.
   // Delete them afterwards so cascades cannot obscure the per-table cleanup counts or race a live
   // refresh family. Service clients are durable workspace configuration and are never aged out here.
-  const oauthGrant = await db.delete(oauthGrants)
-    .where(lt(oauthGrants.revokedAt, cutoff))
-    .returning({ id: oauthGrants.id });
-  const oauthClient = await db.delete(oauthClients)
-    .where(and(
+  const oauthGrant = await deleteInBatches(db, oauthGrants, oauthGrants.id, lt(oauthGrants.revokedAt, cutoff));
+  const oauthClient = await deleteInBatchesByKey(
+    db,
+    oauthClients,
+    oauthClients.clientId,
+    and(
       eq(oauthClients.kind, "public"),
       isNull(oauthClients.createdById),
       or(
@@ -145,23 +164,23 @@ export async function runAuthTokenRetentionCleanup({ db, log }: RetentionCleanup
         and(isNull(oauthClients.lastUsedAt), lt(oauthClients.createdAt, cutoff)),
         lt(oauthClients.lastUsedAt, cutoff),
       ),
-    ))
-    .returning({ id: oauthClients.clientId });
+    ),
+  );
 
   const byTable = {
-    refresh_token: refresh.length,
-    admin_refresh_token: adminRefresh.length,
-    email_verification_code: emailCode.length,
-    password_reset_token: passwordReset.length,
-    invite_token: invite.length,
-    admin_invite: adminInvite.length,
-    board_invitation: boardInvite.length,
-    oauth_device_code: oauthDeviceCode.length,
-    oauth_authorization_code: oauthAuthorizationCode.length,
-    oauth_token: oauthToken.length,
-    oauth_grant: oauthGrant.length,
-    oauth_client: oauthClient.length,
-    auth_provider_flow: providerFlow.length,
+    refresh_token: refresh,
+    admin_refresh_token: adminRefresh,
+    email_verification_code: emailCode,
+    password_reset_token: passwordReset,
+    invite_token: invite,
+    admin_invite: adminInvite,
+    board_invitation: boardInvite,
+    oauth_device_code: oauthDeviceCode,
+    oauth_authorization_code: oauthAuthorizationCode,
+    oauth_token: oauthToken,
+    oauth_grant: oauthGrant,
+    oauth_client: oauthClient,
+    auth_provider_flow: providerFlow,
   };
   const total = Object.values(byTable).reduce((sum, count) => sum + count, 0);
   if (total > 0) {

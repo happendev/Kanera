@@ -69,22 +69,21 @@ interface DenialContext {
     </main>
   `,
   styles: [`
-    :host { min-height: 100vh; display: grid; place-items: center; background: var(--background); padding: 1rem; }
-    .consent-card { width: min(480px, 100%); border: 1px solid var(--border); border-radius: 12px; padding: 2rem; background: var(--card); box-shadow: var(--shadow-lg); }
+    :host { min-height: 100dvh; display: grid; place-items: center; background: var(--background); padding: 1rem; }
+    .consent-card { width: min(480px, 100%); border: 1px solid var(--border); border-radius: var(--radius-lg); padding: 2rem; background: var(--card); box-shadow: var(--shadow-lg); }
     @media (max-width: 480px) { .consent-card { padding: 1.25rem; } .actions { flex-direction: column; align-items: stretch; } }
     .consent-icon { font-size: 2rem; }
     h1 { margin: .75rem 0; font-size: 1.35rem; }
     p, li { color: var(--muted-foreground); line-height: 1.5; }
     ul { display: grid; gap: .65rem; padding: 0; list-style: none; }
     li { display: flex; gap: .55rem; align-items: flex-start; }
-    .muted { font-size: .82rem; }
+    /* As tall as the text's first line, so the glyph centres on it. */
+    li i { flex: none; line-height: 1.5rem; }
+    .muted { margin-top: .6rem; font-size: .82rem; }
     .destination-label { margin-bottom: .4rem; font-size: .88rem; }
-    .destination { display: block; overflow-wrap: anywhere; border: 1px solid var(--border); border-radius: 8px; padding: .65rem .75rem; background: var(--background); color: var(--foreground); }
-    .error { color: var(--destructive, #dc2626); }
+    .destination { display: block; overflow-wrap: anywhere; border: 1px solid var(--border); border-radius: var(--radius); padding: .65rem .75rem; background: var(--background); color: var(--foreground); }
+    .error { color: var(--danger); }
     .actions { display: flex; justify-content: flex-end; gap: .5rem; margin-top: 1.5rem; }
-    button { border: 1px solid var(--border); border-radius: 8px; padding: .55rem .9rem; cursor: pointer; }
-    button:not(.ghost) { background: var(--primary); color: var(--primary-foreground); }
-    button:disabled { opacity: .6; cursor: default; }
   `],
 })
 export class OauthAuthorizePage implements OnInit {

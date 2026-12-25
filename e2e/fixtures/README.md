@@ -24,7 +24,7 @@ dates and tags, so the import test exercises choosing a sheet. It was written wi
 ## Imports
 
 `imports/` holds one small sample export per import source, driven through the real wizard by
-`import-sources.spec.ts`: `trello-board.json` (a Trello board export with a closed list),
+`import-sources.spec.ts` and `apps/api/src/modules/imports/csv/derive.test.ts`: `trello-board.json` (a Trello board export with a closed list),
 `kanera-board.json` (the seeded "Mobile Experience" board exported and trimmed to six cards,
 attachments removed, so its members match seed users), `cards.csv`, `azure-devops.csv`, `clickup.csv` (service CSV exports) and
 `github-project.tsv` (a GitHub project view export). The others are hand-written with made-up content;

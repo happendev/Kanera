@@ -1,4 +1,4 @@
-import { paginateOffset, type PageIterator } from "../pagination.js";
+import { DIRECTORY_OFFSET_MAX_LIMIT, paginateOffset, type PageIterator } from "../pagination.js";
 import type { AccessibleBoard, CreatedWorkspace, CreateWorkspaceInput, CustomField, Label, List, Member, Uuid, Workspace } from "../types.js";
 import type { CallOptions, ResourceContext } from "./base.js";
 
@@ -6,17 +6,35 @@ export interface WorkspaceDetail {
   workspace: Workspace;
   lists: List[];
   customFields: CustomField[];
-  labels: Label[];
+  /** The workspace's card labels (the API field name). */
+  cardLabels: Label[];
 }
 
+/**
+ * An automation rule. Its trigger is stored flat: `triggerType` plus the `trigger*` fields that
+ * type uses (the rest are null). Rules have no name; the UI describes them from trigger and actions.
+ */
 export interface Automation {
   id: Uuid;
   workspaceId: Uuid;
-  name: string;
   enabled: boolean;
   position: string;
-  trigger: unknown;
+  triggerType: string;
+  triggerListId: Uuid | null;
+  triggerUserIds: Uuid[] | null;
+  triggerLabelId: Uuid | null;
+  triggerCustomFieldId: Uuid | null;
+  triggerCustomFieldValue: unknown;
+  triggerDaysBefore: number | null;
+  triggerThresholdSource: string | null;
+  triggerThresholdAmount: number | null;
+  triggerThresholdUnit: string | null;
+  triggerIncludeExisting: boolean;
+  applyOnCreate: boolean;
+  applyOnMove: boolean;
   actions: unknown[];
+  createdAt: string;
+  updatedAt: string;
 }
 
 /** One retained run of an automation, newest first from {@link Automations.executions}. */
@@ -43,7 +61,7 @@ export class Workspaces {
 
   iterate(options: { pageSize?: number } & CallOptions = {}): PageIterator<Workspace> {
     const { pageSize, ...call } = options;
-    return paginateOffset((limit, offset) => this.list({ limit, offset, ...call }), pageSize);
+    return paginateOffset((limit, offset) => this.list({ limit, offset, ...call }), pageSize, DIRECTORY_OFFSET_MAX_LIMIT);
   }
 
   /**
@@ -74,7 +92,7 @@ export class Workspaces {
 
   iterateMembers(workspaceId: Uuid, options: { pageSize?: number } & CallOptions = {}): PageIterator<Member> {
     const { pageSize, ...call } = options;
-    return paginateOffset((limit, offset) => this.members(workspaceId, { limit, offset, ...call }), pageSize);
+    return paginateOffset((limit, offset) => this.members(workspaceId, { limit, offset, ...call }), pageSize, DIRECTORY_OFFSET_MAX_LIMIT);
   }
 
   /** Requires workspace-admin authority. */
@@ -98,11 +116,17 @@ export class Automations {
     return this.ctx.http.delete<void>(`/api/v1/automations/${automationId}`, options);
   }
 
+  /** One page of retained runs, newest first. Prefer {@link iterateExecutions} unless you are paging yourself. */
   executions(
     automationId: Uuid,
-    options: { cursor?: string; limit?: number } & CallOptions = {},
-  ): Promise<{ items: AutomationExecution[]; nextCursor: string | null }> {
-    const { cursor, limit, ...call } = options;
-    return this.ctx.http.get(`/api/v1/automations/${automationId}/executions`, { ...call, query: { cursor, limit } });
+    options: { limit?: number; offset?: number } & CallOptions = {},
+  ): Promise<AutomationExecution[]> {
+    const { limit, offset, ...call } = options;
+    return this.ctx.http.get<AutomationExecution[]>(`/api/v1/automations/${automationId}/executions`, { ...call, query: { limit, offset } });
+  }
+
+  iterateExecutions(automationId: Uuid, options: { pageSize?: number } & CallOptions = {}): PageIterator<AutomationExecution> {
+    const { pageSize, ...call } = options;
+    return paginateOffset((limit, offset) => this.executions(automationId, { limit, offset, ...call }), pageSize, DIRECTORY_OFFSET_MAX_LIMIT);
   }
 }

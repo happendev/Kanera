@@ -34,7 +34,7 @@ import {
   type SQL,
   type SQLWrapper,
 } from "drizzle-orm";
-import { gunzipSync, gzipSync } from "node:zlib";
+import { gunzipSync } from "node:zlib";
 import type { AuthClaims } from "../../auth/plugin.js";
 import { db, planCachedDb } from "../../db.js";
 import { applyWorkScope, type AccessibleBoard } from "../../lib/accessible-boards.js";
@@ -60,24 +60,112 @@ import { escapedSearchPattern } from "../../lib/search-pattern.js";
 import { eqAnyUuid, neAllUuid } from "../../lib/sql-arrays.js";
 import { workspaceFeatureEnabledSql } from "../../lib/workspace-features.js";
 
-type WorkCursor = { asOf: string; seenIds: string[] };
+type WorkKeysetCursor = { asOf: string; sort: WorkSort; key: string | null; id: string };
+type WorkSeenCursor = { asOf: string; seenIds: string[] };
+type WorkCursor = WorkKeysetCursor | WorkSeenCursor;
+
+// The cursor carries every already-returned id in a compact binary form (16 bytes per UUID, no gzip)
+// for as many ids as `dto.workCardsCursor` has always accepted. Re-sorting only the unseen set keeps
+// a card edited between pages (common while agents work) from being skipped or repeated when its
+// sort key crosses an earlier page boundary. Only past that many cards does the cursor switch to a
+// constant-size (sortKey, id) keyset, which cannot give that guarantee but keeps very deep pages
+// bounded: 10,000 ids encode to ~213 KB, inside the 500 KB request cursor limit.
+const SEEN_IDS_INLINE_LIMIT = 10_000;
+const BINARY_SEEN_CURSOR_VERSION = 0x01;
 
 // One array parameter, so a filter's SQL text does not change with how many ids it names.
 function uuidArray(ids: readonly string[]): SQL {
   return sql`${sql.param(ids)}::uuid[]`;
 }
 
-function encodeCursor(cursor: WorkCursor): string {
-  return gzipSync(Buffer.from(JSON.stringify(cursor), "utf8")).toString("base64url");
+function encodeUuidBytes(uuid: string, target: Buffer, offset: number): void {
+  const hex = uuid.replace(/-/gu, "");
+  target.write(hex, offset, 16, "hex");
 }
 
-function decodeCursor(raw: string | undefined): WorkCursor | null {
+function decodeUuidBytes(source: Buffer, offset: number): string {
+  const hex = source.subarray(offset, offset + 16).toString("hex");
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20, 32)}`;
+}
+
+function encodeSeenCursor(asOf: Date, seenIds: readonly string[]): string {
+  const buf = Buffer.allocUnsafe(1 + 8 + seenIds.length * 16);
+  buf[0] = BINARY_SEEN_CURSOR_VERSION;
+  buf.writeDoubleBE(asOf.getTime(), 1);
+  for (let i = 0; i < seenIds.length; i += 1) {
+    encodeUuidBytes(seenIds[i]!, buf, 9 + i * 16);
+  }
+  return buf.toString("base64url");
+}
+
+function encodeKeysetCursor(cursor: WorkKeysetCursor): string {
+  // Constant-size keyset cursor (~120 bytes) needs no synchronous gzip/gunzip on the event loop.
+  return Buffer.from(JSON.stringify(cursor), "utf8").toString("base64url");
+}
+
+function decodeCursor(raw: string | undefined, expectedSort: WorkSort): WorkCursor | null {
   if (!raw) return null;
   try {
-    return dto.workCardsCursor.parse(JSON.parse(gunzipSync(Buffer.from(raw, "base64url"), { maxOutputLength: 1_000_000 }).toString("utf8")));
+    const buf = Buffer.from(raw, "base64url");
+    if (buf.length >= 9 && buf[0] === BINARY_SEEN_CURSOR_VERSION && (buf.length - 9) % 16 === 0) {
+      const count = (buf.length - 9) / 16;
+      if (count > SEEN_IDS_INLINE_LIMIT) throw new Error("too many seen ids");
+      const asOfMs = buf.readDoubleBE(1);
+      if (!Number.isFinite(asOfMs)) throw new Error("invalid timestamp");
+      const seenIds: string[] = [];
+      for (let i = 0; i < count; i += 1) seenIds.push(decodeUuidBytes(buf, 9 + i * 16));
+      return { asOf: new Date(asOfMs).toISOString(), seenIds };
+    }
+    // Support legacy gzipped seenIds cursors seamlessly alongside plain JSON keyset cursors.
+    const text = (buf.length >= 2 && buf[0] === 0x1f && buf[1] === 0x8b
+      ? gunzipSync(buf, { maxOutputLength: 1_000_000 })
+      : buf).toString("utf8");
+    const parsed = dto.workCardsCursor.parse(JSON.parse(text));
+    if ("sort" in parsed && parsed.sort !== expectedSort) {
+      throw badRequest("invalid work cursor");
+    }
+    return parsed;
   } catch {
     throw badRequest("invalid work cursor");
   }
+}
+
+function sortKeySelectExpression(sort: WorkSort, columns = cardColumns): SQL<string | null> {
+  switch (sort) {
+    case "dueAsc":
+    case "dueDesc":
+      // to_char, not ::text, so the key reads back as ISO whatever the session's DateStyle is.
+      return sql<string | null>`to_char(${columns.dueDateLocalDate}, 'YYYY-MM-DD')`;
+    case "titleAsc":
+    case "titleDesc":
+      return sql<string | null>`lower(${columns.title})`;
+    case "createdAsc":
+    case "createdDesc":
+      return sql<string | null>`to_char(${columns.createdAt} at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`;
+    case "updatedAsc":
+    case "updatedDesc":
+      return sql<string | null>`to_char(${columns.updatedAt} at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`;
+    case "inProgressAsc":
+    case "inProgressDesc":
+      return sql<string | null>`case when ${columns.inProgressSince} is null then null else to_char(${columns.inProgressSince} at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') end`;
+  }
+}
+
+function keysetCursorCondition(cursor: WorkKeysetCursor, columns = cardColumns): SQL {
+  const expr = sortExpression(cursor.sort, columns);
+  const nullable = cursor.sort === "dueAsc" || cursor.sort === "dueDesc" || cursor.sort === "inProgressAsc" || cursor.sort === "inProgressDesc";
+  if (cursor.key === null) {
+    return sql`(${expr} is null and ${columns.id} > ${cursor.id}::uuid)`;
+  }
+  const typedKey = cursor.sort === "dueAsc" || cursor.sort === "dueDesc"
+    ? sql`${cursor.key}::date`
+    : cursor.sort === "titleAsc" || cursor.sort === "titleDesc"
+      ? sql`${cursor.key}::text`
+      : sql`${cursor.key}::timestamptz`;
+  const cmp = cursor.sort.endsWith("Asc")
+    ? sql`(${expr} > ${typedKey} or (${expr} = ${typedKey} and ${columns.id} > ${cursor.id}::uuid))`
+    : sql`(${expr} < ${typedKey} or (${expr} = ${typedKey} and ${columns.id} > ${cursor.id}::uuid))`;
+  return nullable ? sql`(${expr} is null or ${cmp})` : cmp;
 }
 
 function customFieldValueCondition(condition: WorkFilters["customFieldConditions"][number], cardId: typeof cardColumns.id): SQL {
@@ -676,10 +764,10 @@ async function loadVisibleGlobalWorkSeparators(
   return { separators, workspaceIds: visibleWorkspaceIds };
 }
 
-export async function workCards(auth: AuthClaims, allBoards: AccessibleBoard[], input: unknown): Promise<WorkQueryResponse> {
+/** `query` is the parsed `workCardsQueryBody`; callers parse once because they also read its scope. */
+export async function workCards(auth: AuthClaims, allBoards: AccessibleBoard[], query: dto.WorkCardsQuery): Promise<WorkQueryResponse> {
   const authUserId = auth.sub;
   const viewerClientId = auth.cid;
-  const query = dto.workCardsQueryBody.parse(input);
   const scopeBoards = applyWorkScope(allBoards, query.scope);
   const boardIds = scopeBoards.map((board) => board.id);
   const filters = dto.workFiltersSchema.parse(query.filters ?? {});
@@ -701,15 +789,20 @@ export async function workCards(auth: AuthClaims, allBoards: AccessibleBoard[], 
   const totalsConditions = totalsFilters.length
     ? baseCardConditions(authUserId, scopeBoards, { ...filters, overdueOnly: false, dueSoonOnly: false, completedOnly: false }, conditionOptions, cardDueColumns)
     : conditions;
-  const cursor = decodeCursor(query.cursor);
+  const cursor = decodeCursor(query.cursor, query.sort);
   const asOf = cursor ? new Date(cursor.asOf) : new Date();
-  // Each cursor carries the already-returned ids. Re-sorting only the unseen set prevents a card
-  // updated between pages from being duplicated or skipped when its sort key crosses the prior
-  // page boundary. The creation cut-off excludes brand-new cards until the viewer refreshes.
+  // Seen-id cursors exclude every card already returned and re-sort only the unseen set, so a card
+  // updated between pages is neither duplicated nor skipped when its sort key crosses an earlier page
+  // boundary. Beyond SEEN_IDS_INLINE_LIMIT cards the keyset cursor takes over to keep cursor size
+  // bounded. The creation cut-off excludes brand-new cards until the viewer refreshes.
   const pageConditions = [
     ...conditions,
     lte(cards.createdAt, asOf),
-    ...(cursor?.seenIds.length ? [neAllUuid(cards.id, cursor.seenIds)] : []),
+    ...(cursor
+      ? "seenIds" in cursor
+        ? (cursor.seenIds.length ? [neAllUuid(cards.id, cursor.seenIds)] : [])
+        : [keysetCursorCondition(cursor, cardDueColumns)]
+      : []),
   ];
 
   // Planning the page and totals queries costs PostgreSQL more than running them, so they run as
@@ -717,7 +810,11 @@ export async function workCards(auth: AuthClaims, allBoards: AccessibleBoard[], 
   // varies only with the filters, sort and lens in use.
   const [pageRows, totalsRow] = await Promise.all([
     planCachedDb
-      .select({ id: cards.id, workspaceId: workspaces.id })
+      .select({
+        id: cards.id,
+        workspaceId: workspaces.id,
+        sortKey: sortKeySelectExpression(query.sort, cardDueColumns),
+      })
       .from(cards)
       .innerJoin(boards, eq(boards.id, cards.boardId))
       .innerJoin(workspaces, eq(workspaces.id, boards.workspaceId))
@@ -788,10 +885,10 @@ export async function workCards(auth: AuthClaims, allBoards: AccessibleBoard[], 
           ))
           .groupBy(activityCardId)
       : Promise.resolve([]),
-    // The caller's own queue only, whatever the lens: `viewerPriorityRank` answers "where does
-    // this sit in MY sequence", never "in the assignee's" — that is the priorities endpoint's job
-    // and is permission-gated there.
-    liveQueueRanksByCardId(authUserId),
+    // The caller's own queue only, whatever the lens: skip the query altogether on an empty page.
+    pageCardIds.length
+      ? liveQueueRanksByCardId(authUserId)
+      : Promise.resolve(new Map<string, number>()),
   ]);
   const richByCardId = new Map(richRows.map((row) => [row.id, row]));
   const activityByCardId = new Map(activityRows.map((row) => [row.cardId, row]));
@@ -821,11 +918,19 @@ export async function workCards(auth: AuthClaims, allBoards: AccessibleBoard[], 
     separatorWorkspaceIds: separatorResult.workspaceIds,
     checklistItems,
     totals,
-    nextCursor: pageRows.length > query.limit
-      ? encodeCursor({
-          asOf: asOf.toISOString(),
-          seenIds: [...(cursor?.seenIds ?? []), ...page.map((row) => row.id)],
-        })
+    nextCursor: pageRows.length > query.limit && page.length > 0
+      ? (() => {
+          const priorSeenIds = cursor && "seenIds" in cursor ? cursor.seenIds : cursor ? null : [];
+          if (priorSeenIds !== null && priorSeenIds.length + pageCardIds.length <= SEEN_IDS_INLINE_LIMIT) {
+            return encodeSeenCursor(asOf, [...priorSeenIds, ...pageCardIds]);
+          }
+          return encodeKeysetCursor({
+            asOf: asOf.toISOString(),
+            sort: query.sort,
+            key: page[page.length - 1]!.sortKey ?? null,
+            id: page[page.length - 1]!.id,
+          });
+        })()
       : null,
   };
 }
@@ -869,8 +974,8 @@ export async function queryWorkCardsForApp({
   accessibleBoards: AccessibleBoard[];
   body: unknown;
 }): Promise<{ result: WorkQueryResponse; lens: dto.WorkCardsQuery["lens"]; scopedCount: number }> {
-  const result = await workCards(auth, accessibleBoards, body);
-  const parsed = dto.workCardsQueryBody.parse(body);
-  const scopedCount = applyWorkScope(accessibleBoards, parsed.scope).length;
-  return { result, lens: parsed.lens, scopedCount };
+  const query = dto.workCardsQueryBody.parse(body);
+  const result = await workCards(auth, accessibleBoards, query);
+  const scopedCount = applyWorkScope(accessibleBoards, query.scope).length;
+  return { result, lens: query.lens, scopedCount };
 }

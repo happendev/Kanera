@@ -22,11 +22,15 @@ import { notificationDeliveryDuration, notificationDeliveryTotal, notificationQu
 import { decryptSecret } from "./secrets.js";
 import { outboundHttpClient } from "./outbound-http.js";
 import { forEachConcurrent } from "./concurrent-delivery.js";
+import { deleteInBatches } from "./batch-delete.js";
 import { startSweepScheduler } from "./sweep-scheduler.js";
 import { DEFAULT_PUSH_TTL, ensureWebPushReady, handleSubscriptionError, toPushSubscription, webPushClient } from "./web-push.js";
 import { signWebhookPayload } from "./webhook-signing.js";
 
 const MAX_RETRIES = 3;
+// Retries wait 1 then 2 minutes, so a provider or personal endpoint that is briefly down gets a real
+// chance to recover; the sweep would otherwise re-claim a failed row immediately.
+const RETRY_BACKOFF_BASE_MS = 60_000;
 const SWEEP_BATCH_SIZE = 50;
 const SWEEP_INTERVAL_MS = 30_000; // 30 seconds
 const PROCESSING_LEASE_MS = 15 * 60_000; // 15 minutes
@@ -51,6 +55,11 @@ const MAX_PUSH_BODY_LENGTH = 240;
 export function ntfyHeaderText(value: string): string {
   const text = value.replace(/[\r\n]+/g, " ");
   return /^[\x20-\x7e]*$/.test(text) ? text : `=?UTF-8?B?${Buffer.from(text, "utf8").toString("base64")}?=`;
+}
+
+// `retries` is the attempt count after the failure just recorded (1-based).
+function retryAt(now: Date, retries: number): Date {
+  return new Date(now.getTime() + 2 ** Math.max(0, retries - 1) * RETRY_BACKOFF_BASE_MS);
 }
 
 export interface PushQueueDeps {
@@ -454,6 +463,7 @@ async function processPushQueueRow({ db, log }: PushQueueDeps, row: PushQueue): 
         status: PUSH_QUEUE_STATUS.queued,
         payload: { ...(row.payload as PushQueuePayload), targetSubscriptionIds: result.failedSubscriptionIds },
         retries: row.retries + 1,
+        nextAttemptAt: retryAt(now, row.retries + 1),
         sentAt: result.delivered > 0 ? now : row.sentAt,
         lastError: deliveryError,
         processingLeaseExpiresAt: null,
@@ -485,12 +495,14 @@ async function processPushQueueRow({ db, log }: PushQueueDeps, row: PushQueue): 
     const lastError = row.channel === "webPush"
       ? Error.isError(err) ? err.message : String(err)
       : personalDeliveryError(err);
+    const failedAt = new Date();
     await db.update(pushQueue).set({
       status: retries >= MAX_RETRIES ? PUSH_QUEUE_STATUS.error : PUSH_QUEUE_STATUS.queued,
       retries,
+      nextAttemptAt: retryAt(failedAt, retries),
       lastError,
       processingLeaseExpiresAt: null,
-      updatedAt: new Date(),
+      updatedAt: failedAt,
     }).where(eq(pushQueue.id, row.id));
     outcome = retries >= MAX_RETRIES ? "error" : "retry";
     if (row.channel === "webPush") {
@@ -508,12 +520,12 @@ async function processPushQueueRow({ db, log }: PushQueueDeps, row: PushQueue): 
 export async function runPushQueueCleanup({ db, log }: PushQueueDeps, now = new Date()): Promise<number> {
   const cutoff = new Date(now.getTime() - RETENTION_MS);
   // Queued and leased rows are unresolved work. Retention may remove only terminal audit rows.
-  const deleted = await db.delete(pushQueue).where(and(
+  const deletedCount = await deleteInBatches(db, pushQueue, pushQueue.id, and(
     lt(pushQueue.createdAt, cutoff),
     inArray(pushQueue.status, [PUSH_QUEUE_STATUS.success, PUSH_QUEUE_STATUS.error, PUSH_QUEUE_STATUS.cancelled]),
-  )).returning({ id: pushQueue.id });
-  if (deleted.length > 0) log.info({ deletedCount: deleted.length }, "purged old push queue rows");
-  return deleted.length;
+  ));
+  if (deletedCount > 0) log.info({ deletedCount }, "purged old push queue rows");
+  return deletedCount;
 }
 
 export function startPushQueueScheduler(deps: PushQueueDeps): () => Promise<void> {
@@ -544,7 +556,7 @@ async function claimQueuedPushes(db: Db): Promise<PushQueue[]> {
       .where(and(
         lt(pushQueue.retries, MAX_RETRIES),
         or(
-          eq(pushQueue.status, PUSH_QUEUE_STATUS.queued),
+          and(eq(pushQueue.status, PUSH_QUEUE_STATUS.queued), lte(pushQueue.nextAttemptAt, now)),
           and(
             eq(pushQueue.status, PUSH_QUEUE_STATUS.immediate),
             or(isNull(pushQueue.processingLeaseExpiresAt), lte(pushQueue.processingLeaseExpiresAt, now)),

@@ -23,6 +23,8 @@ export const ptBR: ErrorCatalog = {
     "O GitHub App já está configurado pelo ambiente de implantação.",
   "GitHub App is configured through the deployment environment":
     "O GitHub App é configurado pelo ambiente de implantação.",
+  "GitHub App is shared with other organisations and can only be changed through the deployment environment":
+    "O GitHub App é compartilhado com outras organizações e só pode ser alterado pelo ambiente de implantação.",
   "GitHub App is not configured":
     "O GitHub App não está configurado.",
   "GitHub App manifest could not be completed":
@@ -771,6 +773,8 @@ export const ptBR: ErrorCatalog = {
     "O dia de trabalho concluído não pode estar no futuro.",
   "work-history cursor does not match this query":
     "O cursor do histórico de trabalho não corresponde a esta consulta.",
+  "workspace must be a standard workspace":
+    "O espaço de trabalho deve ser um espaço de trabalho padrão.",
   "workspace name does not match":
     "O nome do espaço de trabalho não corresponde.",
   "workspace not found":

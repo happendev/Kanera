@@ -1,6 +1,6 @@
 {
-  "name": "kanera",
-  "version": "4.4.0",
+  "name": "kanera-projects",
+  "version": "5.0.0",
   "description": "Plan work, update cards, and keep track of project progress in Kanera.",
   "author": {
     "name": "Happen Software Limited",
@@ -104,7 +104,7 @@
         "commerce_description": "The plugin reads and updates project work in an existing Kanera account. It does not sell products, take payments, or manage subscriptions through its tools."
       },
       "publication": {
-        "release_notes": "Create cards with dependencies and related links in a single request, including links within a batch. On Kanera Cloud, agents can report errors and suggestions to the Kanera team."
+        "release_notes": "Rank cards and separators in a list in one call. The tool catalog consolidates seven overlapping actions, and the bundled skill updates guidance for posting comments and run summaries."
       }
     }
   }

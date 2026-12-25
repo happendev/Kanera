@@ -51,6 +51,7 @@ export async function updateWorkspace({ auth, workspaceId: id, body }: { auth: A
         ...(body.dependenciesEnabled !== undefined && { dependenciesEnabled: body.dependenciesEnabled }),
         ...(body.timelineEnabled !== undefined && { timelineEnabled: body.timelineEnabled }),
         ...(body.inProgressEnabled !== undefined && { inProgressEnabled: body.inProgressEnabled }),
+        ...(body.autoQueueEnabled !== undefined && { autoQueueEnabled: body.autoQueueEnabled }),
         updatedAt: new Date(),
       })
       .where(eq(workspaces.id, id))

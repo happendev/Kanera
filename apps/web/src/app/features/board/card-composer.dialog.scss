@@ -16,7 +16,7 @@
   flex-direction: column;
   width: 100%;
   max-width: 560px;
-  max-height: min(86vh, 760px);
+  max-height: min(86dvh, 760px);
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
@@ -366,10 +366,12 @@
 .cmp-inline-name { color: var(--text-muted); }
 
 .cmp-panel {
+  width: var(--ap-width, 288px);
   display: flex;
   flex-direction: column;
   min-height: 0;
-  padding: 6px;
+  padding: 4px;
+  --pl-search-inset: 4px;
   // Floating chrome, so it takes the picker elevation role (apps/web/AGENTS.md), matching the label,
   // member and select pickers opened from the neighbouring chips.
   background: var(--surface-overlay);
@@ -383,9 +385,9 @@
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: 2px 4px 6px;
-  color: var(--text-muted);
-  font-size: var(--text-xs);
+  padding: 4px 4px 6px 8px;
+  color: var(--text);
+  font-size: var(--text-sm);
   font-weight: 700;
 }
 
@@ -443,7 +445,7 @@
 .cmp-cancel {
   color: var(--text-muted);
   background: transparent;
-  border: 1px solid var(--border);
+  border: 1px solid transparent;
 
   &:hover:not(:disabled) { color: var(--text); background: var(--surface-2); }
 }

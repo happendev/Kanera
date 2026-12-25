@@ -1,20 +1,5 @@
 import { expect, type Locator, type Page } from "@playwright/test";
-import { TEST_PASSWORD, webOrigin } from "./env";
-
-/**
- * Creates a brand-new account and organisation through the signup form and stops at onboarding.
- * Returns the email, for API calls made as that account.
- */
-export async function signUp(page: Page, name: string): Promise<string> {
-  const email = `${name.toLowerCase().replace(/[^a-z0-9]+/g, "-")}@kanera.test`;
-  await page.goto("/signup");
-  await page.locator("#dn").fill(name);
-  await page.locator("#email").fill(email);
-  await page.locator("#password").fill(TEST_PASSWORD);
-  await page.locator("form").getByRole("button", { name: "Continue" }).click();
-  await expect(page).toHaveURL(/\/onboarding/);
-  return email;
-}
+import { webOrigin } from "./env";
 
 /**
  * Onboarding closes on a "Who works on this with you?" step for organisation admins once the board
@@ -23,6 +8,16 @@ export async function signUp(page: Page, name: string): Promise<string> {
 export async function skipOnboardingInvite(page: Page) {
   await expect(page.getByRole("heading", { name: "Who works on this with you?" })).toBeVisible();
   await page.locator(".ob-footer").getByRole("button", { name: "Skip for now" }).click();
+}
+
+/**
+ * A brand-new account sees the welcome animation over whatever page it lands on first. Asserts it
+ * appeared, skips it, and waits for it to leave so the page underneath takes clicks again.
+ */
+export async function skipWelcome(page: Page) {
+  const welcome = page.locator("k-welcome-scene");
+  await welcome.getByRole("button", { name: "Skip intro" }).click();
+  await expect(welcome).toHaveCount(0);
 }
 
 /** The sidebar href (`/b/:id`) of a board the signed-in user can see. */

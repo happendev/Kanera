@@ -84,7 +84,8 @@ export async function followRoutes(app: FastifyInstance) {
       .returning();
     const reminder = serializeCardReminder(row!);
     emitToUser(req.auth.sub, "cardReminder:updated", { reminder });
-    return { ...(await followState(req.auth.sub, id)), reminder };
+    // The upsert already returned the reminder; only the watch flag needs reading.
+    return { cardId: id, watching: await isWatchingCard(req.auth.sub, id), reminder };
   });
 
   app.delete("/cards/:id/reminder", async (req): Promise<CardFollowState> => {
@@ -170,12 +171,17 @@ async function setCardWatch(auth: AuthClaims, cardId: string, watching: boolean)
   return followState(auth.sub, cardId);
 }
 
+async function isWatchingCard(userId: string, cardId: string): Promise<boolean> {
+  const [watch] = await db.select({ exists: sql<number>`1` }).from(cardWatchers)
+    .where(and(eq(cardWatchers.cardId, cardId), eq(cardWatchers.userId, userId))).limit(1);
+  return Boolean(watch);
+}
+
 async function followState(userId: string, cardId: string): Promise<CardFollowState> {
-  const [[watch], [reminder]] = await Promise.all([
-    db.select({ exists: sql<number>`1` }).from(cardWatchers)
-      .where(and(eq(cardWatchers.cardId, cardId), eq(cardWatchers.userId, userId))).limit(1),
+  const [watching, [reminder]] = await Promise.all([
+    isWatchingCard(userId, cardId),
     db.select().from(cardReminders)
       .where(and(eq(cardReminders.cardId, cardId), eq(cardReminders.userId, userId))).limit(1),
   ]);
-  return { cardId, watching: Boolean(watch), reminder: reminder ? serializeCardReminder(reminder) : null };
+  return { cardId, watching, reminder: reminder ? serializeCardReminder(reminder) : null };
 }

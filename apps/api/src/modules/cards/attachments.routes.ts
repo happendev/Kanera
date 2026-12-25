@@ -14,6 +14,7 @@ import { loadCardAttachmentContent, parseAttachmentContentVariant } from "./card
 import { removeCardAttachment } from "./card-attachment-remove.js";
 import { prepareCardUpload, storeCardAttachment } from "./card-attachment-store.js";
 import { setCardCover } from "./card-cover.js";
+import { boardMediaTenants } from "../../lib/media-keys.js";
 
 export { attachmentResponse } from "./card-attachments.js";
 export { removeCardAttachment } from "./card-attachment-remove.js";
@@ -35,6 +36,18 @@ export async function cardAttachmentRoutes(app: FastifyInstance, options: { expo
 
     const rows = await listCardAttachments(cardId);
     return rows.map((row) => attachmentResponse(row, exposeCoverMetadata));
+  });
+
+  app.get("/cards/:id/attachments/:attachmentId", async (req) => {
+    const { id: cardId, attachmentId } = dto.uuidParams("id", "attachmentId").parse(req.params);
+    const [card] = await db.select({ id: cards.id, boardId: cards.boardId }).from(cards).where(eq(cards.id, cardId)).limit(1);
+    if (!card) throw notFound();
+    await assertCardAccess(req.auth, card);
+
+    const rows = await listCardAttachments(cardId, attachmentId);
+    const row = rows[0];
+    if (!row) throw notFound();
+    return attachmentResponse(row, exposeCoverMetadata);
   });
 
   /**
@@ -111,6 +124,7 @@ export async function cardAttachmentRoutes(app: FastifyInstance, options: { expo
       workspaceId: ctx.workspaceId,
       actorId: req.auth.sub,
       mediaClientId: req.auth.cid,
+      media: boardMediaTenants(ctx.clientId, req.auth.cid),
       log: req.log,
     });
 

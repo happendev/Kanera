@@ -122,8 +122,14 @@
   </div>
   }
 } @else if (layout().chains.length === 0) {
-<k-empty-state class="dm-empty" raised icon="git-merge" title="No dependencies here yet" i18n-title
-  text="When a card is blocked by another, its chain shows up here. Add one from a card's Dependencies section, or right-click a card and choose Dependencies." i18n-text />
+<!-- Only when nothing is linked at all (not on a failed load or a filter with no matches): a short
+     animation of what a chain is, projected under the existing copy so it shares the raised card. -->
+<!-- The scene shows what blocking means, so the text keeps only where to add a link, and the
+     drawing stands in for the glyph. -->
+<k-empty-state class="dm-empty" raised icon="" title="No dependencies here yet" i18n-title
+  text="Add one from a card's Dependencies section, or right-click a card and choose Dependencies." i18n-text>
+  <k-dependency-scene class="dm-empty-scene" />
+</k-empty-state>
 } @else if (visibleChains().length === 0) {
 <k-empty-state class="dm-empty" raised icon="filter-off" title="No chains match" i18n-title text="Nothing on this map matches the current filters." i18n-text>
   @if (filter() !== 'all') {
@@ -270,7 +276,7 @@
             @if (people.length) {
             <span class="dm-avatars">
               @for (person of people.slice(0, 3); track person.userId) {
-              <k-avatar [url]="person.avatarUrl" [name]="person.displayName" [size]="20" />
+              <k-avatar [url]="person.avatarUrl" [name]="person.displayName" [size]="20" [userId]="person.userId" />
               }
               @if (people.length > 3) { <span class="dm-avatar-more">+{{ people.length - 3 }}</span> }
             </span>
@@ -408,7 +414,7 @@
                 @if (people.length) {
                 <span class="dm-avatars">
                   @for (person of people.slice(0, 3); track person.userId) {
-                  <k-avatar [url]="person.avatarUrl" [name]="person.displayName" [size]="20" />
+                  <k-avatar [url]="person.avatarUrl" [name]="person.displayName" [size]="20" [userId]="person.userId" />
                   }
                   @if (people.length > 3) { <span class="dm-avatar-more">+{{ people.length - 3 }}</span> }
                 </span>

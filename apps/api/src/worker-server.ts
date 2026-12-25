@@ -3,11 +3,13 @@ import { EMAIL_QUEUE_STATUS, emailQueue, PUSH_QUEUE_STATUS, pushQueue } from "@k
 import { sql } from "drizzle-orm";
 import { db, pool } from "./db.js";
 import { env } from "./env.js";
+import { defaultLoggerOptions } from "./lib/base-server.js";
 import { productAnalytics } from "./lib/product-analytics.js";
 import { startAgentRunStallScheduler } from "./lib/agent-runs.js";
 import { startArchivedCardCleanupScheduler } from "./lib/archived-card-cleanup.js";
 import { startCardReminderScheduler } from "./lib/card-follow.js";
 import { startBoardMirrorScheduler } from "./lib/board-mirror/scheduler.js";
+import { startAutoQueueDueSweepScheduler } from "./lib/auto-queue.js";
 import { startDueDateAutomationScheduler } from "./lib/automations.js";
 import { startDailyDigestScheduler } from "./lib/daily-digest.js";
 import { startEmailQueueScheduler } from "./lib/email-queue.js";
@@ -33,24 +35,18 @@ import { startDirectRealtimeOutboxDispatcher, startRealtimeOutboxDispatcher } fr
 import { startPresenceReaper } from "./realtime/presence.js";
 import { broadcastPresenceToWorkspace } from "./realtime/broadcast.js";
 
-const DEFAULT_LOG_LEVEL = env.NODE_ENV === "development" ? "debug" : "info";
-
 export interface BuildWorkerServerOptions {
   logger?: FastifyServerOptions["logger"];
 }
 
 export async function buildWorkerServer(options: BuildWorkerServerOptions = {}) {
-  // Three permanent LISTEN clients previously occupied this pool; the shared listener needs one.
-  // Keep the old ordinary-query budget instead of turning the two saved sessions into parallel work.
-  // Two total slots are the minimum for one listener plus a query on unusually small custom pools.
-  pool.options.max = Math.max(2, env.PG_POOL_MAX - 2);
+  // The worker has its own connection budget: WORKER_PG_POOL_MAX caps everything this process holds,
+  // including the one shared LISTEN session, so it is the exact worker term in DEPLOY.md's capacity
+  // formula. PG_POOL_MAX sizes the request-serving processes and does not apply here.
+  pool.options.max = env.WORKER_PG_POOL_MAX;
   await initRedis();
   const app = Fastify({
-    logger: options.logger ?? {
-      level: DEFAULT_LOG_LEVEL,
-      ...(env.NODE_ENV === "development" ? { transport: { target: "pino-pretty" } } : {}),
-      redact: { paths: ["*.password", "*.secret", "*.token", "*.generatedWebhookSecret", "*.authorization"], censor: "[REDACTED]" },
-    },
+    logger: options.logger ?? defaultLoggerOptions(),
   });
   setRealtimeLogger(app.log);
 
@@ -94,6 +90,7 @@ export async function buildWorkerServer(options: BuildWorkerServerOptions = {}) 
   let stopInProgressAlertScheduler: (() => Promise<void>) | null = null;
   let stopCardReminderScheduler: (() => Promise<void>) | null = null;
   let stopDueDateAutomationScheduler: (() => Promise<void>) | null = null;
+  let stopAutoQueueDueSweepScheduler: (() => Promise<void>) | null = null;
   let stopDailyDigestScheduler: (() => Promise<void>) | null = null;
   let stopEmailQueueScheduler: (() => Promise<void>) | null = null;
   let stopArchivedCardCleanupScheduler: (() => Promise<void>) | null = null;
@@ -122,6 +119,7 @@ export async function buildWorkerServer(options: BuildWorkerServerOptions = {}) 
       stopInProgressAlertScheduler?.(),
       stopCardReminderScheduler?.(),
       stopDueDateAutomationScheduler?.(),
+      stopAutoQueueDueSweepScheduler?.(),
       stopDailyDigestScheduler?.(),
       stopEmailQueueScheduler?.(),
       stopArchivedCardCleanupScheduler?.(),
@@ -175,6 +173,7 @@ export async function buildWorkerServer(options: BuildWorkerServerOptions = {}) 
     stopCardReminderScheduler = startCardReminderScheduler(app.log);
     stopAgentRunStallScheduler = startAgentRunStallScheduler(app.log);
     stopDueDateAutomationScheduler = startDueDateAutomationScheduler(app.log);
+    stopAutoQueueDueSweepScheduler = startAutoQueueDueSweepScheduler(app.log);
     stopDailyDigestScheduler = startDailyDigestScheduler({ db, webOrigin: env.WEB_ORIGIN, resolveSmtpConfig, log: app.log });
     stopEmailQueueScheduler = startEmailQueueScheduler({ db, resolveSmtpConfig, log: app.log });
     stopArchivedCardCleanupScheduler = startArchivedCardCleanupScheduler({ db, log: app.log });

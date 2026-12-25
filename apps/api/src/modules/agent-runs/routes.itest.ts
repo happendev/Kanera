@@ -251,3 +251,129 @@ void test("agent runs require editor access on the card's board", async () => {
 
 // This remains a concurrent-request smoke test, not proof of a forced database interleaving.
 // The ordered late heartbeat also checks the terminal-state guard deterministically.
+/** Failure mode: an agent started a run (and wrote its activity) on an archived, read-only card. */
+void test("agent runs cannot start on an archived card, but a live run can still end", async () => {
+  const { app, owner, card } = await setup();
+  const live = await app.inject({ method: "POST", url: `/cards/${card.id}/agent-runs`, headers: owner.auth, payload: { title: "Before archiving" } });
+  assert.equal(live.statusCode, 201, live.body);
+  await db.update(cards).set({ archivedAt: new Date() }).where(eq(cards.id, card.id));
+
+  const refused = await app.inject({ method: "POST", url: `/cards/${card.id}/agent-runs`, headers: owner.auth, payload: { title: "After archiving" } });
+  assert.equal(refused.statusCode, 400, refused.body);
+  const runs = await db.select({ title: agentRuns.title }).from(agentRuns).where(eq(agentRuns.cardId, card.id));
+  assert.deepEqual(runs.map((run) => run.title), ["Before archiving"]);
+
+  const ended = await app.inject({ method: "PATCH", url: `/agent-runs/${live.json<RunRow>().id}`, headers: owner.auth, payload: { status: "succeeded" } });
+  assert.equal(ended.statusCode, 200, ended.body);
+});
+
+interface StepRow { id: string; title: string; status: string; agent: string | null; detail: string | null; attempts: { startedAt: string; endedAt: string | null; status: string }[] }
+type SteppedRun = RunRow & { now: string | null; steps: StepRow[] };
+
+void test("agent runs: only a changed summary adds history; check-ins, now and steps do not", async () => {
+  const { app, owner, card } = await setup();
+  const started = await app.inject({
+    method: "POST", url: `/cards/${card.id}/agent-runs`, headers: owner.auth,
+    payload: { title: "Fix the redirect", summary: "Starting", now: "Reading the code", steps: [{ title: "Fix", status: "running" }, { title: "Test", status: "pending" }] },
+  });
+  assert.equal(started.statusCode, 201, started.body);
+  const run = started.json<SteppedRun>();
+  assert.equal(run.now, "Reading the code");
+  assert.deepEqual(run.steps.map((step) => [step.title, step.status, step.attempts.length]), [["Fix", "running", 1], ["Test", "pending", 0]]);
+
+  const patch = async (payload: Record<string, unknown>) => {
+    const response = await app.inject({ method: "PATCH", url: `/agent-runs/${run.id}`, headers: owner.auth, payload });
+    assert.equal(response.statusCode, 200, response.body);
+    return response.json<SteppedRun>();
+  };
+  const checkedIn = await patch({});
+  assert.equal(checkedIn.now, "Reading the code");
+  assert.deepEqual(checkedIn.steps, run.steps);
+  assert.equal((await patch({ now: "Running tests" })).now, "Running tests");
+  // Sending the same summary again is a repeat, not news.
+  assert.equal((await patch({ summary: "Starting" })).now, "Running tests");
+  assert.equal((await cardActivity(card.id, ACTIVITY_ACTION.AGENT_RUN_PROGRESS)).length, 0);
+
+  const moved = await patch({ summary: "Redirect fixed", steps: [{ title: "Fix", status: "done" }, { title: "Test", status: "running" }] });
+  assert.equal(moved.now, null, "a newer note retires the old now");
+  assert.equal(moved.steps[0]!.id, run.steps[0]!.id);
+  const [milestone] = await cardActivity(card.id, ACTIVITY_ACTION.AGENT_RUN_PROGRESS);
+  assert.equal((milestone!.payload as { stepId?: string }).stepId, run.steps[0]!.id);
+
+  assert.equal((await patch({ now: "Waiting" })).now, "Waiting");
+  assert.equal((await patch({ status: "blocked" })).now, null, "a status change retires now");
+  assert.equal((await patch({ status: "running", now: "Back to it" })).now, "Back to it");
+
+  const ended = await patch({ status: "failed", summary: "Tests need a fixture", now: "ignored" });
+  assert.equal(ended.now, null);
+  assert.deepEqual(ended.steps.map((step) => step.status), ["done", "failed"]);
+  assert.ok(ended.steps[1]!.attempts[0]!.endedAt);
+
+  const updates = await app.inject({ method: "GET", url: `/agent-runs/${run.id}/updates`, headers: owner.auth });
+  assert.equal(updates.statusCode, 200, updates.body);
+  // Newest first. The closing summary is the run's own, so it is not repeated in the log.
+  assert.deepEqual(updates.json<{ updates: { summary: string; stepId: string | null; status: string }[] }>().updates.map((u) => [u.summary, u.stepId, u.status]), [
+    ["Redirect fixed", run.steps[0]!.id, "running"],
+    ["Starting", null, "running"],
+  ]);
+  await app.close();
+});
+
+void test("agent runs: updates list only their own run, and need card access", async () => {
+  const { app, owner, card } = await setup();
+  const start = async (summary: string) => {
+    const response = await app.inject({ method: "POST", url: `/cards/${card.id}/agent-runs`, headers: owner.auth, payload: { title: "Run", summary } });
+    assert.equal(response.statusCode, 201, response.body);
+    return response.json<RunRow>().id;
+  };
+  await start("First run");
+  const second = await start("Second run");
+  const listed = await app.inject({ method: "GET", url: `/agent-runs/${second}/updates`, headers: owner.auth });
+  assert.deepEqual(listed.json<{ updates: { summary: string }[] }>().updates.map((u) => u.summary), ["Second run"]);
+
+  const outsider = await signupOwner(app, { orgName: "Other", email: "outsider@example.com", displayName: "Outsider" });
+  const denied = await app.inject({ method: "GET", url: `/agent-runs/${second}/updates`, headers: outsider.auth });
+  assert.equal(denied.statusCode, 403, denied.body);
+  await app.close();
+});
+
+void test("agent runs: concurrent step updates from a lead and its helper keep every attempt", async () => {
+  const { app, owner, card } = await setup();
+  const steps = [{ title: "Gate", status: "running" }];
+  const started = await app.inject({ method: "POST", url: `/cards/${card.id}/agent-runs`, headers: owner.auth, payload: { title: "Run", steps } });
+  const { id } = started.json<RunRow>();
+  const patch = (payload: Record<string, unknown>) => app.inject({ method: "PATCH", url: `/agent-runs/${id}`, headers: owner.auth, payload });
+  await patch({ steps: [{ title: "Gate", status: "failed" }] });
+  const results = await Promise.all([patch({ steps }), patch({ steps }), patch({ steps })]);
+  assert.deepEqual(results.map((r) => r.statusCode), [200, 200, 200]);
+  const [stored] = await db.select().from(agentRuns).where(eq(agentRuns.id, id));
+  assert.equal(stored!.steps[0]!.attempts.length, 2, "one retry, however many times it was reported");
+  await app.close();
+});
+
+void test("agent runs: step limits are enforced", async () => {
+  const { app, owner, card } = await setup();
+  const post = async (payload: Record<string, unknown>) => (await app.inject({ method: "POST", url: `/cards/${card.id}/agent-runs`, headers: owner.auth, payload: { title: "Run", ...payload } })).statusCode;
+  assert.equal(await post({ steps: Array.from({ length: 31 }, (_, i) => ({ title: `Step ${i}`, status: "pending" })) }), 400);
+  assert.equal(await post({ steps: [{ title: "Step", status: "finished" }] }), 400);
+  assert.equal(await post({ steps: [{ title: " ", status: "pending" }] }), 400);
+  assert.equal(await post({ now: "x".repeat(301) }), 400);
+  await app.close();
+});
+
+void test("agent runs: an update changes only the fields it sends, and cancelling ends the run", async () => {
+  const { app, owner, card } = await setup();
+  const created = await app.inject({ method: "POST", url: `/cards/${card.id}/agent-runs`, headers: owner.auth, payload: { title: "First title", summary: "Opening note", externalUrl: "https://example.com/1" } });
+  const { id } = created.json<{ id: string }>();
+  const patch = async (payload: Record<string, unknown>) => {
+    const res = await app.inject({ method: "PATCH", url: `/agent-runs/${id}`, headers: owner.auth, payload });
+    assert.equal(res.statusCode, 200, res.body);
+    const run = res.json<{ title: string; summary: string | null; externalUrl: string | null; status: string; endedAt: string | null }>();
+    return [run.title, run.summary, run.externalUrl, run.status, run.endedAt !== null];
+  };
+  assert.deepEqual(await patch({}), ["First title", "Opening note", "https://example.com/1", "running", false]);
+  assert.deepEqual(await patch({ title: "Second title" }), ["Second title", "Opening note", "https://example.com/1", "running", false]);
+  assert.deepEqual(await patch({ externalUrl: "https://example.com/2" }), ["Second title", "Opening note", "https://example.com/2", "running", false]);
+  assert.deepEqual(await patch({ status: "cancelled" }), ["Second title", "Opening note", "https://example.com/2", "cancelled", true]);
+  await app.close();
+});

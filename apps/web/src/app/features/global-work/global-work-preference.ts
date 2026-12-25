@@ -18,6 +18,7 @@ import type {
 } from "@kanera/shared/dto";
 import type { WorkViewLens } from "@kanera/shared/schema";
 import { viewPreferenceKey } from "../../core/browser/browser-contracts";
+import { stringArray } from "../../shared/parse.util";
 import { DUE_BUCKET_ORDER } from "../board/table-view/table-view.types";
 
 // v2: the default completion filter changed from "active" (hide completed) to
@@ -48,12 +49,6 @@ function objectValue(value: unknown): Record<string, unknown> | null {
   return value && typeof value === "object" && !Array.isArray(value)
     ? value as Record<string, unknown>
     : null;
-}
-
-function stringArray(value: unknown, max = 500): string[] {
-  return Array.isArray(value)
-    ? value.filter((item): item is string => typeof item === "string").slice(0, max)
-    : [];
 }
 
 function nullableDate(value: unknown): string | null {
@@ -218,7 +213,7 @@ export function readGlobalWorkPreference(
     // v2 stored table folds outside the definition. Carry them into the new saved-view-owned shape
     // once, so upgrading does not unexpectedly expand a carefully folded table.
     if (!objectValue(objectValue(value["definition"])?.["table"])) {
-      definition.table.collapsedGroupKeys = stringArray(value["collapsedTableGroupKeys"]);
+      definition.table.collapsedGroupKeys = stringArray(value["collapsedTableGroupKeys"], 500);
     }
     return {
       definition,

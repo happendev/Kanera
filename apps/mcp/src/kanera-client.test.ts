@@ -76,6 +76,33 @@ void test("propagates replay protection only to JSON mutations", async () => {
   assert.equal(requestedHeaders[1]?.get("idempotency-key"), "33333333-3333-4333-8333-333333333333");
 });
 
+void test("each write in one tool call gets its own replay key, re-derived identically on retry", async () => {
+  const keysFor = async () => {
+    const keys: Array<string | null> = [];
+    const client = new KaneraClient({
+      baseUrl: "https://api.example.test",
+      apiKey: "kanera_live_test",
+      idempotencyKey: "33333333-3333-4333-8333-333333333333",
+      fetchImpl: async (_input, init) => {
+        keys.push(new Headers(init?.headers).get("idempotency-key"));
+        return new Response(JSON.stringify({ ok: true }), { status: 200 });
+      },
+    });
+    // cards.create with relations: the create, then one POST per relation and a cleanup DELETE.
+    await client.post("/api/v1/cards", { title: "A" });
+    await client.get("/api/v1/cards/x");
+    await client.post("/api/v1/cards/x/relations", { targetCardId: "y" });
+    await client.post("/api/v1/cards/x/relations", { targetCardId: "z" });
+    await client.delete("/api/v1/cards/x/relations/r");
+    return keys;
+  };
+
+  const first = await keysFor();
+  const base = "33333333-3333-4333-8333-333333333333";
+  assert.deepEqual(first, [base, null, `${base}.1`, `${base}.2`, `${base}.3`]);
+  assert.deepEqual(await keysFor(), first, "a retried call replays the same per-step keys");
+});
+
 void test("maps network failures and client cancellation to actionable MCP errors", async () => {
   const unavailable = new KaneraClient({
     baseUrl: "https://api.example.test",

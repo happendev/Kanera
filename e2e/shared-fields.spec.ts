@@ -1,4 +1,4 @@
-import { expect, test } from "./support/scenario";
+import { expect, test } from "./support/fixtures";
 import { boardHref, createCard, expectBoardLoaded, moveCardToBoard, openCard, workspaceSettingsHref } from "./support/ui";
 
 test("card composer accepts fractional number fields", async ({ page, signIn, apiAs, testWorkspace, uniqueName }, testInfo) => {
@@ -27,15 +27,40 @@ test("card composer accepts fractional number fields", async ({ page, signIn, ap
   await page.screenshot({ path: testInfo.outputPath("fractional-number-persisted.png") });
 });
 
-test("workspace field edits and card values survive a board transfer and work in the target filter", async ({ page, signIn, uniqueName }) => {
+test("the card face shows each field's value with its name only in the tooltip and accessible name", async ({ page, signIn, apiAs, testWorkspace, uniqueName }, testInfo) => {
+  const api = await apiAs("amelia");
+  const createField = async (type: "text" | "checkbox") => {
+    const field = await api.post(`/api/workspaces/${testWorkspace.id}/custom-fields`, { data: { name: `Alert ${type}`, type } });
+    expect(field.ok(), await field.text()).toBe(true);
+    return (await field.json() as { id: string }).id;
+  };
+  const textField = await createField("text");
+  const checkboxField = await createField("checkbox");
+  const title = uniqueName("Alerting card");
+  const created = await api.post(`/api/boards/${testWorkspace.boardId}/lists/${testWorkspace.lists.get("Backlog")}/cards`, {
+    data: { title, customFields: { [textField]: { valueText: "production-alert" }, [checkboxField]: { valueCheckbox: false } } },
+  });
+  expect(created.ok(), await created.text()).toBe(true);
+  await signIn(page, "amelia", `/b/${testWorkspace.boardId}`);
+  await expectBoardLoaded(page, testWorkspace.boardName);
+  const faceFields = page.locator("k-card").filter({ hasText: title }).locator("k-card-fields");
+  await expect(faceFields.getByLabel("Alert text · production-alert", { exact: true })).toBeVisible();
+  await expect(faceFields).not.toContainText("Alert text");
+  // An unchecked checkbox paints nothing.
+  await expect(faceFields.getByLabel("Alert checkbox", { exact: true })).toHaveCount(0);
+  await page.screenshot({ path: testInfo.outputPath("card-face-fields.png") });
+});
+
+test("workspace field edits and card values survive a board transfer and work in the target filter", async ({ testWorkspace, page, signIn, uniqueName }) => {
+  await testWorkspace.addBoard("E2E secondary board");
   const initialField = uniqueName("E2E source field");
   const field = `${initialField} renamed`;
   const value = uniqueName("E2E shared value");
   const title = uniqueName("E2E field card");
   await signIn(page, "amelia");
-  const sourceHref = await boardHref(page, "E2E primary board");
+  const sourceHref = await boardHref(page, testWorkspace.boardName);
   const targetHref = await boardHref(page, "E2E secondary board");
-  const settingsHref = await workspaceSettingsHref(page, "E2E primary board");
+  const settingsHref = await workspaceSettingsHref(page, testWorkspace.boardName);
 
   await page.goto(`${settingsHref}/fields`);
   await page.getByPlaceholder("Field name").fill(initialField);
@@ -48,7 +73,7 @@ test("workspace field edits and card values survive a board transfer and work in
   await expect(page.locator(".cf-field-tile").filter({ hasText: field })).toBeVisible();
 
   await page.goto(sourceHref);
-  await expectBoardLoaded(page, "E2E primary board");
+  await expectBoardLoaded(page, testWorkspace.boardName);
   await createCard(page, title);
   const detail = await openCard(page, title);
   const fieldRow = detail.locator(".cf-row").filter({ hasText: field });

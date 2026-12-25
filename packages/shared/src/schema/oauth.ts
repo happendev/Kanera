@@ -29,6 +29,9 @@ export const oauthClients = pgTable("oauth_client", {
   check("oauth_clients_kind_ck", valueIn(t.kind, OAUTH_CLIENT_KINDS)),
   index("oauth_clients_workspace_idx").on(t.workspaceId, t.createdAt),
   index("oauth_clients_creator_idx").on(t.createdById, t.createdAt),
+  index("oauth_clients_revoked_at_idx")
+    .on(t.revokedAt)
+    .where(sql`${t.revokedAt} is not null`),
 ]);
 
 export const oauthGrants = pgTable("oauth_grant", {
@@ -50,6 +53,9 @@ export const oauthGrants = pgTable("oauth_grant", {
 }, (t) => [
   index("oauth_grants_user_idx").on(t.userId, t.createdAt),
   index("oauth_grants_client_idx").on(t.clientId, t.createdAt),
+  index("oauth_grants_revoked_at_idx")
+    .on(t.revokedAt)
+    .where(sql`${t.revokedAt} is not null`),
 ]);
 
 export const oauthAuthorizationCodes = pgTable("oauth_authorization_code", {
@@ -64,7 +70,10 @@ export const oauthAuthorizationCodes = pgTable("oauth_authorization_code", {
   expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
   consumedAt: timestamp("consumed_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-}, (t) => [index("oauth_codes_client_idx").on(t.clientId, t.createdAt)]);
+}, (t) => [
+  index("oauth_codes_client_idx").on(t.clientId, t.createdAt),
+  index("oauth_codes_grant_idx").on(t.grantId),
+]);
 
 export const oauthDeviceCodes = pgTable("oauth_device_code", {
   id: uuid("id").primaryKey().default(sql`uuidv7()`),
@@ -109,6 +118,13 @@ export const oauthTokens = pgTable("oauth_token", {
   index("oauth_tokens_family_idx").on(t.familyId),
   index("oauth_tokens_user_idx").on(t.userId, t.createdAt),
   index("oauth_tokens_api_key_idx").on(t.apiKeyId, t.createdAt),
+  index("oauth_tokens_grant_idx")
+    .on(t.grantId)
+    .where(sql`${t.grantId} is not null`),
+  index("oauth_tokens_expiry_idx").on(t.expiresAt),
+  index("oauth_tokens_revoked_at_idx")
+    .on(t.revokedAt)
+    .where(sql`${t.revokedAt} is not null`),
 ]);
 
 export type OauthClient = typeof oauthClients.$inferSelect;

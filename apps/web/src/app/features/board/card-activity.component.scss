@@ -1,5 +1,7 @@
+@use "../../shared/agent-chip" as agent;
 @use "../../shared/list-chip" as chip;
 @use "../../shared/reactions";
+@use "../../shared/chip" as state-chip;
 // A container so the header can react to the section's own width: the same component sits in the
 // wide drawer column, the tabbed phone panel and everything between.
 :host {
@@ -139,8 +141,9 @@
 
 input.comment-search-input {
   width: 100%;
-  background: var(--surface-2);
-  border: 1px solid var(--border);
+  height: 34px;
+  background: var(--input-bg);
+  border: 1px solid var(--overlay-border);
   border-radius: var(--radius-sm);
   color: var(--text);
   padding: 6px 30px 6px 28px;
@@ -443,6 +446,58 @@ button.xs {
   align-items: flex-start;
 }
 
+// Holds the avatar and the action badge pinned to its lower-left edge, GitHub-timeline style: the
+// avatar still says who, the badge says what kind of change, and its tone says whether it matters.
+.activity-avatar-slot {
+  position: relative;
+  display: flex;
+  flex: none;
+}
+
+.activity-glyph {
+  position: absolute;
+  // Lower-left: k-avatar's presence dot owns the lower-right corner.
+  left: -5px;
+  bottom: -4px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 17px;
+  height: 17px;
+  box-sizing: border-box;
+  border-radius: 50%;
+  // A ring in the feed's own background cuts the badge out of the avatar, so it reads as a separate
+  // mark rather than a stain on the photo.
+  // --card-comments-bg is the card detail's activity column; elsewhere the feed sits on --surface.
+  box-shadow: 0 0 0 2px var(--card-comments-bg, var(--surface));
+  // An opaque base under the tone's wash, or the avatar would show through the soft fill.
+  background-color: var(--card-comments-bg, var(--surface));
+  font-size: 11px; // Off the type scale: the glyph has to fit a 17px disc.
+  line-height: 1;
+
+  > i {
+    font-size: inherit;
+  }
+
+  &.is-neutral {
+    color: var(--text-3);
+    background-image: linear-gradient(color-mix(in srgb, var(--text-muted) 22%, transparent), color-mix(in srgb, var(--text-muted) 22%, transparent));
+  }
+
+  &.is-accent,
+  &.is-success,
+  &.is-warning,
+  &.is-danger {
+    color: #fff;
+  }
+
+  // Dark themes lighten both solids, so white on them fails contrast; --accent-fg is the ink that carries.
+  &.is-accent { background-color: var(--accent); color: var(--accent-fg); }
+  &.is-success { background-color: color-mix(in srgb, var(--success) 82%, #000); }
+  &.is-warning { background-color: color-mix(in srgb, var(--warning) 78%, #000); }
+  &.is-danger { background-color: var(--danger); color: var(--accent-fg); }
+}
+
 .activity-mirror-icon {
   display: flex;
   width: 32px;
@@ -504,21 +559,9 @@ button.xs {
 // "via <agent>" marker on agent-authored comments and activity. Sits inline after the name so the
 // person stays the subject of the sentence and the agent reads as the instrument.
 .via-agent {
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
+  @include agent.agent-chip;
   margin: 0 4px;
-  padding: 0 6px;
-  border-radius: 10px;
-  font-size: var(--text-xs);
-  font-weight: 500;
-  line-height: 18px;
-  color: var(--accent);
-  background: color-mix(in srgb, var(--accent) 12%, transparent);
-  white-space: nowrap;
   vertical-align: baseline;
-
-  i { font-size: var(--text-sm); }
 }
 
 :host ::ng-deep {
@@ -549,6 +592,23 @@ button.xs {
     white-space: normal;
     overflow-wrap: anywhere;
     vertical-align: baseline;
+  }
+
+  // Another card named by key in relation and blocker rows: the state chip in the row's tone.
+  .activity-card-ref {
+    @include state-chip.chip;
+    height: auto;
+    font-size: 0.9em;
+    line-height: 1.5;
+    vertical-align: baseline;
+
+    > i { font-size: 1em; }
+
+    &.is-neutral { @include state-chip.chip-tone(neutral); }
+    &.is-accent { @include state-chip.chip-tone(accent); }
+    &.is-success { @include state-chip.chip-tone(success); }
+    &.is-warning { @include state-chip.chip-tone(warning); }
+    &.is-danger { @include state-chip.chip-tone(danger); }
   }
 
   .activity-run-title {
@@ -754,8 +814,8 @@ button.xs {
 
 .description-diff-modal {
   width: min(920px, 100%);
-  min-height: min(440px, calc(100vh - 40px));
-  max-height: min(760px, calc(100vh - 40px));
+  min-height: min(440px, calc(100dvh - 40px));
+  max-height: min(760px, calc(100dvh - 40px));
   display: flex;
   flex-direction: column;
   gap: 12px;
@@ -1042,8 +1102,8 @@ button.xs {
   }
 
   .description-diff-modal {
-    min-height: min(440px, calc(100vh - 20px));
-    max-height: calc(100vh - 20px);
+    min-height: min(440px, calc(100dvh - 20px));
+    max-height: calc(100dvh - 20px);
   }
 }
 
@@ -1058,66 +1118,7 @@ button.xs {
   content-visibility: visible;
 }
 
-// Agent run rail. An ended run's rows hang off its outcome row on a vertical rule that starts under
-// the header avatar, with a short branch to each row's (smaller) avatar. The rule's offsets span the
-// feed's 16px row gap so consecutive rows read as one line. The rail is structure, not content, so
-// it takes each theme's page hairline (--border) rather than --border-strong, which read as a hard
-// bar beside the comment bodies.
-.run-open,
-.run-member {
-  --run-rail: var(--border);
-
-  position: relative;
-
-  &::before {
-    content: "";
-    position: absolute;
-    left: 15px;
-    width: 2px;
-    border-radius: 1px;
-    background: var(--run-rail);
-  }
-}
-
-.run-open::before {
-  top: 37px;
-  bottom: -16px;
-}
-
-.run-member {
-  padding-left: 30px;
-
-  &::before {
-    top: -16px;
-    bottom: 0;
-  }
-
-  // Branch from the rail to the 24px avatar's centre (1px top margin + 12px).
-  &::after {
-    content: "";
-    position: absolute;
-    left: 15px;
-    top: 12px;
-    width: 11px;
-    height: 2px;
-    border-radius: 1px;
-    background: var(--run-rail);
-  }
-
-  &.run-last::before {
-    bottom: auto;
-    height: 30px;
-  }
-
-  .comment-avatar,
-  .activity-avatar {
-    width: 24px;
-    height: 24px;
-    font-size: var(--text-xs);
-  }
-}
-
-.run-toggle {
+.run-open {
   align-self: flex-start;
   display: inline-flex;
   align-items: center;
@@ -1150,7 +1151,7 @@ button.xs {
   }
 }
 
-.run-toggle-duration {
+.run-open-duration {
   color: var(--text-3);
 }
 
@@ -1190,3 +1191,118 @@ button.xs {
 .fold-span {
   align-self: flex-start;
 }
+
+.activity-fold.is-expanded,
+.fold-member {
+  position: relative;
+
+  &::before {
+    content: "";
+    position: absolute;
+    left: 15px;
+    width: 2px;
+    border-radius: 1px;
+    background: var(--border);
+  }
+}
+
+.activity-fold.is-expanded::before {
+  top: 37px;
+  bottom: -16px;
+}
+
+.fold-member {
+  padding-left: 30px;
+
+  &::before {
+    top: -16px;
+    bottom: 0;
+  }
+
+  &.fold-last::before {
+    bottom: auto;
+    height: 32px;
+  }
+}
+
+.runs {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.runs-heading {
+  margin: 8px 0 0;
+  color: var(--text-3);
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+.earlier-runs {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+
+  li { border-bottom: 1px solid var(--divider); }
+}
+
+.earlier-run {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr) 16px;
+  align-items: start;
+  justify-content: stretch;
+  gap: 0 8px;
+  width: 100%;
+  height: auto;
+  min-height: 44px;
+  padding: 9px 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--text-muted);
+  text-align: left;
+  white-space: normal;
+
+  &:hover:not(:disabled) { background: transparent; }
+  &:hover:not(:disabled) .earlier-run-title { color: var(--accent); }
+
+  > i { font-size: var(--text-lg); line-height: 20px; }
+}
+
+.earlier-run-icon {
+  &[data-status="succeeded"] { color: var(--success); }
+  &[data-status="failed"], &[data-status="stalled"] { color: var(--danger); }
+}
+
+.earlier-run-text {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.earlier-run-title {
+  color: var(--text);
+  font-size: var(--text-base);
+  font-weight: 500;
+  line-height: 20px;
+  overflow-wrap: anywhere;
+}
+
+.earlier-run-agent {
+  @include agent.agent-chip;
+  @include agent.agent-chip-shrink;
+}
+
+.earlier-run-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 6px;
+  margin-top: 2px;
+  font-size: var(--text-sm);
+  font-weight: 400;
+}
+
+.earlier-run-body { padding-left: 26px; }

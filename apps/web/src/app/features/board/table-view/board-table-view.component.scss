@@ -28,10 +28,12 @@
   // its title. The header's "Title" label uses the same gap so it stays on the titles' edge.
   --tv-key-gap: 8px;
   // The title trigger's trailing padding: room between the title (and its trailing unread dot) and the
-  // column rule at rest, and room for the overlaid Open button on hover (see .tv-title-open).
-  // TITLE_OPEN_RESERVE in the component mirrors the difference between the two.
+  // column rule at rest. On hover/focus-within the trigger caps its own max-width by
+  // --tv-title-open-reserve instead of growing padding-right, so the title still steps clear of the
+  // overlaid Open button without changing the intrinsic width measured by TableLayoutService.
+  // TITLE_OPEN_RESERVE in table-text.util.ts mirrors --tv-title-open-reserve.
   --tv-title-end: 14px;
-  --tv-title-end-open: 38px;
+  --tv-title-open-reserve: 24px;
 
   // 13px was a shade too small to scan a full sheet of. The whole grid reads off this one token so
   // cell text, editors and the chips cannot drift apart.
@@ -222,9 +224,10 @@
 }
 
 .tv-export-scope {
-  margin-top: var(--space-1);
-  padding-block: 4px 6px;
-  border-bottom: 1px solid var(--overlay-separator);
+  // Heads the export rows below it, so the rule goes above.
+  margin: var(--space-1) 0 0;
+  padding-top: 8px;
+  border-top: 1px solid var(--overlay-separator);
 }
 
 // The heading stays put and the list beneath it scrolls (see .tv-columns-list).
@@ -237,8 +240,8 @@
 // Two stacked sections of option rows, so the gap between them is the section break rather than a
 // rule: the panel already has enough lines in it.
 .tv-group-menu {
-  gap: 2px;
-  padding: 6px;
+  gap: 1px;
+  padding: var(--space-1);
 }
 
 // Type and inset come from the global .k-menu-heading; this only keeps the heading from shrinking.
@@ -655,8 +658,14 @@
 }
 
 .tv-completed-icon {
+  flex: none;
   color: var(--success);
   font-size: 15px;
+}
+
+// After the title in the grid, like the unread dot, so completed and open rows start on one edge.
+@media (min-width: 641px) {
+  .tv-completed-icon { order: 1; }
 }
 
 // The Up next queue position — the same rank pill as the Up next panel, so the number means the
@@ -1201,10 +1210,13 @@
 }
 
 // While the Open button shows, the title steps clear of it, so the ellipsis and the trailing unread
-// dot land beside the button instead of under it. The column's growth target reserves this step
-// (TITLE_OPEN_RESERVE), so a title that fits at rest still fits on hover.
-.tv-row:is(:hover, :focus-within) .tv-title-cell {
-  --tv-title-end: var(--tv-title-end-open);
+// dot land beside the button instead of under it. Capped via max-width rather than extra
+// padding-right: measureElement sums computed padding, so growing padding-right on hover/focus
+// inflated the measured Title width whenever a near-widest row held focus while a picker or update
+// triggered re-measurement, making the grid wobble. The column's growth target reserves this same
+// step (TITLE_OPEN_RESERVE), so a title that fits at rest still fits on hover.
+.tv-row:is(:hover, :focus-within) .tv-title-trigger {
+  max-width: calc(100% + var(--tv-cell-pad-x) - var(--tv-title-open-reserve));
 }
 
 // The global button reset centres its content (styles.scss `button { justify-content: center }`).
@@ -2156,8 +2168,10 @@ k-card-labels.tv-labels {
   // The stacked layout drops the cell's horizontal padding, so the desktop bleed has nothing to bleed
   // into — left in place it would hang the trigger over the row's own inset.
   .tv-cell-trigger,
-  .tv-title-trigger {
+  .tv-title-trigger,
+  .tv-row:is(:hover, :focus-within) .tv-title-trigger {
     min-width: 0;
+    max-width: none;
     margin-inline: 0;
     padding-inline: 0;
   }
@@ -2271,9 +2285,12 @@ k-card-labels.tv-labels {
   }
 
   // The Open button already sits beside the title here, so there is nothing to step clear of.
-  .tv-row .tv-title-cell,
-  .tv-row:is(:hover, :focus-within) .tv-title-cell {
+  .tv-row .tv-title-cell {
     --tv-title-end: var(--tv-cell-pad-x);
+  }
+
+  .tv-row:is(:hover, :focus-within) .tv-title-trigger {
+    max-width: none;
   }
 
   .tv-row-gutter,

@@ -1,5 +1,5 @@
 import { CdkTrapFocus } from "@angular/cdk/a11y";
-import { ChangeDetectionStrategy, Component, computed, effect, HostListener, inject, signal, input } from "@angular/core";
+import { ChangeDetectionStrategy, Component, computed, effect, inject, signal, input } from "@angular/core";
 import { Router, RouterLink } from "@angular/router";
 import { ApiClient } from "../../core/api/api.client";
 import { MyPrioritiesService } from "../../core/priorities/my-priorities.service";
@@ -10,6 +10,7 @@ import { EmptyStateComponent } from "../../shared/empty-state.component";
 import { priorityAddGroups } from "../../shared/priority-queue/priority-add-cards";
 import { PriorityQueueComponent, type PriorityDatesMoved } from "../../shared/priority-queue/priority-queue.component";
 import { TooltipDirective } from "../../shared/tooltip.directive";
+import { UpNextSceneComponent } from "./up-next-scene.component";
 import { isDueSoon, isOverdue } from "../board/due-date.util";
 import { icu } from "../../core/i18n/icu";
 
@@ -31,8 +32,9 @@ const CLOSE_ANIMATION_MS = 110;
 @Component({
   selector: "k-my-priorities-panel",
   standalone: true,
-  imports: [AnchoredPickerPopover, CdkTrapFocus, EmptyStateComponent, PriorityQueueComponent, RouterLink, TooltipDirective],
+  imports: [AnchoredPickerPopover, CdkTrapFocus, EmptyStateComponent, PriorityQueueComponent, RouterLink, TooltipDirective, UpNextSceneComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
+  host: { "(document:keydown.escape)": "onEscape()" },
   templateUrl: "./my-priorities-panel.component.html",
   styleUrl: "./my-priorities-panel.component.scss",
 })
@@ -217,7 +219,6 @@ export class MyPrioritiesPanelComponent {
     }, CLOSE_ANIMATION_MS);
   }
 
-  @HostListener("document:keydown.escape")
   onEscape(): void {
     if (this.open()) this.close();
   }

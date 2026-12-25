@@ -2,17 +2,21 @@ import { EmptyStateComponent } from "../../../shared/empty-state.component";
 import { ChangeDetectionStrategy, Component, inject } from "@angular/core";
 import { DocsLinkComponent } from "../../../shared/docs-link.component";
 import { TooltipDirective } from "../../../shared/tooltip.directive";
-import { WorkspaceSettingsPage } from "../workspace-settings.page";
+import { WorkspaceSettingsContext } from "../workspace-settings.context";
+import { ApiSettingsService } from "./api-settings.service";
+import { GlyphColorPipe } from "../../../shared/glyph-color";
 
 @Component({
   selector: "k-workspace-settings-api",
   standalone: true,
-  imports: [EmptyStateComponent, DocsLinkComponent, TooltipDirective],
+  imports: [GlyphColorPipe, EmptyStateComponent, DocsLinkComponent, TooltipDirective],
+  providers: [ApiSettingsService],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: "./api.page.html",
 })
 export class WorkspaceSettingsApiPage {
-  protected readonly settings = inject(WorkspaceSettingsPage);
+  private readonly ctx = inject(WorkspaceSettingsContext);
+  readonly settings = inject(ApiSettingsService);
 
   protected readonly pauseWebhookLabel = $localize`Pause webhook`;
   protected readonly enableWebhookLabel = $localize`Enable webhook`;
@@ -28,6 +32,6 @@ export class WorkspaceSettingsApiPage {
   }
 
   constructor() {
-    this.settings.selectedTab.set("api");
+    this.ctx.selectedTab.set("api");
   }
 }

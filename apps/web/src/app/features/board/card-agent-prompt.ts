@@ -1,4 +1,5 @@
 import type { WireCardChecklist } from "@kanera/shared/events";
+import { byPosition } from "../../shared/position-sort";
 
 export interface CardAgentPromptInput {
   key: string;
@@ -20,7 +21,7 @@ export function buildCardAgentPrompt(input: CardAgentPromptInput): string {
     `Carry out Kanera card ${input.key}: ${input.title.trim()}`,
     input.url,
     "",
-    "Track the work on the card through the Kanera MCP: read the card and its comments first (the copy below may be out of date), start an agent run, move the card to the board's active list, keep the run updated, and finish with an outcome comment.",
+    "Track the work on the card through the Kanera MCP: read the card and its comments first (the copy below may be out of date), start an agent run, move the card to the board's active list, keep the run's steps current, and finish with a concise, plain-language outcome comment for the people following the card.",
   ];
 
   const description = input.description?.trim();
@@ -47,8 +48,4 @@ export function buildCardAgentPrompt(input: CardAgentPromptInput): string {
   }
 
   return lines.join("\n");
-}
-
-function byPosition(a: { position: string }, b: { position: string }): number {
-  return Number(a.position) - Number(b.position);
 }

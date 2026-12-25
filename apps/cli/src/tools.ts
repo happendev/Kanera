@@ -1,6 +1,6 @@
 import { Client, InMemoryTransport, ProtocolError, ProtocolErrorCode, type ServerCapabilities, type Transport } from "@modelcontextprotocol/client";
 import { z } from "zod";
-import { CliError, EXIT, exitCodeForApiError, usageError } from "./errors.js";
+import { ApiFailure, CliError, EXIT, usageError } from "./errors.js";
 import { ToolCatalogCache } from "./tool-cache.js";
 
 export interface ToolCatalogEntry {
@@ -26,26 +26,6 @@ export interface JsonSchema {
   $defs?: Record<string, JsonSchema>;
   definitions?: Record<string, JsonSchema>;
   additionalProperties?: boolean | JsonSchema;
-}
-
-export class ApiFailure extends Error {
-  constructor(
-    readonly status: number,
-    readonly code: string,
-    message: string,
-    readonly retryAfter?: string,
-  ) {
-    super(message);
-    this.name = "ApiFailure";
-  }
-
-  get exitCode() {
-    return exitCodeForApiError(this.status, this.code);
-  }
-
-  get retryable() {
-    return this.status === 408 || this.status === 429 || (this.status >= 500 && this.status !== 501);
-  }
 }
 
 export interface ToolSession {
@@ -284,6 +264,12 @@ function deref(schema: JsonSchema, root: JsonSchema): JsonSchema {
   return root.$defs?.[name] ?? root.definitions?.[name] ?? schema;
 }
 
+function admitsNull(schema: JsonSchema, root: JsonSchema): boolean {
+  const resolved = deref(schema, root);
+  if (schemaTypes(resolved).includes("null") || resolved.enum?.includes(null)) return true;
+  return (resolved.anyOf ?? resolved.oneOf ?? []).some((member) => admitsNull(member, root));
+}
+
 function schemaTypes(schema: JsonSchema): string[] {
   if (Array.isArray(schema.type)) return schema.type;
   return schema.type ? [schema.type] : [];
@@ -298,6 +284,10 @@ function schemaTypes(schema: JsonSchema): string[] {
 export function coerceToSchema(value: unknown, schema: JsonSchema | undefined, root: JsonSchema = schema ?? {}): unknown {
   if (!schema) return value;
   const resolved = deref(schema, root);
+  // A shell has no other way to say null, and null is how a nullable field is cleared
+  // (`remind MKT-42 null`, `--changes.dueDate null`). Checked before union members, or an array member
+  // would wrap the text as a one-element list first.
+  if (value === "null" && admitsNull(resolved, root)) return null;
   const candidates = resolved.anyOf ?? resolved.oneOf;
   if (candidates) {
     // Union members are tried in order and the first clean coercion wins; a failure here just means

@@ -3,7 +3,7 @@ import type { ScheduleAttentionResponse, WorkDoneSummaryResponse } from "@kanera
 import type { FastifyInstance } from "fastify";
 import { applyWorkScope, loadAccessibleBoards } from "../../lib/accessible-boards.js";
 import { loadWorkDoneSummary } from "../../lib/work-done.js";
-import { agentWorkCards, agentWorkHistory } from "./agent-work.js";
+import { agentMyDay, agentWorkCards, agentWorkHistory } from "./agent-work.js";
 import { portfolio } from "./portfolio.js";
 import { createWorkView, deleteWorkView, shareWorkView, unshareWorkView, updateWorkView } from "./save-work-view.js";
 import { loadSavedViews, loadShareCandidates } from "./saved-views.js";
@@ -55,6 +55,10 @@ export async function agentWorkQueryRoutes(app: FastifyInstance) {
 
   app.post("/work/cards/query", async (req) => {
     return agentWorkCards(req.auth, req.body);
+  });
+
+  app.post("/work/my-day", async (req) => {
+    return agentMyDay(req.auth, req.body);
   });
 
   app.post("/work/portfolio/query", async (req) => {

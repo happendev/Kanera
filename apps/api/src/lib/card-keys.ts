@@ -1,5 +1,5 @@
 import { CARD_KEY_PREFIX_PATTERN, cardKeyPrefixReservations, cards, clients, workspaces } from "@kanera/shared/schema";
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, sql, type AnyColumn, type SQL } from "drizzle-orm";
 import type { Tx } from "../db.js";
 import { badRequest, conflict, notFound } from "./errors.js";
 
@@ -26,6 +26,23 @@ function normalizeCardKeyPrefix(prefix: string): string {
     throw badRequest("card key prefix must match ^[A-Z][A-Z0-9]{1,9}$");
   }
   return normalized;
+}
+
+/**
+ * Matches a search query that is exactly a card key under any prefix the card's workspace has ever
+ * held, so `OLD-12` still finds the card after a prefix rename. Prefix reservations are permanent,
+ * which is what makes them a complete alias history. Text that only looks like a key, including
+ * a suffix beyond the int4 card-number domain, yields `false` and stays an ordinary text search.
+ */
+export function historicalCardKeyMatch(query: string, card: { number: AnyColumn; workspaceId: AnyColumn }): SQL {
+  const match = /^([A-Za-z][A-Za-z0-9]{1,9})-([1-9][0-9]*)$/.exec(query.trim());
+  const number = match ? Number(match[2]) : 0;
+  if (!match || !Number.isInteger(number) || number > 2147483647) return sql`false`;
+  return sql`(${card.number} = ${number} and exists (
+    select 1 from ${cardKeyPrefixReservations} card_key_alias
+    where card_key_alias.workspace_id = ${card.workspaceId}
+      and card_key_alias.prefix = ${match[1]!.toUpperCase()}
+  ))`;
 }
 
 /** Resolves current keys and permanent prefix aliases without applying viewer access rules. */

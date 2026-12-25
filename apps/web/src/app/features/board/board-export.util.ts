@@ -1,6 +1,6 @@
 import type { BoardExportArchive } from "@kanera/shared/dto";
 import type { Cell } from "write-excel-file/browser";
-import { sanitizeExportFileName, timestampForFileName } from "./table-view/export.util";
+import { plainText, sanitizeExportFileName, timestampForFileName } from "./table-view/export.util";
 import { icu } from "../../core/i18n/icu";
 import { formatDateTime } from "../../shared/date-format";
 
@@ -157,11 +157,6 @@ function dateValue(value: string | Date | null): string | null {
 
 function formatDate(value: string): string {
   return formatDateTime(value, "medium") || value;
-}
-
-function plainText(value: string | null): string | null {
-  const text = value?.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim() ?? "";
-  return text || null;
 }
 
 function customFieldDisplayValue(

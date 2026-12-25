@@ -31,6 +31,10 @@ export type SegmentedOption<T extends string = string> = {
    */
   count?: number | string;
   disabled?: boolean;
+  /** Colours the icon by what is behind this segment. */
+  iconTone?: "busy" | "warning" | "danger";
+  /** Read out after the name, for what an icon beside a visible label says only by sight. */
+  description?: string;
 };
 
 /**
@@ -74,13 +78,14 @@ export type SegmentedOption<T extends string = string> = {
           [disabled]="!!option.disabled"
           [attr.aria-pressed]="option.id === value()"
           [attr.aria-label]="showLabels() ? null : option.label"
+          [attr.aria-description]="option.description"
           [kTooltip]="option.tooltip ?? option.label"
           [kTooltipDisabled]="showLabels()"
           [kTooltipTruncationTarget]="autoLabels() ? '.sg-auto-label' : null"
           (click)="valueChange.emit(option.id)"
         >
           @if (option.icon) {
-            <i class="ti ti-{{ option.icon }}" aria-hidden="true"></i>
+            <i class="ti ti-{{ option.icon }}" [attr.data-tone]="option.iconTone" aria-hidden="true"></i>
           }
           @if (showLabels()) {
             <span>{{ option.label }}</span>
@@ -177,6 +182,11 @@ export type SegmentedOption<T extends string = string> = {
         font-size: 15px;
         line-height: 1;
       }
+
+      .sg-btn i[data-tone="warning"] { color: var(--warning); }
+      .sg-btn i[data-tone="danger"] { color: var(--danger); }
+
+      .sg-btn i[data-tone="busy"] { color: var(--accent); }
 
       /* autoLabels: the label is always rendered but collapsed to zero width, so the host can measure
          its natural width (scrollWidth) to decide whether there is room, and reveal it with one rule
@@ -487,18 +497,18 @@ export class SegmentedComponent<T extends string = string> implements AfterViewI
     // Absent under the unit-test DOM, where layout is not real anyway; the switch stays icon-only.
     if (typeof ResizeObserver === "undefined") return;
     const host = this.host.nativeElement;
-    this.resizeObserver = new ResizeObserver(() => this.measureFit());
+    this.resizeObserver = new ResizeObserver(() => this.refit());
     this.resizeObserver.observe(host);
     // New options, or a label changing language, need not resize the stretched host.
     if (typeof MutationObserver !== "undefined") {
-      this.mutationObserver = new MutationObserver(() => this.measureFit());
+      this.mutationObserver = new MutationObserver(() => this.refit());
       this.mutationObserver.observe(host, { childList: true, subtree: true, characterData: true });
     }
     host.querySelector(".sg-track")?.addEventListener("scroll", this.onTrackScroll, { passive: true });
     this.measureFit();
     // Label widths are measured text; a web font arriving after the first pass changes them without
     // resizing the host.
-    void document.fonts?.ready.then(() => this.measureFit());
+    void document.fonts?.ready.then(() => this.refit());
   }
 
   ngOnDestroy(): void {
@@ -507,6 +517,15 @@ export class SegmentedComponent<T extends string = string> implements AfterViewI
     this.mutationObserver?.disconnect();
     this.mutationObserver = null;
     this.host.nativeElement.querySelector(".sg-track")?.removeEventListener("scroll", this.onTrackScroll);
+  }
+
+  /**
+   * Re-measures after the row, the options or the label widths change, any of which can move the
+   * selection off screen: opening Work done directly on a 360px phone left its tab cut in half.
+   */
+  private refit(): void {
+    this.measureFit();
+    if (this.scrolling()) this.scrollActiveIntoView();
   }
 
   /**

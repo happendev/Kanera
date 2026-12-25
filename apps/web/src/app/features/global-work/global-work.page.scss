@@ -30,7 +30,9 @@
 // One gutter token rather than a repeated clamp, so the sticky toolbar's outward bleed below stays
 // tied to the page's own side padding instead of drifting from it.
 .work-page {
-  --work-gutter: clamp(12px, 1.4vw, 20px);
+  // The chrome header and the board page both sit on 16px, so the title, query bar and content share
+  // one left edge and nothing steps sideways between My Cards and a board.
+  --work-gutter: 16px;
   width: 100%;
   min-height: 100%;
   // No top padding: k-page-header is the first child and, like the board's, sits flush at the top of
@@ -411,7 +413,7 @@
   // The fixed sheet floats over the page's tail: reserve its height below the content so the last
   // rows can still scroll up into view instead of being permanently covered.
   .work-page.has-up-next-dock {
-    padding-bottom: min(60vh, 480px);
+    padding-bottom: min(60dvh, 480px);
   }
 
   .up-next-dock {
@@ -426,7 +428,7 @@
     width: auto;
     height: auto;
     margin: 0;
-    max-height: min(60vh, 480px);
+    max-height: min(60dvh, 480px);
     // Keeps the footer's Add card clear of the iOS home indicator when installed as a PWA.
     padding-bottom: env(safe-area-inset-bottom);
     border: 1px solid var(--border-strong);
@@ -547,6 +549,9 @@ input {
 // where the two gutters together eat an eighth of the screen.
 k-work-done-view {
   --wd-gutter: 0;
+  // Its toolbar brings its own top padding on top of the chrome's margin; take that back, so it sits
+  // as far under the chrome as the Dependencies toolbar does.
+  margin-top: -8px;
 }
 
 // A quiet metadata line, not a row of chips: none of these are controls, and bordered pills read as
@@ -586,6 +591,18 @@ k-work-done-view {
   flex-wrap: wrap;
   gap: 6px;
   min-width: 0;
+}
+
+// One sideways-scrolling row on a phone, like the Dependencies counts, not a wrapped second row.
+@media (max-width: 640px) {
+  .totals-filters {
+    flex-wrap: nowrap;
+    width: 100%;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .totals-filter { flex: none; }
 }
 
 .totals-filter {

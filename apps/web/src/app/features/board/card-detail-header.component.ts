@@ -9,11 +9,12 @@ import { ReminderPopoverComponent } from "./reminder-popover.component";
 import { WatcherPopoverComponent } from "./watcher-popover.component";
 
 import type { CardDetailHeaderModel } from "./card-detail-view-model";
+import { GlyphColorPipe } from "../../shared/glyph-color";
 
 @Component({
   selector: "k-card-detail-header",
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [NgOptimizedImage, AnchoredPanelDirective, BoardIconComponent, BoardPickerPopover, TooltipDirective, WatcherPopoverComponent, ReminderPopoverComponent],
+  imports: [GlyphColorPipe, NgOptimizedImage, AnchoredPanelDirective, BoardIconComponent, BoardPickerPopover, TooltipDirective, WatcherPopoverComponent, ReminderPopoverComponent],
   templateUrl: "./card-detail-header.component.html",
   styles: ":host { display: contents; }",
 })

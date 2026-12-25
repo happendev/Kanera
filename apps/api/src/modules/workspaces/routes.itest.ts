@@ -1,32 +1,23 @@
 import "../../test/setup.integration.js";
-import { insertTestNotifications } from "../../test/notification-fixtures.js";
 import { insertTestUsers } from "../../test/user-fixtures.js";
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type Stripe from "stripe";
-import { activityEvents, automationActions, automations, boardInvitationGrants, boardInvitations, boardMembers, boardWatchers, boards, cardAssignees, cardChecklistItems, cardChecklists, cardLabelAssignments, cardLabels, cardMentions, cardWatchers, cards, clientGuestSeats, clientMembers, clients, customFields, directRealtimeOutbox, emailQueue, eventOutbox, lists, notifications, workspaceAnalyticsMilestones, workspaceMembers, workspaces } from "@kanera/shared/schema";
-import { and, eq, inArray } from "drizzle-orm";
-import { DEFAULT_WORKSPACE_CUSTOM_FIELDS, DEFAULT_WORKSPACE_LABELS, DEFAULT_WORKSPACE_LIST_NAMES } from "@kanera/shared/workspace-templates";
+import { activityEvents, automationActions, automations, boardMembers, boards, cardAssignees, cardChecklistItems, cardChecklists, cardLabelAssignments, cardLabels, cards, clients, customFields, lists, workspaceAnalyticsMilestones, workspaceMembers, workspaces, automationRuns, eventOutbox, notifications } from "@kanera/shared/schema";
+import { and, eq, inArray, asc } from "drizzle-orm";
+import { DEFAULT_WORKSPACE_CUSTOM_FIELDS, DEFAULT_WORKSPACE_LABELS, DEFAULT_WORKSPACE_LIST_NAMES, WORKSPACE_TEMPLATES, type WorkspaceTemplateId } from "@kanera/shared/workspace-templates";
 import { db } from "../../db.js";
 import { env } from "../../env.js";
-import { setStripeClientForTests } from "../../lib/billing.js";
 import { buildPublicApiServer } from "../../public-api-server.js";
 import { buildIntegrationServer, testUploadsDir } from "../../test/integration.js";
 import { signupOwner } from "../../test/api-fixtures.js";
+import type { WorkspaceResponse } from "../../test/workspaces-fixtures.js";
+import type { CardRelationsResponse, DependencyGraphResponse, HomeGettingStartedResponse } from "@kanera/shared/dto";
+import { expandCardSummary, type CompactCardSummary, type WireCardDetail } from "@kanera/shared/events";
+import type { WorkspaceFeatures } from "@kanera/shared/workspace-features";
+import { standaloneBoardCreatePayload } from "@kanera/shared/workspace-template-payload";
 
 const position = (index: number) => `${(index + 1) * 1000}.0000000000`;
-type WorkspaceResponse = {
-  id: string;
-  clientId: string;
-  completedCardsActiveDays: number;
-  inactiveCardsDays: number;
-};
-type WorkspaceGuestsResponse = {
-  acceptedGuests: { userId: string }[];
-  boards: { id: string }[];
-  pendingInvites?: { id: string; boards?: { boardId: string }[] }[];
-};
-type GuestInviteResponse = { status: "added" | "invited"; token?: string; invite?: { id: string; boards?: { boardId: string }[] } };
+
 type DueSlot = "anyTime" | "morning" | "afternoon" | "endOfWorkDay";
 
 function utcLocalDate(date: Date): string {
@@ -537,218 +528,6 @@ void test("workspace analytics milestones are durably claimed at the approved th
   assert.ok(collaborative?.collaborationStartedAt);
 });
 
-void test("adding a workspace member emits directly to the newly added user", async () => {
-  const app = await buildIntegrationServer();
-
-  const { accessToken, user } = await signupOwner(app, { orgName: "Workspace Add Realtime Org", email: "workspace-add-owner@example.com", displayName: "Owner" });
-
-  const created = await app.inject({
-    method: "POST",
-    url: "/workspaces",
-    headers: { authorization: `Bearer ${accessToken}` },
-    payload: { name: "Realtime Workspace" },
-  });
-  assert.equal(created.statusCode, 201);
-  const workspace = created.json<WorkspaceResponse>();
-
-  const [member] = await insertTestUsers(db, {
-      clientId: user.clientId,
-      email: "workspace-add-member@example.com",
-      passwordHash: "hash",
-      displayName: "Member",
-      clientRole: "admin",
-    })
-    .returning();
-  assert.ok(member);
-
-  const add = await app.inject({
-    method: "POST",
-    url: `/workspaces/${workspace.id}/members`,
-    headers: { authorization: `Bearer ${accessToken}` },
-    payload: { userId: member.id, role: "member" },
-  });
-  assert.equal(add.statusCode, 200);
-  const addedAdmin = add.json<{ role: string; orgRole: string }>();
-  assert.equal(addedAdmin.role, "admin");
-  assert.equal(addedAdmin.orgRole, "admin");
-
-  const listedMembers = await app.inject({
-    method: "GET",
-    url: `/workspaces/${workspace.id}/members`,
-    headers: { authorization: `Bearer ${accessToken}` },
-  });
-  assert.equal(listedMembers.statusCode, 200);
-  const inheritedRows = listedMembers.json<{ userId: string; role: string; orgRole: string }[]>();
-  assert.ok(inheritedRows.some((row) => row.userId === user.id && row.role === "admin" && row.orgRole === "owner"));
-  assert.ok(inheritedRows.some((row) => row.userId === member.id && row.role === "admin" && row.orgRole === "admin"));
-
-  const downgradeInheritedAdmin = await app.inject({
-    method: "PATCH",
-    url: `/workspaces/${workspace.id}/members/${member.id}`,
-    headers: { authorization: `Bearer ${accessToken}` },
-    payload: { role: "member" },
-  });
-  assert.equal(downgradeInheritedAdmin.statusCode, 400);
-
-  const removeInheritedAdmin = await app.inject({
-    method: "DELETE",
-    url: `/workspaces/${workspace.id}/members/${member.id}`,
-    headers: { authorization: `Bearer ${accessToken}` },
-  });
-  assert.equal(removeInheritedAdmin.statusCode, 400);
-
-  let directRows: { userId: string | null; eventType: string; payload: unknown }[] = [];
-  for (let attempt = 0; attempt < 10; attempt += 1) {
-    directRows = await db
-      .select({ userId: directRealtimeOutbox.userId, eventType: directRealtimeOutbox.eventType, payload: directRealtimeOutbox.payload })
-      .from(directRealtimeOutbox)
-      .where(and(eq(directRealtimeOutbox.scope, "user"), eq(directRealtimeOutbox.userId, member.id), eq(directRealtimeOutbox.eventType, "workspace:member:added")));
-    if (directRows.length > 0) break;
-    await new Promise((resolve) => setTimeout(resolve, 25));
-  }
-  assert.equal(directRows.length, 1);
-  const payload = directRows[0]!.payload as { workspaceId: string; member: { workspaceId: string; userId: string; role: string; email: string; displayName: string } };
-  assert.equal(payload.workspaceId, workspace.id);
-  assert.equal(payload.member.workspaceId, workspace.id);
-  assert.equal(payload.member.userId, member.id);
-  assert.equal(payload.member.role, "admin");
-  assert.equal(payload.member.email, "workspace-add-member@example.com");
-  assert.equal(payload.member.displayName, "Member");
-
-  const [ordinaryMember] = await insertTestUsers(db, {
-    clientId: user.clientId,
-    email: "workspace-role-member@example.com",
-    passwordHash: "hash",
-    displayName: "Workspace Role Member",
-    clientRole: "member",
-  }).returning();
-  const [roleBoard] = await db.insert(boards).values({ workspaceId: workspace.id, name: "Role Board", position: "1000.0000000000" }).returning();
-  assert.ok(ordinaryMember && roleBoard);
-  await db.insert(workspaceMembers).values({ workspaceId: workspace.id, userId: ordinaryMember.id, role: "member" });
-  await db.insert(boardMembers).values({ boardId: roleBoard.id, userId: ordinaryMember.id, role: "observer", assignedItemsOnly: true });
-
-  const promoteWorkspaceAdmin = await app.inject({
-    method: "PATCH",
-    url: `/workspaces/${workspace.id}/members/${ordinaryMember.id}`,
-    headers: { authorization: `Bearer ${accessToken}` },
-    payload: { role: "admin" },
-  });
-  assert.equal(promoteWorkspaceAdmin.statusCode, 200);
-  const demoteWorkspaceMember = await app.inject({
-    method: "PATCH",
-    url: `/workspaces/${workspace.id}/members/${ordinaryMember.id}`,
-    headers: { authorization: `Bearer ${accessToken}` },
-    payload: { role: "member" },
-  });
-  assert.equal(demoteWorkspaceMember.statusCode, 200);
-  const [retainedBoardAccess] = await db.select({ role: boardMembers.role, pinned: boardMembers.pinned, assignedItemsOnly: boardMembers.assignedItemsOnly })
-    .from(boardMembers)
-    .where(and(eq(boardMembers.boardId, roleBoard.id), eq(boardMembers.userId, ordinaryMember.id)))
-    .limit(1);
-  assert.deepEqual(retainedBoardAccess, { role: "editor", pinned: false, assignedItemsOnly: false });
-});
-
-void test("removing a workspace member clears live board access, assignments, watches, mentions, and workspace notifications", async () => {
-  const app = await buildIntegrationServer();
-
-  const { accessToken, user } = await signupOwner(app, { orgName: "Workspace Remove Cleanup Org", email: "workspace-remove-owner@example.com", displayName: "Owner" });
-
-  const created = await app.inject({
-    method: "POST",
-    url: "/workspaces",
-    headers: { authorization: `Bearer ${accessToken}` },
-    payload: { name: "Cleanup Workspace" },
-  });
-  assert.equal(created.statusCode, 201);
-  const workspace = created.json<WorkspaceResponse>();
-
-  const [member] = await insertTestUsers(db, {
-      clientId: user.clientId,
-      email: "workspace-remove-member@example.com",
-      passwordHash: "hash",
-      displayName: "Member",
-      clientRole: "member",
-    })
-    .returning();
-  assert.ok(member);
-  const [boardRow] = await db.insert(boards).values({ workspaceId: workspace.id, name: "Private Board", position: "1000.0000000000" }).returning();
-  const [list] = await db.insert(lists).values({ workspaceId: workspace.id, name: "Todo", position: "1000.0000000000" }).returning();
-  const [card] = await db.insert(cards).values({ boardId: boardRow!.id, listId: list!.id, title: "Assigned", position: "1000.0000000000", createdById: user.id }).returning();
-  const [otherWorkspace] = await db.insert(workspaces).values({ clientId: user.clientId, name: "Other Workspace" }).returning();
-  const [otherBoard] = await db.insert(boards).values({ workspaceId: otherWorkspace!.id, name: "Other Board", position: "1000.0000000000" }).returning();
-  const [otherList] = await db.insert(lists).values({ workspaceId: otherWorkspace!.id, name: "Todo", position: "1000.0000000000" }).returning();
-  const [otherCard] = await db.insert(cards).values({ boardId: otherBoard!.id, listId: otherList!.id, title: "Still visible", position: "1000.0000000000", createdById: user.id }).returning();
-
-  await db.insert(workspaceMembers).values({ workspaceId: workspace.id, userId: member.id, role: "member" });
-  await db.insert(workspaceMembers).values({ workspaceId: otherWorkspace!.id, userId: member.id, role: "member" });
-  await db.insert(boardMembers).values({ boardId: boardRow!.id, userId: member.id, role: "editor" });
-  await db.insert(boardWatchers).values({ boardId: boardRow!.id, userId: member.id });
-  await db.insert(cardAssignees).values({ cardId: card!.id, userId: member.id });
-  const [removedChecklist] = await db.insert(cardChecklists).values({ cardId: card!.id, title: "Removed workspace", position: "1000.0000000000" }).returning();
-  const [removedChecklistItem] = await db.insert(cardChecklistItems).values({ checklistId: removedChecklist!.id, text: "Assigned", position: "1000.0000000000", assigneeId: member.id }).returning();
-  const [retainedChecklist] = await db.insert(cardChecklists).values({ cardId: otherCard!.id, title: "Other workspace", position: "1000.0000000000" }).returning();
-  const [retainedChecklistItem] = await db.insert(cardChecklistItems).values({ checklistId: retainedChecklist!.id, text: "Still assigned", position: "1000.0000000000", assigneeId: member.id }).returning();
-  await db.insert(cardWatchers).values({ cardId: card!.id, userId: member.id });
-  await db.insert(cardMentions).values({ cardId: card!.id, userId: member.id, source: "description" });
-  const [removedWorkspaceNotification] = await insertTestNotifications(db, {
-    userId: member.id,
-    cardId: card!.id,
-    listId: list!.id,
-    boardId: boardRow!.id,
-    workspaceId: workspace.id,
-    reason: "assigned",
-  }).returning();
-  const [retainedWorkspaceNotification] = await insertTestNotifications(db, {
-    userId: member.id,
-    cardId: otherCard!.id,
-    listId: otherList!.id,
-    boardId: otherBoard!.id,
-    workspaceId: otherWorkspace!.id,
-    reason: "assigned",
-  }).returning();
-
-  const removed = await app.inject({
-    method: "DELETE",
-    url: `/workspaces/${workspace.id}/members/${member.id}`,
-    headers: { authorization: `Bearer ${accessToken}` },
-  });
-  assert.equal(removed.statusCode, 204);
-  assert.equal(await db.$count(workspaceMembers, and(eq(workspaceMembers.workspaceId, workspace.id), eq(workspaceMembers.userId, member.id))), 0);
-  assert.equal(await db.$count(boardMembers, and(eq(boardMembers.boardId, boardRow!.id), eq(boardMembers.userId, member.id))), 0);
-  assert.equal(await db.$count(boardWatchers, and(eq(boardWatchers.boardId, boardRow!.id), eq(boardWatchers.userId, member.id))), 0);
-  assert.equal(await db.$count(cardAssignees, and(eq(cardAssignees.cardId, card!.id), eq(cardAssignees.userId, member.id))), 0);
-  assert.equal((await db.select({ assigneeId: cardChecklistItems.assigneeId }).from(cardChecklistItems).where(eq(cardChecklistItems.id, removedChecklistItem!.id)))[0]?.assigneeId, null);
-  assert.equal((await db.select({ assigneeId: cardChecklistItems.assigneeId }).from(cardChecklistItems).where(eq(cardChecklistItems.id, retainedChecklistItem!.id)))[0]?.assigneeId, member.id);
-  assert.equal(await db.$count(cardWatchers, and(eq(cardWatchers.cardId, card!.id), eq(cardWatchers.userId, member.id))), 0);
-  assert.equal(await db.$count(cardMentions, and(eq(cardMentions.cardId, card!.id), eq(cardMentions.userId, member.id))), 0);
-  assert.equal(await db.$count(notifications, eq(notifications.id, removedWorkspaceNotification!.id)), 0);
-  assert.equal(await db.$count(notifications, eq(notifications.id, retainedWorkspaceNotification!.id)), 1);
-  let notificationDeletedRows: { payload: unknown }[] = [];
-  for (let attempt = 0; attempt < 10; attempt += 1) {
-    notificationDeletedRows = await db
-      .select({ payload: directRealtimeOutbox.payload })
-      .from(directRealtimeOutbox)
-      .where(and(eq(directRealtimeOutbox.scope, "user"), eq(directRealtimeOutbox.userId, member.id), eq(directRealtimeOutbox.eventType, "notification:deleted")));
-    if (notificationDeletedRows.length > 0) break;
-    await new Promise((resolve) => setTimeout(resolve, 25));
-  }
-  assert.ok(notificationDeletedRows.some((row) => {
-    const payload = row.payload as { notificationIds?: string[] };
-    return payload.notificationIds?.includes(removedWorkspaceNotification!.id) === true
-      && payload.notificationIds.includes(retainedWorkspaceNotification!.id) === false;
-  }));
-
-  const readded = await app.inject({
-    method: "POST",
-    url: `/workspaces/${workspace.id}/members`,
-    headers: { authorization: `Bearer ${accessToken}` },
-    payload: { userId: member.id, role: "member" },
-  });
-  assert.equal(readded.statusCode, 200);
-  assert.equal(await db.$count(cardAssignees, and(eq(cardAssignees.cardId, card!.id), eq(cardAssignees.userId, member.id))), 0);
-  assert.equal((await db.select({ assigneeId: cardChecklistItems.assigneeId }).from(cardChecklistItems).where(eq(cardChecklistItems.id, removedChecklistItem!.id)))[0]?.assigneeId, null);
-});
-
 void test("GET /home/boards overdue stats ignore completed cards", async () => {
   const app = await buildIntegrationServer();
 
@@ -920,565 +699,6 @@ void test("GET /home/boards includes assigned cards due today and tomorrow in du
   ]);
 });
 
-void test("workspace guest management lists, invites, revokes, and removes external board guests", async () => {
-  const app = await buildIntegrationServer();
-
-  const { accessToken: hostToken, user: hostUser } = await signupOwner(app, { orgName: "Host Guests", email: "host-guests-owner@gmail.com", displayName: "Host Owner" });
-
-  const created = await app.inject({
-    method: "POST",
-    url: "/workspaces",
-    headers: { authorization: `Bearer ${hostToken}` },
-    payload: { name: "Delivery" },
-  });
-  assert.equal(created.statusCode, 201);
-  const workspace = created.json<WorkspaceResponse>();
-
-  const [board] = await db
-    .insert(boards)
-    .values({ workspaceId: workspace.id, name: "Guest Board", position: "1000.0000000000" })
-    .returning();
-  assert.ok(board);
-  const [secondBoard] = await db
-    .insert(boards)
-    .values({ workspaceId: workspace.id, name: "Second Guest Board", position: "2000.0000000000" })
-    .returning();
-  assert.ok(secondBoard);
-
-  const { user: externalUser } = await signupOwner(app, { orgName: "External Org", email: "external-guest-settings@external.test", displayName: "External Guest" });
-
-  const { user: foreignHomeMember } = await signupOwner(app, { orgName: "Foreign Home Org", email: "foreign-home-host-member@example.com", displayName: "Foreign Home Member" });
-  // A user's home organisation no longer determines guest status. This second active membership
-  // makes the user a normal Host Guests member even though their identity was created elsewhere.
-  await db.insert(clientMembers).values({
-    clientId: hostUser.clientId,
-    userId: foreignHomeMember.id,
-    clientRole: "member",
-  });
-
-  const sameOrgUser = await insertTestUsers(db, {
-      clientId: hostUser.clientId,
-      email: "same-org-board-member@example.com",
-      passwordHash: "hash",
-      displayName: "Same Org",
-      clientRole: "member",
-    })
-    .returning();
-  assert.ok(sameOrgUser[0]);
-  await db.insert(boardMembers).values([
-    { boardId: board.id, userId: externalUser.id, role: "editor" },
-    { boardId: board.id, userId: sameOrgUser[0]!.id, role: "editor" },
-    { boardId: board.id, userId: foreignHomeMember.id, role: "editor" },
-  ]);
-  const [list] = await db.insert(lists).values({ workspaceId: workspace.id, name: "Guest work", position: "1000.0000000000" }).returning();
-  const [card] = await db.insert(cards).values({ boardId: board.id, listId: list!.id, title: "Guest assignment", position: "1000.0000000000", createdById: hostUser.id }).returning();
-  await db.insert(cardAssignees).values({ cardId: card!.id, userId: externalUser.id });
-  const [checklist] = await db.insert(cardChecklists).values({ cardId: card!.id, title: "Guest checklist", position: "1000.0000000000" }).returning();
-  const [item] = await db.insert(cardChecklistItems).values({ checklistId: checklist!.id, text: "Guest item", position: "1000.0000000000", assigneeId: externalUser.id }).returning();
-
-  const initial = await app.inject({
-    method: "GET",
-    url: `/workspaces/${workspace.id}/guests`,
-    headers: { authorization: `Bearer ${hostToken}` },
-  });
-  assert.equal(initial.statusCode, 200);
-  const initialBody = initial.json<WorkspaceGuestsResponse>();
-  assert.equal(initialBody.acceptedGuests.length, 1);
-  assert.equal(initialBody.acceptedGuests[0]?.userId, externalUser.id);
-  assert.equal(initialBody.boards.some((b) => b.id === board.id), true);
-
-  const rejectSameOrgThroughGuestRoute = await app.inject({
-    method: "DELETE",
-    url: `/workspaces/${workspace.id}/guests/${board.id}/${sameOrgUser[0]!.id}`,
-    headers: { authorization: `Bearer ${hostToken}` },
-  });
-  assert.equal(rejectSameOrgThroughGuestRoute.statusCode, 400);
-  assert.equal(await db.$count(boardMembers, and(eq(boardMembers.boardId, board.id), eq(boardMembers.userId, sameOrgUser[0]!.id))), 1);
-
-  const rejectForeignHomeMemberThroughGuestRoute = await app.inject({
-    method: "DELETE",
-    url: `/workspaces/${workspace.id}/guests/${board.id}/${foreignHomeMember.id}`,
-    headers: { authorization: `Bearer ${hostToken}` },
-  });
-  assert.equal(rejectForeignHomeMemberThroughGuestRoute.statusCode, 400);
-  assert.equal(
-    await db.$count(boardMembers, and(eq(boardMembers.boardId, board.id), eq(boardMembers.userId, foreignHomeMember.id))),
-    1,
-  );
-
-  const rejectForeignHomeMemberPreview = await app.inject({
-    method: "POST",
-    url: `/workspaces/${workspace.id}/guests/seat-preview`,
-    headers: { authorization: `Bearer ${hostToken}` },
-    payload: { boardId: secondBoard.id, email: "foreign-home-host-member@example.com", role: "editor" },
-  });
-  assert.equal(rejectForeignHomeMemberPreview.statusCode, 400);
-
-  const adminInvite = await app.inject({
-    method: "POST",
-    url: `/workspaces/${workspace.id}/guests/invitations`,
-    headers: { authorization: `Bearer ${hostToken}` },
-    payload: { boardId: board.id, email: "admin-board-guest@example.com", role: "admin" },
-  });
-  assert.equal(adminInvite.statusCode, 400);
-
-  const sameDomainPreview = await app.inject({
-    method: "POST",
-    url: `/workspaces/${workspace.id}/guests/seat-preview`,
-    headers: { authorization: `Bearer ${hostToken}` },
-    payload: { boardId: board.id, email: "contractor@gmail.com", role: "editor" },
-  });
-  assert.equal(sameDomainPreview.statusCode, 200, sameDomainPreview.body);
-  assert.deepEqual(sameDomainPreview.json(), { paidGuestSeatRequired: false, paidGuestSeatActive: false });
-
-  const sameDomainInvite = await app.inject({
-    method: "POST",
-    url: `/workspaces/${workspace.id}/guests/invitations`,
-    headers: { authorization: `Bearer ${hostToken}` },
-    payload: { boardId: board.id, email: "contractor@gmail.com", role: "editor" },
-  });
-  assert.equal(sameDomainInvite.statusCode, 201, sameDomainInvite.body);
-  assert.equal(sameDomainInvite.json<GuestInviteResponse>().status, "invited");
-
-  const pending = await app.inject({
-    method: "POST",
-    url: `/workspaces/${workspace.id}/guests/invitations`,
-    headers: { authorization: `Bearer ${hostToken}` },
-    payload: { boardId: board.id, email: "pending-board-guest@external.test", role: "observer" },
-  });
-  assert.equal(pending.statusCode, 201);
-  const pendingBody = pending.json<GuestInviteResponse>();
-  assert.equal(pendingBody.status, "invited");
-  assert.equal(typeof pendingBody.token, "string");
-  const [invite] = await db.select().from(boardInvitations).where(eq(boardInvitations.email, "pending-board-guest@external.test")).limit(1);
-  assert.ok(invite);
-
-  const duplicatePending = await app.inject({
-    method: "POST",
-    url: `/workspaces/${workspace.id}/guests/invitations`,
-    headers: { authorization: `Bearer ${hostToken}` },
-    payload: { boardId: board.id, email: "pending-board-guest@external.test", role: "observer" },
-  });
-  assert.equal(duplicatePending.statusCode, 409);
-  const pendingInviteRows = await db.select().from(boardInvitations).where(eq(boardInvitations.email, "pending-board-guest@external.test"));
-  assert.equal(pendingInviteRows.length, 1);
-
-  const revoke = await app.inject({
-    method: "DELETE",
-    url: `/workspaces/${workspace.id}/guests/invitations/${invite.id}`,
-    headers: { authorization: `Bearer ${hostToken}` },
-  });
-  assert.equal(revoke.statusCode, 204);
-
-  const remove = await app.inject({
-    method: "DELETE",
-    url: `/workspaces/${workspace.id}/guests/${board.id}/${externalUser.id}`,
-    headers: { authorization: `Bearer ${hostToken}` },
-  });
-  assert.equal(remove.statusCode, 200);
-  assert.equal(remove.json<{ paidGuestSeatRemoved: boolean }>().paidGuestSeatRemoved, false);
-  assert.equal(await db.$count(cardAssignees, and(eq(cardAssignees.cardId, card!.id), eq(cardAssignees.userId, externalUser.id))), 0);
-  assert.equal((await db.select({ assigneeId: cardChecklistItems.assigneeId }).from(cardChecklistItems).where(eq(cardChecklistItems.id, item!.id)))[0]?.assigneeId, null);
-  const cleanupEvents = await db.select({ eventType: eventOutbox.eventType }).from(eventOutbox)
-    .where(and(eq(eventOutbox.boardId, board.id), inArray(eventOutbox.eventType, ["card:assignees:set", "card:checklistItem:updated"])));
-  assert.deepEqual(new Set(cleanupEvents.map((row) => row.eventType)), new Set(["card:assignees:set", "card:checklistItem:updated"]));
-
-  const after = await app.inject({
-    method: "GET",
-    url: `/workspaces/${workspace.id}/guests`,
-    headers: { authorization: `Bearer ${hostToken}` },
-  });
-  assert.equal(after.statusCode, 200);
-  assert.equal(after.json<WorkspaceGuestsResponse>().acceptedGuests.length, 0);
-});
-
-void test("workspace guest invitations reuse one pending invite per email and acceptance grants all boards", async () => {
-  const app = await buildIntegrationServer();
-
-  const { accessToken: hostToken } = await signupOwner(app, { orgName: "Bundled Guest Host", email: "bundled-guest-owner@example.com", displayName: "Host Owner" });
-
-  const wsCreated = await app.inject({
-    method: "POST",
-    url: "/workspaces",
-    headers: { authorization: `Bearer ${hostToken}` },
-    payload: { name: "Host Workspace" },
-  });
-  assert.equal(wsCreated.statusCode, 201);
-  const workspace = wsCreated.json<WorkspaceResponse>();
-
-  const workspaceBoards = await db
-    .insert(boards)
-    .values([
-      { workspaceId: workspace.id, name: "Board A", position: "1000.0000000000" },
-      { workspaceId: workspace.id, name: "Board B", position: "2000.0000000000" },
-    ])
-    .returning();
-  assert.equal(workspaceBoards.length, 2);
-
-  const firstInvite = await app.inject({
-    method: "POST",
-    url: `/workspaces/${workspace.id}/guests/invitations`,
-    // The invitee has no account, so the email follows the inviter's on-screen language.
-    headers: { authorization: `Bearer ${hostToken}`, "accept-language": "en-US,en;q=0.8" },
-    payload: { boardId: workspaceBoards[0]!.id, email: "bundled-guest@external.test", role: "observer" },
-  });
-  assert.equal(firstInvite.statusCode, 201, firstInvite.body);
-  const firstInviteBody = firstInvite.json<GuestInviteResponse>();
-  assert.equal(firstInviteBody.status, "invited");
-  assert.equal(typeof firstInviteBody.token, "string");
-
-  const secondInvite = await app.inject({
-    method: "POST",
-    url: `/workspaces/${workspace.id}/guests/invitations`,
-    headers: { authorization: `Bearer ${hostToken}` },
-    payload: { boardId: workspaceBoards[1]!.id, email: "bundled-guest@external.test", role: "editor" },
-  });
-  assert.equal(secondInvite.statusCode, 201, secondInvite.body);
-  const secondInviteBody = secondInvite.json<GuestInviteResponse>();
-  assert.equal(secondInviteBody.status, "invited");
-  assert.equal(typeof secondInviteBody.token, "string");
-  assert.notEqual(secondInviteBody.token, firstInviteBody.token);
-  assert.equal(secondInviteBody.invite?.id, firstInviteBody.invite?.id);
-
-  const staleLookup = await app.inject({
-    method: "GET",
-    url: `/board-invitations/lookup?token=${encodeURIComponent(firstInviteBody.token!)}`,
-  });
-  assert.equal(staleLookup.statusCode, 404);
-  const currentLookup = await app.inject({
-    method: "GET",
-    url: `/board-invitations/lookup?token=${encodeURIComponent(secondInviteBody.token!)}`,
-  });
-  assert.equal(currentLookup.statusCode, 200);
-
-  const inviteRows = await db.select().from(boardInvitations).where(eq(boardInvitations.email, "bundled-guest@external.test"));
-  assert.equal(inviteRows.length, 1);
-  const grantRows = await db.select().from(boardInvitationGrants).where(eq(boardInvitationGrants.invitationId, inviteRows[0]!.id));
-  assert.deepEqual(grantRows.map((grant) => grant.boardId).sort(), workspaceBoards.map((board) => board.id).sort());
-
-  const duplicate = await app.inject({
-    method: "POST",
-    url: `/workspaces/${workspace.id}/guests/invitations`,
-    headers: { authorization: `Bearer ${hostToken}` },
-    payload: { boardId: workspaceBoards[1]!.id, email: "bundled-guest@external.test", role: "editor" },
-  });
-  assert.equal(duplicate.statusCode, 409);
-  const inviteEmails = await db.select().from(emailQueue).where(eq(emailQueue.type, "board_invite"));
-  assert.equal(inviteEmails.length, 2);
-  assert.deepEqual(inviteEmails.map((row) => row.data), [
-    {
-      locale: "en-US",
-      boards: [{ boardName: "Board A", role: "observer" }],
-      orgName: "Bundled Guest Host",
-      invitedByName: "Host Owner",
-      acceptUrl: `${env.WEB_ORIGIN}/board-invite?token=${encodeURIComponent(firstInviteBody.token!)}`,
-      expiresAtLabel: null,
-    },
-    {
-      locale: "en-GB",
-      boards: [
-        { boardName: "Board A", role: "observer" },
-        { boardName: "Board B", role: "editor" },
-      ],
-      orgName: "Bundled Guest Host",
-      invitedByName: "Host Owner",
-      acceptUrl: `${env.WEB_ORIGIN}/board-invite?token=${encodeURIComponent(secondInviteBody.token!)}`,
-      expiresAtLabel: null,
-    },
-  ]);
-
-  const pending = await app.inject({
-    method: "GET",
-    url: `/workspaces/${workspace.id}/guests`,
-    headers: { authorization: `Bearer ${hostToken}` },
-  });
-  assert.equal(pending.statusCode, 200);
-  const pendingBody = pending.json<WorkspaceGuestsResponse>();
-  assert.equal(pendingBody.pendingInvites?.length, 1);
-  assert.equal(pendingBody.pendingInvites?.[0]?.boards?.length, 2);
-
-  const { accessToken: guestToken, user: guest } = await signupOwner(app, { orgName: "Bundled Guest External", email: "bundled-guest@external.test", displayName: "Bundled Guest" });
-
-  const accept = await app.inject({
-    method: "POST",
-    url: `/board-invitations/${firstInviteBody.invite!.id}/accept`,
-    headers: { authorization: `Bearer ${guestToken}` },
-  });
-  assert.equal(accept.statusCode, 200, accept.body);
-
-  const memberships = await db.select().from(boardMembers).where(eq(boardMembers.userId, guest.id));
-  assert.deepEqual(memberships.map((member) => [member.boardId, member.role]).sort(), [
-    [workspaceBoards[0]!.id, "observer"],
-    [workspaceBoards[1]!.id, "editor"],
-  ].sort());
-});
-
-void test("workspace guest management emails an existing external user for every newly granted board", async () => {
-  const app = await buildIntegrationServer();
-
-  const { accessToken: hostToken } = await signupOwner(app, { orgName: "Existing Guest Host", email: "existing-guest-host@example.com", displayName: "Host Owner" });
-
-  const workspaceResponse = await app.inject({
-    method: "POST",
-    url: "/workspaces",
-    headers: { authorization: `Bearer ${hostToken}` },
-    payload: { name: "Host Workspace" },
-  });
-  assert.equal(workspaceResponse.statusCode, 201);
-  const workspace = workspaceResponse.json<WorkspaceResponse>();
-  const workspaceBoards = await db
-    .insert(boards)
-    .values([
-      { workspaceId: workspace.id, name: "First Guest Board", position: "1000.0000000000" },
-      { workspaceId: workspace.id, name: "Second Guest Board", position: "2000.0000000000" },
-    ])
-    .returning();
-
-  const guestSignup = await app.inject({
-    method: "POST",
-    url: "/auth/signup",
-    payload: {
-      orgName: "Existing Guest Org",
-      email: "existing-guest@external.test",
-      password: "Abc12345",
-      displayName: "Existing Guest",
-    },
-  });
-  assert.equal(guestSignup.statusCode, 200);
-
-  for (const [index, board] of workspaceBoards.entries()) {
-    const add = await app.inject({
-      method: "POST",
-      url: `/workspaces/${workspace.id}/guests/invitations`,
-      headers: { authorization: `Bearer ${hostToken}` },
-      payload: { boardId: board.id, email: "existing-guest@external.test", role: index === 0 ? "observer" : "editor" },
-    });
-    assert.equal(add.statusCode, 201, add.body);
-    assert.equal(add.json<GuestInviteResponse>().status, "added");
-  }
-
-  const accessEmails = await db
-    .select()
-    .from(emailQueue)
-    .where(eq(emailQueue.type, "board_access_granted"));
-  assert.equal(accessEmails.length, 2);
-  assert.deepEqual(accessEmails.map((row) => row.data), [
-    {
-      locale: "en-GB",
-      displayName: "Existing Guest",
-      boardName: "First Guest Board",
-      orgName: "Existing Guest Host",
-      invitedByName: "Host Owner",
-      role: "observer",
-      boardUrl: `${env.WEB_ORIGIN}/b/${workspaceBoards[0]!.id}`,
-    },
-    {
-      locale: "en-GB",
-      displayName: "Existing Guest",
-      boardName: "Second Guest Board",
-      orgName: "Existing Guest Host",
-      invitedByName: "Host Owner",
-      role: "editor",
-      boardUrl: `${env.WEB_ORIGIN}/b/${workspaceBoards[1]!.id}`,
-    },
-  ]);
-
-  const duplicate = await app.inject({
-    method: "POST",
-    url: `/workspaces/${workspace.id}/guests/invitations`,
-    headers: { authorization: `Bearer ${hostToken}` },
-    payload: { boardId: workspaceBoards[1]!.id, email: "existing-guest@external.test", role: "observer" },
-  });
-  assert.equal(duplicate.statusCode, 409);
-  assert.equal(await db.$count(emailQueue, eq(emailQueue.type, "board_access_granted")), 2);
-});
-
-void test("workspace guest management gives one free board, then uses one reusable paid guest seat", async () => {
-  const previousMode = env.KANERA_DEPLOYMENT_MODE;
-  const previousStripeSecret = env.STRIPE_SECRET_KEY;
-  env.KANERA_DEPLOYMENT_MODE = "hosted";
-  env.STRIPE_SECRET_KEY = "sk_test_fake";
-  const app = await buildIntegrationServer();
-  try {
-
-  const { accessToken: hostToken } = await signupOwner(app, { orgName: "Guest Limit Host", email: "guest-limit-owner@example.com", displayName: "Host Owner" });
-
-  const created = await app.inject({
-    method: "POST",
-    url: "/workspaces",
-    headers: { authorization: `Bearer ${hostToken}` },
-    payload: { name: "Limited Workspace" },
-  });
-  assert.equal(created.statusCode, 201);
-  const workspace = created.json<WorkspaceResponse>();
-  // Host org is active with a purchased pool of exactly 1 seat (the owner), so the pool is full.
-  await db
-    .update(clients)
-    .set({ billingStatus: "active", stripeSubscriptionItemId: "si_guest_limit", seatLimit: 1 })
-    .where(eq(clients.id, workspace.clientId));
-  // Guest assignment/removal must never touch Stripe under the pre-purchased pool model — capacity is
-  // bought separately via setSeatCapacity. Any call here is a regression.
-  setStripeClientForTests({
-    subscriptionItems: {
-      retrieve: async () => { throw new Error("Stripe should not be called during guest assignment"); },
-      update: async () => { throw new Error("Stripe should not be called during guest assignment"); },
-    },
-  } as unknown as Stripe);
-
-  const workspaceBoards = await db
-    .insert(boards)
-    .values([
-      { workspaceId: workspace.id, name: "Guest One", position: "1000.0000000000" },
-      { workspaceId: workspace.id, name: "Guest Two", position: "2000.0000000000" },
-      { workspaceId: workspace.id, name: "Guest Three", position: "3000.0000000000" },
-      { workspaceId: workspace.id, name: "Guest Four", position: "4000.0000000000" },
-    ])
-    .returning();
-  assert.equal(workspaceBoards.length, 4);
-
-  const { user: externalUser } = await signupOwner(app, { orgName: "Guest Limit External", email: "guest-limit-external@external.test", displayName: "External Guest" });
-
-  const firstBoard = await app.inject({
-    method: "POST",
-    url: `/workspaces/${workspace.id}/guests/invitations`,
-    headers: { authorization: `Bearer ${hostToken}` },
-    payload: { boardId: workspaceBoards[0]!.id, email: "guest-limit-external@external.test", role: "editor" },
-  });
-  assert.equal(firstBoard.statusCode, 201, firstBoard.body);
-  assert.equal(firstBoard.json<{ guest?: { paidGuestSeat?: boolean } }>().guest?.paidGuestSeat, false);
-  assert.equal(await db.$count(clientGuestSeats, and(eq(clientGuestSeats.clientId, workspace.clientId), eq(clientGuestSeats.userId, externalUser.id))), 0);
-
-  // The first board is free. Adding a second needs a pool seat, but the pool is full (1/1) →
-  // block-until-buy 402 SEAT_LIMIT_REACHED, and nothing is assigned.
-  const poolFull = await app.inject({
-    method: "POST",
-    url: `/workspaces/${workspace.id}/guests/invitations`,
-    headers: { authorization: `Bearer ${hostToken}` },
-    payload: { boardId: workspaceBoards[1]!.id, email: "guest-limit-external@external.test", role: "editor" },
-  });
-  assert.equal(poolFull.statusCode, 402);
-  assert.equal(poolFull.json<{ code: string }>().code, "SEAT_LIMIT_REACHED");
-  assert.equal(await db.$count(clientGuestSeats, and(eq(clientGuestSeats.clientId, workspace.clientId), eq(clientGuestSeats.userId, externalUser.id))), 0);
-  assert.equal(await db.$count(boardMembers, eq(boardMembers.userId, externalUser.id)), 1);
-
-  // Admin buys another seat (capacity 1 → 2). Now there is room for the guest's pooled seat. Simulated
-  // with a direct seat_limit bump (the buy flow itself is covered by the billing tests).
-  await db.update(clients).set({ seatLimit: 2 }).where(eq(clients.id, workspace.clientId));
-
-  const secondBoard = await app.inject({
-    method: "POST",
-    url: `/workspaces/${workspace.id}/guests/invitations`,
-    headers: { authorization: `Bearer ${hostToken}` },
-    payload: { boardId: workspaceBoards[1]!.id, email: "guest-limit-external@external.test", role: "editor" },
-  });
-  assert.equal(secondBoard.statusCode, 201);
-  const secondBody = secondBoard.json<{ status: string; guest?: { paidGuestSeat?: boolean } }>();
-  assert.equal(secondBody.status, "added");
-  assert.equal(secondBody.guest?.paidGuestSeat, true);
-  assert.equal(await db.$count(clientGuestSeats, and(eq(clientGuestSeats.clientId, workspace.clientId), eq(clientGuestSeats.userId, externalUser.id))), 1);
-  assert.equal(await db.$count(boardMembers, eq(boardMembers.userId, externalUser.id)), 2);
-
-  const thirdBoard = await app.inject({
-    method: "POST",
-    url: `/workspaces/${workspace.id}/guests/invitations`,
-    headers: { authorization: `Bearer ${hostToken}` },
-    payload: { boardId: workspaceBoards[2]!.id, email: "guest-limit-external@external.test", role: "observer" },
-  });
-  assert.equal(thirdBoard.statusCode, 201);
-  assert.equal(await db.$count(clientGuestSeats, and(eq(clientGuestSeats.clientId, workspace.clientId), eq(clientGuestSeats.userId, externalUser.id))), 1);
-
-  const removeThird = await app.inject({
-    method: "DELETE",
-    url: `/workspaces/${workspace.id}/guests/${workspaceBoards[2]!.id}/${externalUser.id}`,
-    headers: { authorization: `Bearer ${hostToken}` },
-  });
-  assert.equal(removeThird.statusCode, 200);
-  assert.equal(removeThird.json<{ paidGuestSeatRemoved: boolean }>().paidGuestSeatRemoved, false);
-  assert.equal(await db.$count(clientGuestSeats, and(eq(clientGuestSeats.clientId, workspace.clientId), eq(clientGuestSeats.userId, externalUser.id))), 1);
-
-  const removeSecond = await app.inject({
-    method: "DELETE",
-    url: `/workspaces/${workspace.id}/guests/${workspaceBoards[1]!.id}/${externalUser.id}`,
-    headers: { authorization: `Bearer ${hostToken}` },
-  });
-  assert.equal(removeSecond.statusCode, 200);
-  assert.equal(removeSecond.json<{ paidGuestSeatRemoved: boolean }>().paidGuestSeatRemoved, true);
-  assert.equal(await db.$count(clientGuestSeats, and(eq(clientGuestSeats.clientId, workspace.clientId), eq(clientGuestSeats.userId, externalUser.id))), 0);
-
-  const pendingOne = await app.inject({
-    method: "POST",
-    url: `/workspaces/${workspace.id}/guests/invitations`,
-    headers: { authorization: `Bearer ${hostToken}` },
-    payload: { boardId: workspaceBoards[0]!.id, email: "pending-limit@external.test", role: "editor" },
-  });
-  assert.equal(pendingOne.statusCode, 201);
-
-  await db.update(clients).set({ seatLimit: 1 }).where(eq(clients.id, workspace.clientId));
-  const fullPendingSecondBoardPreview = await app.inject({
-    method: "POST",
-    url: `/workspaces/${workspace.id}/guests/seat-preview`,
-    headers: { authorization: `Bearer ${hostToken}` },
-    payload: { boardId: workspaceBoards[1]!.id, email: "pending-limit@external.test", role: "observer" },
-  });
-  assert.equal(fullPendingSecondBoardPreview.statusCode, 402);
-  assert.equal(fullPendingSecondBoardPreview.json<{ code: string }>().code, "SEAT_LIMIT_REACHED");
-  assert.equal(await db.$count(clientGuestSeats, eq(clientGuestSeats.clientId, workspace.clientId)), 0, "pending invitations do not reserve a seat");
-
-  // The mutation repeats the preview gate: callers cannot bypass it and create an invite that is
-  // already impossible to accept while the purchased pool is full.
-  const fullPendingSecondBoardInvite = await app.inject({
-    method: "POST",
-    url: `/workspaces/${workspace.id}/guests/invitations`,
-    headers: { authorization: `Bearer ${hostToken}` },
-    payload: { boardId: workspaceBoards[1]!.id, email: "pending-limit@external.test", role: "observer" },
-  });
-  assert.equal(fullPendingSecondBoardInvite.statusCode, 402);
-  assert.equal(fullPendingSecondBoardInvite.json<{ code: string }>().code, "SEAT_LIMIT_REACHED");
-  const blockedInviteGrants = await db
-    .select({ boardId: boardInvitationGrants.boardId })
-    .from(boardInvitationGrants)
-    .innerJoin(boardInvitations, eq(boardInvitations.id, boardInvitationGrants.invitationId))
-    .where(eq(boardInvitations.email, "pending-limit@external.test"));
-  assert.deepEqual(blockedInviteGrants.map((grant) => grant.boardId), [workspaceBoards[0]!.id]);
-
-  await db.update(clients).set({ seatLimit: 2 }).where(eq(clients.id, workspace.clientId));
-  const pendingSecondBoardPreview = await app.inject({
-    method: "POST",
-    url: `/workspaces/${workspace.id}/guests/seat-preview`,
-    headers: { authorization: `Bearer ${hostToken}` },
-    payload: { boardId: workspaceBoards[1]!.id, email: "pending-limit@external.test", role: "observer" },
-  });
-  assert.equal(pendingSecondBoardPreview.statusCode, 200, pendingSecondBoardPreview.body);
-  assert.deepEqual(pendingSecondBoardPreview.json(), { paidGuestSeatRequired: true, paidGuestSeatActive: false });
-
-  const pendingTwo = await app.inject({
-    method: "POST",
-    url: `/workspaces/${workspace.id}/guests/invitations`,
-    headers: { authorization: `Bearer ${hostToken}` },
-    payload: { boardId: workspaceBoards[1]!.id, email: "pending-limit@external.test", role: "observer" },
-  });
-  assert.equal(pendingTwo.statusCode, 201);
-
-  const pendingThird = await app.inject({
-    method: "POST",
-    url: `/workspaces/${workspace.id}/guests/invitations`,
-    headers: { authorization: `Bearer ${hostToken}` },
-    payload: { boardId: workspaceBoards[2]!.id, email: "pending-limit@external.test", role: "editor" },
-  });
-  assert.equal(pendingThird.statusCode, 201);
-  } finally {
-    env.KANERA_DEPLOYMENT_MODE = previousMode;
-    env.STRIPE_SECRET_KEY = previousStripeSecret;
-    setStripeClientForTests(null);
-  }
-});
-
-// Regression: a plain member of one organisation who also owns workspaces in another organisation
-// (e.g. an invited user who later created a personal organisation with a standalone board) must not
-// see the other organisation's workspaces in organisation-scoped listings. The shell prefetches
-// every /home/boards group on boot; a leaked foreign workspace answers WRONG_ORG (409) and the
-// client's recovery path then auto-switches the user back into the other organisation — which made
-// switching organisations impossible for exactly this shape of user.
 void test("GET /home/boards and /workspaces stay scoped to the active organisation for plain members", async () => {
   const app = await buildIntegrationServer();
 
@@ -1536,4 +756,209 @@ void test("GET /home/boards and /workspaces stay scoped to the active organisati
   const foreign = await app.inject({ method: "GET", url: `/workspaces/${privateWorkspaceId}`, headers: workAuth });
   assert.equal(foreign.statusCode, 409);
   assert.equal(foreign.json<{ code: string }>().code, "WRONG_ORG");
+});
+
+/**
+ * Failure modes these cover. Each switch is only as good as its weakest surface, and E2E only
+ * drives the web app, so the API is pinned here for the agents, CLI and SDK that call it directly:
+ * - a disabled feature can still be written (a `blocks` relation, a start date, a gated trigger);
+ * - its data still leaks through a read (blocked counts on the board, hidden relations, the start on
+ *   card detail, the dependency map or schedule endpoints);
+ * - completing a blocker still unblocks (and so notifies and automates) while dependencies are off;
+ * - the organisation switch fails to override a workspace that is still on;
+ * - the workspace in-progress switch leaves clocks running, or loses banked time on re-enable;
+ * - re-enabling does not restore what was kept;
+ * - Getting started still teaching dependencies or the Timeline where they are switched off, or the
+ *   start-date step not ticking when a start is set.
+ */
+void test("workspace and organisation feature switches close every API surface and restore on re-enable", async () => {
+  const app = await buildIntegrationServer();
+  try {
+    const owner = await signupOwner(app, { orgName: "Acme features", email: "owner-features@example.com", displayName: "Owner" });
+    const created = await app.inject({ method: "POST", url: "/workspaces", headers: owner.auth, payload: { name: "Features" } });
+    assert.equal(created.statusCode, 201, created.body);
+    const workspaceId = created.json<{ id: string }>().id;
+    const workspaceLists = await db.select().from(lists).where(eq(lists.workspaceId, workspaceId)).orderBy(asc(lists.position));
+    const list = workspaceLists[0];
+    const progressList = workspaceLists.find((entry) => entry.inProgress);
+    assert.ok(list && progressList, "the default template has an In progress list");
+    const [board] = await db.insert(boards).values({ workspaceId, name: "Plan", position: "1000.0000000000" }).returning();
+    assert.ok(board);
+    const insert = async (title: string, listId = list.id) => {
+      const response = await app.inject({ method: "POST", url: `/boards/${board.id}/lists/${listId}/cards`, headers: owner.auth, payload: { title } });
+      assert.equal(response.statusCode, 201, response.body);
+      return response.json<{ id: string }>();
+    };
+    const patchWorkspace = async (payload: object) => {
+      const response = await app.inject({ method: "PATCH", url: `/workspaces/${workspaceId}`, headers: owner.auth, payload });
+      assert.equal(response.statusCode, 200, response.body);
+    };
+    const patchOrganisation = async (payload: object) => {
+      const response = await app.inject({ method: "PATCH", url: "/clients/me", headers: owner.auth, payload });
+      assert.equal(response.statusCode, 200, response.body);
+    };
+    const boardRead = async () => {
+      const response = await app.inject({ method: "POST", url: `/boards/${board.id}/open`, headers: owner.auth });
+      assert.equal(response.statusCode, 200, response.body);
+      const body = response.json<{ features: WorkspaceFeatures; cards: CompactCardSummary[] }>();
+      return { features: body.features, cards: new Map(body.cards.map((card) => [card.id, expandCardSummary(card)])) };
+    };
+    // Getting started teaches only features some board the viewer can open has switched on.
+    const gettingStarted = async () => {
+      const response = await app.inject({ method: "GET", url: "/home/getting-started", headers: owner.auth });
+      assert.equal(response.statusCode, 200, response.body);
+      const body = response.json<HomeGettingStartedResponse>();
+      return { steps: new Map(body.steps.map((step) => [step.key, step.done])), timelineBoardId: body.timelineBoardId };
+    };
+    const relations = async (cardId: string) =>
+      (await app.inject({ method: "GET", url: `/cards/${cardId}/relations`, headers: owner.auth })).json<CardRelationsResponse>();
+
+    const blocker = await insert("Blocker");
+    const blocked = await insert("Blocked");
+    const related = await insert("Related");
+    const dated = await insert("Dated");
+    const addRelation = (from: string, to: string, direction: string) =>
+      app.inject({ method: "POST", url: `/cards/${from}/relations`, headers: owner.auth, payload: { targetCardId: to, direction } });
+    assert.equal((await addRelation(blocker.id, blocked.id, "blocks")).statusCode, 201);
+    assert.equal((await app.inject({ method: "PATCH", url: `/cards/${dated.id}`, headers: owner.auth, payload: { dueDateLocalDate: "2030-06-07", startDateLocalDate: "2030-06-03" } })).statusCode, 200);
+    const started = await gettingStarted();
+    assert.equal(started.steps.get("setStartDate"), true, "setting a start ticks the step");
+    assert.equal(started.steps.get("viewTimeline"), false);
+    assert.equal(started.steps.get("addDependency"), true);
+    assert.equal(started.timelineBoardId, board.id);
+    const before = await boardRead();
+    assert.deepEqual(before.features, { dependencies: true, timeline: true, inProgress: true }, "everything is on by default");
+    assert.equal(before.cards.get(blocked.id)?.blockedByCount, 1);
+
+    // Dependencies off in the workspace.
+    await patchWorkspace({ dependenciesEnabled: false });
+    const noDependencies = await boardRead();
+    assert.equal(noDependencies.features.dependencies, false);
+    assert.equal(noDependencies.cards.get(blocked.id)?.blockedByCount, 0, "no card reports blockers");
+    assert.deepEqual((await relations(blocked.id)).relations, [], "blocks rows are hidden");
+    const blocksAttempt = await addRelation(related.id, blocked.id, "blocks");
+    assert.equal(blocksAttempt.statusCode, 403);
+    assert.equal(blocksAttempt.json<{ code: string }>().code, "DEPENDENCIES_DISABLED");
+    assert.equal((await addRelation(related.id, blocked.id, "relates_to")).statusCode, 201, "plain links stay on");
+    assert.deepEqual((await relations(blocked.id)).relations.map((relation) => relation.direction), ["relates_to"]);
+    const graph = await app.inject({ method: "POST", url: "/cards/dependency-graph", headers: owner.auth, payload: { boardId: board.id } });
+    assert.equal(graph.statusCode, 403);
+    const crossScope = await app.inject({ method: "POST", url: "/cards/dependency-graph", headers: owner.auth, payload: { cardIds: [blocked.id] } });
+    assert.equal(crossScope.statusCode, 200);
+    assert.deepEqual(crossScope.json<DependencyGraphResponse>().cards, [], "a card-set scope leaves the workspace out");
+    const warning = await app.inject({ method: "POST", url: "/cards/completion-warning", headers: owner.auth, payload: { cardIds: [blocked.id] } });
+    assert.equal(warning.json<{ blockedCardCount: number }>().blockedCardCount, 0);
+    const blockedTrigger = await app.inject({ method: "POST", url: `/workspaces/${workspaceId}/automations`, headers: owner.auth, payload: { name: "Unblocked", triggerType: "card_unblocked", actions: [] } });
+    assert.equal(blockedTrigger.statusCode, 403, blockedTrigger.body);
+
+    // Re-enabling restores the hidden relation and its count untouched.
+    await patchWorkspace({ dependenciesEnabled: true });
+    assert.equal((await boardRead()).cards.get(blocked.id)?.blockedByCount, 1);
+    assert.deepEqual((await relations(blocked.id)).relations.map((relation) => relation.direction).sort(), ["blocked_by", "relates_to"]);
+
+    // The organisation switch wins over a workspace that is still on.
+    await patchOrganisation({ dependenciesEnabled: false });
+    assert.equal((await boardRead()).features.dependencies, false);
+    assert.equal((await gettingStarted()).steps.has("addDependency"), false, "the dependency step leaves with the feature");
+    assert.equal((await addRelation(dated.id, blocked.id, "blocks")).statusCode, 403);
+    await patchOrganisation({ dependenciesEnabled: true });
+
+    // Timeline off: no start dates, no schedule.
+    await patchWorkspace({ timelineEnabled: false });
+    const noTimeline = await boardRead();
+    assert.equal(noTimeline.features.timeline, false);
+    assert.equal(noTimeline.cards.get(dated.id)?.startDateLocalDate, null, "the stored start is not reported");
+    const detail = await app.inject({ method: "GET", url: `/cards/${dated.id}/detail`, headers: owner.auth });
+    assert.equal(detail.json<WireCardDetail>().card.startDateLocalDate, null);
+    const startAttempt = await app.inject({ method: "PATCH", url: `/cards/${dated.id}`, headers: owner.auth, payload: { startDateLocalDate: "2030-06-04" } });
+    assert.equal(startAttempt.statusCode, 403);
+    assert.equal(startAttempt.json<{ code: string }>().code, "TIMELINE_DISABLED");
+    const createWithStart = await app.inject({ method: "POST", url: `/boards/${board.id}/lists/${list.id}/cards`, headers: owner.auth, payload: { title: "Planned", startDateLocalDate: "2030-06-03" } });
+    assert.equal(createWithStart.statusCode, 403);
+    assert.equal((await app.inject({ method: "PATCH", url: `/cards/${dated.id}`, headers: owner.auth, payload: { dueDateLocalDate: "2030-06-10" } })).statusCode, 200, "due dates are not part of the timeline");
+    assert.equal((await app.inject({ method: "POST", url: "/cards/schedule", headers: owner.auth, payload: { boardId: board.id } })).statusCode, 403);
+    assert.equal((await app.inject({ method: "POST", url: "/cards/schedule", headers: owner.auth, payload: { workspaceId } })).statusCode, 403);
+    const startTrigger = await app.inject({ method: "POST", url: `/workspaces/${workspaceId}/automations`, headers: owner.auth, payload: { name: "Start", triggerType: "start_date_arrives", actions: [] } });
+    assert.equal(startTrigger.statusCode, 403, startTrigger.body);
+    const withoutTimeline = await gettingStarted();
+    assert.equal(withoutTimeline.steps.has("setStartDate"), false);
+    assert.equal(withoutTimeline.steps.has("viewTimeline"), false);
+    assert.equal(withoutTimeline.timelineBoardId, null);
+    await patchWorkspace({ timelineEnabled: true });
+    assert.equal((await boardRead()).cards.get(dated.id)?.startDateLocalDate, "2030-06-03", "the kept start returns");
+    assert.equal((await gettingStarted()).steps.get("setStartDate"), true);
+    assert.equal((await app.inject({ method: "POST", url: "/cards/schedule", headers: owner.auth, payload: { boardId: board.id } })).statusCode, 200);
+
+    // In progress off in the workspace banks the running clock; back on starts a fresh stint.
+    const working = await insert("Working", progressList.id);
+    const [running] = await db.select().from(cards).where(eq(cards.id, working.id));
+    assert.ok(running?.inProgressSince, "a card in an In progress list is tracked");
+    await patchWorkspace({ inProgressEnabled: false });
+    const [paused] = await db.select().from(cards).where(eq(cards.id, working.id));
+    assert.equal(paused?.inProgressSince, null, "the clock stops");
+    assert.equal((await boardRead()).features.inProgress, false);
+    const correction = await app.inject({ method: "PUT", url: `/cards/${working.id}/in-progress-time`, headers: owner.auth, payload: { seconds: 60 } });
+    assert.equal(correction.statusCode, 403);
+    assert.equal(correction.json<{ code: string }>().code, "IN_PROGRESS_DISABLED");
+    await patchWorkspace({ inProgressEnabled: true });
+    const [resumed] = await db.select().from(cards).where(eq(cards.id, working.id));
+    assert.ok(resumed?.inProgressSince, "tracking resumes");
+  } finally {
+    await app.close();
+  }
+});
+
+// Onboarding sends a template's example cards so a new board is not empty. They are the template's
+// work, not the person's: they must not tick the meaningful-work milestone (three real cards), and,
+// being written inside the creation transaction, they reach nobody as notifications, automation runs
+// or per-card realtime events.
+
+const template = (id: WorkspaceTemplateId) => WORKSPACE_TEMPLATES.find((candidate) => candidate.id === id)!;
+
+async function assertSeededAsTemplateContent(workspaceId: string, boardId: string, expectedTitles: string[]) {
+  const seeded = await db.select().from(cards).where(eq(cards.boardId, boardId));
+  assert.deepEqual(seeded.map((card) => card.title).sort(), [...expectedTitles].sort());
+
+  const created = await db.select().from(activityEvents).where(and(
+    eq(activityEvents.workspaceId, workspaceId),
+    eq(activityEvents.entityType, "card"),
+    eq(activityEvents.action, "created"),
+  ));
+  assert.equal(created.length, expectedTitles.length);
+  for (const row of created) {
+    assert.equal((row.payload as { seededFromWorkspaceTemplate?: boolean }).seededFromWorkspaceTemplate, true);
+  }
+
+  // More example cards than the meaningful-work threshold, and the milestone still has not started.
+  assert.ok(expectedTitles.length >= 3);
+  const [milestones] = await db.select().from(workspaceAnalyticsMilestones)
+    .where(eq(workspaceAnalyticsMilestones.workspaceId, workspaceId));
+  assert.ok(milestones, "creating the board evaluates the milestones");
+  assert.equal(milestones.meaningfulWorkCreatedAt, null);
+
+  const cardIds = seeded.map((card) => card.id);
+  assert.equal(await db.$count(automationRuns, inArray(automationRuns.cardId, cardIds)), 0);
+  assert.equal(await db.$count(notifications, inArray(notifications.cardId, cardIds)), 0);
+  assert.equal(await db.$count(eventOutbox, and(eq(eventOutbox.boardId, boardId), eq(eventOutbox.eventType, "card:created"))), 0);
+  return seeded;
+}
+
+void test("a standalone board from a template starts with its example cards, flagged as template content", async () => {
+  const app = await buildIntegrationServer();
+  const { auth } = await signupOwner(app, { orgName: "Solo Org", email: "template-seed-solo@example.com" });
+  const development = template("development-team");
+
+  const created = await app.inject({
+    method: "POST",
+    url: "/workspaces",
+    headers: auth,
+    payload: standaloneBoardCreatePayload("Engineering board", development),
+  });
+  assert.equal(created.statusCode, 201, created.body);
+  const result = created.json<{ id: string; initialBoard: { id: string } }>();
+
+  const seeded = await assertSeededAsTemplateContent(result.id, result.initialBoard.id, development.cards!.map((card) => card.title));
+  const bug = seeded.find((card) => card.title === "Fix the login error on Safari")!;
+  // Seeded cards skip the list entry rule, so the template gives the bug card the label it would add.
+  assert.equal(await db.$count(cardLabelAssignments, eq(cardLabelAssignments.cardId, bug.id)), 1);
 });

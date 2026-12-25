@@ -117,7 +117,7 @@
   <button type="button" class="gs-action" (click)="openScratchpad()">{{ step.actionLabel }}<i class="ti ti-arrow-right" aria-hidden="true"></i></button>
   } @else if (action.kind === 'push') {
   <button type="button" class="gs-action" [disabled]="pushBusy()" (click)="enablePush()">
-    @if (pushBusy()) { <i class="ti ti-loader-2 kanera-spin" aria-hidden="true"></i> }
+    @if (pushBusy()) { <i class="ti ti-loader-2" aria-hidden="true"></i> }
     {{ step.actionLabel }}
   </button>
   } @else if (action.kind === 'palette') {

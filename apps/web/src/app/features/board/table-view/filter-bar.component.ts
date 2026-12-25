@@ -744,7 +744,7 @@ function groupRows(rows: OptionRow[]): OptionSection[] {
       left: var(--ap-left, 0);
       z-index: var(--z-panel, 300);
       width: var(--ap-width, min(320px, calc(100vw - 32px)));
-      max-height: var(--ap-max-height, calc(100vh - 32px));
+      max-height: var(--ap-max-height, calc(100dvh - 32px));
       visibility: hidden;
       overflow-y: auto;
       display: flex;
@@ -862,15 +862,16 @@ function groupRows(rows: OptionRow[]): OptionSection[] {
     }
 
     /* Prefixed with .fb-panel so these outrank the global input:not(...) and select rules, which
-       otherwise won the padding, border and focus ring. --border-strong keeps the resting edge
-       visible on the dark overlay; focus is the quiet picker recipe. */
+       otherwise won the padding, border and focus ring. Same size, fill, edge and focus as the
+       shared picker field (.ap-input). */
     .fb-panel .fb-search, .fb-panel .fb-select, .fb-panel .fb-value {
       flex: none;
-      background: var(--surface-2);
-      border: 1px solid var(--border-strong);
+      height: 34px;
+      background: var(--input-bg);
+      border: 1px solid var(--overlay-border);
       border-radius: var(--radius-sm);
       color: var(--text);
-      padding: 6px 8px;
+      padding: 6px 9px;
       font-size: var(--text-base);
       outline: none;
       width: 100%;

@@ -144,7 +144,7 @@
       }
       <button [disabled]="busy() || !canCreateStandaloneBoard()" (click)="finishStandaloneBoard()">
         @if (busy()) {
-        <i aria-hidden="true" class="ti ti-loader-2 kanera-spin"></i> <ng-container i18n="Button label while the board is being created">Creating…</ng-container>
+        <i aria-hidden="true" class="ti ti-loader-2"></i> <ng-container i18n="Button label while the board is being created">Creating…</ng-container>
         } @else {
         <ng-container i18n="Button">Create board</ng-container>
         }
@@ -188,7 +188,7 @@
         } @else {
         <button type="button" class="ghost ob-invite-create" [disabled]="inviteBusy()" (click)="createInviteLink()">
           @if (inviteBusy()) {
-          <i aria-hidden="true" class="ti ti-loader-2 kanera-spin"></i> <ng-container i18n="Button label while an invite link is being created">Creating…</ng-container>
+          <i aria-hidden="true" class="ti ti-loader-2"></i> <ng-container i18n="Button label while an invite link is being created">Creating…</ng-container>
           } @else {
           <i aria-hidden="true" class="ti ti-link"></i> <ng-container i18n="Button">Create invite link</ng-container>
           }
@@ -207,7 +207,7 @@
       <button class="ghost" [disabled]="leavingInvite()" (click)="skipInvite()" i18n="Button: leave the invite step without inviting anyone">Skip for now</button>
       <button [disabled]="leavingInvite() || inviteBusy()" (click)="continueFromInvite()">
         @if (leavingInvite()) {
-        <i aria-hidden="true" class="ti ti-loader-2 kanera-spin"></i> <ng-container i18n="Button label while the organisation name is saved">Saving…</ng-container>
+        <i aria-hidden="true" class="ti ti-loader-2"></i> <ng-container i18n="Button label while the organisation name is saved">Saving…</ng-container>
         } @else if (created()?.boardId) {
         <ng-container i18n="Button: open the board setup just created">Go to board</ng-container> <i aria-hidden="true" class="ti ti-arrow-right"></i>
         } @else {
@@ -225,34 +225,9 @@
       <p i18n>Group similar work into one workspace, such as a team, department, or client group. Every board inside it uses the same lists, custom fields, automations and labels, so the process stays consistent.</p>
     </div>
 
-    <!-- One quiet diagram: workspace → shared setup → boards. The point is the
-         shape (setup lives on the workspace, boards inherit it), not the detail. -->
+    <!-- Animated explainer: a board on its own, then a workspace holding one setup for every board. -->
     <section class="ob-model" aria-label="How Kanera workspaces work" i18n-aria-label>
-      <div class="ob-model-workspace">
-        <div class="ob-model-workspace-head">
-          <i aria-hidden="true" class="ti ti-building"></i>
-          <span i18n="Diagram heading: a workspace">Workspace</span>
-        </div>
-        <div class="ob-model-shared">
-          <span class="ob-model-shared-label" i18n="Diagram label: setup shared by every board in a workspace">Shared setup</span>
-          <div class="ob-model-shared-chips">
-            <span><i aria-hidden="true" class="ti ti-list"></i> <ng-container i18n="Diagram chip">Lists</ng-container></span>
-            <span><i aria-hidden="true" class="ti ti-forms"></i> <ng-container i18n="Diagram chip">Custom fields</ng-container></span>
-            <span><i aria-hidden="true" class="ti ti-tags"></i> <ng-container i18n="Diagram chip">Labels</ng-container></span>
-            <span><i aria-hidden="true" class="ti ti-bolt"></i> <ng-container i18n="Diagram chip">Automations</ng-container></span>
-          </div>
-        </div>
-      </div>
-
-      <div class="ob-model-connector" aria-hidden="true"></div>
-
-      <div class="ob-model-boards">
-        <div class="ob-model-board"><i aria-hidden="true" class="ti ti-layout-kanban"></i> <ng-container i18n="Example board name in a diagram">Client A</ng-container></div>
-        <div class="ob-model-board"><i aria-hidden="true" class="ti ti-layout-kanban"></i> <ng-container i18n="Example board name in a diagram">Client B</ng-container></div>
-        <div class="ob-model-board is-ghost"><i aria-hidden="true" class="ti ti-plus"></i> <ng-container i18n="Diagram: placeholder for another board">New board</ng-container></div>
-      </div>
-
-      <p class="ob-model-note" i18n>Because every board matches, you can see assigned work, filter, and report across the whole workspace at once.</p>
+      <k-workspace-model-scene />
     </section>
 
     <div class="ob-footer">
@@ -346,7 +321,7 @@
       @for (list of lists(); track $index; let index = $index) {
       <div cdkDrag class="ob-item">
         <i aria-hidden="true" class="ti ti-grip-vertical ob-grip" cdkDragHandle></i>
-        <i aria-hidden="true" [class]="'ob-icon ti ti-' + (list.icon || 'list')" [style.color]="list.color ? 'var(--color-' + list.color + ')' : null"></i>
+        <i aria-hidden="true" [class]="'ob-icon ti ti-' + (list.icon || 'list')" [style.color]="list.color | glyphColor"></i>
         <span>{{ list.name }}</span>
         @if (inProgressEnabled()) {
         <button
@@ -409,7 +384,7 @@
           <input class="ob-inline-name-input" [value]="editingFieldName()" (input)="editingFieldName.set($any($event.target).value)" [maxLength]="workspaceEntityNameMaxLength" (blur)="saveFieldName(field.id)"
             (keydown.enter)="saveFieldName(field.id); $any($event.target).blur()" (keydown.escape)="cancelEditField()" autofocus />
           } @else {
-          <span class="ob-field-name" (click)="startEditField(field)" kTooltip="Click to rename" i18n-kTooltip>{{ field.name }}</span>
+          <span class="ob-field-name" (click)="startEditField(field)" role="button" tabindex="0" (keydown.enter)="startEditField(field)" (keydown.space)="startEditField(field); $event.preventDefault()" kTooltip="Click to rename" i18n-kTooltip>{{ field.name }}</span>
           }
           <span class="ob-item-meta" i18n="Tag showing a custom field's type">{ field.type, select, text {text} number {number} checkbox {checkbox} select {select} date {date} url {url} user {user} other {{{ field.type }}} }</span>
           @if ((field.type === 'select' || field.type === 'user') && field.allowMultiple) {
@@ -533,7 +508,7 @@
       <button class="ghost" (click)="step.set(5)"><i aria-hidden="true" class="ti ti-arrow-left"></i> <ng-container i18n="Button: previous onboarding step">Back</ng-container></button>
       <button [disabled]="busy() || !canUseOnboarding()" (click)="finish()">
         @if (busy()) {
-        <i aria-hidden="true" class="ti ti-loader-2 kanera-spin"></i> <ng-container i18n="Button label while the workspace is being created">Setting up…</ng-container>
+        <i aria-hidden="true" class="ti ti-loader-2"></i> <ng-container i18n="Button label while the workspace is being created">Setting up…</ng-container>
         } @else {
         <ng-container i18n="Button">Finish setup</ng-container>
         }

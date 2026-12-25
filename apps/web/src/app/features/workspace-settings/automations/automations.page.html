@@ -90,10 +90,13 @@
   <!-- First-run state. Deliberately one idea and one decision: the catalogue that used to live here
        now sits in the toolbar's Examples menu, which stays reachable once the first rule exists. -->
   <div class="automation-empty">
-    <span class="automation-empty-icon"><i aria-hidden="true" class="ti ti-bolt"></i></span>
+    <!-- Self-playing explainer of one automation firing; it replaces the bolt badge that used to sit
+         here, since the rule it draws leads with the same bolt. -->
+    <k-automation-scene class="automation-empty-scene" />
     <div class="automation-empty-copy">
+      <!-- No paragraph: the scene's captions already walk through trigger, actions and "every time",
+           and the editor states the action limit when it is reached. -->
       <h3 i18n>Automate repetitive work</h3>
-      <p i18n>Choose what starts the automation, then add up to {{ settings.automationActionLimit // i18n(ph="limit") }} actions. Kanera handles the routine work every time.</p>
     </div>
     @if (settings.lists().length > 0) {
     <div class="automation-empty-actions">
@@ -127,47 +130,49 @@
     }
   </div>
   } @else {
+  <!-- One bordered list with divided rows, not a stack of cards: with every rule boxed, its header
+       band and summary band each framed, the rules themselves were the hardest thing on the page to
+       find. Each row now reads as a When / Then sentence pair, and the per-row chrome is cut to the
+       switch and an overflow menu. -->
   <div class="automation-list" cdkDropList [cdkDropListData]="settings.automations()" (cdkDropListDropped)="settings.dropAutomation($event)">
     @for (automation of settings.automations(); track automation.id) {
     @let expanded = settings.isAutomationExpanded(automation.id);
     @let failure = settings.automationFailureMessage(automation);
     <div cdkDrag class="automation-card" [attr.data-automation-id]="automation.id" [class.is-disabled]="!automation.enabled" [class.is-failing]="!!failure" [class.is-open]="expanded">
       <div class="ac-head">
+        <!-- Hover-revealed on fine pointers so seven rows do not carry seven grips; always visible on
+             touch, where there is no hover to reveal it. -->
         <i aria-hidden="true" class="ti ti-grip-vertical grip" cdkDragHandle></i>
         <button class="ghost icon ac-expander" type="button" (click)="settings.toggleAutomationExpanded(automation.id)" [attr.aria-expanded]="expanded" [attr.aria-label]="expanded ? collapseLabel : expandLabel">
-          <i aria-hidden="true" class="ti" [class.ti-chevron-down]="expanded" [class.ti-chevron-right]="!expanded"></i>
+          <i aria-hidden="true" class="ti ti-chevron-right"></i>
         </button>
 
         <!-- Automations have no name of their own, so the generated trigger sentence is the identity.
              Clicking it expands, matching the title-click affordance on the other settings tabs. -->
         <button class="ac-identity" type="button" [attr.aria-expanded]="expanded" (click)="settings.toggleAutomationExpanded(automation.id)">
+          <span class="ac-kw" i18n="Automation editor step heading: the trigger">When</span>
+          <span class="ac-identity-main">
           <span class="ac-title">{{ settings.automationTriggerLabel(automation) }}</span>
-          <!-- Health and recency only. The action count used to sit here too, but the summary below
-               lists the actions one per row, so it was counting something already on screen. -->
-          <span class="ac-meta">
-            <!-- Deliberately neutral, not a warning: an automation enabled a moment ago has legitimately
-                 not run yet. The run-history footer carries the fuller explanation. -->
-            @if (settings.automationHeadRunLabel(automation); as runLabel) {
-            <span class="ac-meta-item"><i aria-hidden="true" class="ti ti-history"></i>{{ runLabel }}</span>
-            }
-            @if (settings.automationIncompleteActionCount(automation.id) > 0) {
-            <span class="ac-meta-item is-warning" kTooltip="Unfinished actions are not saved and will not run" i18n-kTooltip><i aria-hidden="true" class="ti ti-alert-triangle"></i><ng-container i18n="Count of automation actions that are not fully configured">{{ settings.automationIncompleteActionCount(automation.id) // i18n(ph="count") }} unfinished</ng-container></span>
-            }
-            @if (settings.automationHasNoEntryType(automation)) {
-            <!-- The trigger sentence stays neutral about this; health belongs in the meta row. Only
-                 reachable through the public API — the editor locks the last scope on. -->
-            <span class="ac-meta-item is-warning" kTooltip="Open this automation and turn on Created here or Moved here" i18n-kTooltip><i aria-hidden="true" class="ti ti-alert-triangle"></i><ng-container i18n="Warning: the automation can never run">Never fires</ng-container></span>
-            }
+          @if (settings.automationIncompleteActionCount(automation.id) > 0) {
+          <span class="ac-flag" kTooltip="Unfinished actions are not saved and will not run" i18n-kTooltip><i aria-hidden="true" class="ti ti-alert-triangle"></i><ng-container i18n="Count of automation actions that are not fully configured">{{ settings.automationIncompleteActionCount(automation.id) // i18n(ph="count") }} unfinished</ng-container></span>
+          }
+          @if (settings.automationHasNoEntryType(automation)) {
+          <!-- Only reachable through the public API — the editor locks the last scope on. -->
+          <span class="ac-flag" kTooltip="Open this automation and turn on Created here or Moved here" i18n-kTooltip><i aria-hidden="true" class="ti ti-alert-triangle"></i><ng-container i18n="Warning: the automation can never run">Never fires</ng-container></span>
+          }
           </span>
         </button>
 
-        <!-- A switch, not a labelled pill. The pill said "Disabled", which is the automation's *state*, on
-             a control whose click performs the opposite — so it never answered "does clicking this
-             disable it, or undo the disabling?". A switch shows the state in the knob and affords
-             the change in the same gesture, so the word beside it only has to name the state.
-             aria-disabled rather than disabled: the global button reset sets pointer-events:none on
-             :disabled, which would suppress the tooltip that explains why it cannot be turned on.
-             toggleAutomationEnabled() re-checks canToggleAutomationEnabled(), so the guard holds. -->
+        <!-- Recency only, as quiet meta beside the switch. Deliberately neutral, not a warning: an
+             automation enabled a moment ago has legitimately not run yet. -->
+        @if (settings.automationHeadRunLabel(automation); as runLabel) {
+        <span class="ac-last-run">{{ runLabel }}</span>
+        }
+
+        <!-- A switch, not a labelled pill: it shows the state in the knob and affords the change in
+             the same gesture. aria-disabled rather than disabled: the global button reset sets
+             pointer-events:none on :disabled, which would suppress the tooltip that explains why it
+             cannot be turned on. toggleAutomationEnabled() re-checks canToggleAutomationEnabled(). -->
         @let canToggle = settings.canToggleAutomationEnabled(automation);
         <button
           type="button"
@@ -181,12 +186,25 @@
           [kTooltip]="powerHint(automation)"
         >
           <span class="ac-power-track"><span class="ac-power-knob"></span></span>
-          <span class="ac-power-label">@if (automation.enabled) { <ng-container i18n="Switch state: automation is turned on">On</ng-container> } @else { <ng-container i18n="Switch state: automation is turned off">Off</ng-container> }</span>
         </button>
 
-        <div class="row-actions">
-          <button class="ghost icon" type="button" [disabled]="!settings.canDuplicateAutomation()" (click)="settings.duplicateAutomation(automation.id)" aria-label="Duplicate automation" i18n-aria-label [kTooltip]="settings.canDuplicateAutomation() ? duplicateLabel : settings.automationLimitHint()"><i aria-hidden="true" class="ti ti-copy"></i></button>
-          <button class="ghost icon" type="button" (click)="settings.deleteAutomation(automation.id)" aria-label="Delete automation" i18n-aria-label kTooltip="Delete automation" i18n-kTooltip><i aria-hidden="true" class="ti ti-trash"></i></button>
+        <!-- Duplicate and delete are occasional, so they live behind one overflow button instead of
+             sitting as two icons on every row. -->
+        <div class="ac-menu-anchor">
+          <button #menuTrigger class="ghost icon ac-menu-button" type="button" [class.is-open]="menuFor() === automation.id" aria-label="Options" i18n-aria-label aria-haspopup="menu" [attr.aria-expanded]="menuFor() === automation.id" (click)="toggleMenu(automation.id)">
+            <i aria-hidden="true" class="ti ti-dots"></i>
+          </button>
+          @if (menuFor() === automation.id) {
+          <div class="k-menu ac-menu" kMenu kAnchoredPanel [apAnchor]="menuTrigger" [apPlacement]="menuPlacement" (apDismissed)="closeMenu(automation.id)" role="menu">
+            <!-- aria-disabled, not disabled, so the plan-limit tooltip can still explain why. -->
+            <button type="button" class="k-menu-item" role="menuitem" [attr.aria-disabled]="settings.canDuplicateAutomation() ? null : true" [kTooltip]="settings.canDuplicateAutomation() ? null : settings.automationLimitHint()" (click)="duplicate(automation.id)">
+              <i aria-hidden="true" class="ti ti-copy"></i><span i18n="Menu item: duplicate the automation">Duplicate</span>
+            </button>
+            <button type="button" class="k-menu-item danger" role="menuitem" (click)="closeMenu(automation.id); settings.deleteAutomation(automation.id)">
+              <i aria-hidden="true" class="ti ti-trash"></i><span i18n="Menu item: delete the automation">Delete</span>
+            </button>
+          </div>
+          }
         </div>
       </div>
 
@@ -200,39 +218,36 @@
       }
 
       @if (!expanded) {
-      <!-- The trigger is the card title, so the summary carries only what the automation *does*: one row
-           per action, verb as quiet text in a fixed icon+label gutter and only the values as chips.
-           Chipping the verbs too gave a two-action automation five identically weighted pills with nothing
-           to land on, and a "When" row here just restated the title a second time. -->
-      <ul class="ac-summary">
-        @for (action of settings.automationSummaryActions(automation); track $index) {
-        <li class="ac-summary-action" [class.is-incomplete]="settings.isAutomationActionIncomplete(action)">
-          <i [class]="settings.automationActionIconClass(action)"></i>
-          <!-- Segments are emitted with no whitespace between the tags on purpose: each one carries
-               its own spacing, so any template whitespace here would double it. -->
-          <span class="ac-summary-sentence"
-            >@for (part of settings.automationActionSummarySegments(action); track $index) {<span [class.is-value]="part.strong">{{ part.text }}</span>}@if (settings.isAutomationLabelAction(action)) { @if (settings.automationActionLabelChips(action); as chips) { @if (chips.length) {<!--
-              Rendered by the shared card-label component so an automation summary shows the same chip as a
-              board card, table row or agenda item, and follows any future restyle. The chips finish
-              the sentence — a label's colour is the value, so no text stands in for it.
-            --><k-card-labels class="automation-summary-labels" [labels]="chips" [interactive]="false" />} } }</span
-          >
-        </li>
-        } @empty {
-        <li class="ac-summary-empty" i18n>No actions yet — this automation cannot be enabled.</li>
-        }
-      </ul>
+      <!-- The "Then" half of the sentence: one line per action, hanging off the same keyword gutter as
+           "When" so the pair reads as one rule. Verbs stay quiet and only the values take weight. -->
+      <div class="ac-summary">
+        <span class="ac-kw" i18n="Automation rule keyword before its actions, after When">Then</span>
+        <ul class="ac-summary-list">
+          @for (action of settings.automationSummaryActions(automation); track $index) {
+          <li class="ac-summary-action" [class.is-incomplete]="settings.isAutomationActionIncomplete(action)">
+            <i [class]="settings.automationActionIconClass(action)"></i>
+            <!-- Segments are emitted with no whitespace between the tags on purpose: each one carries
+                 its own spacing, so any template whitespace here would double it. -->
+            <span class="ac-summary-sentence"
+              >@for (part of settings.automationActionSummarySegments(action); track $index) {<span [class.is-value]="part.strong">{{ part.text }}</span>}@if (settings.isAutomationLabelAction(action)) { @if (settings.automationActionLabelChips(action); as chips) { @if (chips.length) {<!--
+                Rendered by the shared card-label component so an automation summary shows the same chip as a
+                board card, table row or agenda item. The chips finish the sentence — a label's colour is the value.
+              --><k-card-labels class="automation-summary-labels" [labels]="chips" [interactive]="false" />} } }</span
+            >
+          </li>
+          } @empty {
+          <li class="ac-summary-empty" i18n>No actions yet — this automation cannot be enabled.</li>
+          }
+        </ul>
+      </div>
       } @else {
+      <!-- Flat editor: a keyword gutter (When / Then) instead of numbered step boxes, and actions divided
+           by rules instead of nested cards. Three levels of framing made the fields hard to find. -->
       <div class="ac-body">
-        <section class="ac-block">
-          <header class="ac-block-head">
-            <span class="ac-step">1</span>
-            <h4 i18n="Automation editor step heading: the trigger">When</h4>
-            <span class="ac-block-hint" i18n>The event that starts this automation</span>
-          </header>
+        <section class="ac-section">
+          <h4 class="ac-kw" i18n="Automation editor step heading: the trigger">When</h4>
           <div class="ac-trigger">
-            <div class="ac-field">
-              <span class="ac-field-label" i18n="Field label: automation trigger event">Event</span>
+            <div class="ac-field ac-field-event">
               <k-automation-select-dropdown
                 title="Choose an event"
                 i18n-title
@@ -489,79 +504,73 @@
           </div>
         </section>
 
-        <section class="ac-block">
-          <header class="ac-block-head">
-            <span class="ac-step">2</span>
-            <h4 i18n="Automation editor step heading: the actions">Do</h4>
-            <span class="ac-block-hint" i18n>Applied in order, top to bottom</span>
-          </header>
+        <section class="ac-section">
+          <h4 class="ac-kw" i18n="Automation rule keyword before its actions, after When">Then</h4>
+          <div class="ac-section-main">
+            <div class="ac-actions" cdkDropList (cdkDropListDropped)="settings.dropAutomationAction($event, automation.id)">
+              @for (action of settings.automationDraftActions(automation.id); track $index; let i = $index) {
+              @let issue = settings.automationActionIssue(action);
+              <div class="aa-card" cdkDrag [class.is-incomplete]="!!issue">
+                <div class="aa-head">
+                  <i aria-hidden="true" class="ti ti-grip-vertical aa-grip" cdkDragHandle></i>
+                  <k-automation-select-dropdown
+                    class="aa-type-select"
+                    title="Choose an action"
+                    i18n-title
+                    ariaLabel="Action"
+                    i18n-ariaLabel="Field label: automation action type"
+                    searchPlaceholder="Search actions…"
+                    i18n-searchPlaceholder
+                    emptyLabel="No matching actions"
+                    i18n-emptyLabel
+                    [groups]="actionPickerGroups"
+                    [value]="settings.automationActionTypeValue(action)"
+                    (valueChange)="settings.updateAutomationActionType(automation.id, i, $any($event))"
+                  />
+                  <button class="ghost icon aa-remove" type="button" (click)="settings.removeAutomationAction(automation.id, i)" aria-label="Remove action" i18n-aria-label kTooltip="Remove action" i18n-kTooltip><i aria-hidden="true" class="ti ti-x"></i></button>
+                </div>
 
-          <div class="ac-actions" cdkDropList (cdkDropListDropped)="settings.dropAutomationAction($event, automation.id)">
-            @for (action of settings.automationDraftActions(automation.id); track $index; let i = $index) {
-            @let issue = settings.automationActionIssue(action);
-            <div class="aa-card" cdkDrag [class.is-incomplete]="!!issue">
-              <div class="aa-head">
-                <i aria-hidden="true" class="ti ti-grip-vertical aa-grip" cdkDragHandle></i>
-                <span class="aa-step">{{ i + 1 }}</span>
-                <span class="aa-type-label" i18n="Field label: automation action type">Action</span>
-                <k-automation-select-dropdown
-                  class="aa-type-select"
-                  title="Choose an action"
-                  i18n-title
-                  ariaLabel="Action"
-                  i18n-ariaLabel="Field label: automation action type"
-                  searchPlaceholder="Search actions…"
-                  i18n-searchPlaceholder
-                  emptyLabel="No matching actions"
-                  i18n-emptyLabel
-                  [groups]="actionPickerGroups"
-                  [value]="settings.automationActionTypeValue(action)"
-                  (valueChange)="settings.updateAutomationActionType(automation.id, i, $any($event))"
-                />
-                <button class="ghost icon aa-remove" type="button" (click)="settings.removeAutomationAction(automation.id, i)" aria-label="Remove action" i18n-aria-label kTooltip="Remove action" i18n-kTooltip><i aria-hidden="true" class="ti ti-x"></i></button>
+                <k-automation-action-fields class="aa-fields" [automationId]="automation.id" [index]="i" [action]="action" />
+
+                @if (issue) {
+                <!-- The API rejects an incomplete action, so saveAutomationActions filters it out. Say
+                     that here instead of letting the row silently disagree with the server. -->
+                <p class="aa-issue"><i aria-hidden="true" class="ti ti-alert-triangle"></i> {{ issue }}</p>
+                }
               </div>
-
-              <k-automation-action-fields class="aa-fields" [automationId]="automation.id" [index]="i" [action]="action" />
-
-              @if (issue) {
-              <!-- The API rejects an incomplete action, so saveAutomationActions filters it out. Say
-                   that here instead of letting the row silently disagree with the server. -->
-              <p class="aa-issue"><i aria-hidden="true" class="ti ti-alert-triangle"></i> {{ issue }}</p>
+              } @empty {
+              <p class="ac-actions-empty" i18n>Add at least one action — an automation with none cannot be enabled.</p>
               }
             </div>
-            } @empty {
-            <p class="ac-actions-empty" i18n>Add at least one action — an automation with none cannot be enabled.</p>
-            }
-          </div>
 
-          <button
-            type="button"
-            class="ghost sm ac-add-action"
-            [disabled]="!settings.canAddAutomationAction(automation.id)"
-            [kTooltip]="addActionLabel(automation.id)"
-            (click)="settings.addAutomationAction(automation.id)"
-          >
-            <i aria-hidden="true" class="ti ti-plus"></i>
-            {{ addActionLabel(automation.id) }}
-          </button>
+            <button
+              type="button"
+              class="ghost sm ac-add-action"
+              [disabled]="!settings.canAddAutomationAction(automation.id)"
+              [kTooltip]="addActionLabel(automation.id)"
+              (click)="settings.addAutomationAction(automation.id)"
+            >
+              <i aria-hidden="true" class="ti ti-plus"></i>
+              {{ addActionLabel(automation.id) }}
+            </button>
+          </div>
         </section>
 
         <!-- Run history. Written by the automation engine on every run; an automation that has never fired
              or that keeps no-opping is almost always a trigger that does not match what was meant. -->
         <footer class="ac-runs">
-          <span class="ac-runs-label"><i aria-hidden="true" class="ti ti-history"></i> <ng-container i18n>Run history</ng-container></span>
+          <i aria-hidden="true" class="ti ti-history"></i>
           @if (settings.automationRunCount(automation) === 0) {
-          <span class="ac-runs-empty">
+          <span>
             @if (automation.enabled) { <ng-container i18n>Enabled, but has not run yet.</ng-container> } @else { <ng-container i18n>Has never run.</ng-container> }
           </span>
           } @else {
-          <!-- Lifetime counters are deliberately not shown: they only ever grow, so a healthy automation
-               eventually reads "102,231 applied", which says nothing about whether it still works.
-               Recency does. An automation whose last run failed gets the .ac-failure banner above instead. -->
-          <span class="ac-run-stat">{{ settings.automationLastRunLabel(automation) }}</span>
+          <!-- Lifetime counters are deliberately not shown: they only ever grow, so they say nothing about
+               whether the automation still works. Recency does; a failed last run gets .ac-failure above. -->
+          <span>{{ settings.automationLastRunLabel(automation) }}</span>
           @if (settings.automationLastEffectiveLabel(automation); as lastApplied) {
           <span class="ac-runs-sep">·</span>
-          <span class="ac-run-stat is-muted" i18n="Run history; the time is relative, e.g. 3 days ago">last changed a card {{ lastApplied // i18n(ph="when") }}</span>
+          <span i18n="Run history; the time is relative, e.g. 3 days ago">last changed a card {{ lastApplied // i18n(ph="when") }}</span>
           }
           }
         </footer>

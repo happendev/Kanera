@@ -1,7 +1,7 @@
 import type { CdkDragDrop, CdkDragMove, CdkDragStart } from "@angular/cdk/drag-drop";
 import { CdkDrag, CdkDragPreview, CdkDropList } from "@angular/cdk/drag-drop";
 import type { OnDestroy, OnInit } from "@angular/core";
-import { ChangeDetectionStrategy, Component, ElementRef, HostBinding, computed, effect, inject, input, output, signal, viewChild } from "@angular/core";
+import { ChangeDetectionStrategy, Component, ElementRef, computed, effect, inject, input, output, signal, viewChild } from "@angular/core";
 import type { CardAttachmentRow, WireCard, WireCardSummary } from "@kanera/shared/events";
 import type { Card, CardCustomFieldValue, List } from "@kanera/shared/schema";
 import { visibleSignedMediaUrl } from "../../core/media/signed-media-url";
@@ -18,6 +18,7 @@ import { CardComponent, type CardAssigneePresentation, type CardBulkMenuIntent, 
 import { CardMotionService } from "./card-motion.service";
 import type { BulkCardMenuPayload, BulkCardSelectionPayload } from "./list.component";
 import type { CardGroup } from "./table-view/table-view.types";
+import { GlyphColorPipe } from "../../shared/glyph-color";
 
 type AnyCard = Card | WireCard | WireCardSummary;
 // Shared empty sentinels. These feed OnPush `k-card` inputs, so returning a fresh `[]` per call
@@ -59,8 +60,12 @@ export interface GroupCardDropPayload {
 @Component({
   selector: "k-board-group-column",
   standalone: true,
-  imports: [CdkDropList, CdkDrag, CdkDragPreview, AvatarComponent, CardComponent, TooltipDirective],
+  imports: [GlyphColorPipe, CdkDropList, CdkDrag, CdkDragPreview, AvatarComponent, CardComponent, TooltipDirective],
   changeDetection: ChangeDetectionStrategy.OnPush,
+  host: {
+    "[class.is-drop-target]": "receiving()",
+    "[attr.data-list-id]": "group().key",
+  },
   templateUrl: "./board-group-column.component.html",
   styleUrl: "./board-group-column.component.scss",
 })
@@ -124,20 +129,6 @@ export class BoardGroupColumnComponent implements OnInit, OnDestroy {
     const color = this.group().color;
     return color ? `var(--color-${color})` : null;
   });
-
-  @HostBinding("class.is-drop-target")
-  get isDropTarget() {
-    return this.receiving();
-  }
-
-  /**
-   * The board canvas locates the column a drag started in (to arm edge scrolling and release mobile
-   * scroll snapping) by this attribute, the same way it locates a list column.
-   */
-  @HostBinding("attr.data-list-id")
-  get hostGroupKey() {
-    return this.group().key;
-  }
 
   constructor() {
     effect(() => {

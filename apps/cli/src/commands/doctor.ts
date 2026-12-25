@@ -1,9 +1,8 @@
 import { existsSync, statSync } from "node:fs";
 import { configPath, resolveCredential } from "../config.js";
 import type { CommandContext, CommandResult } from "../context.js";
-import { CliError, EXIT } from "../errors.js";
+import { ApiFailure, CliError, EXIT } from "../errors.js";
 import { sessionOptionsFor } from "../oauth.js";
-import { ApiFailure, openToolSession } from "../tools.js";
 
 interface Check {
   name: string;
@@ -50,11 +49,12 @@ export async function doctorCommand(ctx: CommandContext): Promise<CommandResult>
     checks.push({ name: "endpoint", status: "ok", detail: credential.kind === "oauth" ? credential.oauth.mcpUrl : credential.url });
   } catch (error) {
     checks.push({ name: "credential", status: "fail", detail: error instanceof Error ? error.message : String(error) });
-    return finish(checks);
+    return finish(checks, ctx);
   }
 
   const startedAt = performance.now();
   try {
+    const { openToolSession } = await import("../tools.js");
     const session = await openToolSession(sessionOptionsFor(credential));
     try {
       const result = await session.call("session.get", {}) as {
@@ -87,14 +87,21 @@ export async function doctorCommand(ctx: CommandContext): Promise<CommandResult>
     });
   }
 
-  return finish(checks);
+  return finish(checks, ctx);
 }
 
-function finish(checks: Check[]): CommandResult {
+function finish(checks: Check[], ctx: Pick<CommandContext, "mode">): CommandResult {
   const failed = checks.filter((check) => check.status === "fail");
   const summary = checks
     .map((check) => `${check.status === "ok" ? "✓" : check.status === "warn" ? "!" : "✗"} ${check.name.padEnd(11)} ${check.detail}`)
     .join("\n");
-  if (failed.length > 0) throw new CliError(summary, EXIT.failed);
+  if (failed.length > 0) {
+    // A person reads the whole report; a --json caller gets the same checks as data, not a block of
+    // terminal text to pick apart.
+    const message = ctx.mode === "human"
+      ? summary
+      : `${failed.length} doctor check${failed.length === 1 ? "" : "s"} failed: ${failed.map((check) => check.name).join(", ")}`;
+    throw new CliError(message, EXIT.failed, undefined, { checks });
+  }
   return { summary, raw: summary, data: { checks } };
 }

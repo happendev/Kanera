@@ -38,6 +38,7 @@ describe("BulkCustomFieldsDialogComponent", () => {
 
   async function createComponent(options: { patch?: ReturnType<typeof vi.fn> } = {}) {
     const patch = options.patch ?? vi.fn(() => Promise.resolve({ values: [], clearedCardIds: [], skippedCardIds: [], updated: 0 }));
+    TestBed.overrideComponent(BulkCustomFieldsDialogComponent, { set: { template: "", imports: [] } });
     await TestBed.configureTestingModule({
       imports: [BulkCustomFieldsDialogComponent],
       providers: [

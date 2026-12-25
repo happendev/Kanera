@@ -1,12 +1,15 @@
 import "../../test/setup.integration.js";
 import { insertTestNotifications } from "../../test/notification-fixtures.js";
-import { ACTIVITY_ACTION, NOTIFICATION_REASON, activityEvents, boardMembers, boardSeparators, boards, cardAssignees, cards, eventOutbox, lists, notifications } from "@kanera/shared/schema";
-import { and, asc, eq, inArray, isNull } from "drizzle-orm";
+import { ACTIVITY_ACTION, NOTIFICATION_REASON, activityEvents, boardMembers, boardSeparators, boards, cardAssignees, cardAttachments, cards, eventOutbox, lists, notifications } from "@kanera/shared/schema";
+import { and, asc, desc, eq, inArray, isNull } from "drizzle-orm";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { db } from "../../db.js";
 import { buildIntegrationServer } from "../../test/integration.js";
 import { signupOwner } from "../../test/api-fixtures.js";
+import { holdWorkspaceGraphLock } from "../../test/graph-lock.js";
+import { unsignedMediaUrl } from "../../lib/media-keys.js";
+import { getStorageForClient } from "../../lib/storage/index.js";
 
 // Emits are fire-and-forget (emitToBoard -> void publishRealtimeEvent), so the
 // outbox rows land after the HTTP response. Poll until the expected count appears.
@@ -116,13 +119,7 @@ void test("merging a list threads one cursor so cross-board cards keep order wit
 
 void test("a guest editor can move all cards on their board without moving other boards' cards", async () => {
   const app = await buildIntegrationServer();
-  const ownerSignup = await app.inject({
-    method: "POST",
-    url: "/auth/signup",
-    payload: { orgName: "Bulk Move Host", email: "bulk-move-host@example.com", password: "Abc12345", displayName: "Host" },
-  });
-  assert.equal(ownerSignup.statusCode, 200);
-  const owner = ownerSignup.json<{ accessToken: string; user: { id: string } }>();
+  const owner = await signupOwner(app, { orgName: "Bulk Move Host", email: "bulk-move-host@example.com", displayName: "Host" });
   const workspaceResponse = await app.inject({
     method: "POST",
     url: "/workspaces",
@@ -132,13 +129,7 @@ void test("a guest editor can move all cards on their board without moving other
   assert.equal(workspaceResponse.statusCode, 201);
   const workspace = workspaceResponse.json<{ id: string }>();
 
-  const guestSignup = await app.inject({
-    method: "POST",
-    url: "/auth/signup",
-    payload: { orgName: "Guest Org", email: "bulk-move-guest@example.com", password: "Abc12345", displayName: "Guest" },
-  });
-  assert.equal(guestSignup.statusCode, 200);
-  const guest = guestSignup.json<{ accessToken: string; user: { id: string } }>();
+  const guest = await signupOwner(app, { orgName: "Guest Org", email: "bulk-move-guest@example.com", displayName: "Guest" });
 
   const [guestBoard, otherBoard] = await db.insert(boards).values([
     { workspaceId: workspace.id, name: "Guest board", position: "1000.0000000000" },
@@ -170,6 +161,21 @@ void test("a guest editor can move all cards on their board without moving other
   const [untouchedOtherCard] = await db.select({ listId: cards.listId }).from(cards).where(eq(cards.id, otherCard.id));
   assert.equal(movedGuestCard?.listId, targetList.id);
   assert.equal(untouchedOtherCard?.listId, sourceList.id);
+
+  // The undo form names its cards, which must not widen the caller's reach to other boards.
+  const reach = await app.inject({
+    method: "POST",
+    url: `/lists/${sourceList.id}/cards/move`,
+    headers: { authorization: `Bearer ${guest.accessToken}` },
+    payload: {
+      targetListId: targetList.id, boardId: guestBoard.id, includeCards: true,
+      cards: [{ id: otherCard.id, position: "1000.0000000000" }],
+    },
+  });
+  assert.equal(reach.statusCode, 200);
+  assert.deepEqual(reach.json(), { moved: 0, cards: [] });
+  const [stillUntouched] = await db.select({ listId: cards.listId }).from(cards).where(eq(cards.id, otherCard.id));
+  assert.equal(stillUntouched?.listId, sourceList.id);
 
   const [guestArchiveCard] = await db.insert(cards).values({
     listId: sourceList.id,
@@ -206,13 +212,7 @@ void test("a guest editor can move all cards on their board without moving other
 
 void test("a restricted editor bulk-moves and archives only cards assigned to them", async () => {
   const app = await buildIntegrationServer();
-  const ownerSignup = await app.inject({
-    method: "POST",
-    url: "/auth/signup",
-    payload: { orgName: "Restricted Host", email: "restricted-host@example.com", password: "Abc12345", displayName: "Host" },
-  });
-  assert.equal(ownerSignup.statusCode, 200);
-  const owner = ownerSignup.json<{ accessToken: string; user: { id: string } }>();
+  const owner = await signupOwner(app, { orgName: "Restricted Host", email: "restricted-host@example.com", displayName: "Host" });
   const workspaceResponse = await app.inject({
     method: "POST",
     url: "/workspaces",
@@ -222,13 +222,7 @@ void test("a restricted editor bulk-moves and archives only cards assigned to th
   assert.equal(workspaceResponse.statusCode, 201);
   const workspace = workspaceResponse.json<{ id: string }>();
 
-  const guestSignup = await app.inject({
-    method: "POST",
-    url: "/auth/signup",
-    payload: { orgName: "Restricted Guest Org", email: "restricted-guest@example.com", password: "Abc12345", displayName: "Guest" },
-  });
-  assert.equal(guestSignup.statusCode, 200);
-  const guest = guestSignup.json<{ accessToken: string; user: { id: string } }>();
+  const guest = await signupOwner(app, { orgName: "Restricted Guest Org", email: "restricted-guest@example.com", displayName: "Guest" });
 
   const [board] = await db.insert(boards).values({ workspaceId: workspace.id, name: "Board", position: "1000.0000000000" }).returning();
   assert.ok(board);
@@ -451,4 +445,210 @@ void test("reordering a list with tied positions still applies the requested ord
   assert.equal(new Set(rows.map((row) => row.position)).size, 3, "positions are distinct after the reorder");
 
   await app.close();
+});
+
+async function seedMergeWorkspace(seed: string) {
+  const app = await buildIntegrationServer();
+  const owner = await signupOwner(app, { seed });
+  const created = await app.inject({ method: "POST", url: "/workspaces", headers: owner.auth, payload: { name: "Delivery" } });
+  assert.equal(created.statusCode, 201, created.body);
+  const workspace = created.json<{ id: string }>();
+  const [board] = await db.insert(boards).values({ workspaceId: workspace.id, name: "Board", position: "1000.0000000000" }).returning();
+  assert.ok(board);
+  return { app, owner, workspace, board };
+}
+
+/**
+ * Failure mode: positions for a whole-list move were computed before the transaction took any lock,
+ * so two merges into the same list both read the same head and minted the same positions.
+ */
+void test("concurrent whole-list moves into one list never mint the same position", async () => {
+  const { app, owner, workspace, board } = await seedMergeWorkspace("concurrent-merge");
+  const [sourceA, sourceB, target] = await db.insert(lists).values([
+    { workspaceId: workspace.id, name: "Source A", position: "1000.0000000000" },
+    { workspaceId: workspace.id, name: "Source B", position: "2000.0000000000" },
+    { workspaceId: workspace.id, name: "Target", position: "3000.0000000000" },
+  ]).returning();
+  assert.ok(sourceA && sourceB && target);
+  await db.insert(cards).values([
+    { listId: sourceA.id, boardId: board.id, title: "A1", position: "1000.0000000000", createdById: owner.user.id },
+    { listId: sourceA.id, boardId: board.id, title: "A2", position: "2000.0000000000", createdById: owner.user.id },
+    { listId: sourceB.id, boardId: board.id, title: "B1", position: "1000.0000000000", createdById: owner.user.id },
+    { listId: sourceB.id, boardId: board.id, title: "B2", position: "2000.0000000000", createdById: owner.user.id },
+    { listId: target.id, boardId: board.id, title: "T1", position: "1000.0000000000", createdById: owner.user.id },
+  ]);
+
+  // Hold the graph lock so both requests have done everything they do before it when released.
+  const lock = await holdWorkspaceGraphLock(workspace.id);
+  let responses: Awaited<ReturnType<typeof app.inject>>[];
+  try {
+    const pending = Promise.all([sourceA, sourceB].map((source) => app.inject({
+      method: "POST",
+      url: `/lists/${source.id}/cards/move`,
+      headers: owner.auth,
+      payload: { targetListId: target.id },
+    })));
+    await lock.waitForWaiters(2);
+    await lock.release();
+    responses = await pending;
+  } catch (error) {
+    await lock.release().catch(() => undefined);
+    throw error;
+  }
+  for (const response of responses) assert.equal(response.statusCode, 200, response.body);
+
+  const merged = await db.select({ title: cards.title, position: cards.position }).from(cards)
+    .where(eq(cards.listId, target.id)).orderBy(asc(cards.position));
+  assert.equal(merged.length, 5);
+  assert.equal(new Set(merged.map((card) => card.position)).size, 5, `positions collide: ${JSON.stringify(merged)}`);
+  assert.equal(merged.at(-1)?.title, "T1", "both merges land above the existing head");
+});
+
+/**
+ * Failure modes: attachment bytes were deleted before the list delete's transaction (so a delete
+ * that waits, fails or rolls back has already destroyed files its surviving rows point at), and
+ * from the deleting user's storage rather than the uploader's, leaking a cross-org guest's bytes.
+ */
+void test("deleting a list removes attachment bytes after commit, each from its uploader's storage", async () => {
+  const { app, owner, workspace, board } = await seedMergeWorkspace("list-delete-files");
+  const guestOrg = await signupOwner(app, { seed: "list-delete-files-guest" });
+  const [list] = await db.insert(lists).values({ workspaceId: workspace.id, name: "Doomed", position: "1000.0000000000" }).returning();
+  assert.ok(list);
+  const [card] = await db.insert(cards).values({ listId: list.id, boardId: board.id, title: "Has files", position: "1000.0000000000", createdById: owner.user.id }).returning();
+  assert.ok(card);
+
+  const hostClientId = owner.user.clientId;
+  const guestClientId = guestOrg.user.clientId;
+  const hostStorage = await getStorageForClient(hostClientId);
+  const guestStorage = await getStorageForClient(guestClientId);
+  const hostKey = `attachments/${card.id}/host.txt`;
+  const hostThumbKey = `attachments/${card.id}/host-thumb.txt`;
+  const guestKey = `attachments/${card.id}/guest.txt`;
+  await hostStorage.put(hostKey, Buffer.from("host"), "text/plain");
+  await hostStorage.put(hostThumbKey, Buffer.from("thumb"), "text/plain");
+  await guestStorage.put(guestKey, Buffer.from("guest"), "text/plain");
+  // The row is charged to the host organisation either way; only the URL names where the bytes live.
+  await db.insert(cardAttachments).values([
+    { cardId: card.id, clientId: hostClientId, uploadedById: owner.user.id, fileName: "host.txt", mimeType: "text/plain", byteSize: 4, fileKey: hostKey, url: unsignedMediaUrl(hostClientId, hostKey)!, thumbnailFileKey: hostThumbKey },
+    { cardId: card.id, clientId: hostClientId, uploadedById: guestOrg.user.id, fileName: "guest.txt", mimeType: "text/plain", byteSize: 5, fileKey: guestKey, url: unsignedMediaUrl(guestClientId, guestKey)! },
+  ]);
+  const exists = async (storage: typeof hostStorage, key: string) => storage.get(key).then(() => true, () => false);
+
+  const lock = await holdWorkspaceGraphLock(workspace.id);
+  let deleted: Awaited<ReturnType<typeof app.inject>>;
+  try {
+    const pending = app.inject({ method: "DELETE", url: `/lists/${list.id}`, headers: owner.auth });
+    await lock.waitForWaiters(1);
+    assert.ok(await exists(hostStorage, hostKey), "bytes survive while the delete has not committed");
+    await lock.release();
+    deleted = await pending;
+  } catch (error) {
+    await lock.release().catch(() => undefined);
+    throw error;
+  }
+  assert.equal(deleted.statusCode, 204, deleted.body);
+  assert.equal(await exists(hostStorage, hostKey), false, "host upload deleted");
+  assert.equal(await exists(hostStorage, hostThumbKey), false, "host thumbnail deleted");
+  assert.equal(await exists(guestStorage, guestKey), false, "guest upload deleted from the guest's own storage");
+});
+
+// A list move writes its position, any rebalance and the coalesced activity row in one transaction,
+// then emits the rebalance before the move it made room for, which clients apply in that order.
+void test("moving a list into an exhausted gap rebalances first and coalesces a drag into one activity row", async () => {
+  const app = await buildIntegrationServer();
+  const { auth } = await signupOwner(app, { orgName: "Acme Move Lists", email: "owner-move-lists@example.com", displayName: "Owner" });
+  const workspaceCreated = await app.inject({ method: "POST", url: "/workspaces", headers: auth, payload: { name: "Ordering" } });
+  assert.equal(workspaceCreated.statusCode, 201);
+  const workspace = workspaceCreated.json<{ id: string }>();
+  const [first, second, moving] = await db
+    .insert(lists)
+    .values([
+      { workspaceId: workspace.id, name: "First", position: "1000.0000000000" },
+      // Below the rebalance threshold yet with a representable midpoint, so the moved row never ties a neighbour.
+      { workspaceId: workspace.id, name: "Second", position: "1000.0000005000" },
+      { workspaceId: workspace.id, name: "Moving", position: "3000.0000000000" },
+    ])
+    .returning();
+  assert.ok(first && second && moving);
+
+  // A new list appends one step after the workspace's highest position (seeded defaults included).
+  const [highest] = await db.select({ position: lists.position }).from(lists).where(eq(lists.workspaceId, workspace.id)).orderBy(desc(lists.position)).limit(1);
+  const appended = await app.inject({ method: "POST", url: `/workspaces/${workspace.id}/lists`, headers: auth, payload: { name: "Appended" } });
+  assert.equal(appended.statusCode, 201);
+  assert.equal(appended.json<{ position: string }>().position, (Number(highest!.position) + 1000).toFixed(10));
+
+  const squeezed = await app.inject({ method: "POST", url: `/lists/${moving.id}/move`, headers: auth, payload: { afterListId: first.id, beforeListId: second.id } });
+  assert.equal(squeezed.statusCode, 200);
+  // Workspace creation seeds default lists; only the relative order of these three matters.
+  const order = await db.select({ id: lists.id, position: lists.position }).from(lists).where(inArray(lists.id, [first.id, second.id, moving.id])).orderBy(asc(lists.position));
+  assert.deepEqual(order.map((list) => list.id), [first.id, moving.id, second.id]);
+  // The response reports the post-rebalance position, not the one written before renumbering.
+  assert.equal(squeezed.json<{ position: string }>().position, order[1]!.position);
+
+  let events: { eventType: string; payload: unknown }[] = [];
+  for (let attempt = 0; attempt < 40 && events.filter((row) => row.eventType === "list:moved").length < 1; attempt += 1) {
+    events = await db.select({ eventType: eventOutbox.eventType, payload: eventOutbox.payload }).from(eventOutbox).where(eq(eventOutbox.workspaceId, workspace.id)).orderBy(asc(eventOutbox.id));
+    await new Promise((resolve) => setTimeout(resolve, 25));
+  }
+  const listEvents = events.filter((row) => row.eventType.startsWith("list:"));
+  assert.deepEqual(listEvents.slice(-2).map((row) => row.eventType), ["list:rebalanced", "list:moved"]);
+  // The renumbering lists the moved row at its final position, so replaying it alone is already right.
+  const rebalanced = listEvents.at(-2)!.payload as { positions: { id: string; position: string }[] };
+  assert.equal(rebalanced.positions.find((row) => row.id === moving.id)?.position, order[1]!.position);
+  const committed = await db.select({ id: lists.id, position: lists.position }).from(lists).where(eq(lists.workspaceId, workspace.id));
+  assert.deepEqual(
+    rebalanced.positions.map((row) => [row.id, row.position]).sort(),
+    committed.filter((row) => rebalanced.positions.some((entry) => entry.id === row.id)).map((row) => [row.id, row.position]).sort(),
+  );
+  assert.ok(rebalanced.positions.length > 1);
+
+  // A second hop within the coalescing window extends the same row and keeps the original origin.
+  const back = await app.inject({ method: "POST", url: `/lists/${moving.id}/move`, headers: auth, payload: { afterListId: second.id, beforeListId: appended.json<{ id: string }>().id } });
+  assert.equal(back.statusCode, 200);
+  // That gap was a full step wide, so nothing was renumbered.
+  const rebalanceCount = (await db.select({ eventType: eventOutbox.eventType }).from(eventOutbox).where(and(eq(eventOutbox.workspaceId, workspace.id), eq(eventOutbox.eventType, "list:rebalanced")))).length;
+  assert.equal(rebalanceCount, 1);
+  const moves = await db
+    .select({ payload: activityEvents.payload })
+    .from(activityEvents)
+    .where(and(eq(activityEvents.entityId, moving.id), eq(activityEvents.action, ACTIVITY_ACTION.MOVED), eq(activityEvents.feedVisible, true)));
+  assert.equal(moves.length, 1);
+  const payload = moves[0]!.payload as { prevPosition?: string; position?: string };
+  assert.equal(payload.prevPosition, "3000.0000000000");
+  assert.equal(payload.position, back.json<{ position: string }>().position);
+});
+
+// When neighbours are one storage unit apart, the midpoint rounds onto one of them. Renumbering
+// must still put the moved row between the two anchors, not wherever the tie happens to sort.
+void test("a move into a gap too small to split still lands between its anchors", async () => {
+  const app = await buildIntegrationServer();
+  const { auth } = await signupOwner(app, { orgName: "Acme Tight Lists", email: "owner-tight-lists@example.com", displayName: "Owner" });
+  const workspaceCreated = await app.inject({ method: "POST", url: "/workspaces", headers: auth, payload: { name: "Tight" } });
+  assert.equal(workspaceCreated.statusCode, 201);
+  const workspace = workspaceCreated.json<{ id: string }>();
+  // Inserted last, the moving row has the highest uuidv7, so an id tiebreak would sort it after "Second".
+  const [first, second, moving] = await db
+    .insert(lists)
+    .values([
+      { workspaceId: workspace.id, name: "First", position: "1000.0000000000" },
+      { workspaceId: workspace.id, name: "Second", position: "1000.0000000001" },
+      { workspaceId: workspace.id, name: "Moving", position: "3000.0000000000" },
+    ])
+    .returning();
+  assert.ok(first && second && moving);
+
+  const ids = { first: first.id, second: second.id, moving: moving.id };
+  const moveAndCheck = async (payload: Record<string, string>): Promise<void> => {
+    await db.update(lists).set({ position: "3000.0000000000" }).where(eq(lists.id, ids.moving));
+    await db.update(lists).set({ position: "1000.0000000000" }).where(eq(lists.id, ids.first));
+    await db.update(lists).set({ position: "1000.0000000001" }).where(eq(lists.id, ids.second));
+    const moved = await app.inject({ method: "POST", url: `/lists/${ids.moving}/move`, headers: auth, payload });
+    assert.equal(moved.statusCode, 200);
+    const order = await db.select({ id: lists.id, position: lists.position }).from(lists).where(inArray(lists.id, Object.values(ids))).orderBy(asc(lists.position));
+    assert.deepEqual(order.map((list) => list.id), [ids.first, ids.moving, ids.second], JSON.stringify(payload));
+    assert.equal(new Set(order.map((list) => list.position)).size, 3, "positions must stay distinct");
+    assert.equal(moved.json<{ position: string }>().position, order[1]!.position);
+  };
+  await moveAndCheck({ afterListId: ids.first });
+  await moveAndCheck({ beforeListId: ids.second });
 });

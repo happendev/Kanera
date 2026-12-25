@@ -3,6 +3,7 @@ import test, { beforeEach } from "node:test";
 import type { CallToolResult } from "@modelcontextprotocol/server";
 import { env } from "./env.js";
 import { clearCardReferenceCache, createKaneraMcpServer } from "./server.js";
+const { DEFAULT_WORKSPACE_TEMPLATE } = await import("@kanera/shared/workspace-templates");
 
 // Card key resolutions are cached per credential across calls; each test stubs its own upstream.
 beforeEach(() => clearCardReferenceCache());
@@ -182,7 +183,7 @@ void test("standard workspace tools reject a standalone configuration id", async
     error: {
       status: 400,
       code: "VALIDATION_ERROR",
-      message: "workspaceId must identify a standard workspace; for a standalone board use boards.get_standalone_settings with its boardId",
+      message: "workspaceId must identify a standard workspace; for a standalone board's configuration call workspaces.get with its boardId",
     },
   });
 });
@@ -363,14 +364,157 @@ void test("boards.create refuses a standalone backing workspace without writing"
   const requests: string[] = [];
   const result = await withFetchStub(async (input, init) => {
     requests.push(`${init?.method ?? "GET"} ${fetchInputUrl(input)}`);
-    return new Response(JSON.stringify({ workspace: { id: WORKSPACE_ID, kind: "board", name: "Solo" }, role: "admin" }), { status: 200 });
+    // Localised message on purpose: the tool must branch on `reason`, not on English text.
+    return new Response(JSON.stringify({ code: "BAD_REQUEST", message: "独立看板不能包含另一个看板", reason: "standalone_workspace" }), { status: 400 });
   }, () => toolHandler("boards.create")({ workspaceId: WORKSPACE_ID, name: "Second" }));
 
-  assert.deepEqual(requests, [`GET https://api.example.test/api/v1/workspaces/${WORKSPACE_ID}`]);
+  assert.deepEqual(requests, [`POST https://api.example.test/api/v1/workspaces/${WORKSPACE_ID}/boards`]);
   assert.equal(result.isError, true);
   const payload = parseToolText(result) as { error: { code: string; message: string } };
   assert.equal(payload.error.code, "VALIDATION_ERROR");
-  assert.match(payload.error.message, /boards.create_standalone/);
+  assert.match(payload.error.message, /omit workspaceId and pass templateId/);
+});
+
+void test("boards.create makes a standalone board only when asked, and never mixes the two kinds", async () => {
+  const cases: Array<[Record<string, unknown>, RegExp]> = [
+    // A forgotten workspaceId must not create an organisation-level standalone board.
+    [{ name: "Launch" }, /pass workspaceId to add a workspace board, or templateId/],
+    [{ workspaceId: WORKSPACE_ID, name: "Launch", templateId: "blank" }, /omit them with workspaceId/],
+    [{ workspaceId: WORKSPACE_ID, name: "Launch", seedAutomations: false }, /omit them with workspaceId/],
+    [{ templateId: "blank", name: "Launch", description: "Plan" }, /description is only supported with workspaceId/],
+  ];
+  for (const [args, message] of cases) {
+    const requests: string[] = [];
+    const result = await withFetchStub(async (input, init) => {
+      requests.push(`${init?.method ?? "GET"} ${fetchInputUrl(input)}`);
+      return new Response("{}", { status: 200 });
+    }, () => toolHandler("boards.create")(args));
+    assert.equal(result.isError, true, JSON.stringify(args));
+    assert.match((parseToolText(result) as { error: { message: string } }).error.message, message);
+    assert.deepEqual(requests, [], "refused before any write");
+  }
+
+  // Setup fields alone ask for a standalone board seeded from the default template.
+  let body: Record<string, unknown> | undefined;
+  const result = await withFetchStub(async (_input, init) => {
+    body = JSON.parse(init?.body as string) as Record<string, unknown>;
+    return new Response(JSON.stringify({ id: WORKSPACE_ID, initialBoard: { id: BOARD_ID } }), { status: 200 });
+  }, () => toolHandler("boards.create")({ name: "Solo", lists: [{ name: "Todo" }, { name: "Done" }] }));
+  assert.equal(result.isError, undefined);
+  assert.equal(body?.kind, "board");
+  assert.deepEqual(body?.lists, [{ name: "Todo" }, { name: "Done" }]);
+  assert.equal((parseToolText(result) as { templateId: string }).templateId, DEFAULT_WORKSPACE_TEMPLATE.id);
+});
+
+void test("a standalone boards.create seeds the template's cards and rules unless told not to", async () => {
+  let body: { cards?: unknown[]; automations?: unknown[] } | undefined;
+  await withFetchStub(async (_input, init) => {
+    body = JSON.parse(init?.body as string) as typeof body;
+    return new Response(JSON.stringify({ id: WORKSPACE_ID, initialBoard: { id: BOARD_ID } }), { status: 200 });
+  }, () => toolHandler("boards.create")({ name: "Solo", templateId: DEFAULT_WORKSPACE_TEMPLATE.id }));
+  assert.equal(body?.cards?.length, DEFAULT_WORKSPACE_TEMPLATE.cards?.length);
+  assert.ok(body?.cards?.length, "the default template has starter cards to seed");
+  assert.ok(body?.automations?.length, "the default template's rules are seeded");
+});
+
+void test("boards.create passes on errors other than a standalone workspace unchanged", async () => {
+  const result = await withFetchStub(
+    async () => new Response(JSON.stringify({ code: "FORBIDDEN", message: "Workspace admin required" }), { status: 403 }),
+    () => toolHandler("boards.create")({ workspaceId: WORKSPACE_ID, name: "Second" }),
+  );
+  assert.equal(result.isError, true);
+  assert.equal((parseToolText(result) as { error: { status: number } }).error.status, 403);
+});
+
+void test("merged tools refuse ambiguous or conflicting targets before any request", async () => {
+  const NOTE_ID = "44444444-4444-4444-8444-444444444444";
+  const CHECKLIST_ID = "55555555-5555-4555-8555-555555555555";
+  const cases: Array<[string, Record<string, unknown>, RegExp]> = [
+    ["workspaces.get", {}, /exactly one of workspaceId .* or boardId/],
+    ["workspaces.get", { workspaceId: WORKSPACE_ID, boardId: BOARD_ID }, /exactly one of workspaceId .* or boardId/],
+    ["checklists.update_items", { cardId: CARD_ID }, /exactly one of updates .* or everyItem/],
+    ["checklists.update_items", {
+      cardId: CARD_ID,
+      updates: [{ itemId: CHECKLIST_ID, changes: { completed: true } }],
+      everyItem: { checklistId: CHECKLIST_ID, changes: { assigneeId: null } },
+    }, /exactly one of updates .* or everyItem/],
+    ["notes.update", { noteId: NOTE_ID, changes: { content: "New", appendContent: "More" } }, /content to replace the note or appendContent to add to it, not both/],
+  ];
+  for (const [tool, args, message] of cases) {
+    const requests: string[] = [];
+    const result = await withFetchStub(async (input, init) => {
+      requests.push(`${init?.method ?? "GET"} ${fetchInputUrl(input)}`);
+      return new Response("{}", { status: 200 });
+    }, () => toolHandler(tool)(args));
+    assert.equal(result.isError, true, `${tool} ${JSON.stringify(args)}`);
+    assert.match((parseToolText(result) as { error: { message: string } }).error.message, message);
+    assert.deepEqual(requests, [], `${tool} refused before any request`);
+  }
+});
+
+void test("workspaces.get reads a standalone board's configuration with the board, and refuses a workspace board", async () => {
+  const configuration = (kind: string) => async (input: Parameters<typeof fetch>[0]) => fetchInputUrl(input).endsWith(`/boards/${BOARD_ID}`)
+    ? new Response(JSON.stringify({ id: BOARD_ID, workspaceId: WORKSPACE_ID, name: "Solo" }), { status: 200 })
+    : new Response(JSON.stringify({ workspace: { id: WORKSPACE_ID, kind, name: "Solo" }, lists: [{ id: "l1" }] }), { status: 200 });
+
+  const standalone = await withFetchStub(configuration("board"), () => toolHandler("workspaces.get")({ boardId: BOARD_ID }));
+  const read = parseToolText(standalone) as { board?: { id: string }; lists?: unknown[] };
+  assert.equal(read.board?.id, BOARD_ID);
+  assert.deepEqual(read.lists, [{ id: "l1" }]);
+
+  const workspaceBoard = await withFetchStub(configuration("standard"), () => toolHandler("workspaces.get")({ boardId: BOARD_ID }));
+  assert.equal(workspaceBoard.isError, true);
+  assert.match((parseToolText(workspaceBoard) as { error: { message: string } }).error.message, /boardId must identify a standalone board/);
+});
+
+void test("boards.list_accessible cursors stay with the listing that issued them", async () => {
+  const OTHER_WORKSPACE_ID = "66666666-6666-4666-8666-666666666666";
+  const twoBoards = async () => new Response(JSON.stringify([{ id: BOARD_ID }, { id: CARD_ID }]), { status: 200 });
+  const pageCursor = async (args: Record<string, unknown>) => {
+    const page = await withFetchStub(twoBoards, () => toolHandler("boards.list_accessible")({ ...args, limit: 1 }));
+    return (parseToolText(page) as { nextCursor: string }).nextCursor;
+  };
+  // A cursor is an offset into one directory; replaying it against another would skip or repeat boards.
+  const refusals: Array<[Record<string, unknown>, Record<string, unknown>]> = [
+    [{}, { workspaceId: WORKSPACE_ID }],
+    [{ workspaceId: WORKSPACE_ID }, {}],
+    [{ workspaceId: WORKSPACE_ID }, { workspaceId: OTHER_WORKSPACE_ID }],
+  ];
+  for (const [issuedBy, replayedOn] of refusals) {
+    const cursor = await pageCursor(issuedBy);
+    const replay = await withFetchStub(twoBoards, () => toolHandler("boards.list_accessible")({ ...replayedOn, cursor, limit: 1 }));
+    assert.equal(replay.isError, true, `${JSON.stringify(issuedBy)} cursor on ${JSON.stringify(replayedOn)}`);
+  }
+});
+
+void test("notes.update appendContent keeps the note's leading text and drops only trailing space", async () => {
+  const NOTE_ID = "44444444-4444-4444-8444-444444444444";
+  let patched: { content?: string } | undefined;
+  await withFetchStub(async (_input, init) => {
+    if (init?.method === "PATCH") {
+      patched = JSON.parse(init.body as string) as typeof patched;
+      return new Response("{}", { status: 200 });
+    }
+    return new Response(JSON.stringify({ id: NOTE_ID, content: "  Indented intro  \n\n", updatedAt: "2026-06-30T00:00:00.000Z" }), { status: 200 });
+  }, () => toolHandler("notes.update")({ noteId: NOTE_ID, changes: { appendContent: "Next step" } }));
+  assert.equal(patched?.content, "  Indented intro\n\nNext step");
+});
+
+void test("workspace directory tools point a standalone board's caller at workspaces.get with its boardId", async () => {
+  const calls: Array<[string, Record<string, unknown>]> = [
+    ["boards.list_accessible", { workspaceId: WORKSPACE_ID }],
+    ["workspaces.list_members", { workspaceId: WORKSPACE_ID }],
+  ];
+  for (const [tool, args] of calls) {
+    const result = await withFetchStub(
+      async () => new Response(JSON.stringify({ code: "BAD_REQUEST", message: "workspace must be a standard workspace", reason: "standalone_workspace" }), { status: 400 }),
+      () => toolHandler(tool)(args),
+    );
+    assert.equal(result.isError, true, tool);
+    const payload = parseToolText(result) as { error: { code: string; message: string } };
+    assert.equal(payload.error.code, "VALIDATION_ERROR", tool);
+    assert.match(payload.error.message, /workspaces\.get with its boardId/, tool);
+  }
 });
 
 void test("cards.dependency_graph walks the focus card's chains and counts blockers that are not on the map", async () => {
@@ -579,4 +723,214 @@ void test("cards.set_relations is an error when every attempted removal is refus
 
   assert.equal(result.isError, true);
   assert.equal((parseToolText(result) as { error: { code: string } }).error.code, "FORBIDDEN");
+});
+
+// Result shaping, bounded reads, upload decoding, key-cache expiry and replay keys below were
+// unpinned by any test (mutation testing let their boundaries flip unnoticed) and are MCP-local
+// rules that E2E reaches only on their happy paths.
+
+void test("tool results are wrapped as objects whatever JSON shape the public API returns", async () => {
+  const structured = async (body: string) => (await withFetchStub(
+    async () => new Response(body, { status: 200 }),
+    () => toolHandler("session.get")({}),
+  )).structuredContent;
+  assert.deepEqual(await structured("[1,2]"), { items: [1, 2] });
+  assert.deepEqual(await structured("{\"userId\":\"u\"}"), { userId: "u" });
+  assert.deepEqual(await structured("\"text\""), { value: "text" });
+  assert.deepEqual(await structured("7"), { value: 7 });
+  assert.deepEqual(await structured(""), { ok: true });
+});
+
+void test("a tool result exactly at the output limit is returned, one byte over is refused", async () => {
+  const body = { value: "x".repeat(100) };
+  const previousLimit = env.MCP_TOOL_OUTPUT_MAX_BYTES;
+  const call = (limit: number) => {
+    env.MCP_TOOL_OUTPUT_MAX_BYTES = limit;
+    return withFetchStub(async () => new Response(JSON.stringify(body), { status: 200 }), () => toolHandler("session.get")({}));
+  };
+  try {
+    const size = Buffer.byteLength(JSON.stringify(body), "utf8");
+    assert.notEqual((await call(size)).isError, true);
+    assert.equal((await call(size - 1)).isError, true);
+  } finally {
+    env.MCP_TOOL_OUTPUT_MAX_BYTES = previousLimit;
+  }
+});
+
+void test("public API validation issues reach the model with readable paths, bounded and sanitised", async () => {
+  const issues = [
+    { path: ["cards", 2, "title"], message: "Too long" },
+    "not an issue",
+    { path: "not-an-array", message: 42 },
+    ...Array.from({ length: 30 }, (_, index) => ({ path: ["items", index], message: "bad" })),
+  ];
+  const result = await withFetchStub(
+    async () => new Response(JSON.stringify({ code: "VALIDATION_ERROR", message: "invalid body", issues }), { status: 400 }),
+    () => toolHandler("session.get")({}),
+  );
+  assert.equal(result.isError, true);
+  const error = (parseToolText(result) as { error: { issues: Array<{ path: string; message: string }> } }).error;
+  // The first 20 entries are read; the non-object one is skipped, so 19 remain.
+  assert.equal(error.issues.length, 19);
+  assert.deepEqual(error.issues.slice(0, 3), [
+    { path: "cards[2].title", message: "Too long" },
+    { path: "", message: "invalid value" },
+    { path: "items[0]", message: "bad" },
+  ]);
+});
+
+void test("an empty validation issue list is left out of the error", async () => {
+  const result = await withFetchStub(
+    async () => new Response(JSON.stringify({ code: "VALIDATION_ERROR", message: "invalid body", issues: [] }), { status: 400 }),
+    () => toolHandler("session.get")({}),
+  );
+  assert.deepEqual(parseToolText(result), { error: { status: 400, code: "VALIDATION_ERROR", message: "invalid body" } });
+});
+
+void test("board configuration reads cap each collection at 100 and report what was cut", async () => {
+  const rows = (count: number) => Array.from({ length: count }, (_, index) => ({ id: `row-${index}` }));
+  const result = await withFetchStub(async () => new Response(JSON.stringify({
+    id: BOARD_ID,
+    name: "Board",
+    lists: rows(101),
+    cardLabels: rows(100),
+    customFields: [
+      { id: "field-with-options", options: rows(101) },
+      { id: "field-without-options" },
+      { id: "field-at-limit", options: rows(100) },
+      ...rows(98),
+    ],
+    extras: rows(150),
+  }), { status: 200 }), () => toolHandler("boards.get")({ boardId: BOARD_ID }));
+  const board = parseToolText(result) as {
+    name: string;
+    lists: unknown[];
+    cardLabels: unknown[];
+    customFields: Array<{ id: string; options?: unknown[]; optionsTruncated?: boolean; optionCount?: number }>;
+    extras: unknown[];
+    truncatedCollections: unknown;
+  };
+  assert.equal(board.name, "Board");
+  assert.equal(board.lists.length, 100);
+  assert.equal(board.cardLabels.length, 100);
+  assert.equal(board.customFields[0]!.options!.length, 100);
+  assert.equal(board.customFields[0]!.optionsTruncated, true);
+  assert.equal(board.customFields[0]!.optionCount, 101);
+  assert.deepEqual(board.customFields[1], { id: "field-without-options" });
+  assert.equal(board.customFields[2]!.options!.length, 100);
+  assert.equal(board.customFields[2]!.optionsTruncated, undefined, "exactly 100 options is not truncated");
+  assert.equal(board.customFields.length, 100);
+  assert.equal(board.extras.length, 150, "only known configuration collections are bounded");
+  assert.deepEqual(board.truncatedCollections, [{ field: "lists", total: 101, returned: 100 }, { field: "customFields", total: 101, returned: 100 }]);
+});
+
+void test("file uploads refuse non-canonical base64 before any upload request", async () => {
+  const requests: string[] = [];
+  const upload = (fileBase64: string) => withFetchStub(async (input, init) => {
+    requests.push(`${init?.method ?? "GET"} ${new URL(fetchInputUrl(input)).pathname}`);
+    return new Response(JSON.stringify({ id: "attachment" }), { status: 201 });
+  }, () => toolHandler("cards.add_attachment")({ cardId: CARD_ID, fileName: "a.txt", mimeType: "text/plain", fileBase64, source: "attachment" }));
+
+  // "QR==" decodes to "A" too, but only "QQ==" is its canonical form; accepting both would let
+  // two different payloads store the same file and hide truncated input.
+  const refused = await upload("QR==");
+  assert.equal(refused.isError, true);
+  assert.equal((parseToolText(refused) as { error: { message: string } }).error.message, "fileBase64 must be canonical base64");
+  assert.deepEqual(requests, []);
+  assert.notEqual((await upload("QQ==")).isError, true);
+  assert.deepEqual(requests, [`POST /api/v1/cards/${CARD_ID}/attachments`]);
+});
+
+void test("a cached card key expires after ten minutes and is resolved again", async (t) => {
+  let now = Date.parse("2026-01-01T00:00:00.000Z");
+  t.mock.method(Date, "now", () => now);
+  const requests: string[] = [];
+  await withFetchStub(async (input) => {
+    const url = new URL(fetchInputUrl(input));
+    requests.push(url.pathname);
+    if (url.pathname === "/api/v1/search") {
+      return new Response(JSON.stringify({ cards: [{ cardId: CARD_ID, cardKey: "DEV-9", organisationKey: ORGANISATION_KEY }] }), { status: 200 });
+    }
+    return new Response(JSON.stringify({ id: CARD_ID }), { status: 200 });
+  }, async () => {
+    await toolHandler("cards.get")({ cardId: "DEV-9" });
+    now += 10 * 60_000 - 1;
+    await toolHandler("cards.get")({ cardId: "DEV-9" });
+    now += 1;
+    await toolHandler("cards.get")({ cardId: "DEV-9" });
+  });
+  const detail = `/api/v1/cards/${CARD_ID}/detail`;
+  assert.deepEqual(requests, ["/api/v1/search", detail, detail, "/api/v1/search", detail]);
+});
+
+void test("an unknown card key is not found, even when search returns near matches elsewhere", async () => {
+  const requests: string[] = [];
+  const result = await withFetchStub(async (input) => {
+    const url = new URL(fetchInputUrl(input));
+    requests.push(url.pathname);
+    if (url.pathname === "/api/v1/search") {
+      return new Response(JSON.stringify({ cards: [{ cardId: CARD_ID, cardKey: "DEV-90", organisationKey: ORGANISATION_KEY }] }), { status: 200 });
+    }
+    return new Response(JSON.stringify({ code: "NOT_FOUND", message: "card not found" }), { status: 404 });
+  }, () => toolHandler("cards.get")({ cardId: "DEV-9" }));
+
+  assert.equal(result.isError, true);
+  assert.deepEqual(parseToolText(result), {
+    error: { status: 404, code: "NOT_FOUND", message: "card reference was not found or is not accessible" },
+  });
+  // The near match's organisation is asked for the key as a historical one; nothing else runs.
+  assert.deepEqual(requests, ["/api/v1/search", `/api/v1/organisations/${ORGANISATION_KEY}/cards/by-key/DEV-9`]);
+});
+
+void test("a replay key travels as a header and never reaches the request body", async () => {
+  const idempotencyKey = "99999999-9999-4999-8999-999999999999";
+  let headers: Headers | undefined;
+  let body: unknown;
+  const result = await withFetchStub(async (_input, init) => {
+    headers = new Headers(init?.headers);
+    body = JSON.parse(init?.body as string);
+    return new Response(JSON.stringify({ id: "automation" }), { status: 201 });
+  }, () => toolHandler("automations.create")({ workspaceId: WORKSPACE_ID, enabled: false, triggerType: "card_enters_list", actions: [], idempotencyKey }));
+
+  assert.notEqual(result.isError, true);
+  assert.equal(headers?.get("idempotency-key"), idempotencyKey);
+  assert.deepEqual(body, { enabled: false, triggerType: "card_enters_list", actions: [] });
+});
+
+void test("a canonical card URL that no longer resolves is not found rather than a missing id", async () => {
+  const result = await withFetchStub(
+    async () => new Response(JSON.stringify({ code: "NOT_FOUND", message: "card not found" }), { status: 404 }),
+    () => toolHandler("cards.get")({ cardId: `https://app.kanera.test/o/${ORGANISATION_KEY.toLowerCase()}/c/dev-9` }),
+  );
+  assert.deepEqual(parseToolText(result), {
+    error: { status: 404, code: "NOT_FOUND", message: "card reference was not found or is not accessible" },
+  });
+});
+
+void test("a failing historical key lookup surfaces its error instead of reading as not found", async () => {
+  const result = await withFetchStub(async (input) => {
+    const url = new URL(fetchInputUrl(input));
+    if (url.pathname === "/api/v1/search") {
+      return new Response(JSON.stringify({ cards: [{ cardId: CARD_ID, cardKey: "DEV-90", organisationKey: ORGANISATION_KEY }] }), { status: 200 });
+    }
+    return new Response(JSON.stringify({ code: "INTERNAL", message: "lookup failed" }), { status: 500 });
+  }, () => toolHandler("cards.get")({ cardId: "DEV-9" }));
+  assert.deepEqual(parseToolText(result), { error: { status: 500, code: "INTERNAL", message: "lookup failed" } });
+});
+
+void test("scratchpad.get reports another user's page as not found but keeps a credential refusal", async () => {
+  const noteId = "66666666-6666-4666-8666-666666666666";
+  const forbidden = () => new Response(JSON.stringify({ code: "FORBIDDEN", message: "forbidden" }), { status: 403 });
+  // The page read is refused but the caller's own list loads: the page belongs to someone else.
+  const foreign = await withFetchStub(async (input) => fetchInputUrl(input).endsWith(`/notes/${noteId}`)
+    ? forbidden()
+    : new Response(JSON.stringify([]), { status: 200 }), () => toolHandler("scratchpad.get")({ noteId }));
+  assert.equal(foreign.isError, true);
+  assert.match(JSON.stringify(foreign), /scratchpad page not found; call scratchpad\.list for ids/);
+
+  // A credential that may not use the scratchpad is refused on the list too and stays a 403.
+  const refused = await withFetchStub(async () => forbidden(), () => toolHandler("scratchpad.get")({ noteId }));
+  assert.equal(refused.isError, true);
+  assert.doesNotMatch(JSON.stringify(refused), /scratchpad page not found/);
+  assert.match(JSON.stringify(refused), /FORBIDDEN/);
 });

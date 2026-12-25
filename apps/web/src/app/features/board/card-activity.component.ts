@@ -6,7 +6,8 @@ import {
   ChangeDetectionStrategy,
   Component,
   DestroyRef,
-  HostListener,
+  Injector,
+  afterNextRender,
   computed,
   effect,
   inject,
@@ -16,7 +17,7 @@ import {
   viewChild,
 } from "@angular/core";
 import type { CardAttachmentRow, CardFeedPage, CommentReactionSummary, ReactionType, ReactionUserSummary } from "@kanera/shared/dto";
-import { SERVER_EVENTS, type ActivityFeedEvent, type CardFeedItem, type CommentRow, type ServerToClientEvents, type WireBoardMemberUser } from "@kanera/shared/events";
+import { SERVER_EVENTS, type ActivityFeedEvent, type CardFeedItem, type CommentRow, type ServerToClientEvents, type WireAgentRun, type WireBoardMemberUser } from "@kanera/shared/events";
 import { ApiClient } from "../../core/api/api.client";
 import { AuthService } from "../../core/auth/auth.service";
 import { EditorDrafts } from "../../core/browser/editor-drafts";
@@ -31,6 +32,7 @@ import { AnchoredPanelDirective } from "../../shared/anchored-panel.directive";
 import { AvatarComponent } from "../../shared/avatar.component";
 import { SystemAvatarComponent } from "../../shared/system-avatar.component";
 import { DraftBannerComponent } from "../../shared/draft-banner.component";
+import { EditorPendingComponent } from "./editor-pending.component";
 import { hasMarkdownContent, trimBlankMarkdown } from "@kanera/shared/markdown-content";
 import { TooltipDirective } from "../../shared/tooltip.directive";
 import { ToastService } from "../../shared/toast.service";
@@ -42,11 +44,14 @@ import { formatDueDate, type DueDateSlotSelection } from "./due-date.util";
 import { ImageLightboxService } from "./image-lightbox.service";
 import { ReactionPopoverComponent } from "./reaction-popover.component";
 import { SegmentedComponent, type SegmentedOption } from "../../shared/segmented.component";
-import { feedDayGroup, feedDayGroupLabel, formatDateTime, formatFeedTime, formatTime, type FeedDayGroup } from "../../shared/date-format";
+import { feedDayGroup, feedDayGroupLabel, formatDate, formatDateTime, formatFeedTime, formatTime, type FeedDayGroup } from "../../shared/date-format";
 import { localDateKey } from "../../shared/day-key.util";
 import { icu } from "../../core/i18n/icu";
 import { appLocale } from "../../core/i18n/locale";
 import { formatTrackedDuration } from "./time-in-progress.util";
+import { AgentRunCardComponent } from "./agent-run-card.component";
+import { isLiveRun, openRuns, runDurationMs } from "./agent-run-view";
+import { agentRunStatusIcon, agentRunStatusLabel, agentRunStepIcon } from "./card-detail-text.util";
 import { arrangeFeedRuns, foldRepeats, type FeedRunArrangement, type FeedRunGroup } from "./card-feed-runs";
 import { AgentIconPipe } from "../../shared/agent-icon.pipe";
 
@@ -86,38 +91,118 @@ function isAgentFeedItem(item: CardFeedItem): boolean {
 // and the relative time are pure functions of immutable item data, so deriving them once in a
 // computed avoids re-running the ~170-line activityText switch / Date parsing for every row on
 // every change detection pass (keystrokes, hovers, popover toggles).
-// Header of an ended agent run whose rows are folded under it (see arrangeFeedRuns).
+// The row that stands for an agent run in the feed (see arrangeFeedRuns).
 interface FeedRunHeaderView {
   runId: string;
-  count: number;
-  countText: string;
   durationText: string | null;
-  collapsed: boolean;
 }
 
-// A row an agent run produced, drawn indented on the run's rail. "last" ends the rail.
-type FeedRunMemberView = "middle" | "last" | null;
-
 type CardFeedView =
-  | { kind: "comment"; key: string; data: CommentRow; timeText: string; isMirror: boolean; runMember: FeedRunMemberView }
+  | { kind: "comment"; key: string; data: CommentRow; timeText: string; isMirror: boolean }
   | { kind: "day"; key: string; label: string }
   // Back-to-back repeats of one change by one person, folded into a single row (see foldRepeats).
-  | { kind: "fold"; key: string; foldId: string; data: ActivityFeedEvent; actorText: string | null; html: string; timeText: string; expanded: boolean }
-  | {
-      kind: "activity";
-      key: string;
-      data: ActivityFeedEvent;
-      timeText: string;
-      isSystem: boolean;
-      isMirror: boolean;
-      actorText: string | null;
-      html: string;
-      hasDescriptionChanges: boolean;
-      attachmentPreview: ActivityAttachmentPreview | null;
-      runSummary: string | null;
-      runHeader: FeedRunHeaderView | null;
-      runMember: FeedRunMemberView;
-    };
+  | { kind: "fold"; key: string; foldId: string; data: ActivityFeedEvent; actorText: string | null; glyph: ActivityGlyph; html: string; timeText: string; expanded: boolean }
+  | ActivityFeedView;
+
+interface ActivityFeedView {
+  kind: "activity";
+  key: string;
+  data: ActivityFeedEvent;
+  timeText: string;
+  isSystem: boolean;
+  isMirror: boolean;
+  actorText: string | null;
+  glyph: ActivityGlyph;
+  html: string;
+  hasDescriptionChanges: boolean;
+  attachmentPreview: ActivityAttachmentPreview | null;
+  runSummary: string | null;
+  runHeader: FeedRunHeaderView | null;
+  /** A row of an opened fold, drawn under it on a rail; "last" ends the rail. */
+  foldMember?: "middle" | "last";
+}
+
+/** The tint of an activity row's action badge. Mirrors the chip tones in shared/_chip.scss. */
+type ActivityTone = "neutral" | "accent" | "success" | "warning" | "danger";
+interface ActivityGlyph { icon: string; tone: ActivityTone }
+
+/**
+ * The small badge on a history row's avatar that says what kind of change it was, so a scan down
+ * the feed reads moves, completions and blockers without parsing each sentence. Colour is kept for
+ * outcomes (done, blocked, failed, overdue); routine edits stay neutral so the colour still means
+ * something. Accent is only for an agent's live progress: it is the person's chosen hue (often red
+ * or rose), so on a routine row it read as an alarm. Unknown actions from a newer server get a dot.
+ */
+export function activityGlyph(event: Pick<ActivityFeedEvent, "action" | "payload">): ActivityGlyph {
+  const p = event.payload as Record<string, unknown>;
+  const g = (icon: string, tone: ActivityTone = "neutral"): ActivityGlyph => ({ icon, tone });
+  switch (event.action) {
+    case "created":
+      if (typeof p["duplicatedFromId"] === "string" || typeof p["duplicatedFromBoardName"] === "string") return g("ti-copy");
+      if (typeof p["importedFrom"] === "string") return g("ti-file-import");
+      return g("ti-plus");
+    case "updated":
+      // A calendar only when the due date is all that changed; any title or description edit is a pencil.
+      return "dueDateLocalDate" in p && !("title" in p) && !("description" in p) ? g("ti-calendar") : g("ti-pencil");
+    case "moved": return g("ti-arrow-right");
+    case "completed": return g("ti-check", "success");
+    // An "uncompleted" row has no toValue, so it lands on the incomplete branch.
+    case "uncompleted":
+    case "completion:set": return p["toValue"] === true ? g("ti-check", "success") : g("ti-arrow-back-up");
+    case "archived": return g("ti-archive");
+    case "unarchived": return g("ti-archive-off");
+    case "deleted": return g("ti-trash", "danger");
+    case "overdue": return g("ti-alarm", "danger");
+    case "inProgress:tooLong": return g("ti-hourglass", "warning");
+    case "schedule:conflict": return g("ti-calendar-exclamation", "warning");
+    // A newly linked pull request carries no state, so it takes the plain icon below.
+    case "githubPull:linked":
+    case "githubPull:stateChanged":
+      switch (p["state"]) {
+        case "merged": return g("ti-git-merge", "success");
+        case "closed": return g("ti-git-pull-request-closed", "danger");
+        case "draft": return g("ti-git-pull-request-draft");
+        default: return g("ti-git-pull-request");
+      }
+    case "labels:set": return g("ti-tag");
+    case "assignees:set": return g("ti-users");
+    case "customFieldValue:set":
+    case "customFieldValue:cleared": return g("ti-forms");
+    case "checklist:completed": return g("ti-checklist", "success");
+    case "checklist:created":
+    case "checklist:deleted":
+    case "checklist:renamed": return g("ti-checklist");
+    case "checklistItem:completion": return p["toValue"] === true ? g("ti-square-check", "success") : g("ti-square");
+    case "checklistItem:assignee:set": return g("ti-user");
+    case "checklistItem:dueDate:set": return g("ti-calendar");
+    case "checklistItem:created":
+    case "checklistItem:deleted":
+    case "checklistItem:updated":
+    case "checklistItem:description:set": return g("ti-list-check");
+    case "attachment_added":
+    case "attachment_removed": return g("ti-paperclip");
+    case "cover_set":
+    case "cover_removed": return g("ti-photo");
+    case "inProgressTime:set": return g("ti-clock-edit");
+    case "relation:added":
+      if (p["direction"] === "blocked_by") return g("ti-lock", "danger");
+      if (p["direction"] === "blocks") return g("ti-hand-stop", "warning");
+      return g("ti-link");
+    case "relation:removed":
+      return p["direction"] === "blocked_by" || p["direction"] === "blocks" ? g("ti-lock-open") : g("ti-unlink");
+    case "blockers:cleared": return g("ti-lock-open", "success");
+    case "blockers:reopened": return g("ti-lock", "danger");
+    case "agentRun:progress": return g("ti-message-dots", "accent");
+    case "agentRun:ended":
+      switch (p["status"]) {
+        case "succeeded": return g("ti-circle-check", "success");
+        case "failed": return g("ti-circle-x", "danger");
+        case "stalled": return g("ti-player-pause", "warning");
+        default: return g("ti-circle-minus");
+      }
+    default: return g("ti-point");
+  }
+}
 
 let listFormat: Intl.ListFormat | null = null;
 
@@ -131,7 +216,8 @@ const NO = () => $localize`:Checkbox field value in card activity:No`;
 @Component({
   selector: "k-card-activity",
   standalone: true,
-  imports: [AgentIconPipe, CdkTrapFocus, 
+  host: { "(document:keydown.escape)": "onEscape()" },
+  imports: [AgentIconPipe, AgentRunCardComponent, CdkTrapFocus, EditorPendingComponent,
     AnchoredPanelDirective,
     AvatarComponent,
     SystemAvatarComponent,
@@ -158,11 +244,14 @@ export class CardActivityComponent {
   private readonly unsavedDraftSource = Symbol("comment-draft");
   private readonly persistence = inject(CardDetailPersistence);
   private readonly offlineCache = inject(OfflineCacheService);
+  private readonly injector = inject(Injector);
   private readonly sockets = inject(SocketService);
   private readonly state = inject(BoardState);
   readonly imageLightbox = inject(ImageLightboxService);
 
   readonly cardId = input.required<string>();
+  /** Completed or archived, so a stalled run no longer needs anyone. */
+  readonly cardClosed = input(false);
   // Role-based permission only (connectivity-independent). Drives structural @if gating so the
   // composer/edit/reaction controls stay mounted across offline blips instead of flashing.
   readonly canEdit = input.required<boolean>();
@@ -235,13 +324,25 @@ export class CardActivityComponent {
     if (typeof attachmentId !== "string" || !pendingDeleted.has(attachmentId)) return false;
     return event.coalescedUntil !== null && new Date(event.coalescedUntil).getTime() > now;
   }
-  // The Agents filter only appears once an agent has written a comment on the card; an agent that
-  // only changed fields doesn't earn a tab. If that last comment goes away while the tab is
+  // The Agents filter only appears once an agent has run or written a comment on the card; an agent
+  // that only changed fields doesn't earn a tab. If that last comment goes away while the tab is
   // selected, the feed falls back to All rather than leaving a hidden filter applied.
-  readonly showAgentsFilter = computed(() =>
+  readonly showAgentsFilter = computed(() => this.runs().length > 0 ||
     this.renderableFeedItems().some((item) => item.type === "comment" && item.data.authorKind === "agent"),
   );
   readonly commentCount = computed(() => this.renderableFeedItems().reduce((count, item) => count + (item.type === "comment" ? 1 : 0), 0));
+  private readonly openRuns = computed(() => openRuns(this.runs(), this.cardClosed()));
+  /** The Agents tab carries the state that most needs a person, so it is seen from All and Comments too. */
+  private readonly agentsTabState = computed((): Partial<SegmentedOption> => {
+    const runs = this.openRuns();
+    const run = runs.find(({ status }) => status === "blocked") ?? runs.find(({ status }) => status === "stalled") ?? runs[0];
+    if (!run) return {};
+    return {
+      icon: agentRunStatusIcon(run),
+      iconTone: run.status === "blocked" ? "warning" : run.status === "stalled" ? "danger" : "busy",
+      description: agentRunStatusLabel(run),
+    };
+  });
   readonly feedFilterOptions = computed((): SegmentedOption<"all" | "comments" | "agents">[] => [
     { id: "all", label: $localize`:Activity feed filter - show comments and history:All` },
     // The tab carries its count ("Comments 2"), so whether anyone has said anything shows without a click.
@@ -249,7 +350,7 @@ export class CardActivityComponent {
       ? `${$localize`:Activity feed filter - show only comments:Comments`} ${this.commentCount()}`
       : $localize`:Activity feed filter - show only comments:Comments` },
     ...(this.showAgentsFilter()
-      ? [{ id: "agents" as const, label: $localize`:Activity feed filter - show only comments, changes and run outcomes from AI agents:Agents` }]
+      ? [{ label: $localize`:Activity feed filter - show only comments, changes and run outcomes from AI agents:Agents`, ...this.agentsTabState(), id: "agents" as const }]
       : []),
   ]);
   readonly activeFeedFilter = computed(() =>
@@ -262,7 +363,7 @@ export class CardActivityComponent {
     const visibleItems = filter === "comments"
       ? renderableItems.filter((item) => item.type === "comment")
       : filter === "agents"
-        ? renderableItems.filter(isAgentFeedItem)
+        ? this.agentFeedItems(renderableItems)
         : renderableItems;
     if (!q) return visibleItems;
     return visibleItems.filter((item) => item.type === "comment" && item.data.body.toLowerCase().includes(q));
@@ -274,16 +375,18 @@ export class CardActivityComponent {
   // Rows are banded by local day (Today / Yesterday / This week / Earlier): a heading row is
   // emitted where the band changes, so a feed that is all from today carries one heading and a
   // long history reads as four. The feed is newest-first, so bands run in that order too.
-  // An ended agent run's rows follow its outcome row on a rail, in that row's day band, so one run
-  // reads as one unit even when a person commented in between.
+  // An agent run is one row, whatever it did; its notes and changes are in the Agents tab.
   readonly feedViewItems = computed<CardFeedView[]>(() => {
     const now = new Date();
-    const collapsedRuns = this.collapsedRuns();
     const expandedFolds = this.expandedFolds();
     const rows: CardFeedView[] = [];
     let group: FeedDayGroup | null = null;
-    const arranged = arrangeFeedRuns(this.filteredFeedItems(), this.feedItems());
-    // Run rows never fold: a run already reads as one unit on its rail.
+    const feedItems = this.filteredFeedItems();
+    // The Agents tab lists what a run's row in All stands in for, so nothing is taken out there.
+    const arranged: FeedRunArrangement[] = this.activeFeedFilter() === "agents"
+      ? feedItems.map((item) => ({ item, role: "plain" as const }))
+      : arrangeFeedRuns(feedItems, this.feedItems());
+    // Run rows never fold: a run is already one row.
     const segments = foldRepeats<FeedRunArrangement>(arranged, (row) => row.role === "plain" ? this.repeatFoldKey(row.item, now) : null);
     for (const segment of segments) {
       if (segment.kind === "fold") {
@@ -297,30 +400,30 @@ export class CardActivityComponent {
         const fold = this.foldView(items, expandedFolds);
         rows.push(fold);
         if (fold.expanded) {
-          items.forEach((item, index) => rows.push({ ...this.feedRowFor(item), runMember: index === items.length - 1 ? "last" : "middle" }));
+          items.forEach((item, index) => {
+            const view = this.feedRowFor(item);
+            if (view.kind === "activity") rows.push({ ...view, foldMember: index === items.length - 1 ? "last" : "middle" });
+          });
         }
         continue;
       }
       const row = segment.item;
-      if (row.role === "member") {
-        if (collapsedRuns.has(row.runId)) continue;
-        rows.push({ ...this.feedRowFor(row.item), runMember: row.last ? "last" : "middle" });
-        continue;
-      }
       const itemGroup = feedDayGroup(row.item.data.createdAt, now);
       if (itemGroup !== group) {
         group = itemGroup;
         rows.push({ kind: "day", key: `day:${itemGroup}`, label: feedDayGroupLabel(itemGroup) });
       }
-      const view = this.feedRowFor(row.item);
-      rows.push(row.role === "header" && view.kind === "activity"
-        ? { ...view, runHeader: this.runHeaderView(row.run, collapsedRuns.has(row.run.runId)) }
-        : view);
+      let view = this.feedRowFor(row.item);
+      if (row.role === "header" && view.kind === "activity") {
+        if (row.run.endedAt === null) view = this.liveRunRow(view, row.run.runId);
+        view = { ...view, runHeader: this.runHeaderView(row.run) };
+      }
+      rows.push(view);
     }
     return rows;
   });
   /**
-   * Folded repeats the viewer opened, by fold id. Per card visit, like collapsedRuns. The id is the
+   * Folded repeats the viewer opened, by fold id. Per card visit, like openEarlierRuns. The id is the
    * oldest row's, which stays put as newer repeats join the fold from the top.
    */
   readonly expandedFolds = signal<ReadonlySet<string>>(new Set());
@@ -393,38 +496,130 @@ export class CardActivityComponent {
       foldId,
       data: newest,
       actorText: this.activityActorText(newest),
+      glyph: activityGlyph(newest),
       html: ` ${text}`,
       timeText,
       expanded: expandedFolds.has(foldId),
     };
   }
 
-  /** Runs the viewer folded away. Per card visit: every run opens expanded, like the rest of the feed. */
-  readonly collapsedRuns = signal<ReadonlySet<string>>(new Set());
+  // ── Agents tab: run cards ─────────────────────────────────────────────────
+  /** Every run on the card, newest first. Kept live by board state; ended ones load with the card. */
+  readonly runs = computed(() => this.state.agentRunsForCard(this.cardId()));
+  private readonly runIds = computed(() => new Set(this.runs().map((run) => run.id)));
+  // Shown in full: every open run, or the latest one when none is.
+  readonly currentRuns = computed(() => {
+    const open = this.openRuns();
+    return open.length ? open : this.runs().slice(0, 1);
+  });
+  readonly earlierRuns = computed(() => {
+    const current = new Set(this.currentRuns());
+    return this.runs().filter((run) => !current.has(run)).map((run) => ({
+      run,
+      icon: run.status === "stalled" ? "clock-pause" : agentRunStepIcon(run.status === "succeeded" ? "done" : run.status === "failed" ? "failed" : "skipped"),
+      meta: [this.runEndedText(run), formatTrackedDuration(runDurationMs(run, Date.now()))].join(" · "),
+    }));
+  });
+  readonly showRuns = computed(() => this.activeFeedFilter() === "agents" && !this.commentSearchQuery().trim() && this.runs().length > 0);
+  readonly openEarlierRuns = signal<ReadonlySet<string>>(new Set());
 
-  toggleRun(runId: string): void {
-    const next = new Set(this.collapsedRuns());
-    if (!next.delete(runId)) next.add(runId);
-    this.collapsedRuns.set(next);
+  /** Opens the Agents tab at a run, from its feed row or the card's Agent runs section. */
+  showRun(runId: string) {
+    const earlier = this.earlierRuns().some(({ run }) => run.id === runId);
+    if (earlier) this.openEarlierRuns.update((open) => new Set(open).add(runId));
+    this.commentSearchQuery.set("");
+    this.feedFilter.set("agents");
+    // An earlier run opens below its row, so its row goes to the top; a current one is usually in view already.
+    afterNextRender(() => document.getElementById(`agent-run-${runId}`)?.scrollIntoView({ block: earlier ? "start" : "nearest" }), { injector: this.injector });
   }
 
-  private runHeaderView(run: FeedRunGroup, collapsed: boolean): FeedRunHeaderView | null {
-    const count = run.members.length;
-    if (!count) return null;
+  toggleEarlierRun(runId: string): void {
+    const next = new Set(this.openEarlierRuns());
+    if (!next.delete(runId)) next.add(runId);
+    this.openEarlierRuns.set(next);
+  }
+
+  private runEndedText(run: WireAgentRun): string {
+    const date = formatDate(run.status === "stalled" ? run.heartbeatAt : run.endedAt ?? run.updatedAt);
+    switch (run.status) {
+      case "succeeded": return $localize`:When an AI agent run ended:Finished ${date}:date:`;
+      case "failed": return $localize`:When an AI agent run ended:Failed ${date}:date:`;
+      case "stalled": return $localize`:When an AI agent run went silent:Stalled ${date}:date:`;
+      default: return $localize`:When an AI agent run ended:Cancelled ${date}:date:`;
+    }
+  }
+
+  /**
+   * Agents' comments and changes, plus every row a run stands in for in All (an API key's edits during
+   * its run are not agent rows by themselves), so each row is listed in at least one tab. Run cards above
+   * the feed already show each known run's start, notes and outcome.
+   */
+  private agentFeedItems(items: readonly CardFeedItem[]): CardFeedItem[] {
+    const inAll = new Set(arrangeFeedRuns(items, this.feedItems()).map(({ item }) => item));
+    return items.filter((item) => (isAgentFeedItem(item) || !inAll.has(item)) && !this.isKnownRunRow(item));
+  }
+
+  private isKnownRunRow(item: CardFeedItem): boolean {
+    if (item.type !== "activity" || !item.data.action.startsWith("agentRun:")) return false;
+    const runId = (item.data.payload as Record<string, unknown>)["runId"];
+    return typeof runId === "string" && this.runIds().has(runId);
+  }
+
+  /** The agent's last loaded comment during an ended run, which is where it tells people the outcome. */
+  outcomeCommentId(run: WireAgentRun): string | null {
+    if (isLiveRun(run) || !run.endedAt) return null;
+    const start = new Date(run.startedAt).getTime();
+    const end = new Date(run.endedAt).getTime();
+    const comment = this.renderableFeedItems().find((item) => {
+      if (item.type !== "comment" || item.data.authorKind !== "agent" || item.data.authorId !== run.userId || item.data.agentName !== run.agentName) return false;
+      const at = new Date(item.data.createdAt).getTime();
+      return at >= start && at <= end;
+    });
+    return comment?.data.id ?? null;
+  }
+
+  showComment(commentId: string | null) {
+    document.getElementById(`card-comment-${commentId}`)?.scrollIntoView({ block: "center" });
+  }
+
+  replyToRun(question: string) {
+    if (!this.canMutate()) return;
+    this.openComposerWithQuote(question ? `${question.split("\n").map((line) => `> ${line}`).join("\n")}\n\n` : "");
+  }
+
+  /**
+   * A live run's row says what the agent is on, as an ended one says how it went. Its newest note is
+   * left out, because the Agent runs section beside the feed already shows it, unless it is a question.
+   */
+  private liveRunRow(view: ActivityFeedView, runId: string): ActivityFeedView {
+    const run = this.runs().find(({ id }) => id === runId);
+    const title = run?.title ?? this.activityPayloadText(view.data.payload as Record<string, unknown>, "title");
+    const blocked = (run?.status ?? this.activityPayloadText(view.data.payload as Record<string, unknown>, "status")) === "blocked";
+    const runTitle = `<span class="activity-run-title">${this.esc(title ?? "")}</span>`;
+    return {
+      ...view,
+      // The run's own key: each new note becomes the header item, and must not rebuild the row.
+      key: `run:${runId}`,
+      glyph: blocked ? { icon: "ti-message-question", tone: "warning" } : { icon: "ti-sparkles", tone: "accent" },
+      html: ` ${blocked
+        ? $localize`:Card activity after an AI agent's name; title is the task it cannot continue without a person's answer:is waiting for an answer: ${runTitle}:title:`
+        : $localize`:Card activity after an AI agent's name; title is the task it is doing right now:is working on: ${runTitle}:title:`}`,
+      runSummary: blocked ? view.runSummary : null,
+    };
+  }
+
+  private runHeaderView(run: FeedRunGroup): FeedRunHeaderView {
     return {
       runId: run.runId,
-      count,
-      countText: icu($localize`:Button on an AI agent's run in card activity that shows or hides what the run did:{count, plural, one {# update} other {# updates}}`, { count }),
       // Unknown until the run's start row is loaded; older feed pages may still hold it.
-      durationText: run.startedAt === null ? null : formatTrackedDuration(Math.max(0, run.endedAt - run.startedAt)),
-      collapsed,
+      durationText: run.startedAt === null || run.endedAt === null ? null : formatTrackedDuration(Math.max(0, run.endedAt - run.startedAt)),
     };
   }
 
   private feedRowFor(item: CardFeedItem): Exclude<CardFeedView, { kind: "day" | "fold" }> {
       const timeText = this.formatFeedTime(item.data.createdAt);
       if (item.type === "comment") {
-        return { kind: "comment", key: item.data.id, data: item.data, timeText, isMirror: typeof item.data.mirrorId === "string", runMember: null };
+        return { kind: "comment", key: item.data.id, data: item.data, timeText, isMirror: typeof item.data.mirrorId === "string" };
       }
       return {
         kind: "activity",
@@ -434,17 +629,25 @@ export class CardActivityComponent {
         isSystem: this.isSystemActivity(item.data),
         isMirror: typeof (item.data.payload as Record<string, unknown>)["mirrorId"] === "string",
         actorText: this.activityActorText(item.data),
+        glyph: activityGlyph(item.data),
         html: this.activityText(item.data),
         hasDescriptionChanges: this.hasDescriptionChangesForActivity(item.data),
         attachmentPreview: this.attachmentPreviewForActivity(item.data),
         runSummary: this.runSummaryForActivity(item.data),
         runHeader: null,
-        runMember: null,
       };
   }
 
+  // An agent acts through a person's OAuth grant, so authorId/actorId is that person: draw their
+  // avatar, profile and online dot exactly as for their own comments. API-key rows speak for the
+  // key (labelled with its name), not a person, so they stay name-only.
+  personAvatarId(kind: string, id: string | null): string | null {
+    return kind === "user" || kind === "agent" ? id : null;
+  }
+
   showAuthorPresence(authorKind: string, authorId: string | null): boolean {
-    return authorKind === "user" && Boolean(authorId && this.memberIds().has(authorId));
+    const personId = this.personAvatarId(authorKind, authorId);
+    return Boolean(personId && this.memberIds().has(personId));
   }
 
   copiedSystemAuthorName(comment: CommentRow): string | null {
@@ -529,7 +732,7 @@ export class CardActivityComponent {
       this.commentSearchQuery.set("");
       this.commentSearchOpen.set(false);
       this.selectedDescriptionDiffId.set(null);
-      this.collapsedRuns.set(new Set());
+      this.openEarlierRuns.set(new Set());
       this.expandedFolds.set(new Set());
       // Keep this initializer scoped to card changes. Auth refreshes replace the
       // user object even when the user id is unchanged, and connectivity changes
@@ -709,7 +912,6 @@ export class CardActivityComponent {
     void this.refreshFeedFromNetwork(this.cardId());
   }
 
-  @HostListener("document:keydown.escape")
   onEscape() {
     this.closeDescriptionDiff();
   }
@@ -822,9 +1024,13 @@ export class CardActivityComponent {
   }
 
   private openComposerWithQuote(quote: string) {
-    if (this.addingComment()) {
+    const editor = this.newCommentEditor();
+    if (this.addingComment() && editor) {
       // Composer already open with a draft — prepend the quote, keep the draft.
-      this.newCommentEditor()?.prependMarkdown(quote);
+      editor.prependMarkdown(quote);
+    } else if (this.addingComment()) {
+      // The deferred editor is still loading and reads its value only when it starts.
+      this.newCommentInitialValue.update((value) => quote + value);
     } else {
       this.newCommentInitialValue.set(quote);
       this.addingComment.set(true);
@@ -1211,17 +1417,22 @@ export class CardActivityComponent {
         return ` ${$localize`:Card activity after a person's name:created this card`}`;
       }
       case "updated": {
+        // One update can change several fields at once (an agent setting the title and the
+        // description in a single call is recorded as one row), so name every change rather than
+        // only the first: otherwise "View changes" opens a description diff the line never mentions.
+        const phrases: string[] = [];
         const title = p["title"];
-        if (typeof title === "string") return ` ${$localize`:Card activity after a person's name:renamed this card to ${this.v(title)}:title:`}`;
+        if (typeof title === "string") phrases.push($localize`:Card activity after a person's name:renamed this card to ${this.v(title)}:title:`);
         if ("description" in p) {
-          return ` ${icu($localize`:Card activity after a person's name; several edits merged into one row:{count, plural, =1 {updated the description} other {updated the description # times}}`, { count: Math.max(1, count) })}`;
+          phrases.push(icu($localize`:Card activity after a person's name; several edits merged into one row:{count, plural, =1 {updated the description} other {updated the description # times}}`, { count: Math.max(1, count) }));
         }
         if ("dueDateLocalDate" in p) {
-          return p["dueDateLocalDate"]
-            ? ` ${$localize`:Card activity after a person's name:set the due date to ${this.v(this.activityDueDate(p))}:date:`}`
-            : ` ${$localize`:Card activity after a person's name:cleared the due date`}`;
+          phrases.push(p["dueDateLocalDate"]
+            ? $localize`:Card activity after a person's name:set the due date to ${this.v(this.activityDueDate(p))}:date:`
+            : $localize`:Card activity after a person's name:cleared the due date`);
         }
-        return ` ${$localize`:Card activity after a person's name:updated this card`}`;
+        if (phrases.length === 0) return ` ${$localize`:Card activity after a person's name:updated this card`}`;
+        return ` ${this.activityPhraseList(phrases)}`;
       }
       case "moved": {
         const lists = this.state.lists();
@@ -1257,7 +1468,7 @@ export class CardActivityComponent {
         return icu($localize`:Card activity shown without a person - the card passed the workspace's time in progress alert:{days, plural, one {This card has been in progress for more than # day} other {This card has been in progress for more than # days}}`, { days: Math.max(0, Number(p["alertDays"]) || 0) });
       case "schedule:conflict": {
         // Key only, like relations: this feed's readers may not be able to open the blocker.
-        const other = this.v(this.activityPayloadText(p, "otherCardKey") ?? "?");
+        const other = this.cardRef(this.activityPayloadText(p, "otherCardKey") ?? "?", "warning");
         return $localize`:Card activity shown without a person - the card's planned start is before the planned finish of the named card that blocks it:Scheduling conflict: this card is planned to start before ${other}:card: finishes`;
       }
       case "githubPull:linked": {
@@ -1329,6 +1540,12 @@ export class CardActivityComponent {
       }
       case "checklist:created": {
         const title = this.activityPayloadText(p, "title");
+        // Mirrors checklist:completed. Checklist titles are required, so a row naming its item always
+        // has a title; sub-checklist rows from before parentItemText was stored keep the plain wording.
+        const parentItemText = this.activityPayloadText(p, "parentItemText");
+        if (title && parentItemText) {
+          return ` ${$localize`:Card activity after a person's name; item is the checklist item the sub-checklist belongs to:added sub-checklist ${this.v(title)}:checklist: on ${this.v(parentItemText)}:item:`}`;
+        }
         return title
           ? ` ${$localize`:Card activity after a person's name:added checklist ${this.v(title)}:checklist:`}`
           : ` ${$localize`:Card activity after a person's name:added a checklist`}`;
@@ -1515,8 +1732,9 @@ export class CardActivityComponent {
       case "relation:removed": {
         // Only the other card's key is recorded: this feed's readers may not be able to open it.
         const key = this.activityPayloadText(p, "otherCardKey") ?? "?";
-        const other = this.v(key);
         const added = event.action === "relation:added";
+        // The other card wears the row's outcome colour while the link is live; a removal is neutral.
+        const other = this.cardRef(key, !added ? "neutral" : p["direction"] === "blocked_by" ? "danger" : p["direction"] === "blocks" ? "warning" : "neutral");
         switch (p["direction"]) {
           case "blocks":
             return added
@@ -1534,11 +1752,11 @@ export class CardActivityComponent {
       }
       case "blockers:cleared": {
         // Key only, like relations: this feed's readers may not be able to open the blocker.
-        const other = this.v(this.activityPayloadText(p, "otherCardKey") ?? "?");
+        const other = this.cardRef(this.activityPayloadText(p, "otherCardKey") ?? "?", "success");
         return ` ${$localize`:Card activity after a person's name - they completed or archived the named card, which left this one with no open blockers:cleared the last blocker on this card, ${other}:card:`}`;
       }
       case "blockers:reopened": {
-        const other = this.v(this.activityPayloadText(p, "otherCardKey") ?? "?");
+        const other = this.cardRef(this.activityPayloadText(p, "otherCardKey") ?? "?", "danger");
         return ` ${$localize`:Card activity after a person's name - they reopened or restored the named card, so this one is blocked again:reopened a blocker on this card, ${other}:card:`}`;
       }
       case "agentRun:progress":
@@ -1809,6 +2027,16 @@ export class CardActivityComponent {
     return `<span class="activity-list${color}"><i class="ti ti-${this.esc(list.icon || "list")}"></i><span>${this.esc(name)}</span></span>`;
   }
 
+  /**
+   * Another card named by its key (DEV-123) in a relation or blocker row: a state chip in the row's
+   * tone with a card glyph, so it reads as a card rather than a typed value. Key only, no link: this
+   * feed's readers may not be able to open the other card. Tone rides on a class for the same
+   * [innerHTML] reason as listChip.
+   */
+  private cardRef(key: string, tone: ActivityTone): string {
+    return `<span class="activity-card-ref is-${tone}"><i aria-hidden="true" class="ti ti-id"></i><span>${this.esc(key)}</span></span>`;
+  }
+
   private arr(): string {
     return `<i class="activity-arrow ti ti-arrow-narrow-right"></i>`;
   }
@@ -1894,6 +2122,14 @@ export class CardActivityComponent {
     listFormat ??= new Intl.ListFormat(appLocale(), { type: "conjunction" });
     return listFormat.formatToParts(names)
       .map((part) => part.type === "element" ? this.v(part.value) : this.esc(part.value))
+      .join("");
+  }
+
+  private activityPhraseList(phrases: string[]): string {
+    // Phrases are already-built HTML, so only the language's joiners ("and", "、") need escaping.
+    listFormat ??= new Intl.ListFormat(appLocale(), { type: "conjunction" });
+    return listFormat.formatToParts(phrases)
+      .map((part) => part.type === "element" ? part.value : this.esc(part.value))
       .join("");
   }
 

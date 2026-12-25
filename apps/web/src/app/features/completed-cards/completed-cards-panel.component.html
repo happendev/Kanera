@@ -9,7 +9,7 @@
       @if (canExport()) {
       <div class="completed-export-wrap">
         <button #exportTrigger class="ghost icon completed-export-btn" type="button" [class.is-active]="exportMenuOpen()" [disabled]="exporting()" (click)="toggleExportMenu()" aria-label="Export completed cards" i18n-aria-label kTooltip="Export completed cards" i18n-kTooltip>
-          <i aria-hidden="true" [class]="exporting() ? 'ti ti-loader-2 spin' : 'ti ti-download'"></i>
+          <i aria-hidden="true" [class]="exporting() ? 'ti ti-loader-2' : 'ti ti-download'"></i>
         </button>
         @if (exportMenuOpen()) {
         <div
@@ -115,7 +115,7 @@
     </div>
     <div #sentinel class="completed-sentinel">
       @if (loadingMore()) {
-      <i aria-hidden="true" class="ti ti-loader-2 spin"></i>
+      <i aria-hidden="true" class="ti ti-loader-2"></i>
       } @else if (nextCursor()) {
       <button class="ghost sm" type="button" (click)="loadMore()" i18n="Button: load the next page">Load more</button>
       }

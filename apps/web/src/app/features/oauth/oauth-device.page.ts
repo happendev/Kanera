@@ -64,29 +64,29 @@ interface DeviceContext {
     </main>
   `,
   styles: [`
-    :host { min-height: 100vh; display: grid; place-items: center; background: var(--background); padding: 1rem; }
-    .device-card { width: min(480px, 100%); border: 1px solid var(--border); border-radius: 12px; padding: 2rem; background: var(--card); box-shadow: var(--shadow-lg); }
+    :host { min-height: 100dvh; display: grid; place-items: center; background: var(--background); padding: 1rem; }
+    .device-card { width: min(480px, 100%); border: 1px solid var(--border); border-radius: var(--radius-lg); padding: 2rem; background: var(--card); box-shadow: var(--shadow-lg); }
     @media (max-width: 480px) { .device-card { padding: 1.25rem; } .actions { flex-direction: column; align-items: stretch; } }
     .device-icon { font-size: 2rem; }
     h1 { margin: .75rem 0; font-size: 1.35rem; }
     p, li { color: var(--muted-foreground); line-height: 1.5; }
-    .code { margin: 1rem 0; border: 1px solid var(--border); border-radius: 8px; padding: .8rem; text-align: center; font: 600 1.25rem/1.2 monospace; letter-spacing: .12em; }
+    .code { margin: 1rem 0; border: 1px solid var(--border); border-radius: var(--radius); padding: .8rem; text-align: center; font: 600 1.25rem/1.2 var(--mono); letter-spacing: .12em; }
     ul { display: grid; gap: .65rem; padding: 0; list-style: none; }
     li { display: flex; gap: .55rem; align-items: flex-start; }
+    /* As tall as the text's first line, so the glyph centres on it. */
+    li i { flex: none; line-height: 1.5rem; }
     form { display: flex; gap: .5rem; margin-top: 1.25rem; }
-    input { min-width: 0; flex: 1; border: 1px solid var(--border); border-radius: 8px; padding: .6rem .75rem; background: var(--background); color: var(--foreground); text-transform: uppercase; }
-    .muted { font-size: .82rem; }
-    .error { color: var(--destructive, #dc2626); }
+    input { min-width: 0; flex: 1; border: 1px solid var(--border); border-radius: var(--radius); text-transform: uppercase; }
+    .muted { margin-top: .6rem; font-size: .82rem; }
+    .error { color: var(--danger); }
     .actions { display: flex; justify-content: flex-end; gap: .5rem; margin-top: 1.5rem; }
-    button { border: 1px solid var(--border); border-radius: 8px; padding: .55rem .9rem; cursor: pointer; background: var(--primary); color: var(--primary-foreground); }
-    button.ghost { background: transparent; color: var(--foreground); }
-    button:disabled { opacity: .6; cursor: default; }
   `],
 })
 export class OauthDevicePage implements OnInit {
   private readonly api = inject(ApiClient);
 
-  readonly user_code = input("");
+  // Bound from the query string, so it is undefined when the page is opened without a code.
+  readonly user_code = input<string | undefined>("");
   readonly enteredCode = signal("");
   readonly context = signal<DeviceContext | null>(null);
   readonly loading = signal(false);
@@ -95,7 +95,7 @@ export class OauthDevicePage implements OnInit {
   readonly completed = signal<"approved" | "denied" | null>(null);
 
   async ngOnInit() {
-    const initial = this.user_code().trim();
+    const initial = this.user_code()?.trim();
     if (!initial) return;
     this.enteredCode.set(initial);
     await this.loadContext(initial);

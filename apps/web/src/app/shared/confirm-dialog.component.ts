@@ -1,11 +1,12 @@
 import { CdkTrapFocus } from "@angular/cdk/a11y";
-import { ChangeDetectionStrategy, Component, HostListener, input, signal } from "@angular/core";
+import { ChangeDetectionStrategy, Component, input, signal } from "@angular/core";
 import { Subject } from "rxjs";
 
 @Component({
   selector: "k-confirm-dialog",
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
+  host: { "(document:keydown.escape)": "onEscape()" },
   imports: [CdkTrapFocus],
   template: `
     <div class="backdrop" (click)="cancel()">
@@ -13,7 +14,7 @@ import { Subject } from "rxjs";
         <h3 class="title">{{ title() }}</h3>
         @if (message()) {
           <p class="message" [class.loading-message]="loading()">
-            @if (loading()) { <i aria-hidden="true" class="ti ti-loader-2 kanera-spin"></i> }
+            @if (loading()) { <i aria-hidden="true" class="ti ti-loader-2"></i> }
             <span>{{ message() }}</span>
           </p>
         }
@@ -104,6 +105,13 @@ import { Subject } from "rxjs";
       border-color: var(--danger);
       color: var(--accent-fg);
       &:hover { opacity: 0.9; }
+      /* The neutral fill of every other disabled action: muted text on the red was unreadable. */
+      &:disabled {
+        opacity: 1;
+        border-color: transparent;
+        background: var(--surface-3);
+        color: var(--text-muted);
+      }
     }
 
     @keyframes slide-in { from { opacity: 0; transform: scale(0.96) translateY(-4px) } to { opacity: 1; transform: none } }
@@ -133,7 +141,6 @@ export class ConfirmDialogComponent {
     this.result.complete();
   }
 
-  @HostListener("document:keydown.escape")
   onEscape() {
     this.cancel();
   }

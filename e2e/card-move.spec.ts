@@ -1,13 +1,18 @@
-import { expect, test } from "./support/scenario";
+import { expect, test } from "./support/fixtures";
 import { boardHref, cardTile, createCard, expectBoardLoaded, moveCardToBoard, moveCardToList, openCard } from "./support/ui";
 
-test("a card moved across lists and boards converges in Kanban and table", async ({ page, signIn, uniqueName }) => {
+test.use({ workspaceOptions: {
+  lists: [{ name: "Backlog" }, { name: "Wishlist" }, { name: "In Progress", inProgress: true }, { name: "Ready for QA" }, { name: "Done" }],
+} });
+
+test("a card moved across lists and boards converges in Kanban and table", async ({ testWorkspace, page, signIn, uniqueName }) => {
+  await testWorkspace.addBoard("E2E secondary board");
   const title = uniqueName("E2E moving card");
   await signIn(page, "amelia");
-  const sourceHref = await boardHref(page, "E2E primary board");
+  const sourceHref = await boardHref(page, testWorkspace.boardName);
   const targetHref = await boardHref(page, "E2E secondary board");
   await page.goto(sourceHref);
-  await expectBoardLoaded(page, "E2E primary board");
+  await expectBoardLoaded(page, testWorkspace.boardName);
   await createCard(page, title);
 
   const detail = await openCard(page, title);
@@ -128,4 +133,96 @@ test("rapid list reversals clean activity and notifications while forward moves 
   await reloadedDetail.getByRole("button", { name: "Activity", exact: true }).click();
   await expect(reloadedDetail.locator(".activity-item").filter({ hasText: "created this card" })).toBeVisible();
   await expect(reloadedDetail.locator(".activity-item").filter({ hasText: "moved from" })).toHaveCount(0);
+});
+
+test("the card's next and previous list keys move it through the board's list order and persist", async ({ testWorkspace, page, signIn, uniqueName }) => {
+  const title = uniqueName("E2E keyboard list move");
+  await signIn(page, "amelia");
+  await page.goto(await boardHref(page, testWorkspace.boardName));
+  await expectBoardLoaded(page, testWorkspace.boardName);
+  await createCard(page, title);
+  const lane = (name: string) => page.locator("k-list").filter({ hasText: name }).locator("k-card").filter({ hasText: title });
+  await expect(lane("Backlog")).toHaveCount(1);
+
+  const detail = await openCard(page, title);
+  const listButton = detail.locator(".move-list-btn").visible().first();
+  // Card shortcuts only run while focus is inside the card dialog, which focuses itself on open.
+  await expect.poll(() => detail.evaluate((panel) => panel.contains(document.activeElement))).toBe(true);
+  const moves: string[] = [];
+  page.on("request", (request) => {
+    if (request.method() === "POST" && /\/cards\/[^/]+\/move$/.test(new URL(request.url()).pathname)) moves.push(request.postData() ?? "");
+  });
+
+  // "<" on the first list is a no-op, not a wrap to the last list.
+  await page.keyboard.press("<");
+  await page.keyboard.press(">");
+  await expect(listButton).toContainText("Wishlist");
+  await page.keyboard.press(">");
+  await expect(listButton).toContainText("In Progress");
+  await page.keyboard.press("<");
+  await expect(listButton).toContainText("Wishlist");
+  await expect.poll(() => moves.length).toBe(3);
+  await expect(lane("Wishlist")).toHaveCount(1);
+
+  await page.keyboard.press("Escape");
+  await page.reload();
+  await expectBoardLoaded(page, testWorkspace.boardName);
+  await expect(lane("Wishlist")).toHaveCount(1);
+  await expect(lane("Backlog")).toHaveCount(0);
+});
+
+test("next and previous list keys step every selected card from its own list and keep the selection", async ({ testWorkspace, page, signIn, uniqueName }) => {
+  const first = uniqueName("E2E selection step A");
+  const second = uniqueName("E2E selection step B");
+  await signIn(page, "amelia");
+  await page.goto(await boardHref(page, testWorkspace.boardName));
+  await expectBoardLoaded(page, testWorkspace.boardName);
+  await createCard(page, first);
+  await createCard(page, second);
+  const detail = await openCard(page, second);
+  await moveCardToList(detail, "Wishlist");
+  await page.keyboard.press("Escape");
+  const lane = (name: string, title: string) => page.locator("k-list").filter({ hasText: name }).locator("k-card").filter({ hasText: title });
+  await expect(lane("Wishlist", second)).toHaveCount(1);
+
+  for (const title of [first, second]) await cardTile(page, title).click({ modifiers: ["ControlOrMeta"] });
+  await expect(page.locator(".bulk-selection-trigger")).toBeVisible();
+  const moves: string[] = [];
+  page.on("request", (request) => {
+    if (request.method() === "POST" && request.url().endsWith("/cards/bulk/move")) moves.push(request.postData() ?? "");
+  });
+
+  // A press is ignored while the previous step is still saving, and the live update can paint a card
+  // before its request returns, so the lanes alone do not say the next press will be taken.
+  let saved = 0;
+  page.on("requestfinished", (request) => {
+    if (request.method() === "POST" && request.url().endsWith("/cards/bulk/move")) saved += 1;
+  });
+  const stepSaved = async (total: number) => {
+    await expect.poll(() => saved).toBe(total);
+    // One frame for the page to handle the last response and accept the next press.
+    await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve))));
+  };
+
+  // Each card steps from its own list: Backlog → Wishlist and Wishlist → In Progress.
+  await page.keyboard.press(">");
+  await expect(lane("Wishlist", first)).toHaveCount(1);
+  await expect(lane("In Progress", second)).toHaveCount(1);
+  await stepSaved(2);
+  // The selection stays, so the next press keeps stepping; a card already in the first list stays put.
+  await page.keyboard.press("<");
+  await expect(lane("Backlog", first)).toHaveCount(1);
+  await expect(lane("Wishlist", second)).toHaveCount(1);
+  await stepSaved(4);
+  await page.keyboard.press("<");
+  await expect(lane("Backlog", second)).toHaveCount(1);
+  await expect(lane("Backlog", first)).toHaveCount(1);
+  await expect(page.locator(".bulk-selection-trigger")).toBeVisible();
+  // Two target lists, then two, then one: the step for a card at the end sends nothing.
+  await expect.poll(() => moves.length).toBe(5);
+
+  await page.reload();
+  await expectBoardLoaded(page, testWorkspace.boardName);
+  await expect(lane("Backlog", first)).toHaveCount(1);
+  await expect(lane("Backlog", second)).toHaveCount(1);
 });

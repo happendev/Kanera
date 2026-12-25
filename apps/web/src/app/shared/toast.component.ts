@@ -2,7 +2,7 @@ import type { OverlayRef } from "@angular/cdk/overlay";
 import { Overlay } from "@angular/cdk/overlay";
 import { TemplatePortal } from "@angular/cdk/portal";
 import type { AfterViewInit, EffectRef, OnDestroy, TemplateRef} from "@angular/core";
-import { ChangeDetectionStrategy, Component, ViewChild, ViewContainerRef, effect, inject, input, signal } from "@angular/core";
+import { ChangeDetectionStrategy, Component, ViewContainerRef, effect, inject, input, signal, viewChild } from "@angular/core";
 import { ToastLayoutService } from "./toast-layout.service";
 import { TOAST_EXIT_MS } from "./toast.service";
 import type { ToastVariant } from "./toast.service";
@@ -61,9 +61,6 @@ import type { ToastVariant } from "./toast.service";
 
     .toast[data-variant="success"] > i { color: var(--success); }
     .toast[data-variant="error"] > i { color: var(--danger); }
-    .toast[data-variant="loading"] > i { animation: toast-spin 1s linear infinite; }
-
-    @keyframes toast-spin { to { transform: rotate(360deg); } }
 
     .message {
       overflow-wrap: anywhere;
@@ -85,7 +82,6 @@ import type { ToastVariant } from "./toast.service";
 
     @media (prefers-reduced-motion: reduce) {
       .toast, .toast.leaving { animation-duration: 1ms; }
-      .toast[data-variant="loading"] > i { animation: none; }
     }
   `,
 })
@@ -110,7 +106,7 @@ export class ToastComponent implements AfterViewInit, OnDestroy {
   readonly icon = input.required<string>();
   readonly message = input.required<string>();
 
-  @ViewChild("prompt", { static: true }) private readonly promptTpl!: TemplateRef<unknown>;
+  private readonly promptTpl = viewChild.required<TemplateRef<unknown>>("prompt");
 
   constructor() {
     this.overlayRef = this.overlay.create({
@@ -150,7 +146,7 @@ export class ToastComponent implements AfterViewInit, OnDestroy {
         this.stack.register(this.toastId);
         this.updateOverlayPosition();
         if (!this.overlayRef.hasAttached()) {
-          this.overlayRef.attach(new TemplatePortal(this.promptTpl, this.viewContainerRef));
+          this.overlayRef.attach(new TemplatePortal(this.promptTpl(), this.viewContainerRef));
           this.watchToastSize();
         }
       } else {

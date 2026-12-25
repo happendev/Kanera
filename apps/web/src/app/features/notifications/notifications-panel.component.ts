@@ -1,7 +1,7 @@
 import { NgOptimizedImage, NgTemplateOutlet } from "@angular/common";
 import { CdkTrapFocus } from "@angular/cdk/a11y";
 import type { ElementRef} from "@angular/core";
-import { ChangeDetectionStrategy, Component, DestroyRef, HostListener, computed, effect, inject, signal, viewChild, input } from "@angular/core";
+import { ChangeDetectionStrategy, Component, DestroyRef, computed, effect, inject, signal, viewChild, input } from "@angular/core";
 import { Router } from "@angular/router";
 import { summariseActivityChange } from "@kanera/shared/activity-summary";
 import { DUE_DATE_SLOT_TIMES } from "@kanera/shared/due-date-slots";
@@ -98,7 +98,10 @@ const UNKNOWN_USER = $localize`:Fallback name for a person who no longer exists:
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: "./notifications-panel.component.html",
   styleUrl: "./notifications-panel.component.scss",
-  host: { "[style.--bell-accent]": "workspaceAccentVar()" },
+  host: {
+    "[style.--bell-accent]": "workspaceAccentVar()",
+    "(document:keydown.escape)": "onEscape()",
+  },
 })
 export class NotificationsPanelComponent {
   private readonly api = inject(ApiClient);
@@ -394,8 +397,10 @@ export class NotificationsPanelComponent {
             ? first.actorName ?? $localize`:Fallback actor name for a change made with an API key:API key`
             : activity?.actorKind === "support" ? $localize`:Actor name for changes made by Kanera staff:Kanera support` : "Kanera",
       icon: isAgent ? "ti ti-sparkles" : activity?.actorKind === "apiKey" ? "ti ti-api" : activity?.actorKind === "support" ? "ti ti-lifebuoy" : "ti ti-settings-automation",
-      avatarUrl: isUser ? first.actorAvatarUrl : null,
-      actorId: isUser ? activity.actorId : null,
+      // An agent group is still that person's work ("<person> via <agent>"), so it wears their avatar
+      // and online dot; the label carries the agent.
+      avatarUrl: isUser || isAgent ? first.actorAvatarUrl : null,
+      actorId: isUser || isAgent ? activity.actorId : null,
     };
   }
 
@@ -455,6 +460,15 @@ export class NotificationsPanelComponent {
   /** Bound so `buildCardRows` can precompute each entry's action line without a closure per row. */
   private readonly summariseRow = (row: NotificationRow): ActivityChangeSummary => this.changeSummary(row);
 
+  /**
+   * Whose avatar a notification row draws. An agent acts for the person, so it keys on them. An
+   * API-key row's actorId is whoever created the key, not the integration that acted, so it keys
+   * on the key's name like card activity does; otherwise Trello Sync would wear that person's face.
+   */
+  notificationAvatarUserId(activity: NotificationRow["activity"]): string | null {
+    return activity?.actorKind === "user" || activity?.actorKind === "agent" ? activity.actorId : null;
+  }
+
   /** Where focus came from when the drawer opened, so closing hands it back rather than to <body>. */
   private returnFocusTo: HTMLElement | null = null;
 
@@ -499,7 +513,6 @@ export class NotificationsPanelComponent {
     }, 110);
   }
 
-  @HostListener("document:keydown.escape")
   onEscape(): void {
     // Escape closes the innermost thing first: an open date picker, not the whole drawer under it.
     if (this.dateRowKey()) {

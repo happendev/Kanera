@@ -73,7 +73,7 @@ describe("CardComponent", () => {
         { provide: NotificationsService, useValue: { isWatchingCard: () => false, reminderFor: () => null, isWatchingBoard: () => false, cardUnreadCount: () => 0 } },
         { provide: WorkspaceService, useValue: { workspaceIdForBoard: () => "workspace-1" } },
       ],
-    });
+    }).overrideComponent(CardComponent, { set: { template: "", imports: [] } });
   }
 
   it("uses source-card permission and workspace overrides on consolidated boards", () => {
@@ -93,17 +93,7 @@ describe("CardComponent", () => {
   });
 
   it("does not mark completed due dates as overdue", () => {
-    TestBed.configureTestingModule({
-      providers: [
-        provideZonelessChangeDetection(),
-        BoardMenuCoordinator,
-        { provide: BoardState, useValue: boardStateStub() },
-        { provide: NotificationsService, useValue: { isWatchingCard: () => false, reminderFor: () => null, isWatchingBoard: () => false, cardUnreadCount: () => 0 } },
-        { provide: WorkspaceService, useValue: { workspaceIdForBoard: () => "workspace-1" } },
-      ],
-    })
-      .overrideComponent(CardComponent, { set: { template: "" } });
-
+    configure();
     const fixture = createComponentFixture(CardComponent);
     fixture.componentRef.setInput("card", card({ completedAt: new Date("2026-05-21T10:00:00.000Z") }));
 

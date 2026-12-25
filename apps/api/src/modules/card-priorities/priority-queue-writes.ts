@@ -4,7 +4,7 @@ import {
   ACTIVITY_ENTITY_TYPE,
   cardAssignees,
   cardPriorities,
-  cardSummaryView,
+  cards,
   MAX_CARD_PRIORITIES_PER_USER,
   type CardPriority,
 } from "@kanera/shared/schema";
@@ -42,13 +42,13 @@ export async function addPriority({
   // is *live* work: accepting a completed or archived card would create a dormant entry invisible
   // to the very client that asked for it — a 201 whose queue does not contain the card.
   const [candidate] = await db
-    .select({ archivedAt: cardSummaryView.archivedAt, completedAt: cardSummaryView.completedAt })
-    .from(cardSummaryView)
+    .select({ archivedAt: cards.archivedAt, completedAt: cards.completedAt })
+    .from(cards)
     .innerJoin(cardAssignees, and(
-      eq(cardAssignees.cardId, cardSummaryView.id),
+      eq(cardAssignees.cardId, cards.id),
       eq(cardAssignees.userId, targetUserId),
     ))
-    .where(eq(cardSummaryView.id, body.cardId))
+    .where(eq(cards.id, body.cardId))
     .limit(1);
   if (!candidate) throw badRequest("card is not assigned to that user");
   if (candidate.archivedAt || candidate.completedAt) {

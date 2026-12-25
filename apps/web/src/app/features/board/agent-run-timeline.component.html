@@ -1,0 +1,65 @@
+<div class="timeline-backdrop" role="presentation" (click)="closed.emit()">
+  <section class="timeline" role="dialog" aria-modal="true" cdkTrapFocus [cdkTrapFocusAutoCapture]="true" aria-labelledby="agent-run-timeline-title" [attr.data-status]="run().status" (click)="$event.stopPropagation()" (keydown.escape)="onEscape($event)">
+    <header class="timeline-head">
+      <div class="timeline-who">
+        <span class="timeline-status" [attr.data-status]="run().status"><i aria-hidden="true" [class]="'ti ti-' + statusIcon()"></i>{{ statusLabel() }}</span>
+        <span class="timeline-agent"><i aria-hidden="true" class="ti" [class]="run().agentName | agentIcon"></i><span>{{ run().agentName }}</span></span>
+        <span class="timeline-range">{{ rangeText() }}</span>
+      </div>
+      <button type="button" class="ghost icon timeline-close" (click)="closed.emit()" kTooltip="Close" i18n-kTooltip="Button: close the dialog" aria-label="Close" i18n-aria-label="Button: close the dialog"><i aria-hidden="true" class="ti ti-x"></i></button>
+    </header>
+    <h2 id="agent-run-timeline-title">{{ run().title }}</h2>
+    <dl class="timeline-facts">
+      <div><dt i18n="elapsed time|Fact label: how long an AI agent run took, not a time of day">Time</dt><dd>{{ durationText() }}</dd></div>
+      <div><dt i18n="Fact label: an AI agent run's steps">Steps</dt><dd>{{ stepsText() }}</dd></div>
+      @if (retries()) {
+      <div><dt i18n="Fact label: how often an AI agent had to redo a step">Retries</dt><dd>{{ retries() }}</dd></div>
+      }
+      <div><dt i18n="Fact label: how many notes an AI agent sent during a run">Updates</dt><dd>{{ updateCount() }}</dd></div>
+    </dl>
+
+    <div class="timeline-chart">
+      <div class="timeline-row timeline-axis" aria-hidden="true">
+        <span></span>
+        <div class="timeline-track">
+          @for (tick of ticks(); track tick.at) {
+          <span class="timeline-tick" [style.left.%]="tick.left">{{ tick.label }}</span>
+          }
+        </div>
+      </div>
+      <ol>
+        @for (row of rows(); track row.step.id) {
+        <li class="timeline-row" [class.is-subagent]="row.step.agent !== null" [attr.data-status]="row.step.status">
+          <div class="timeline-step">
+            <i role="img" [attr.aria-label]="row.statusLabel" class="timeline-step-icon" [class]="'ti ti-' + row.icon"></i>
+            <div>
+              <span class="timeline-step-title">@if (row.step.agent) {<strong>{{ row.step.agent }}</strong>&ngsp;}{{ row.step.title }}</span>
+              @if (row.duration) {
+              <span class="timeline-step-time">{{ row.duration }}</span>
+              }
+            </div>
+          </div>
+          <div class="timeline-track">
+            @for (tick of ticks(); track tick.at) {
+            <span class="timeline-line" [style.left.%]="tick.left"></span>
+            }
+            @for (segment of row.segments; track segment.number) {
+            <span class="timeline-bar" [attr.data-status]="segment.status" [style.left.%]="segment.left" [style.width.%]="segment.width" [kTooltip]="segment.tooltip" role="img" [attr.aria-label]="segment.tooltip">{{ segment.text }}</span>
+            }
+          </div>
+        </li>
+        }
+      </ol>
+    </div>
+
+    <p class="timeline-legend" aria-hidden="true">
+      <span data-status="done" i18n="Legend on an AI agent run's timeline">Done</span>
+      @if (hasRunning()) {
+      <span data-status="running" i18n="Legend on an AI agent run's timeline: work that is still going">Working</span>
+      }
+      @if (hasStopped()) {
+      <span data-status="failed" i18n="Legend on an AI agent run's timeline: an attempt that ended without success">Stopped or did not pass</span>
+      }
+    </p>
+  </section>
+</div>

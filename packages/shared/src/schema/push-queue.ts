@@ -97,6 +97,9 @@ export const pushQueue = pgTable(
     // A claimed row remains recoverable after a hard worker stop. The sweeper may reclaim an
     // `immediate` row only after this lease expires.
     processingLeaseExpiresAt: timestamp("processing_lease_expires_at", { withTimezone: true }),
+    // Retry backoff: a failed `queued` row is not claimed again before this time. Without it the
+    // sweep loop re-claimed a failing row immediately and spent every retry within milliseconds.
+    nextAttemptAt: timestamp("next_attempt_at", { withTimezone: true }).notNull().defaultNow(),
     lastError: text("last_error"),
     sentAt: timestamp("sent_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
