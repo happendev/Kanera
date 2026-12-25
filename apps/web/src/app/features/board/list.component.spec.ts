@@ -328,6 +328,7 @@ describe("ListComponent", () => {
     expect(api.post).toHaveBeenCalledWith("/lists/list-1/cards/move", {
       targetListId: "list-2",
       boardId: "board-1",
+      includeCards: true,
     });
   });
 

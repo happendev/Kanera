@@ -27,7 +27,7 @@ concurrent request bursts do not replace deterministic database race tests.
 | [card-dependencies](card-dependencies.spec.ts) | Dependency editing, blocked completion, cross-board fanout, archive/restore, notifications, ready automations, and relationship search. |
 | [card-detail-performance](card-detail-performance.spec.ts) | Large-card request/cache budgets, checklist drag indices, collapse/expand state and responsiveness, 304 revisions, and first-open outbox reconciliation. |
 | [card-follow](card-follow.spec.ts) | Reminder creation, scheduling, firing, clearing, watching, filters, and live drawer, tile, Home, and inbox updates. |
-| [card-lifecycle](card-lifecycle.spec.ts) | Whole-list archive history, live undo, and settlement of bulk move and archive toasts. |
+| [card-lifecycle](card-lifecycle.spec.ts) | Whole-list archive history, live undo of a whole-list archive or move, and settlement of bulk move and archive toasts. |
 | [card-links](card-links.spec.ts) | Canonical clipboard links, two-way links and renames, SPA navigation, editor preservation, unlinking, and coalesced refreshes. |
 | [card-move](card-move.spec.ts) | List/board moves converging across Kanban and table with correct transfer activity; rapid single/bulk list reversals remove live and persisted activity/inbox entries while forward moves stay separate. |
 | [checklists](checklists.spec.ts) | Activity coalescing, conversion to cards, drag and keyboard reordering, and live sub-item updates. |

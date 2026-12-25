@@ -4,7 +4,7 @@ import { recordBlockersCleared, notifyDependencyHandoffs } from "../../lib/depen
 import { dto } from "@kanera/shared";
 import { inProgressClockOf, type InProgressClock } from "@kanera/shared/events";
 import { IN_PROGRESS_CLOCK_COLUMNS } from "../../lib/in-progress-clock.js";
-import type { DeletionImpactResponse } from "@kanera/shared/dto";
+import type { DeletionImpactResponse, MoveListCardsResponse } from "@kanera/shared/dto";
 import { cards, lists } from "@kanera/shared/schema";
 import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
 import type { FastifyInstance } from "fastify";
@@ -31,6 +31,8 @@ import { moveOrderedEntity } from "../../lib/move-ordered-entity.js";
 const neighbourPositions = workspaceNeighbourPositions(lists, "List");
 // Cards per batched position UPDATE in a whole-list move (3 bind parameters each).
 const LIST_MOVE_CHUNK_SIZE = 1_000;
+// Far below the usual 1000 step, so a nudged card stays next to the slot it is restored to.
+const RESTORE_NUDGE = 0.001;
 
 function listUpdateActivityValue(name: string, icon: string | null, color: string | null, inProgress: boolean) {
   return { name, icon, color, inProgress };
@@ -203,6 +205,7 @@ export async function listRoutes(app: FastifyInstance) {
     // matching the single- and bulk-card move routes. A whole-list merge is still N list entries,
     // so a "when a card enters this list" rule must fire for each moved card or the same user
     // action behaves differently depending on which entry point performed it.
+    const restorePositions = body.cards ? new Map(body.cards.map((card) => [card.id, card.position])) : null;
     const { moves, automationEffects } = await db.transaction(async (tx) => {
       // Graph lock first, like the card routes: list-entry automations may complete a blocker.
       await lockWorkspaceRelations(tx, source.workspaceId);
@@ -219,6 +222,9 @@ export async function listRoutes(app: FastifyInstance) {
           isNull(cards.archivedAt),
           body.boardId ? eq(cards.boardId, body.boardId) : undefined,
           assignedItemsOnly ? assignedCardVisibility(req.auth.sub) : undefined,
+          // An undo names its cards. Still matching on the list skips any that someone has moved on
+          // since, so undoing never drags a card out of a newer placement.
+          restorePositions ? inArray(cards.id, [...restorePositions.keys()]) : undefined,
         ))
         .orderBy(asc(cards.position));
       if (sourceCards.length === 0) return { moves: [] as ListCardMove[], automationEffects: [] as AutomationEffects[] };
@@ -226,12 +232,15 @@ export async function listRoutes(app: FastifyInstance) {
       await lockCardsForWrite(tx, sourceCards.map((card) => card.id));
       await tx.select({ id: lists.id }).from(lists).where(eq(lists.id, body.targetListId)).for("update").limit(1);
 
-      const [firstInTarget] = await tx
+      const targetPositions = tx
         .select({ position: cards.position })
         .from(cards)
         .where(and(eq(cards.listId, body.targetListId), isNull(cards.archivedAt)))
-        .orderBy(asc(cards.position))
-        .limit(1);
+        .orderBy(asc(cards.position));
+      // An undo puts cards back in their old slots, around separators and other boards' cards. A card
+      // added to the emptied list meanwhile often holds the first slot, so step past taken positions.
+      const taken = restorePositions ? new Set((await targetPositions).map((row) => Number(row.position))) : null;
+      const [firstInTarget] = restorePositions ? [] : await targetPositions.limit(1);
 
       const moves: ListCardMove[] = [];
       let nextPos: string | null = firstInTarget?.position ?? null;
@@ -240,7 +249,14 @@ export async function listRoutes(app: FastifyInstance) {
       // of minting overlapping per-board positions. Every slot is above the current head
       // (no lower neighbour), so the gap is always a full step and never needs a rebalance.
       for (const card of [...sourceCards].reverse()) {
-        const { position } = between(null, nextPos);
+        let { position } = between(null, nextPos);
+        const restored = restorePositions?.get(card.id);
+        if (restored !== undefined && taken) {
+          let slot = Number(restored);
+          while (taken.has(slot)) slot = Number((slot + RESTORE_NUDGE).toFixed(10));
+          taken.add(slot);
+          position = slot.toFixed(10);
+        }
         // The time-in-progress clock is filled from the trigger's result when the row is written below.
         moves.push({ id: card.id, boardId: card.boardId, prevPosition: card.position, position, completedAt: card.completedAt, clock: null });
         nextPos = position;
@@ -292,7 +308,11 @@ export async function listRoutes(app: FastifyInstance) {
       }
       return { moves, automationEffects: collected };
     });
-    if (moves.length === 0) return { moved: 0 };
+    const response: MoveListCardsResponse = {
+      moved: moves.length,
+      ...(body.includeCards && { cards: moves.map((m) => ({ id: m.id, position: m.prevPosition })) }),
+    };
+    if (moves.length === 0) return response;
 
     await recordActivity(db, {
       boardId: body.boardId ?? null,
@@ -329,7 +349,7 @@ export async function listRoutes(app: FastifyInstance) {
     for (const effects of automationEffects) await emitAutomationEffects(effects);
     // Related cards show these cards' list in their Dependencies section.
     await emitRelationNeighboursChanged(moves.map((m) => m.id));
-    return { moved: moves.length };
+    return response;
   });
 
   app.patch("/lists/:id/cards/archive", async (req) => {
