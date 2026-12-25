@@ -25,6 +25,10 @@ export type SegmentedOption<T extends string = string> = {
    */
   shortLabel?: string;
   disabled?: boolean;
+  /** Colours the icon by what is behind this segment: "busy" also turns it while something is under way. */
+  iconTone?: "busy" | "warning" | "danger";
+  /** Read out after the name, for what an icon beside a visible label says only by sight. */
+  description?: string;
 };
 
 /**
@@ -68,13 +72,14 @@ export type SegmentedOption<T extends string = string> = {
           [disabled]="!!option.disabled"
           [attr.aria-pressed]="option.id === value()"
           [attr.aria-label]="showLabels() ? null : option.label"
+          [attr.aria-description]="option.description"
           [kTooltip]="option.tooltip ?? option.label"
           [kTooltipDisabled]="showLabels()"
           [kTooltipTruncationTarget]="autoLabels() ? '.sg-auto-label' : null"
           (click)="valueChange.emit(option.id)"
         >
           @if (option.icon) {
-            <i class="ti ti-{{ option.icon }}" aria-hidden="true"></i>
+            <i class="ti ti-{{ option.icon }}" [attr.data-tone]="option.iconTone" aria-hidden="true"></i>
           }
           @if (showLabels()) {
             <span>{{ option.label }}</span>
@@ -148,6 +153,22 @@ export type SegmentedOption<T extends string = string> = {
       .sg-btn i {
         font-size: 15px;
         line-height: 1;
+      }
+
+      .sg-btn i[data-tone="warning"] { color: var(--warning); }
+      .sg-btn i[data-tone="danger"] { color: var(--danger); }
+
+      .sg-btn i[data-tone="busy"] {
+        color: var(--accent);
+        animation: sg-spin 1.1s linear infinite;
+      }
+
+      @keyframes sg-spin {
+        to { transform: rotate(360deg); }
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        .sg-btn i[data-tone="busy"] { animation: none; }
       }
 
       /* autoLabels: the label is always rendered but collapsed to zero width, so the host can measure

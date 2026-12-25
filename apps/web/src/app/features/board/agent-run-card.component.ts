@@ -1,22 +1,25 @@
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, output, signal, untracked } from "@angular/core";
 import { NgTemplateOutlet } from "@angular/common";
 import type { AgentRunUpdateRow, AgentRunUpdatesResponse } from "@kanera/shared/dto";
-import type { WireAgentRun, WireBoardMemberUser } from "@kanera/shared/events";
+import { SERVER_EVENTS, type WireAgentRun, type WireBoardMemberUser } from "@kanera/shared/events";
 import type { AgentRunStep } from "@kanera/shared/schema";
 import { ApiClient } from "../../core/api/api.client";
 import { icu } from "../../core/i18n/icu";
+import { registerSocketHandlers } from "../../core/realtime/socket-handlers";
 import { SocketService } from "../../core/realtime/socket.service";
 import { AgentIconPipe } from "../../shared/agent-icon.pipe";
 import { formatDateTime, formatRelativeTime, formatTime } from "../../shared/date-format";
 import { MinuteClockService } from "../../shared/minute-clock.service";
 import { TooltipDirective } from "../../shared/tooltip.directive";
 import { AgentRunTimelineComponent } from "./agent-run-timeline.component";
-import { blockedSinceMs, groupRunSteps, isLiveRun, mergeRunNotes, runDurationMs, runEndMs, stepDurationMs, type RunStepGroup } from "./agent-run-view";
+import { blockedSinceMs, groupRunSteps, isLiveRun, mergeRunNotes, runDurationMs, runEndMs, runNoteFromFeed, stepDurationMs, type RunStepGroup } from "./agent-run-view";
 import { agentRunStartedLabel, agentRunStatusIcon, agentRunStatusLabel, agentRunStepIcon, agentRunStepStatusLabel } from "./card-detail-text.util";
 import { DescriptionViewerComponent } from "./description-viewer.component";
 import { formatTrackedDuration } from "./time-in-progress.util";
 
 const LATEST_NOTES = 3;
+// In the compact card, counting the one in the tinted box.
+const COMPACT_NOTES = 2;
 const STEP_NOTES = 5;
 // Every note is a rendered markdown view, and a long run has hundreds, so the log opens in pages.
 const LOG_PAGE = 20;
@@ -37,8 +40,8 @@ interface StepView {
 }
 
 /**
- * One agent run in card activity: where it is now, its steps, and its log. The run row itself comes
- * from board state and stays live there; only the notes are loaded here, when the card is shown.
+ * One agent run: where it is now, its steps, and its log. The run row itself comes from board state
+ * and stays live there; the notes are loaded here when the card is shown, then kept live here too.
  */
 @Component({
   selector: "k-agent-run-card",
@@ -54,10 +57,10 @@ export class AgentRunCardComponent {
   private readonly now = inject(MinuteClockService).now;
 
   readonly run = input.required<WireAgentRun>();
-  /** Notes of this run already in the card feed. They keep the log live without a second request. */
-  readonly feedNotes = input<readonly AgentRunUpdateRow[]>([]);
   /** Drops the heading and frame, for a run opened under its own row in the list of earlier runs. */
   readonly nested = input(false);
+  /** Only the state, title and latest notes, for the card's Agent runs section. The rest is behind `viewMore`. */
+  readonly compact = input(false);
   readonly canReply = input(false);
   readonly hasOutcomeComment = input(false);
   readonly workspaceId = input<string | null>(null);
@@ -65,10 +68,13 @@ export class AgentRunCardComponent {
   /** Carries the agent's question, so the reply can quote it. */
   readonly reply = output<string>();
   readonly openOutcomeComment = output<void>();
+  readonly viewMore = output<void>();
 
   private readonly fetchedNotes = signal<readonly AgentRunUpdateRow[]>([]);
+  // Kept apart from the fetched ones, so a note that arrives during the request is not overwritten by it.
+  private readonly liveNotes = signal<readonly AgentRunUpdateRow[]>([]);
   readonly notesFailed = signal(false);
-  readonly notes = computed(() => mergeRunNotes(this.fetchedNotes(), this.feedNotes()));
+  readonly notes = computed(() => mergeRunNotes(this.fetchedNotes(), this.liveNotes()));
   readonly logOpen = signal(false);
   readonly logLimit = signal(LOG_PAGE);
   readonly timelineOpen = signal(false);
@@ -92,6 +98,14 @@ export class AgentRunCardComponent {
     if (run.now) return { kind: "now" as const, text: run.now };
     return run.summary ? { kind: "latest" as const, text: run.summary } : null;
   });
+  /** Notes without the newest one when the tinted box already shows it, so it is not repeated below. */
+  private readonly unboxedNotes = computed(() => {
+    const box = this.headline();
+    const notes = this.notes();
+    // The compact card shows a stalled run's last note as its summary.
+    if (this.compact() && !this.live() && notes[0]?.summary === this.run().summary) return notes.slice(1);
+    return box && box.kind !== "now" && notes[0]?.summary === box.text ? notes.slice(1) : notes;
+  });
   readonly checkedInText = computed(() => $localize`:When an AI agent last reported on its run, e.g. "Checked in 2m ago":Checked in ${formatRelativeTime(this.run().heartbeatAt, { now: new Date(this.now()) })}:time:`);
   readonly latestNoteTime = computed(() => formatRelativeTime(this.notes()[0]?.createdAt ?? this.run().heartbeatAt, { now: new Date(this.now()) }));
   readonly waitingText = computed(() => {
@@ -113,14 +127,12 @@ export class AgentRunCardComponent {
     const group = this.groups()[index];
     return group ? { number: index + 1, total: this.groups().length, title: group.step.title } : null;
   });
-  readonly showSteps = computed(() => this.groups().length > 0 && this.run().status !== "stalled");
+  readonly showSteps = computed(() => this.groups().length > 0 && this.run().status !== "stalled" && !this.compact());
   readonly steps = computed((): StepView[] => {
     const run = this.run();
     const endMs = runEndMs(run, this.now());
     const toggled = this.toggledSteps();
-    // The tinted box already shows the newest note, so it is not repeated right below.
-    const boxed = this.headline()?.kind === "now" ? null : this.headline()?.text;
-    const notes = this.notes().filter((note, index) => index > 0 || note.summary !== boxed);
+    const notes = this.unboxedNotes();
     return this.groups().map((group) => {
       const own = notes.filter((note) => note.stepId === group.step.id);
       const expandable = own.length > 0 || group.subagents.length > 0;
@@ -141,24 +153,30 @@ export class AgentRunCardComponent {
     });
   });
 
-  /** Notes shown under the box while a run without steps is going, so the card still reads as progress. */
+  /** Notes shown under the box: always in the compact card, else while a run without steps is going, so it still reads as progress. */
   readonly latestNotes = computed(() => {
+    if (this.compact()) return this.unboxedNotes().slice(0, COMPACT_NOTES - (this.notes().length - this.unboxedNotes().length));
     if (this.groups().length || !this.live()) return [];
-    const boxed = this.headline()?.kind === "now" ? null : this.headline()?.text;
-    return this.notes().filter((note, index) => index > 0 || note.summary !== boxed).slice(0, LATEST_NOTES);
+    return this.unboxedNotes().slice(0, LATEST_NOTES);
   });
-  readonly earlierNotes = computed(() => {
-    const boxed = this.headline() && this.headline()!.kind !== "now" && this.notes()[0]?.summary === this.headline()!.text ? 1 : 0;
-    return Math.max(0, this.notes().length - boxed - this.latestNotes().length);
-  });
+  readonly earlierNotes = computed(() => this.unboxedNotes().length - this.latestNotes().length);
   readonly log = computed(() => this.notes().slice(0, this.logLimit()));
   readonly logRemaining = computed(() => Math.max(0, this.notes().length - this.logLimit()));
   // Live runs switch between steps and log as tabs; once a run has ended the steps are the record
   // and the log is a detail opened below them.
-  readonly showTabs = computed(() => this.run().status === "running" && this.groups().length > 0 && this.notes().length > 0);
+  readonly showTabs = computed(() => !this.compact() && this.run().status === "running" && this.groups().length > 0 && this.notes().length > 0);
   readonly showTimeline = computed(() => this.run().steps.some((step) => step.attempts.length > 0));
 
   constructor() {
+    effect((onCleanup) => {
+      const runId = this.runId();
+      onCleanup(registerSocketHandlers(this.sockets.connect(), {
+        [SERVER_EVENTS.CARD_FEED_ITEM_CREATED]: ({ item }) => {
+          const note = runNoteFromFeed(item, runId);
+          if (note) this.liveNotes.update((notes) => [...notes, note]);
+        },
+      }));
+    });
     effect((onCleanup) => {
       const runId = this.runId();
       // Reload on reconnect: notes sent while offline are only in the feed if they fit its first page.

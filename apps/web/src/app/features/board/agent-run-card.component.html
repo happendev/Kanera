@@ -108,7 +108,7 @@
   @if (latestNotes().length && !logOpen()) {
   <ng-container [ngTemplateOutlet]="noteList" [ngTemplateOutletContext]="{ $implicit: latestNotes() }" />
   }
-  @if (!groups().length && live() && earlierNotes() && !logOpen()) {
+  @if (!compact() && !groups().length && live() && earlierNotes() && !logOpen()) {
   <button type="button" class="run-more" (click)="logOpen.set(true)"><i aria-hidden="true" class="ti ti-chevron-down"></i>{{ earlierText(earlierNotes()) }}</button>
   }
 
@@ -116,6 +116,11 @@
   <button type="button" class="run-reply" (click)="reply.emit(run().summary ?? '')"><i aria-hidden="true" class="ti ti-arrow-back-up"></i>&ngsp;<ng-container i18n="Button: answer an AI agent's question with a comment">Reply</ng-container></button>
   }
 
+  @if (compact()) {
+  <footer class="run-foot">
+    <button type="button" class="run-action" (click)="viewMore.emit()"><i aria-hidden="true" class="ti ti-arrow-right"></i><ng-container i18n="Button on an AI agent run: open the Agents tab, which shows the whole run">View more</ng-container></button>
+  </footer>
+  } @else {
   @let logToggle = !showTabs() && (groups().length > 0 || !live()) && notes().length > 0;
   @if (hasOutcomeComment() || logToggle || showTimeline() || (nested() && run().externalUrl)) {
   <footer class="run-foot">
@@ -134,6 +139,8 @@
   </footer>
   }
 
+  }
+
   @if (logOpen() && notes().length) {
   <div class="run-log">
     <ng-container [ngTemplateOutlet]="noteList" [ngTemplateOutletContext]="{ $implicit: log() }" />
@@ -142,7 +149,7 @@
     }
   </div>
   }
-  @if (notesFailed()) {
+  @if (notesFailed() && !compact()) {
   <p class="run-message"><ng-container i18n>Couldn't load all updates.</ng-container>&ngsp;<button type="button" class="run-retry" (click)="retryNotes()" i18n="Button: load an AI agent run's notes again">Retry</button></p>
   }
 </article>
