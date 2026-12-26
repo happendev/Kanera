@@ -30,7 +30,7 @@
     <div class="actions">
       <button class="btn-primary" [disabled]="busy()" (click)="accept()">
         @if (busy()) {
-        <i aria-hidden="true" class="ti ti-loader-2 spin"></i> <ng-container i18n="Button state">Accepting…</ng-container>
+        <i aria-hidden="true" class="ti ti-loader-2"></i> <ng-container i18n="Button state">Accepting…</ng-container>
         } @else {
         <i aria-hidden="true" class="ti ti-check"></i> <ng-container i18n="Button">Accept invitation</ng-container>
         }
@@ -55,7 +55,7 @@
     }
     @case ("accepted") {
     <div class="loading">
-      <i aria-hidden="true" class="ti ti-loader-2 spin"></i>
+      <i aria-hidden="true" class="ti ti-loader-2"></i>
       <span i18n>Opening board…</span>
     </div>
     }

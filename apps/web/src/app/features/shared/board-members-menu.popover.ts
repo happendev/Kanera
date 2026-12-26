@@ -200,7 +200,7 @@ function matchesQuery(query: string, row: { displayName: string; email?: string 
         </div>
       }
       @if (error()) { <p class="bmp-error" role="alert"><i aria-hidden="true" class="ti ti-alert-circle"></i><span>{{ error() }}</span></p> }
-      @if (loading() && renderedMembers().length === 0) { <p class="bmp-empty"><i aria-hidden="true" class="ti ti-loader-2 spin"></i> <ng-container i18n>Loading members…</ng-container></p> }
+      @if (loading() && renderedMembers().length === 0) { <p class="bmp-empty"><i aria-hidden="true" class="ti ti-loader-2"></i> <ng-container i18n>Loading members…</ng-container></p> }
       @else {
         <!-- The roster is the part that scrolls: the search above and the footer below stay in view. -->
         <div class="bmp-list k-scroll-fade">
@@ -283,7 +283,7 @@ function matchesQuery(query: string, row: { displayName: string; email?: string 
                   <i aria-hidden="true" class="ti ti-chevron-down"></i>
                 </span>
                 <button class="bmp-invite-create" type="button" (click)="createInvite()" [disabled]="busy()">
-                  <i aria-hidden="true" [class]="inviting() ? 'ti ti-loader-2 kanera-spin' : 'ti ti-link'"></i>
+                  <i aria-hidden="true" [class]="inviting() ? 'ti ti-loader-2' : 'ti ti-link'"></i>
                   <span i18n="Button: create an invite link that grants this board">Invite by link</span>
                 </button>
               </div>

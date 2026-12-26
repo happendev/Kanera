@@ -4,7 +4,7 @@
     @let inviteState = state();
     @switch (inviteState) {
       @case ("loading") {
-        <div class="loading"><i aria-hidden="true" class="ti ti-loader-2 spin"></i><span i18n>Loading invitation…</span></div>
+        <div class="loading"><i aria-hidden="true" class="ti ti-loader-2"></i><span i18n>Loading invitation…</span></div>
       }
       @case ("invalid") {
         <div class="invalid">
@@ -24,7 +24,7 @@
           @if (isLoggedIn()) {
             <div class="actions">
               <button class="btn-primary" [disabled]="busy()" (click)="accept()">
-                @if (busy()) { <i aria-hidden="true" class="ti ti-loader-2 spin"></i> <ng-container i18n="Button state">Joining…</ng-container> }
+                @if (busy()) { <i aria-hidden="true" class="ti ti-loader-2"></i> <ng-container i18n="Button state">Joining…</ng-container> }
                 @else { <i aria-hidden="true" class="ti ti-building-plus"></i> <ng-container i18n="Button: join an organisation">Join {{ inv.orgName // i18n(ph="organisation") }}</ng-container> }
               </button>
             </div>

@@ -61,9 +61,6 @@ import type { ToastVariant } from "./toast.service";
 
     .toast[data-variant="success"] > i { color: var(--success); }
     .toast[data-variant="error"] > i { color: var(--danger); }
-    .toast[data-variant="loading"] > i { animation: toast-spin 1s linear infinite; }
-
-    @keyframes toast-spin { to { transform: rotate(360deg); } }
 
     .message {
       overflow-wrap: anywhere;
@@ -85,7 +82,6 @@ import type { ToastVariant } from "./toast.service";
 
     @media (prefers-reduced-motion: reduce) {
       .toast, .toast.leaving { animation-duration: 1ms; }
-      .toast[data-variant="loading"] > i { animation: none; }
     }
   `,
 })

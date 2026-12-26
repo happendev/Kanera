@@ -88,7 +88,7 @@
 
       <button type="submit" [disabled]="busy()" class="submit-btn">
         @if (busy()) {
-        <i aria-hidden="true" class="ti ti-loader-2 kanera-spin"></i>
+        <i aria-hidden="true" class="ti ti-loader-2"></i>
         }
         <ng-container i18n="Button">Continue</ng-container>
       </button>
@@ -122,7 +122,7 @@
 
       <button type="submit" [disabled]="busy()" class="submit-btn">
         @if (busy()) {
-        <i aria-hidden="true" class="ti ti-loader-2 kanera-spin"></i>
+        <i aria-hidden="true" class="ti ti-loader-2"></i>
         }
         <ng-container i18n="Button: go to the next step">Next</ng-container> <i aria-hidden="true" class="ti ti-arrow-right"></i>
       </button>
@@ -131,7 +131,7 @@
         <button type="button" class="ghost" (click)="back()" [disabled]="busy()"><i aria-hidden="true" class="ti ti-arrow-left"></i> <ng-container i18n="Button: go to the previous step">Back</ng-container></button>
         <button type="button" class="secondary" (click)="resend()" [disabled]="resendBusy() || resendCooldown() > 0">
           @if (resendBusy()) {
-          <i aria-hidden="true" class="ti ti-loader-2 kanera-spin"></i>
+          <i aria-hidden="true" class="ti ti-loader-2"></i>
           } @else {
           <i aria-hidden="true" class="ti ti-mail-forward"></i>
           }

@@ -68,7 +68,7 @@
     }
     <div class="wizard-actions">
       <button type="button" class="sm" (click)="analyzeService()" [disabled]="busy() || serviceSelection().length === 0">
-        @if (busy()) { <i aria-hidden="true" class="ti ti-loader-2 spin"></i> } @else { <i aria-hidden="true" class="ti ti-scan"></i> }
+        @if (busy()) { <i aria-hidden="true" class="ti ti-loader-2"></i> } @else { <i aria-hidden="true" class="ti ti-scan"></i> }
         <ng-container i18n="Button: analyse the uploaded import file">Analyze</ng-container>
       </button>
     </div>
@@ -97,7 +97,7 @@
     </p>
     <div class="wizard-actions">
       <button type="submit" class="sm" [disabled]="busy()">
-        @if (busy()) { <i aria-hidden="true" class="ti ti-loader-2 spin"></i> } @else { <i aria-hidden="true" class="ti ti-plug-connected"></i> }
+        @if (busy()) { <i aria-hidden="true" class="ti ti-loader-2"></i> } @else { <i aria-hidden="true" class="ti ti-plug-connected"></i> }
         <ng-container i18n="Button: connect to the import source">Connect</ng-container>
       </button>
     </div>
@@ -120,7 +120,7 @@
       }
     </div>
     <button type="submit" class="sm" [disabled]="busy()">
-      @if (busy()) { <i aria-hidden="true" class="ti ti-loader-2 spin"></i> } @else { <i aria-hidden="true" class="ti ti-scan"></i> }
+      @if (busy()) { <i aria-hidden="true" class="ti ti-loader-2"></i> } @else { <i aria-hidden="true" class="ti ti-scan"></i> }
       <ng-container i18n="Button: analyse the uploaded import file">Analyze</ng-container>
     </button>
     <div class="attach-drop-hint" aria-hidden="true">
@@ -421,7 +421,7 @@
     @if (step() === 'options') {
     <div class="import-action">
       <button type="button" class="sm" (click)="commit()" [disabled]="busy()">
-        @if (busy()) { <i aria-hidden="true" class="ti ti-loader-2 spin"></i> } @else { <i aria-hidden="true" class="ti ti-package-import"></i> }
+        @if (busy()) { <i aria-hidden="true" class="ti ti-loader-2"></i> } @else { <i aria-hidden="true" class="ti ti-package-import"></i> }
         <ng-container i18n="Button: start the import">Import</ng-container>
       </button>
     </div>

@@ -75,12 +75,12 @@ function formatFieldNumber(value: number | string): string {
 
         @if (saving()) {
           <div class="saving-state" role="status">
-            <i aria-hidden="true" class="ti ti-loader-2 kanera-spin"></i>
+            <i aria-hidden="true" class="ti ti-loader-2"></i>
             <strong i18n>Saving changes…</strong>
             <span i18n>{ cardIds().length, plural, one {Updating {{ cardIds().length }} card. This may take a moment.} other {Updating {{ cardIds().length }} cards. This may take a moment.} }</span>
           </div>
         } @else if (loading()) {
-          <p class="notice"><i aria-hidden="true" class="ti ti-loader-2 kanera-spin"></i><span i18n>Loading current values…</span></p>
+          <p class="notice"><i aria-hidden="true" class="ti ti-loader-2"></i><span i18n>Loading current values…</span></p>
         } @else {
           <div class="fields">
             @for (field of fields(); track field.id) {
@@ -174,7 +174,7 @@ function formatFieldNumber(value: number | string): string {
               @if (applyNotice()) { <ng-container i18n="Button: close the dialog">Close</ng-container> } @else { <ng-container i18n>Cancel</ng-container> }
             </button>
             <button type="button" class="sm" (click)="apply()" [disabled]="saving() || stagedCount() === 0">
-              @if (saving()) { <i aria-hidden="true" class="ti ti-loader-2 kanera-spin"></i> }
+              @if (saving()) { <i aria-hidden="true" class="ti ti-loader-2"></i> }
               @if (stagedCount() > 0) {
                 <ng-container i18n="Button: apply the staged custom field changes; the number of changed fields follows">Apply ({{ stagedCount() // i18n(ph="count") }})</ng-container>
               } @else {

@@ -686,14 +686,6 @@ input[type="text"],
   .service-container { min-height: 44px; }
 }
 
-.spin {
-  animation: spin 0.8s linear infinite;
-}
-
-@keyframes spin {
-  to { transform: rotate(360deg); }
-}
-
 @media (max-width: 700px) {
   .mapping-row,
   .member-row {

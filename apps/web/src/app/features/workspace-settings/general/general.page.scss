@@ -226,14 +226,6 @@
   font-size: var(--text-md);
 }
 
-.standalone-group-spinner {
-  animation: standalone-group-spin .8s linear infinite;
-}
-
-@keyframes standalone-group-spin {
-  to { transform: rotate(360deg); }
-}
-
 // Zone labels are wide ("(UTC-03:00) America/Argentina/Buenos Aires").
 .time-zone-picker {
   width: 320px;

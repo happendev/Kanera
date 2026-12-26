@@ -31,7 +31,7 @@
           }
           <button type="button" class="standalone-group-trigger" aria-label="Show board groups" i18n-aria-label tabindex="-1" (mousedown)="$event.preventDefault()"
             (click)="standaloneGroupMenuOpen() ? standaloneGroupMenuOpen.set(false) : openStandaloneGroupMenu()" [disabled]="standaloneGroupSaving()">
-            <i aria-hidden="true" [class]="standaloneGroupSaving() ? 'ti ti-loader-2 standalone-group-spinner' : 'ti ti-chevron-down'"></i>
+            <i aria-hidden="true" [class]="standaloneGroupSaving() ? 'ti ti-loader-2' : 'ti ti-chevron-down'"></i>
           </button>
         </div>
         @if (standaloneGroupMenuOpen()) {

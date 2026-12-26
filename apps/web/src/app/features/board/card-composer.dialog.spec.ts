@@ -144,7 +144,7 @@ describe("CardComposerDialogComponent", () => {
       const submitButton = element.querySelector<HTMLButtonElement>(".cmp-submit")!;
       expect(submitButton.disabled).toBe(true);
       expect(submitButton.textContent).toContain("Uploading 1 of 1…");
-      expect(submitButton.querySelector(".kanera-spin")).not.toBeNull();
+      expect(submitButton.querySelector(".ti-loader-2")).not.toBeNull();
       expect(element.querySelector(".cmp-dialog")?.getAttribute("aria-busy")).toBe("true");
 
       element.querySelector<HTMLElement>(".cmp-backdrop")!.click();

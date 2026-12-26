@@ -13,7 +13,7 @@ import type { AutosaveState } from "./autosave-tracker";
   template: `
     <span class="chip" [attr.data-state]="state()" role="status" aria-live="polite">
       @switch (state()) {
-        @case ('saving') { <i class="ti ti-loader-2 spin" aria-hidden="true"></i><span i18n="Autosave status">Saving…</span> }
+        @case ('saving') { <i class="ti ti-loader-2" aria-hidden="true"></i><span i18n="Autosave status">Saving…</span> }
         @case ('saved') { <i class="ti ti-check" aria-hidden="true"></i><span i18n="Autosave status">Saved</span> }
         @case ('error') { <i class="ti ti-alert-circle" aria-hidden="true"></i><span i18n="Autosave status after a failed save">Not saved</span> }
       }
@@ -31,7 +31,6 @@ import type { AutosaveState } from "./autosave-tracker";
     .chip[data-state="saved"] { color: var(--success); background: var(--success-soft); }
     .chip[data-state="error"] { color: var(--danger); background: var(--danger-bg); }
     .chip[data-state="saving"] { background: var(--surface-2); }
-    .spin { animation: kanera-spinner 0.8s linear infinite; }
   `,
 })
 export class AutosaveStatusComponent {

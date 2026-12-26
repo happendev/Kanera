@@ -150,7 +150,7 @@ function errorMessage(err: unknown): string {
                     <span class="sso-domain-actions">
                       @if (!domain.verifiedAt) {
                         <button class="secondary sm" type="button" (click)="verify(domain.id)" [disabled]="domainBusy() !== null || !s.available">
-                          @if (domainBusy() === domain.id) { <i aria-hidden="true" class="ti ti-loader-2 kanera-spin"></i> }
+                          @if (domainBusy() === domain.id) { <i aria-hidden="true" class="ti ti-loader-2"></i> }
                           <ng-container i18n="Button - check the domain's DNS record">Verify</ng-container>
                         </button>
                       }
@@ -187,7 +187,7 @@ function errorMessage(err: unknown): string {
           @if (domainError()) { <p class="form-error">{{ domainError() }}</p> }
         </div>
       } @else {
-        <p class="sso-hint"><i aria-hidden="true" class="ti ti-loader-2 kanera-spin"></i></p>
+        <p class="sso-hint"><i aria-hidden="true" class="ti ti-loader-2"></i></p>
       }
     </div>
   `,

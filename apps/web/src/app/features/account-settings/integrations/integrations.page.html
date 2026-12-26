@@ -13,7 +13,7 @@
   }
   @if (ctx.githubCompleting()) {
   <div class="github-app-row">
-    <i aria-hidden="true" class="ti ti-loader-2 board-icon kanera-spin"></i>
+    <i aria-hidden="true" class="ti ti-loader-2 board-icon"></i>
     <span class="github-app-name" i18n>Connecting GitHub...</span>
   </div>
   } @else if (!ctx.githubAppConfig()?.configured) {
@@ -174,7 +174,7 @@
         }
         <button class="sm smtp-send-button" type="button" (click)="testSmtp()" [disabled]="smtpTesting() || !smtpTestTo().trim()">
           @if (smtpTesting()) {
-          <i aria-hidden="true" class="ti ti-loader-2 kanera-spin"></i>
+          <i aria-hidden="true" class="ti ti-loader-2"></i>
           <ng-container i18n="Button state">Sending...</ng-container>
           } @else {
           <i aria-hidden="true" class="ti ti-send"></i>
