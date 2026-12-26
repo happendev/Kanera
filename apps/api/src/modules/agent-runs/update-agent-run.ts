@@ -18,11 +18,13 @@ export async function updateAgentRun({ runId, body }: { runId: string; body: dto
     const [existing] = await tx.select().from(agentRuns).where(eq(agentRuns.id, runId)).for("update");
     if (!existing) throw notFound("agent run not found");
     // Ended runs are immutable history. Stalled runs are not ended: the agent may come back and
-    // close them properly (or resume by setting status back to running).
+    // close them properly or carry on.
     if (dto.isTerminalAgentRunStatus(existing.status)) throw conflict("agent run has already ended");
 
     const now = new Date();
-    const status = body.status ?? existing.status;
+    // Hearing from a stalled run at all means its agent is working again. Agents check in without a
+    // status, so waiting for an explicit "running" left them "Stalled" beside a fresh check-in time.
+    const status = body.status ?? (existing.status === "stalled" ? "running" : existing.status);
     const ends = status === "succeeded" || status === "failed" || status === "cancelled";
     const merged = body.steps ? mergeRunSteps(existing.steps, body.steps, now) : existing.steps;
     const newNote = Boolean(body.summary) && body.summary !== existing.summary;
@@ -30,7 +32,8 @@ export async function updateAgentRun({ runId, body }: { runId: string; body: dto
     // retires it unless the same update also sends a fresh one.
     const retiresNow = ends || newNote || status !== existing.status;
     const [run] = await tx.update(agentRuns).set({
-      ...(body.status !== undefined ? { status, endedAt: ends ? now : null } : {}),
+      status,
+      endedAt: ends ? now : null,
       boardId: sql`(select ${cards.boardId} from ${cards} where ${cards.id} = ${agentRuns.cardId})`,
       workspaceId: sql`(select ${cards.workspaceId} from ${cards} where ${cards.id} = ${agentRuns.cardId})`,
       ...(body.title !== undefined ? { title: body.title } : {}),

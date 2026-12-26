@@ -30,7 +30,7 @@ export const startAgentRunBody = z.object({
 export type StartAgentRunBody = z.infer<typeof startAgentRunBody>;
 
 // Any update counts as a heartbeat, so a bare `{}` body is a legitimate "still alive" ping. A
-// terminal status ends the run; stalled runs may still be closed, but ended runs are immutable.
+// terminal status ends the run; any update to a stalled run resumes it, but ended runs are immutable.
 export const updateAgentRunBody = z.object({
   status: z.enum(AGENT_RUN_STATUSES).optional(),
   title: runTitle.optional(),
