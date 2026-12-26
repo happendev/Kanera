@@ -36,7 +36,7 @@ const STANDALONE_BOARDS = $localize`:Group label in a board picker:Standalone bo
           <div><strong i18n>One-way board mirror</strong><span>{{ directionCopy() }}</span></div>
         </div>
         @if (loading()) {
-          <p class="state"><i aria-hidden="true" class="ti ti-loader-2 kanera-spin"></i> @if (inboundMode()) { <ng-container i18n>Loading source boards…</ng-container> } @else { <ng-container i18n>Loading target boards…</ng-container> }</p>
+          <p class="state"><i aria-hidden="true" class="ti ti-loader-2"></i> @if (inboundMode()) { <ng-container i18n>Loading source boards…</ng-container> } @else { <ng-container i18n>Loading target boards…</ng-container> }</p>
         } @else if (step() === 1) {
           @if (sourceBlockedByIncomingMirror()) {
             <div class="topology-error" role="alert">
@@ -91,7 +91,7 @@ const STANDALONE_BOARDS = $localize`:Group label in a board picker:Standalone bo
             }
           </div>
           @if (error(); as message) { <p class="error" role="alert"><i aria-hidden="true" class="ti ti-alert-circle"></i>{{ message }}</p> }
-          <footer><button type="button" class="ghost" (click)="step.set(1)"><i aria-hidden="true" class="ti ti-arrow-left"></i> <ng-container i18n="Button: go to the previous step">Back</ng-container></button><button type="button" (click)="create()" [disabled]="saving()">@if (saving()) { <i aria-hidden="true" class="ti ti-loader-2 kanera-spin"></i> } <ng-container i18n="Button: create the board mirror">Create mirror</ng-container></button></footer>
+          <footer><button type="button" class="ghost" (click)="step.set(1)"><i aria-hidden="true" class="ti ti-arrow-left"></i> <ng-container i18n="Button: go to the previous step">Back</ng-container></button><button type="button" (click)="create()" [disabled]="saving()">@if (saving()) { <i aria-hidden="true" class="ti ti-loader-2"></i> } <ng-container i18n="Button: create the board mirror">Create mirror</ng-container></button></footer>
         }
       </section>
     </div>

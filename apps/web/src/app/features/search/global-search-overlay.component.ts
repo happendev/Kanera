@@ -58,7 +58,7 @@ type FlatResult =
               (keydown)="onKeydown($event)"
             />
             @if (search.loading()) {
-              <i aria-hidden="true" class="ti ti-loader-2 spin"></i>
+              <i aria-hidden="true" class="ti ti-loader-2"></i>
             }
             <kbd class="esc">Esc</kbd>
           </div>
@@ -299,7 +299,7 @@ type FlatResult =
       padding: 1px 6px;
     }
 
-    .spin { animation: kanera-spinner 0.8s linear infinite; color: var(--text-muted); }
+    .ti-loader-2 { color: var(--text-muted); }
 
     .results {
       overflow-y: auto;

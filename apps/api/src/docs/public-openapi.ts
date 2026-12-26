@@ -571,7 +571,7 @@ export const publicOpenApiDocument: Record<string, unknown> = {
           userId: { ...uuid, description: "The person the agent acts for." },
           agentGrantId: nullable({ ...uuid, description: "OAuth grant of the connected agent; null for API-key callers." }),
           agentName: { type: "string" },
-          status: { type: "string", enum: ["running", "blocked", "succeeded", "failed", "cancelled", "stalled"], description: "running/blocked are live; succeeded/failed/cancelled are terminal and immutable; stalled is set by Kanera when a live run stops heartbeating and may still be finished." },
+          status: { type: "string", enum: ["running", "blocked", "succeeded", "failed", "cancelled", "stalled"], description: "running/blocked are live; succeeded/failed/cancelled are terminal and immutable; stalled is set by Kanera when a live run stops heartbeating, and any later update sets it back to running unless it sends another status." },
           title: { type: "string" },
           summary: nullable({ type: "string", description: "Latest milestone note, or the outcome once the run has ended." }),
           now: nullable({ type: "string", description: "What the agent is doing right now. Overwritten in place, never kept as history, and cleared by a newer summary, a status change or the end of the run." }),

@@ -174,6 +174,21 @@ void test("agent runs through the public API are labelled by the credential and 
     assert.equal(ended[0]!.actorKind, "system");
     assert.equal((ended[0]!.payload as { status: string; agentName: string }).agentName, "Deploy bot");
 
+    const patchRun = (payload: Record<string, unknown>) => publicApi.inject({
+      method: "PATCH", url: `/api/v1/agent-runs/${run.id}`, headers: { authorization: `Bearer ${secret}` }, payload,
+    });
+    // A bare check-in proves the agent is back, so the run is running again and no longer due a stall.
+    const resumed = await patchRun({});
+    assert.equal(resumed.statusCode, 200, resumed.body);
+    assert.equal(resumed.json<RunRow>().status, "running");
+    assert.equal(resumed.json<RunRow>().endedAt, null);
+    assert.equal(await sweepStalledAgentRuns(), 0);
+    // An update that says otherwise wins, and a check-in leaves a run that never stalled as it was.
+    await db.update(agentRuns).set({ status: "stalled" }).where(eq(agentRuns.id, run.id));
+    assert.equal((await patchRun({ status: "blocked" })).json<RunRow>().status, "blocked");
+    assert.equal((await patchRun({})).json<RunRow>().status, "blocked");
+    await db.update(agentRuns).set({ status: "stalled" }).where(eq(agentRuns.id, run.id));
+
     const closed = await publicApi.inject({
       method: "PATCH",
       url: `/api/v1/agent-runs/${run.id}`,

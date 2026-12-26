@@ -192,24 +192,31 @@ k-list.is-drop-target {
   outline-offset: -2px;
 }
 
-.ti-loader,
-.ti-loader-2,
-.ti-loader-3,
-.ti-loader-4,
-.ti-loader-quarter,
-.kanera-spin {
-  // Tabler glyphs are drawn on a 1em square; rotating anything but that exact square (an inline box
-  // sized by line-height, or one stretched by a flex parent) puts the pivot off the glyph's centre
-  // and the icon wobbles. Pin the box to 1em x 1em and pivot on its centre.
+// The app's icon spinner: any `ti-loader-2` turns by itself, so pages need no spin rule of their own.
+// Browsers snap font glyphs to whole pixels, so a turning glyph drifts about a pixel off centre and
+// visibly wobbles however square its box is. The glyph therefore only holds the icon's place in the
+// line, and the same arc is painted over it as a mask, which does not snap. The pseudo-element turns
+// rather than the icon, so the pivot stays centred whatever size a component gives the icon itself.
+.ti-loader-2 {
   display: inline-block;
   flex: 0 0 auto;
   width: 1em;
   height: 1em;
   line-height: 1;
-  text-align: center;
   vertical-align: -0.125em;
-  transform-origin: 50% 50%;
-  animation: kanera-spinner 0.8s linear infinite;
+
+  &::before {
+    display: block;
+    width: 1em;
+    height: 1em;
+    margin-inline: auto;
+    background: currentColor;
+    -webkit-text-fill-color: transparent;
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M12 3a9 9 0 1 0 9 9'/%3E%3C/svg%3E") center / 100% 100% no-repeat;
+    // Forced colours would repaint the background in the page colour and hide the spinner.
+    forced-color-adjust: none;
+    animation: kanera-spinner 0.8s linear infinite;
+  }
 }
 
 // Ring spinner for loading states without an icon. Global so every component can use it.
@@ -227,12 +234,7 @@ k-list.is-drop-target {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .ti-loader,
-  .ti-loader-2,
-  .ti-loader-3,
-  .ti-loader-4,
-  .ti-loader-quarter,
-  .kanera-spin,
+  .ti-loader-2::before,
   .spinner {
     animation: none;
   }

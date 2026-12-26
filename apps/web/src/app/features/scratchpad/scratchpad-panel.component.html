@@ -275,7 +275,7 @@
     <!-- A failed background read must not unmount a warm editor or discard its live document. -->
     @if (showInitialLoading()) {
     <div class="panel-state k-loading">
-      <i class="ti ti-loader-2 kanera-spin" aria-label="Loading scratchpad" i18n-aria-label="Loading indicator label"></i>
+      <i class="ti ti-loader-2" aria-label="Loading scratchpad" i18n-aria-label="Loading indicator label"></i>
     </div>
     } @else if (loadError() && !activeNote()) {
     <div class="panel-state">

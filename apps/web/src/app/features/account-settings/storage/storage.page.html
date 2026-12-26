@@ -55,7 +55,7 @@
     Personal notes and scratchpads count toward the total, but only their owners can see or remove those files.
   </p>
   } @else {
-  <p class="settings-section-help"><i aria-hidden="true" class="ti ti-loader-2 kanera-spin"></i> <ng-container i18n>Loading storage usage…</ng-container></p>
+  <p class="settings-section-help"><i aria-hidden="true" class="ti ti-loader-2"></i> <ng-container i18n>Loading storage usage…</ng-container></p>
   }
 </div>
 
@@ -125,7 +125,7 @@
     }
     <button type="button" class="sm destructive storage-delete-button" (click)="deleteSelected()" [disabled]="selectedCount() === 0 || deleting()">
       @if (deleting()) {
-      <i aria-hidden="true" class="ti ti-loader-2 kanera-spin"></i> <ng-container i18n="Button state">Deleting…</ng-container>
+      <i aria-hidden="true" class="ti ti-loader-2"></i> <ng-container i18n="Button state">Deleting…</ng-container>
       } @else {
       <i aria-hidden="true" class="ti ti-trash"></i>
       @if (selectedCount() > 0) { <ng-container i18n="Button: delete the selected files, with count and total size">Delete {{ selectedCount() // i18n(ph="count") }} · {{ formatBytes(selectedBytes()) // i18n(ph="size") }}</ng-container> } @else { <ng-container i18n="Button: delete the selected files">Delete</ng-container> }
@@ -242,7 +242,7 @@
     @if (storageKind() === 's3') {
     <button class="ghost sm" type="button" (click)="testStorage()" [disabled]="!settings.isClientAdmin() || storageBusy()">
       @if (storageTesting()) {
-      <i aria-hidden="true" class="ti ti-loader-2 kanera-spin"></i>
+      <i aria-hidden="true" class="ti ti-loader-2"></i>
       <ng-container i18n="Button state">Testing storage...</ng-container>
       } @else {
       <i aria-hidden="true" class="ti ti-cloud-check"></i>

@@ -144,7 +144,7 @@
       }
       <button [disabled]="busy() || !canCreateStandaloneBoard()" (click)="finishStandaloneBoard()">
         @if (busy()) {
-        <i aria-hidden="true" class="ti ti-loader-2 kanera-spin"></i> <ng-container i18n="Button label while the board is being created">Creating…</ng-container>
+        <i aria-hidden="true" class="ti ti-loader-2"></i> <ng-container i18n="Button label while the board is being created">Creating…</ng-container>
         } @else {
         <ng-container i18n="Button">Create board</ng-container>
         }
@@ -188,7 +188,7 @@
         } @else {
         <button type="button" class="ghost ob-invite-create" [disabled]="inviteBusy()" (click)="createInviteLink()">
           @if (inviteBusy()) {
-          <i aria-hidden="true" class="ti ti-loader-2 kanera-spin"></i> <ng-container i18n="Button label while an invite link is being created">Creating…</ng-container>
+          <i aria-hidden="true" class="ti ti-loader-2"></i> <ng-container i18n="Button label while an invite link is being created">Creating…</ng-container>
           } @else {
           <i aria-hidden="true" class="ti ti-link"></i> <ng-container i18n="Button">Create invite link</ng-container>
           }
@@ -207,7 +207,7 @@
       <button class="ghost" [disabled]="leavingInvite()" (click)="skipInvite()" i18n="Button: leave the invite step without inviting anyone">Skip for now</button>
       <button [disabled]="leavingInvite() || inviteBusy()" (click)="continueFromInvite()">
         @if (leavingInvite()) {
-        <i aria-hidden="true" class="ti ti-loader-2 kanera-spin"></i> <ng-container i18n="Button label while the organisation name is saved">Saving…</ng-container>
+        <i aria-hidden="true" class="ti ti-loader-2"></i> <ng-container i18n="Button label while the organisation name is saved">Saving…</ng-container>
         } @else if (created()?.boardId) {
         <ng-container i18n="Button: open the board setup just created">Go to board</ng-container> <i aria-hidden="true" class="ti ti-arrow-right"></i>
         } @else {
@@ -508,7 +508,7 @@
       <button class="ghost" (click)="step.set(5)"><i aria-hidden="true" class="ti ti-arrow-left"></i> <ng-container i18n="Button: previous onboarding step">Back</ng-container></button>
       <button [disabled]="busy() || !canUseOnboarding()" (click)="finish()">
         @if (busy()) {
-        <i aria-hidden="true" class="ti ti-loader-2 kanera-spin"></i> <ng-container i18n="Button label while the workspace is being created">Setting up…</ng-container>
+        <i aria-hidden="true" class="ti ti-loader-2"></i> <ng-container i18n="Button label while the workspace is being created">Setting up…</ng-container>
         } @else {
         <ng-container i18n="Button">Finish setup</ng-container>
         }

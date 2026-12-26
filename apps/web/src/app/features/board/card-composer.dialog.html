@@ -307,7 +307,7 @@
       <span class="cmp-actions-spacer"></span>
       <button type="button" class="cmp-cancel" (click)="cancel()" [disabled]="busy()" i18n>Cancel</button>
       <button type="submit" class="cmp-submit" [disabled]="!canSubmit()">
-        @if (busy()) { <i class="ti ti-loader-2 kanera-spin" aria-hidden="true"></i> }
+        @if (busy()) { <i class="ti ti-loader-2" aria-hidden="true"></i> }
         @if (uploadProgress(); as progress) {
         <ng-container i18n>Uploading {{ progress.current // i18n(ph="current") }} of {{ progress.total // i18n(ph="total") }}…</ng-container>
         } @else if (busy()) {

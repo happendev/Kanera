@@ -151,7 +151,7 @@ test("on a phone, View more opens the run in the Activity tab", async ({ page, s
   await expect(detail.locator("k-card-activity .run-card")).toContainText("Check on a phone");
 });
 
-test("a stalled run stays in sight on the open card until the card is completed", async ({ page, signIn, apiAs, testWorkspace, uniqueName }) => {
+test("a stalled run stays in sight on the open card until the card is completed or the agent checks in", async ({ page, signIn, apiAs, testWorkspace, uniqueName }) => {
   // The worker looks for silent runs once a minute.
   test.setTimeout(180_000);
   const api = await apiAs("amelia");
@@ -179,4 +179,9 @@ test("a stalled run stays in sight on the open card until the card is completed"
   await detail.getByRole("button", { name: /complete/i }).first().click();
   await expect(section).toHaveCount(0);
   await expect(agentsTab.locator("i")).toHaveCount(0);
+
+  // A bare check-in is enough to show the agent is back.
+  await json(await api.patch(`/api/agent-runs/${run.id}`, { data: {} }));
+  await expect(section.locator(".run-status")).toHaveText("Running");
+  await expect(agentsTab.locator('[data-tone="busy"]')).toBeVisible();
 });

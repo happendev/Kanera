@@ -114,7 +114,7 @@
 
   <div class="drawer-body" #drawerBody>
     @if (loading() && !hasAny() && !loadError()) {
-    <div class="k-loading drawer-empty"><i class="ti ti-loader-2 kanera-spin" aria-label="Loading notifications" i18n-aria-label="Loading indicator label"></i></div>
+    <div class="k-loading drawer-empty"><i class="ti ti-loader-2" aria-label="Loading notifications" i18n-aria-label="Loading indicator label"></i></div>
     } @else if (loadError() && !hasAny()) {
     <k-empty-state class="drawer-empty" plain icon="wifi-off" title="Notifications unavailable" i18n-title="Error state title" [text]="loadError()" />
     } @else if (!hasAny()) {
@@ -449,7 +449,7 @@
     }
     <div class="drawer-scroll-sentinel" #loadMoreSentinel aria-hidden="true">
       @if (loading() && hasMore()) {
-      <i aria-hidden="true" class="ti ti-loader-2 kanera-spin"></i>
+      <i aria-hidden="true" class="ti ti-loader-2"></i>
       }
     </div>
     }

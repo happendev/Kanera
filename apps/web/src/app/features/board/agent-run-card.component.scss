@@ -38,8 +38,6 @@
 
 .run-status {
   @include agent.run-status-chip;
-
-  &[data-status="running"] i { animation: run-spin 1.1s linear infinite; }
 }
 
 .run-agent {
@@ -211,7 +209,6 @@
 }
 
 .run-step-icon {
-  // A square box, so the spinner turns about its own centre.
   display: grid;
   place-items: center;
   width: 18px;
@@ -225,7 +222,6 @@
 .run-card[data-status="running"] [data-status="running"] > .run-step-icon,
 .run-card[data-status="running"] [data-status="running"] > .run-step-row > .run-step-icon {
   color: var(--accent);
-  animation: run-spin 1.1s linear infinite;
 }
 .run-card[data-status="blocked"] [data-status="running"] > .run-step-row > .run-step-icon { color: var(--warning); }
 
@@ -380,12 +376,4 @@
   .run-tab, .run-more, .run-action, .run-retry, .run-reply, button.run-step-row { min-height: 44px; }
   // The taller tap targets already hold the space around these buttons.
   .run-foot { margin-bottom: -10px; padding-top: 0; }
-}
-
-@keyframes run-spin {
-  to { transform: rotate(360deg); }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .run-status i, .run-step-icon { animation: none !important; }
 }

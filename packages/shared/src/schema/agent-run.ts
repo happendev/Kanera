@@ -12,7 +12,7 @@ import { workspaces } from "./workspace.js";
  * with a live run shows an "agent working" chip. `blocked` means the agent is waiting on a person
  * (a question, an approval). Terminal states never revert. `stalled` is set by the worker when a
  * live run stops sending heartbeats, so an agent that crashed cannot leave a card "working"
- * forever; the agent may still finish a stalled run with a terminal status.
+ * forever; any later update from the agent sets it running again, or ends it.
  */
 export const AGENT_RUN_STATUSES = ["running", "blocked", "succeeded", "failed", "cancelled", "stalled"] as const;
 export type AgentRunStatus = (typeof AGENT_RUN_STATUSES)[number];
