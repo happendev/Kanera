@@ -23,7 +23,7 @@ concurrent request bursts do not replace deterministic database race tests.
 | [billing-realtime](billing-realtime.spec.ts) | Committed plan conversions updating live navigation through separate processes; rolled-back conversions emitting nothing. |
 | [board](board.spec.ts) | Board and list changes, live sidebar updates, starred boards and workspace board order. |
 | [board-invites](board-invites.spec.ts) | A board-only owner creating an invite link from the board members menu (phone and desktop), the newcomer signing up onto the board, and the open roster updating live. A standalone-board owner with no workspace creating an invite that grants the board, the newcomer signing up onto it, and the owner's open roster updating live. |
-| [board-navigation](board-navigation.spec.ts) | Overview filters, keyboard shortcut help and phone notification access. |
+| [board-navigation](board-navigation.spec.ts) | Overview filters, keyboard shortcut help, phone notification access, and browser back closing the notifications and Up next drawers. |
 | [card-dependencies](card-dependencies.spec.ts) | Dependency editing, blocked completion, cross-board fanout, archive/restore, notifications, ready automations, and relationship search. |
 | [card-detail-performance](card-detail-performance.spec.ts) | Large-card request/cache budgets, checklist drag indices, collapse/expand state and responsiveness, 304 revisions, and first-open outbox reconciliation. |
 | [card-follow](card-follow.spec.ts) | Reminder creation, scheduling, firing, clearing, watching, filters, and live drawer, tile, Home, and inbox updates. |

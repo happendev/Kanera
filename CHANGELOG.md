@@ -16,6 +16,10 @@ All notable changes to Kanera are documented here.
 - **Quieter agent activity:** in card activity, a running agent is one row naming its task, with **View more** to open the whole run. The Kanera skill and MCP server now tell agents to post milestones only.
 - **Faster boards, Global Work, card details and MCP:** large boards, Global Work views, card details and MCP documentation lookups respond noticeably faster, and initial page bundles are smaller across Home, boards and Global Work.
 
+### Fixed
+
+- **Back closes the open drawer:** on phones, swiping back with notifications or Up next open now closes the drawer instead of leaving the page behind it.
+
 ## [1.13.0] - 2026-12-22
 
 CLI 3.0.0, MCP 5.0.0 and SDK 1.13.0 ship with this release.

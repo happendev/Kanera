@@ -23,3 +23,7 @@ Choose **Timeline** on any run to see when each step started, how long it took a
 - [AI agents] A stalled agent stays in **Agent runs** on the card, and the **Agents** tab shows whether an agent is working, stalled or waiting for you
 - [AI agents] The Kanera skill and MCP server now ask agents to post milestones, not constant updates
 - [Boards] After **Move all cards to…**, choose **Undo** to put the cards back where they were
+
+## Bug fixes
+
+- [Notifications] Swiping back on a phone closes the notifications or **Up next** drawer instead of leaving the page behind it

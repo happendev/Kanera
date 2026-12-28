@@ -22,6 +22,7 @@ import { EmptyStateComponent } from "../../shared/empty-state.component";
 import { attachmentIconClass } from "../../shared/attachment-icons";
 import { BodyScrollLockService } from "../../shared/body-scroll-lock.service";
 import { CardKeyDisplayService } from "../../shared/card-key-display.service";
+import { DrawerHistoryService } from "../../shared/drawer-history.service";
 import { SearchFieldComponent } from "../../shared/search-field.component";
 import { SegmentedComponent, type SegmentedOption } from "../../shared/segmented.component";
 import { TooltipDirective } from "../../shared/tooltip.directive";
@@ -80,6 +81,7 @@ export class NotificationsPanelComponent {
   private readonly sockets = inject(SocketService);
   private readonly destroyRef = inject(DestroyRef);
   private readonly bodyScrollLock = inject(BodyScrollLockService);
+  private readonly drawerHistory = inject(DrawerHistoryService);
   protected readonly showCardKeys = inject(CardKeyDisplayService).showCardKeys;
 
   // Hide an attachment thumbnail whose signed token has expired so a stale
@@ -583,10 +585,11 @@ export class NotificationsPanelComponent {
         queryParams: { cardId: null, lightboxAttachmentId: options?.lightboxAttachmentId ?? null },
         queryParamsHandling: "merge",
         browserUrl: cardPath(notification.organisationKey, notification.cardKey),
+        ...this.drawerHistory.navigationExtras(),
       });
       this.close();
     } else if (notification.boardId) {
-      await this.router.navigate(["/b", notification.boardId]);
+      await this.router.navigate(["/b", notification.boardId], this.drawerHistory.navigationExtras());
       this.close();
     }
   }
@@ -621,7 +624,7 @@ export class NotificationsPanelComponent {
       await this.openNotification(notification);
       return;
     }
-    await this.router.navigate(["/b", notification.boardId]);
+    await this.router.navigate(["/b", notification.boardId], this.drawerHistory.navigationExtras());
     this.close();
   }
 

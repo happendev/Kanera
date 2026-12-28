@@ -46,6 +46,7 @@ import { AvatarComponent } from "../../shared/avatar.component";
 import { DisconnectPromptComponent } from "../../shared/disconnect-prompt.component";
 import { LogoComponent } from "../../shared/logo.component";
 import { PanelStackService } from "../../shared/panel-stack.service";
+import { DrawerHistoryService } from "../../shared/drawer-history.service";
 import { ShellNavService } from "../../shared/shell-nav.service";
 import { SupportSessionBannerComponent } from "../../shared/support-session-banner.component";
 import { TooltipDirective } from "../../shared/tooltip.directive";
@@ -280,6 +281,19 @@ export class AppShellComponent implements OnInit, OnDestroy {
     this.pendingPanel.set(null);
     untracked(() => panel.toggle());
   });
+
+  constructor() {
+    // The back gesture closes an open drawer rather than navigating the page behind it.
+    inject(DrawerHistoryService).connect({
+      open: computed(() => this.pendingPanel() !== null
+        || [this.notificationsPanel(), this.prioritiesPanel()].some((panel) => panel?.open() && !panel.closing())),
+      close: () => {
+        this.pendingPanel.set(null);
+        this.notificationsPanel()?.close();
+        this.prioritiesPanel()?.close();
+      },
+    });
+  }
 
   /**
    * Notifications and Up next open from the same edge into the same space, so only one may be open:
