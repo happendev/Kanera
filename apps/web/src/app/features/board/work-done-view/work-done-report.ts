@@ -353,6 +353,21 @@ function actorKey(event: WorkDoneEvent): string {
   return actorUserIdFor(event) ?? `name:${actorDisplayName(event)}`;
 }
 
+/** Most dates a day axis carries. Five fit side by side on a phone, in either the flow chart or the heatmap. */
+const MAX_WEEK_LABELS = 5;
+
+/**
+ * Labels Mondays on an axis too long to name every day, skipping weeks so a longer range never has
+ * more dates than fit. The year is left out: it would make January's labels collide on a phone, and
+ * the period picker and each day's tooltip already carry it.
+ */
+function weekLabeller(from: Date, rangeDays: number): (day: Date) => string {
+  const mondays = Array.from({ length: rangeDays }, (_unused, offset) => addDays(from, offset)).filter((day) => day.getDay() === 1);
+  const step = Math.ceil(mondays.length / MAX_WEEK_LABELS);
+  const labelled = new Set(mondays.filter((_day, index) => index % step === 0).map(localDateKey));
+  return (day) => (labelled.has(localDateKey(day)) ? formatDate(day, "short", { now: day }) : "");
+}
+
 /** Builds the report. Pure: every input is passed in, so the output is a function of its arguments. */
 export function buildWorkDoneReport(input: WorkDoneReportInput): WorkDoneReport {
   const { events, now } = input;
@@ -452,11 +467,12 @@ export function buildWorkDoneReport(input: WorkDoneReportInput): WorkDoneReport 
     activityByPersonDay.set(key, (activityByPersonDay.get(key) ?? 0) + 1);
   }
   const heatPeak = Math.max(0, ...activityByPersonDay.values());
+  const weekLabel = weekLabeller(input.from, rangeDays);
   const heatColumns: WorkDoneReport["heatColumns"] = [];
   for (let offset = 0; offset < rangeDays; offset += 1) {
     const day = addDays(input.from, offset);
     const weekday = day.getDay();
-    heatColumns.push({ dateKey: localDateKey(day), label: rangeDays <= 14 ? WEEKDAY_LABELS[weekdayIndex(day)]!.slice(0, 1) : weekday === 1 ? formatDate(day, "short") : "", weekend: weekday === 0 || weekday === 6 });
+    heatColumns.push({ dateKey: localDateKey(day), label: rangeDays <= 14 ? WEEKDAY_LABELS[weekdayIndex(day)]!.slice(0, 1) : weekLabel(day), weekend: weekday === 0 || weekday === 6 });
   }
   const heat: ReportHeatRow[] = rangeDays > 1
     ? people
@@ -496,8 +512,7 @@ export function buildWorkDoneReport(input: WorkDoneReportInput): WorkDoneReport 
 
   // --- Daily flow --------------------------------------------------------------------------------
   const todayKey = localDateKey(input.today);
-  // Every day gets a label up to two weeks; beyond that only Mondays, so a 30-day chart is not a
-  // wall of overlapping text.
+  // Every day gets a label up to two weeks; beyond that only some Mondays (see weekLabeller).
   const labelEveryDay = rangeDays <= 14;
   const flow: ReportFlowDay[] = [];
   for (let offset = 0; offset < rangeDays; offset += 1) {
@@ -505,7 +520,7 @@ export function buildWorkDoneReport(input: WorkDoneReportInput): WorkDoneReport 
     const dateKey = localDateKey(day);
     const bucket = flowByDay.get(dateKey) ?? { created: 0, completed: 0, moved: 0 };
     const weekday = day.getDay();
-    const label = labelEveryDay ? WEEKDAY_LABELS[weekdayIndex(day)]! : weekday === 1 ? formatDate(day, "short") : "";
+    const label = labelEveryDay ? WEEKDAY_LABELS[weekdayIndex(day)]! : weekLabel(day);
     flow.push({
       dateKey,
       label,
