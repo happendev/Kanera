@@ -549,6 +549,9 @@ void test("API key requests can embed Kanera media after uploading it", async ()
       headers: { authorization: `Bearer ${secret}` },
     });
     assert.equal(opened.statusCode, 200, opened.body);
+    const openedBoard = opened.json<{ cards: CompactCardSummary[]; cardPage: { offset: number; limit: number; hasMore: boolean } }>();
+    assert.deepEqual(openedBoard.cardPage, { offset: 0, limit: 50, hasMore: false });
+    assert.deepEqual(openedBoard.cards.map((summary) => [summary.id, summary.coverAttachmentId]), [[card.id, attachment.id]]);
     assert.doesNotMatch(opened.body, /coverImage(?:Width|Height|Color)/);
 
     const update = await publicApi.inject({

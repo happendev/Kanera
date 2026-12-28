@@ -3332,7 +3332,7 @@
     "apps/api/src/modules/billing/routes.ts": "31804cf6bca8c4f508cac2271624673800f9c50999ac2291a3a99d1e9635f836",
     "apps/api/src/modules/board-invitations/routes.ts": "c2b0f646a1f6dd46312c1ffe0eb3edbff7f9a891fed7f0975c93ac71425961a5",
     "apps/api/src/modules/board-mirrors/routes.ts": "3f4276e07bbfd8b7b6ea2d8bb4ed7a675443ed9776a8c7a9ed0049986a18fbd4",
-    "apps/api/src/modules/boards/routes.ts": "979df62d65e5605f749cdbd20123470ea9aab86abdad71205f9c083760473a6c",
+    "apps/api/src/modules/boards/routes.ts": "bd3ad60d4321531f8c2eeab9ef6881c94bcb8a076c80da3875f5bcbdfec3d7c0",
     "apps/api/src/modules/card-labels/routes.ts": "3215043446e6073f4a147dbdfdcacdedf0c367e2cdffe455140af5c380cece03",
     "apps/api/src/modules/card-priorities/routes.ts": "db86a91e372f5b17d9142b8248e70369afbc751fb51e4fbde7eefc907d6f8849",
     "apps/api/src/modules/cards/attachment-reactions.routes.ts": "81feed4854a3e4f79391fc2bfb836fa58968ae8f96c4ea9810e59823a23d0bcf",
@@ -4736,7 +4736,7 @@
       "cookies": "v66f21e980a63"
     },
     "apps/api/src/modules/boards/routes.ts#http:POST /boards/:id/open": {
-      "handlerSha256": "b3bea9d89e4aa074650de1c353ee03b5ae18a07beacdd66e1274673d670146f4",
+      "handlerSha256": "83d463b0831ee843278eab0b84a8dce73d2bc8fb551b7a329b152b69a6e0cf61",
       "params": "v1c8a1303cc34",
       "query": "ve9d5fd18d652",
       "body": "v322750628d67",
