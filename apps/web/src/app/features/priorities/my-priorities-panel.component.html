@@ -135,7 +135,7 @@
     } @else {
       <k-up-next-scene class="drawer-scene" />
       <k-empty-state class="drawer-empty" plain icon="" title="Nothing in Up next" i18n-title>
-        <a class="empty-all-btn" routerLink="/my-cards" (click)="close()" i18n>Open My Cards</a>
+        <a class="empty-all-btn" routerLink="/my-cards" [replaceUrl]="true" (click)="close()" i18n>Open My Cards</a>
       </k-empty-state>
     }
   </div>

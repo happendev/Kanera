@@ -276,4 +276,17 @@ describe("buildWorkDoneReport", () => {
     const long = buildWorkDoneReport(input({ from: addDays(today, -29) }));
     expect(long.flow).toHaveLength(30);
   });
+
+  it("dates only as many Mondays as fit on a phone, without a year", () => {
+    const datesOver = (from: Date, days: number) => {
+      const report = buildWorkDoneReport(input({ from, to: addDays(from, days - 1) }));
+      const dates = report.flow.map((day) => day.label).filter(Boolean);
+      expect(report.heatColumns.map((column) => column.label).filter(Boolean)).toEqual(dates);
+      return dates;
+    };
+    // Thursday 10 December 2020, so the period crosses into a year that is not the current one either.
+    expect(datesOver(new Date(2020, 11, 10), 30)).toEqual(["14 Dec", "21 Dec", "28 Dec", "4 Jan"]);
+    // Thirteen Mondays, so every third one.
+    expect(datesOver(new Date(2020, 11, 10), 90)).toEqual(["14 Dec", "4 Jan", "25 Jan", "15 Feb", "8 Mar"]);
+  });
 });

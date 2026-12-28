@@ -157,4 +157,59 @@ test.describe("phone navigation", () => {
     await bell.click();
     await expect(panel).toBeVisible();
   });
+
+  test("back closes the notifications and Up next drawers before leaving the page", async ({ page, signIn, apiAs, testWorkspace, uniqueName }, testInfo) => {
+    const title = uniqueName("E2E drawer back card");
+    const amelia = await (await (await apiAs("amelia")).get("/api/me")).json() as { id: string };
+    const created = await (await apiAs("marcus")).post(`/api/boards/${testWorkspace.boardId}/lists/${testWorkspace.lists.get("Backlog")}/cards`, {
+      data: { title, assigneeIds: [amelia.id] },
+    });
+    expect(created.ok(), await created.text()).toBe(true);
+
+    await signIn(page, "amelia");
+    const homeUrl = page.url();
+    await openBoard(page, testWorkspace.boardName);
+    const boardUrl = page.url();
+    const bell = page.locator("k-page-header").first().locator(".ph-bell");
+    const notifications = page.getByRole("dialog", { name: "Notifications", exact: true });
+    const upNext = page.getByRole("dialog", { name: "Up next", exact: true });
+    const openUpNext = async () => {
+      await page.locator(".ph-menu").filter({ visible: true }).first().click();
+      await page.locator(".utility-row, .sidebar").getByRole("button", { name: /^Up next/ }).first().click();
+      await expect(upNext).toBeVisible();
+    };
+
+    // Phones swipe back through browser history, which is what page.goBack() drives.
+    await bell.click();
+    await expect(notifications).toBeVisible();
+    await page.screenshot({ path: testInfo.outputPath("notifications-phone.png") });
+    await page.goBack();
+    await expect(notifications).toBeHidden();
+    await expectBoardLoaded(page, testWorkspace.boardName);
+    expect(page.url()).toBe(boardUrl);
+
+    await openUpNext();
+    await page.goBack();
+    await expect(upNext).toBeHidden();
+    await expectBoardLoaded(page, testWorkspace.boardName);
+    expect(page.url()).toBe(boardUrl);
+
+    // A card opened from the drawer takes the drawer's place in history: one back returns to the board.
+    await bell.click();
+    await notifications.locator(".notif-card-link").first().click();
+    const detail = page.getByRole("dialog", { name: `Card detail: ${title}` });
+    await expect(detail).toBeVisible();
+    await expect(notifications).toBeHidden();
+    await page.goBack();
+    await expect(detail).toBeHidden();
+    await expect(notifications).toBeHidden();
+    expect(page.url()).toBe(boardUrl);
+
+    // Closing with the button uses up the drawer's history entry, so the next back leaves the board.
+    await openUpNext();
+    await upNext.getByRole("button", { name: "Close Up next", exact: true }).click();
+    await expect(upNext).toBeHidden();
+    await page.goBack();
+    await expect(page).toHaveURL(homeUrl);
+  });
 });

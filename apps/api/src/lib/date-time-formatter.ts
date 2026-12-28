@@ -45,22 +45,72 @@ export interface WallClockParts {
   second: number;
 }
 
-/** Wall-clock parts of an instant in `timeZone`. Throws RangeError for an unknown zone. */
-export function wallClockParts(date: Date, timeZone: string): WallClockParts {
-  const parts = wallClockFormatter(timeZone).formatToParts(date);
-  const value = (type: Intl.DateTimeFormatPartTypes) => parts.find((part) => part.type === type)?.value ?? "";
-  const year = value("year").padStart(4, "0");
-  const month = value("month");
-  const day = value("day");
+// Bounded per-second cache so batch due-date checks (e.g. hundreds of checklist items evaluated
+// against the same `now` and timezone) avoid repeating `Intl.DateTimeFormat.formatToParts`.
+const wallClockCache = new Map<string, { epochSec: number; parts: WallClockParts }>();
+
+function pad2(n: number): string {
+  return n < 10 ? `0${n}` : String(n);
+}
+
+function utcWallClockParts(date: Date): WallClockParts {
+  if (!Number.isFinite(date.getTime())) throw new RangeError("Invalid time value");
+  const year = String(date.getUTCFullYear()).padStart(4, "0");
+  const month = pad2(date.getUTCMonth() + 1);
+  const day = pad2(date.getUTCDate());
   return {
     date: `${year}-${month}-${day}`,
     year,
     month,
     day,
-    hour: Number(value("hour")),
-    minute: Number(value("minute")),
-    second: Number(value("second")),
+    hour: date.getUTCHours(),
+    minute: date.getUTCMinutes(),
+    second: date.getUTCSeconds(),
   };
+}
+
+/** Wall-clock parts of an instant in `timeZone`. Throws RangeError for an unknown zone. */
+export function wallClockParts(date: Date, timeZone: string): WallClockParts {
+  if (timeZone === "UTC" || timeZone === "Etc/UTC" || timeZone === "GMT") {
+    return utcWallClockParts(date);
+  }
+  const epochSec = Math.floor(date.getTime() / 1000);
+  const cached = wallClockCache.get(timeZone);
+  if (cached && cached.epochSec === epochSec) return cached.parts;
+
+  const rawParts = wallClockFormatter(timeZone).formatToParts(date);
+  let year = "";
+  let month = "";
+  let day = "";
+  let hour = 0;
+  let minute = 0;
+  let second = 0;
+  for (const part of rawParts) {
+    switch (part.type) {
+      case "year": year = part.value.padStart(4, "0"); break;
+      case "month": month = part.value; break;
+      case "day": day = part.value; break;
+      case "hour": hour = Number(part.value); break;
+      case "minute": minute = Number(part.value); break;
+      case "second": second = Number(part.value); break;
+    }
+  }
+  const result: WallClockParts = {
+    date: `${year}-${month}-${day}`,
+    year,
+    month,
+    day,
+    hour,
+    minute,
+    second,
+  };
+  if (Number.isFinite(epochSec)) {
+    if (!cached && wallClockCache.size >= 128) {
+      wallClockCache.delete(wallClockCache.keys().next().value!);
+    }
+    wallClockCache.set(timeZone, { epochSec, parts: result });
+  }
+  return result;
 }
 
 /**

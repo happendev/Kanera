@@ -46,6 +46,7 @@ import { AvatarComponent } from "../../shared/avatar.component";
 import { DisconnectPromptComponent } from "../../shared/disconnect-prompt.component";
 import { LogoComponent } from "../../shared/logo.component";
 import { PanelStackService } from "../../shared/panel-stack.service";
+import { DrawerHistoryService } from "../../shared/drawer-history.service";
 import { ShellNavService } from "../../shared/shell-nav.service";
 import { SupportSessionBannerComponent } from "../../shared/support-session-banner.component";
 import { TooltipDirective } from "../../shared/tooltip.directive";
@@ -54,8 +55,7 @@ import { UpgradePromptService } from "../../shared/upgrade-prompt.service";
 import { NotificationsPanelComponent } from "../notifications/notifications-panel.component";
 import { MyPrioritiesPanelComponent } from "../priorities/my-priorities-panel.component";
 import { GlobalSearchOverlayComponent } from "../search/global-search-overlay.component";
-import { StandaloneBoardCreateDialogComponent } from "../standalone-board/standalone-board-create.dialog";
-import { CreateOrganisationDialogComponent, JoinOrganisationDialogComponent, type CreateOrganisationResult } from "./organisation-action.dialog";
+import type { CreateOrganisationResult } from "./organisation-action.dialog";
 import { byPosition } from "../../shared/position-sort";
 import { applyPositions, withPosition } from "../../shared/positions";
 import { icu } from "../../core/i18n/icu";
@@ -281,6 +281,19 @@ export class AppShellComponent implements OnInit, OnDestroy {
     this.pendingPanel.set(null);
     untracked(() => panel.toggle());
   });
+
+  constructor() {
+    // The back gesture closes an open drawer rather than navigating the page behind it.
+    inject(DrawerHistoryService).connect({
+      open: computed(() => this.pendingPanel() !== null
+        || [this.notificationsPanel(), this.prioritiesPanel()].some((panel) => panel?.open() && !panel.closing())),
+      close: () => {
+        this.pendingPanel.set(null);
+        this.notificationsPanel()?.close();
+        this.prioritiesPanel()?.close();
+      },
+    });
+  }
 
   /**
    * Notifications and Up next open from the same edge into the same space, so only one may be open:
@@ -818,10 +831,11 @@ export class AppShellComponent implements OnInit, OnDestroy {
     }
   }
 
-  createOrganisation(): void {
+  async createOrganisation(): Promise<void> {
     if (!this.online()) return;
     if (this.switchingOrganisationId()) return;
     this.closeUserMenu();
+    const { CreateOrganisationDialogComponent } = await import("./organisation-action.dialog");
     const ref = this.dialog.open<CreateOrganisationResult>(CreateOrganisationDialogComponent, {
       ariaLabel: $localize`:Dialog name:Create organisation`,
       width: "min(440px, calc(100vw - 32px))",
@@ -835,9 +849,10 @@ export class AppShellComponent implements OnInit, OnDestroy {
     });
   }
 
-  joinOrganisation(): void {
+  async joinOrganisation(): Promise<void> {
     if (!this.online()) return;
     this.closeUserMenu();
+    const { JoinOrganisationDialogComponent } = await import("./organisation-action.dialog");
     const ref = this.dialog.open<string>(JoinOrganisationDialogComponent, {
       ariaLabel: $localize`:Dialog name:Join organisation`,
       width: "min(440px, calc(100vw - 32px))",
@@ -1883,7 +1898,7 @@ export class AppShellComponent implements OnInit, OnDestroy {
     void this.router.navigateByUrl("/onboarding?mode=workspace");
   }
 
-  newStandaloneBoard() {
+  async newStandaloneBoard(): Promise<void> {
     if (!this.online()) return;
     if (this.boardLimitReached()) {
       this.standaloneBoardCreateAttempted.set(true);
@@ -1891,6 +1906,7 @@ export class AppShellComponent implements OnInit, OnDestroy {
       return;
     }
     this.standaloneBoardCreateAttempted.set(false);
+    const { StandaloneBoardCreateDialogComponent } = await import("../standalone-board/standalone-board-create.dialog");
     const ref = this.dialog.open<string>(StandaloneBoardCreateDialogComponent, {
       ariaLabel: $localize`:Dialog name:Create standalone board`,
       width: "min(440px, calc(100vw - 32px))",

@@ -43,7 +43,9 @@
       </span>
     </button>
     @if (membersPopoverOpen()) {
+    @defer (on immediate) {
     <k-board-members-menu [boardId]="boardId()" [workspaceId]="state.board()?.workspaceId ?? null" [ownerClientId]="state.workspaceClientId() ?? auth.user()?.clientId ?? null" [currentUserId]="currentUserId()" [canManage]="state.viewerIsWorkspaceAdmin()" [members]="sortedBoardMembers()" [boardRoomManaged]="true" (memberAdded)="upsertBoardMemberInView($event)" (memberRemoved)="removeBoardMemberFromView($event)" (dismissed)="membersPopoverOpen.set(false)" />
+    }
     }
   </div>
   }
@@ -117,7 +119,9 @@
       </button>
       }
       @if (watcherPopoverOpen()) {
+      @defer (on immediate) {
       <k-watcher-popover kind="board" [anchor]="foldedPanelAnchor()" [entityId]="boardId()" [workspaceId]="board.workspaceId" (dismissed)="watcherPopoverOpen.set(false)" />
+      }
       }
     </span>
     <!-- Secondary board actions live behind one menu. Export, mirrors and background each used to be
@@ -186,7 +190,9 @@
       </div>
       }
       @if (showBackground()) {
+      @defer (on immediate) {
       <k-board-background [boardId]="board.id" [value]="$any(board.backgroundGradient)" [anchor]="boardMenuTrigger" (close)="showBackground.set(false)" />
+      }
       }
     </span>
     }
@@ -447,6 +453,7 @@
   } @else if (kanbanGrouped()) {
   <!-- Value columns. Grouping is a lens over the same cards, so a column here has no list identity:
        it holds cards from every list on the board and a drop writes its value onto the card. -->
+  @defer (on immediate) {
   @for (group of kanbanGroups(); track group.key) {
   <k-board-group-column [group]="group" [workspaceId]="state.board()?.workspaceId ?? null" [lists]="state.visibleLists()" [customFields]="state.customFields()"
     [customFieldValuesByCardAndField]="state.customFieldValuesByCardAndField()" [labelsByCard]="state.labelsByCard()" [assigneesByCard]="state.assigneesByCard()" [attachmentCountByCard]="state.attachmentCountByCard()"
@@ -454,6 +461,7 @@
     [canEdit]="state.canEdit() && !showArchived()" [canEditRole]="state.canEditRole() && !showArchived()" [acceptsDrop]="kanbanGroupingWritable()"
     (cardDropped)="onGroupCardDrop($event)" (cardOpened)="openCardDetail($event)" (addRequested)="openComposerForGroup($event)"
     (bulkSelectionRequested)="onBulkSelectionRequested($event)" (bulkMenuRequested)="onBulkMenuRequested($event)" />
+  }
   }
   } @else if (state.visibleLists().length === 0) {
   <!-- A board with no lists renders nothing at all, which reads as broken rather than new. Lists are
@@ -500,9 +508,13 @@
 }
 
 @if (bulkMenuOpen()) {
+@defer (on immediate) {
 <k-bulk-card-actions-menu [boardId]="boardId()" [sourceWorkspaceId]="state.board()?.workspaceId ?? null" [cardIds]="bulkSelectedCardIdList()" [cards]="bulkSelectedCards()" [lists]="state.visibleLists()" [labels]="state.cardLabels()" [members]="assignableMembers()" [currentUserId]="currentUserId()" [anchorPoint]="bulkMenuPoint()" (dismissed)="closeBulkMenu()" (done)="clearBulkSelection()" (editCustomFields)="openBulkCustomFields()" />
+}
 }
 
 @if (bulkCustomFieldsOpen()) {
+@defer (on immediate) {
 <k-bulk-custom-fields-dialog [boardId]="boardId()" [cardIds]="bulkSelectedCardIdList()" [cards]="bulkSelectedCards()" [customFields]="state.customFields()" [members]="state.members()" [currentUserId]="currentUserId()" (dismissed)="bulkCustomFieldsOpen.set(false)" (done)="clearBulkSelection()" />
+}
 }

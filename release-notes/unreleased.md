@@ -13,7 +13,7 @@ Choose **Timeline** on any run to see when each step started, how long it took a
 
 - [AI agents] See an agent's current activity, steps, retries and subagents in a card's **Agents** tab
 - [AI agents] Open a timeline of any run, on desktop or phone
-- [AI agents] Reply to an agent that needs you straight from its run
+- [AI agents] See when an agent needs you, and what it needs
 - [MCP] Agents can report `steps` and a `now` line on a run, also through the CLI, SDK and API
 
 ## Improvements
@@ -23,3 +23,7 @@ Choose **Timeline** on any run to see when each step started, how long it took a
 - [AI agents] A stalled agent stays in **Agent runs** on the card, and the **Agents** tab shows whether an agent is working, stalled or waiting for you
 - [AI agents] The Kanera skill and MCP server now ask agents to post milestones, not constant updates
 - [Boards] After **Move all cards to…**, choose **Undo** to put the cards back where they were
+
+## Bug fixes
+
+- [Notifications] Swiping back on a phone closes the notifications or **Up next** drawer instead of leaving the page behind it

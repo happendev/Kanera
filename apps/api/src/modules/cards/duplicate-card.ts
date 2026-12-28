@@ -143,7 +143,7 @@ export async function copyAttachmentBlobs(
   return { fileKey: baseKey, url, thumbnailFileKey, thumbnailUrl, coverImageFileKey, coverImageUrl };
 }
 
-type BoardAccessContext = Awaited<ReturnType<typeof assertBoardAccess>>;
+type BoardAccessContext = Omit<Awaited<ReturnType<typeof assertBoardAccess>>, "features" | "notesEnabled">;
 type CardAccessContext = Awaited<ReturnType<typeof assertCardAccess>>;
 type DuplicatedAttachment = {
   src: typeof cardAttachments.$inferSelect;

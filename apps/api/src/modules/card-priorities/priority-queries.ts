@@ -14,7 +14,7 @@ import {
   workspaceMembers,
   workspaces,
 } from "@kanera/shared/schema";
-import { and, asc, countDistinct, eq, inArray, isNull } from "drizzle-orm";
+import { and, asc, countDistinct, eq, inArray, isNull, sql } from "drizzle-orm";
 import type { AuthClaims } from "../../auth/plugin.js";
 import { db } from "../../db.js";
 import { isOrgAdmin } from "../../lib/access.js";
@@ -33,7 +33,6 @@ import { effectiveMcpPolicy } from "../../lib/mcp-policy.js";
 import {
   canWritePriorityQueues,
   isWorkspaceCredential,
-  liveBaseQueueEntryCondition,
   visibleLiveEntryIds,
 } from "./route-support.js";
 
@@ -106,14 +105,22 @@ async function reorderableWorkspaceIds(
  * target), so a rank annotated onto a card elsewhere — the work card queries wear it as
  * `viewerPriorityRank` — always agrees with the number the queue endpoint and panel show.
  */
+const liveQueueRanksQuery = db
+  .select({ cardId: cardPriorities.cardId })
+  .from(cardPriorities)
+  .innerJoin(cards, eq(cards.id, cardPriorities.cardId))
+  .innerJoin(cardAssignees, eq(cardAssignees.cardId, cardPriorities.cardId))
+  .where(and(
+    eq(cardPriorities.targetUserId, sql.placeholder("targetUserId")),
+    eq(cardAssignees.userId, sql.placeholder("targetUserId")),
+    isNull(cards.archivedAt),
+    isNull(cards.completedAt),
+  ))
+  .orderBy(asc(cardPriorities.position), asc(cardPriorities.cardId))
+  .prepare("liveQueueRanksByCardId");
+
 export async function liveQueueRanksByCardId(targetUserId: string): Promise<Map<string, number>> {
-  const rows = await db
-    .select({ cardId: cardPriorities.cardId })
-    .from(cardPriorities)
-    .innerJoin(cards, eq(cards.id, cardPriorities.cardId))
-    .innerJoin(cardAssignees, eq(cardAssignees.cardId, cardPriorities.cardId))
-    .where(liveBaseQueueEntryCondition(targetUserId))
-    .orderBy(asc(cardPriorities.position), asc(cardPriorities.cardId));
+  const rows = await liveQueueRanksQuery.execute({ targetUserId });
   return new Map(rows.map((row, index) => [row.cardId, index + 1]));
 }
 

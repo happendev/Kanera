@@ -3084,7 +3084,7 @@ export const publicOpenApiDocument: Record<string, unknown> = {
       }),
       patch: operation({
         tags: ["Agent Runs"], summary: "Update, heartbeat, or finish an agent run", operationId: "updateAgentRun",
-        description: "Every PATCH is a heartbeat, so `{}` keeps a long run alive and adds nothing to the card. Each changed summary is kept in card activity; use now and steps for state that changes often. A terminal status (succeeded, failed, cancelled) ends the run and records a card-activity row; ended runs reject further updates with 409. Use blocked while waiting on a person.",
+        description: "Every PATCH is a heartbeat, so `{}` keeps a long run alive and adds nothing to the card. Each changed summary is kept in card activity; use now and steps for state that changes often. A terminal status (succeeded, failed, cancelled) ends the run and records a card-activity row; ended runs reject further updates with 409. Use blocked only when a person must answer or act, with summary saying what is needed.",
         parameters: [idParam(), idempotencyKeyHeader()],
         requestBody: jsonBody(ref("UpdateAgentRunBody")),
         responses: authedResponses({ "200": ok(ref("AgentRun")), "409": { $ref: "#/components/responses/Conflict" } }),

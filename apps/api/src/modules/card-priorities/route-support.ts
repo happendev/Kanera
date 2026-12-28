@@ -21,7 +21,7 @@ export function canWritePriorityQueues(auth: AuthClaims): boolean {
 }
 
 /** Narrow-table form for rank/count/visibility reads that do not need card hydration. */
-export function liveBaseQueueEntryCondition(targetUserId: string) {
+function liveBaseQueueEntryCondition(targetUserId: string) {
   return and(
     eq(cardPriorities.targetUserId, targetUserId),
     eq(cardAssignees.userId, targetUserId),

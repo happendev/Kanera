@@ -393,13 +393,19 @@ const linkedCardRowsQuery = db
   .where(eq(internalLinks.workspaceId, sql.placeholder("workspaceId")))
   .prepare("cardLinkedCards");
 
-export async function loadLinkedNotesForCard(claims: AuthClaims, cardId: string, workspaceId: string): Promise<LinkedInternalSummary[]> {
+export async function loadLinkedNotesForCard(
+  claims: AuthClaims,
+  cardId: string,
+  workspaceId: string,
+  notesEnabled?: boolean,
+): Promise<LinkedInternalSummary[]> {
   // Both directions in one OR: the planner resolves this with a BitmapOr across the two directional
   // indexes (internal_links_workspace_source_idx / _target_idx), so it is already index-served —
   // splitting it into two queries per relation measured no faster and cost two extra round-trips.
   // Internal links never cross workspaces, so one switch decides every note row on this card.
   // The note and card halves are independent, so they run concurrently.
-  const noteRowsQuery = notesEnabledForWorkspace(workspaceId).then((enabled) => !enabled ? [] : linkedNoteRowsQuery.execute({ cardId, workspaceId }));
+  const noteRowsQuery = (notesEnabled !== undefined ? Promise.resolve(notesEnabled) : notesEnabledForWorkspace(workspaceId))
+    .then((enabled) => !enabled ? [] : linkedNoteRowsQuery.execute({ cardId, workspaceId }));
   const cardRowsQuery = linkedCardRowsQuery.execute({ cardId, workspaceId });
 
   const access = linkedEntityAccess(claims);

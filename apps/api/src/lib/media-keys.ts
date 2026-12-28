@@ -43,12 +43,16 @@ export function withSignedMedia<T>(clientId: string, row: T): T {
 
 /** Sign a profile image with the owning user's organisation, not the current viewer's. */
 export function signedAvatarUrl(clientId: string, avatarUrl: string | null | undefined): string | null {
-  return withSignedMedia(clientId, { avatarUrl: avatarUrl ?? null }).avatarUrl;
+  return typeof avatarUrl === "string" ? signMediaReference(avatarUrl, clientId) : null;
 }
 
 export function signMediaReference(value: string, clientId: string): string {
   const parsed = parseMediaReference(value, clientId);
   return parsed ? signCachedMediaReference(parsed.clientId, parsed.key) : value;
+}
+
+export function signParsedMediaReference(parsed: { clientId: string; key: string }): string {
+  return signCachedMediaReference(parsed.clientId, parsed.key);
 }
 
 /**
@@ -144,6 +148,9 @@ function unsignedEmbeddedMediaReference(value: string, clientId: MediaTenants): 
 }
 
 export function parseMediaReference(value: string, expectedClientId?: string): { clientId: string; key: string } | null {
+  // Fast reject: almost all static/external URLs (e.g. `/assets/...`) lack `/api/media/`, so skip
+  // allocating a WHATWG `URL` object when the marker is not present at all.
+  if (!value.includes("/api/media/")) return null;
   const path = pathFromValue(value);
   const media = /^\/api\/media\/([^/]+)\/(.+)$/.exec(path);
   if (media) {
@@ -162,6 +169,13 @@ export function parseMediaReference(value: string, expectedClientId?: string): {
 }
 
 function pathFromValue(value: string): string {
+  // Relative `/api/media/...` paths without dots/backslashes do not need full URL parsing.
+  if (value.startsWith("/api/media/") && !value.includes("..") && !value.includes("\\")) {
+    const queryIdx = value.indexOf("?");
+    const hashIdx = value.indexOf("#");
+    const end = queryIdx === -1 ? hashIdx : hashIdx === -1 ? queryIdx : Math.min(queryIdx, hashIdx);
+    return end === -1 ? value : value.slice(0, end);
+  }
   try {
     return new URL(value, env.API_PUBLIC_URL).pathname;
   } catch {

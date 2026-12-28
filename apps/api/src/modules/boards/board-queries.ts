@@ -1,7 +1,6 @@
 import { featuresFromColumns, workspaceFeatureColumns } from "../../lib/workspace-features.js";
 import type { BoardTransferTarget, CompletedCardsQuery, CompletedCardsResponse } from "@kanera/shared/dto";
 import type { CompactCardSummary } from "@kanera/shared/events";
-import { compactCardSummary } from "@kanera/shared/events";
 import { boardMembers, boards, boardSeparators, cardKeyPrefixReservations, cardLabels, cardSummaryView, clientMembers, clients, lists, standaloneBoardGroups, users, workspaceMembers, workspaces } from "@kanera/shared/schema";
 import { DEFAULT_COMPLETED_CARDS_ACTIVE_DAYS } from "@kanera/shared/workspace-defaults";
 import { and, asc, desc, eq, exists, gt, gte, inArray, isNotNull, isNull, lt, lte, notExists, or, sql, type SQL } from "drizzle-orm";
@@ -10,12 +9,12 @@ import { db, planCachedDb } from "../../db.js";
 import { assignedCardVisibility } from "../../lib/access.js";
 import { loadAccessibleBoards } from "../../lib/accessible-boards.js";
 import { visibleBoardMirrorIds } from "../../lib/board-mirror/access.js";
-import { loadBoardCardSummaries, toWireCardSummary } from "../../lib/card-summary.js";
+import { loadBoardCardSummaries, loadBoardCardSummariesJson, serializeCompactCardSummariesJson, toCompactWireCardSummary, toWireCardSummary } from "../../lib/card-summary.js";
 import { loadChecklistTemplates } from "../../lib/checklist-templates.js";
 import { decodeCompletedCardsCursor, encodeCompletedCardsCursor } from "../../lib/completed-card-pagination.js";
 import { loadWorkspaceCustomFields } from "../../lib/custom-fields.js";
 import { notFound } from "../../lib/errors.js";
-import { withSignedMedia } from "../../lib/media-keys.js";
+import { signedAvatarUrl, withSignedMedia } from "../../lib/media-keys.js";
 import { escapedSearchPattern } from "../../lib/search-pattern.js";
 import { hasBoardSyncEntitlement } from "../../lib/tier-limits.js";
 import type { BoardAccessContext } from "./route-support.js";
@@ -44,6 +43,82 @@ function completedCardSearchPredicate(query: string): SQL {
   )`;
 }
 
+// Fixed-shape board-open metadata reads are prepared once at module load so opening a board does
+// not spend event-loop CPU rebuilding Drizzle SQL ASTs on every request.
+const boardContextQuery = db
+  .select({
+    board: boards,
+    workspace: {
+      clientId: workspaces.clientId,
+      kind: workspaces.kind,
+      completedCardsActiveDays: workspaces.completedCardsActiveDays,
+      inactiveCardsDays: workspaces.inactiveCardsDays,
+      inProgressAlertDays: workspaces.inProgressAlertDays,
+      inProgressEnabled: clients.inProgressEnabled,
+      timeZone: workspaces.timeZone,
+      boardLinkingEnabled: workspaces.boardLinkingEnabled,
+      notesEnabled: workspaces.notesEnabled,
+      plan: clients.plan,
+      billingStatus: clients.billingStatus,
+    },
+    featureColumns: workspaceFeatureColumns,
+  })
+  .from(boards)
+  .innerJoin(workspaces, eq(workspaces.id, boards.workspaceId))
+  .innerJoin(clients, eq(clients.id, workspaces.clientId))
+  .where(eq(boards.id, sql.placeholder("boardId")))
+  .limit(1)
+  .prepare("boardOpenContext");
+
+const boardListsQuery = db
+  .select()
+  .from(lists)
+  .where(and(eq(lists.workspaceId, sql.placeholder("workspaceId")), isNull(lists.archivedAt)))
+  .orderBy(asc(lists.position))
+  .prepare("boardOpenLists");
+
+const boardSeparatorsQuery = db
+  .select()
+  .from(boardSeparators)
+  .where(eq(boardSeparators.boardId, sql.placeholder("boardId")))
+  .orderBy(asc(boardSeparators.position))
+  .prepare("boardOpenSeparators");
+
+const boardMembersOpenQuery = db
+  .select({
+    userId: boardMembers.userId,
+    role: boardMembers.role,
+    assignedItemsOnly: boardMembers.assignedItemsOnly,
+    displayName: users.displayName,
+    avatarUrl: users.avatarUrl,
+    lastOnlineAt: users.lastOnlineAt,
+    clientId: users.clientId,
+    orgRole: clientMembers.clientRole,
+  })
+  .from(boardMembers)
+  .innerJoin(users, eq(users.id, boardMembers.userId))
+  .leftJoin(clientMembers, and(
+    eq(clientMembers.clientId, sql.placeholder("workspaceClientId")),
+    eq(clientMembers.userId, boardMembers.userId),
+    isNull(clientMembers.suspendedAt),
+    isNull(clientMembers.removedAt),
+  ))
+  .where(eq(boardMembers.boardId, sql.placeholder("boardId")))
+  .prepare("boardOpenMembers");
+
+const boardLabelsQuery = db
+  .select()
+  .from(cardLabels)
+  .where(and(eq(cardLabels.workspaceId, sql.placeholder("workspaceId")), isNull(cardLabels.archivedAt)))
+  .orderBy(asc(cardLabels.position))
+  .prepare("boardOpenLabels");
+
+const workspaceCardKeyPrefixesQuery = db
+  .select({ prefix: cardKeyPrefixReservations.prefix })
+  .from(cardKeyPrefixReservations)
+  .where(eq(cardKeyPrefixReservations.workspaceId, sql.placeholder("workspaceId")))
+  .prepare("boardOpenCardKeyPrefixes");
+
 export async function boardPayload(
   boardId: string,
   viewerRole: BoardMemberUser["role"],
@@ -60,39 +135,13 @@ export async function boardPayload(
 ) {
   // Board and workspace context are needed together; one join avoids a serial round trip on
   // every open without changing the access check performed by the caller.
-  const [context] = await db
-    .select({
-      board: boards,
-      workspace: {
-        clientId: workspaces.clientId,
-        kind: workspaces.kind,
-        completedCardsActiveDays: workspaces.completedCardsActiveDays,
-        inactiveCardsDays: workspaces.inactiveCardsDays,
-        inProgressAlertDays: workspaces.inProgressAlertDays,
-        inProgressEnabled: clients.inProgressEnabled,
-        timeZone: workspaces.timeZone,
-        boardLinkingEnabled: workspaces.boardLinkingEnabled,
-        notesEnabled: workspaces.notesEnabled,
-        plan: clients.plan,
-        billingStatus: clients.billingStatus,
-      },
-      featureColumns: workspaceFeatureColumns,
-    })
-    .from(boards)
-    .innerJoin(workspaces, eq(workspaces.id, boards.workspaceId))
-    .innerJoin(clients, eq(clients.id, workspaces.clientId))
-    .where(eq(boards.id, boardId))
-    .limit(1);
+  const [context] = await boardContextQuery.execute({ boardId });
   if (!context) throw notFound();
   const { board, workspace } = context;
   const features = featuresFromColumns(context.featureColumns);
 
   const [boardLists, boardCardSummaries, boardSeparatorsRows, boardCustomFields, boardMemberRows, boardLabels, checklistTemplates, participatingMirrors, workspaceCardKeyPrefixRows] = await Promise.all([
-    db
-      .select()
-      .from(lists)
-      .where(and(eq(lists.workspaceId, board.workspaceId), isNull(lists.archivedAt)))
-      .orderBy(asc(lists.position)),
+    boardListsQuery.execute({ workspaceId: board.workspaceId }),
     cardQuery.includeCards === false ? Promise.resolve([]) : loadBoardCardSummaries({
       boardId,
       includeArchived,
@@ -107,37 +156,10 @@ export async function boardPayload(
       offset: cardQuery.offset,
       projection: "board-open",
     }),
-    db
-      .select()
-      .from(boardSeparators)
-      .where(eq(boardSeparators.boardId, boardId))
-      .orderBy(asc(boardSeparators.position)),
+    boardSeparatorsQuery.execute({ boardId }),
     loadWorkspaceCustomFields(board.workspaceId),
-    db
-      .select({
-        userId: boardMembers.userId,
-        role: boardMembers.role,
-        assignedItemsOnly: boardMembers.assignedItemsOnly,
-        displayName: users.displayName,
-        avatarUrl: users.avatarUrl,
-        lastOnlineAt: users.lastOnlineAt,
-        clientId: users.clientId,
-        orgRole: clientMembers.clientRole,
-      })
-      .from(boardMembers)
-      .innerJoin(users, eq(users.id, boardMembers.userId))
-      .leftJoin(clientMembers, and(
-        eq(clientMembers.clientId, workspace.clientId),
-        eq(clientMembers.userId, boardMembers.userId),
-        isNull(clientMembers.suspendedAt),
-        isNull(clientMembers.removedAt),
-      ))
-      .where(eq(boardMembers.boardId, boardId)),
-    db
-      .select()
-      .from(cardLabels)
-      .where(and(eq(cardLabels.workspaceId, board.workspaceId), isNull(cardLabels.archivedAt)))
-      .orderBy(asc(cardLabels.position)),
+    boardMembersOpenQuery.execute({ boardId, workspaceClientId: workspace.clientId }),
+    boardLabelsQuery.execute({ workspaceId: board.workspaceId }),
     loadChecklistTemplates(board.workspaceId),
     // Board mirror details are only useful to editors and only when linking is enabled. Carrying
     // this cheap existence bit in the board-open payload lets the web client avoid a second
@@ -147,10 +169,7 @@ export async function boardPayload(
       : visibleBoardMirrorIds(boardId, clientId).then((ids) => ids.slice(0, 1).map((id) => ({ id }))),
     // A workspace normally has only a handful of permanent aliases. Shipping them once with the
     // board lets its local search resolve old keys without issuing a resolver request per keystroke.
-    db
-      .select({ prefix: cardKeyPrefixReservations.prefix })
-      .from(cardKeyPrefixReservations)
-      .where(eq(cardKeyPrefixReservations.workspaceId, board.workspaceId)),
+    workspaceCardKeyPrefixesQuery.execute({ workspaceId: board.workspaceId }),
   ]);
 
   // The member list is exactly the board's explicit membership — the single source of truth for
@@ -158,7 +177,7 @@ export async function boardPayload(
   const members: BoardMemberUser[] = boardMemberRows.map((m) => ({
     userId: m.userId,
     displayName: m.displayName,
-    avatarUrl: withSignedMedia(m.clientId, { avatarUrl: m.avatarUrl }).avatarUrl,
+    avatarUrl: signedAvatarUrl(m.clientId, m.avatarUrl),
     lastOnlineAt: m.lastOnlineAt,
     role: m.orgRole === "owner" || m.orgRole === "admin" ? "editor" : m.role,
     assignedItemsOnly: m.orgRole === "owner" || m.orgRole === "admin" ? false : m.assignedItemsOnly,
@@ -167,17 +186,12 @@ export async function boardPayload(
     isOrganisationMember: m.orgRole !== null,
   }));
   // Card tiles only render custom-field badges for `showOnCard` fields, so the hot board-open
-  // payload inlines just those values instead of every field value for every card. Filters,
-  // Table columns, and export need the full set, which the client lazily loads from
-  // /boards/:id/custom-field-values on demand. When every field is shown on cards there is
-  // nothing extra to fetch, so the payload is already complete.
-  const shownFieldIds = new Set(boardCustomFields.filter((field) => field.showOnCard).map((field) => field.id));
+  // SQL projection already filters to those fields and omits null value properties via ABSENT ON
+  // NULL. Filters, Table columns, and export lazily fetch the full set from
+  // /boards/:id/custom-field-values when needed.
   const customFieldValuesComplete = boardCustomFields.every((field) => field.showOnCard);
-  // Compact each summary (drop null/empty/zero fields) before sending. On a 3000-card board the
-  // repeated nulls, empty arrays, and zero counts are a large fraction of the raw payload and its
-  // client-side parse cost; the web client re-expands each card via expandCardSummary on receipt.
   const hydratedCardSummaries: CompactCardSummary[] = boardCardSummaries.map((card) =>
-    compactCardSummary(toWireCardSummary(card, clientId, shownFieldIds)),
+    toCompactWireCardSummary(card, true),
   );
   const hasMoreCards = cardQuery.limit !== undefined && hydratedCardSummaries.length > cardQuery.limit;
   const cardSummaries = cardQuery.limit === undefined
@@ -185,6 +199,105 @@ export async function boardPayload(
     : hydratedCardSummaries.slice(0, cardQuery.limit);
 
   return { board, organisationInProgressEnabled: workspace.inProgressEnabled, features, workspaceClientId: workspace.clientId, workspaceKind: workspace.kind, workspaceInactiveCardsDays: workspace.inactiveCardsDays, workspaceInProgressAlertDays: workspace.inProgressAlertDays, workspaceTimeZone: workspace.timeZone, workspaceCardKeyPrefixes: workspaceCardKeyPrefixRows.map((row) => row.prefix), boardLinkingEnabled: workspace.boardLinkingEnabled, notesEnabled: workspace.notesEnabled, boardSyncAllowed: hasBoardSyncEntitlement(workspace.plan, workspace.billingStatus), hasMirrors: participatingMirrors.length > 0, lists: boardLists, ...(cardQuery.includeCards === false ? {} : { cards: cardSummaries, ...(cardQuery.limit === undefined ? {} : { cardPage: { offset: cardQuery.offset ?? 0, limit: cardQuery.limit, hasMore: hasMoreCards } }) }), separators: boardSeparatorsRows, customFields: boardCustomFields, cardLabels: boardLabels, checklistTemplates, members, viewerRole, viewerSource, viewerCanAccessWorkspace, viewerIsWorkspaceAdmin, viewerAssignedItemsOnly: Boolean(assignedUserId), customFieldValuesComplete };
+}
+
+/**
+ * Pre-serialized JSON counterpart of `boardPayload` for `POST /boards/:id/open` when cards are
+ * included: keeps card JSON produced by PostgreSQL in string form so Node skips per-card decoding
+ * and Fastify skips re-serializing the full card array on large boards.
+ */
+export async function boardPayloadJson(
+  boardId: string,
+  viewerRole: BoardMemberUser["role"],
+  viewerSource: BoardMemberUser["source"],
+  viewerCanAccessWorkspace: boolean,
+  viewerIsWorkspaceAdmin: boolean,
+  clientId: string,
+  includeCompleted: boolean,
+  includeArchived: boolean,
+  completedFrom: Date | null = null,
+  completedTo: Date | null = null,
+  assignedUserId?: string,
+  cardQuery: { listId?: string; limit?: number; offset?: number } = {},
+): Promise<string> {
+  const [context] = await boardContextQuery.execute({ boardId });
+  if (!context) throw notFound();
+  const { board, workspace } = context;
+  const features = featuresFromColumns(context.featureColumns);
+
+  const [boardLists, serializedCardRows, boardSeparatorsRows, boardCustomFields, boardMemberRows, boardLabels, checklistTemplates, participatingMirrors, workspaceCardKeyPrefixRows] = await Promise.all([
+    boardListsQuery.execute({ workspaceId: board.workspaceId }),
+    loadBoardCardSummariesJson({
+      boardId,
+      includeArchived,
+      includeCompleted,
+      completedFrom,
+      completedTo,
+      assignedUserId,
+      completedCardsActiveDays: workspace.completedCardsActiveDays,
+      listId: cardQuery.listId,
+      limit: cardQuery.limit === undefined ? undefined : cardQuery.limit + 1,
+      offset: cardQuery.offset,
+    }),
+    boardSeparatorsQuery.execute({ boardId }),
+    loadWorkspaceCustomFields(board.workspaceId),
+    boardMembersOpenQuery.execute({ boardId, workspaceClientId: workspace.clientId }),
+    boardLabelsQuery.execute({ workspaceId: board.workspaceId }),
+    loadChecklistTemplates(board.workspaceId),
+    viewerRole === "observer" || !workspace.boardLinkingEnabled
+      ? Promise.resolve([])
+      : visibleBoardMirrorIds(boardId, clientId).then((ids) => ids.slice(0, 1).map((id) => ({ id }))),
+    workspaceCardKeyPrefixesQuery.execute({ workspaceId: board.workspaceId }),
+  ]);
+
+  const members: BoardMemberUser[] = boardMemberRows.map((m) => ({
+    userId: m.userId,
+    displayName: m.displayName,
+    avatarUrl: signedAvatarUrl(m.clientId, m.avatarUrl),
+    lastOnlineAt: m.lastOnlineAt,
+    role: m.orgRole === "owner" || m.orgRole === "admin" ? "editor" : m.role,
+    assignedItemsOnly: m.orgRole === "owner" || m.orgRole === "admin" ? false : m.assignedItemsOnly,
+    source: "board",
+    clientId: m.clientId,
+    isOrganisationMember: m.orgRole !== null,
+  }));
+  const customFieldValuesComplete = boardCustomFields.every((field) => field.showOnCard);
+  const hasMoreCards = cardQuery.limit !== undefined && serializedCardRows.length > cardQuery.limit;
+  const cardRowsPage = cardQuery.limit === undefined
+    ? serializedCardRows
+    : serializedCardRows.slice(0, cardQuery.limit);
+  const cardsJson = serializeCompactCardSummariesJson(cardRowsPage);
+
+  const envelope = {
+    board,
+    organisationInProgressEnabled: workspace.inProgressEnabled,
+    features,
+    workspaceClientId: workspace.clientId,
+    workspaceKind: workspace.kind,
+    workspaceInactiveCardsDays: workspace.inactiveCardsDays,
+    workspaceInProgressAlertDays: workspace.inProgressAlertDays,
+    workspaceTimeZone: workspace.timeZone,
+    workspaceCardKeyPrefixes: workspaceCardKeyPrefixRows.map((row) => row.prefix),
+    boardLinkingEnabled: workspace.boardLinkingEnabled,
+    notesEnabled: workspace.notesEnabled,
+    boardSyncAllowed: hasBoardSyncEntitlement(workspace.plan, workspace.billingStatus),
+    hasMirrors: participatingMirrors.length > 0,
+    lists: boardLists,
+    ...(cardQuery.limit === undefined ? {} : { cardPage: { offset: cardQuery.offset ?? 0, limit: cardQuery.limit, hasMore: hasMoreCards } }),
+    separators: boardSeparatorsRows,
+    customFields: boardCustomFields,
+    cardLabels: boardLabels,
+    checklistTemplates,
+    members,
+    viewerRole,
+    viewerSource,
+    viewerCanAccessWorkspace,
+    viewerIsWorkspaceAdmin,
+    viewerAssignedItemsOnly: Boolean(assignedUserId),
+    customFieldValuesComplete,
+  };
+  const envelopeJson = JSON.stringify(envelope);
+  return `${envelopeJson.slice(0, -1)},"cards":${cardsJson}}`;
 }
 
 export async function loadBoardTransferTargets({

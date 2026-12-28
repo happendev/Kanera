@@ -13,8 +13,23 @@ type DocsSearchEntry = {
   text: string;
 };
 
+// Pre-tokenized form built once on index refresh so every search skips regex tokenization,
+// lowercase scans, and Set/Array allocations across the entire documentation corpus.
+type IndexedDocsEntry = DocsSearchEntry & {
+  titleNorm: string;
+  sectionNorm: string;
+  textNorm: string;
+  titleWords: Set<string>;
+  titleWordList: string[];
+  sectionWords: Set<string>;
+  sectionWordList: string[];
+  textWords: Set<string>;
+  textWordList: string[];
+  textLower: string;
+};
+
 type CachedIndex = {
-  entries: DocsSearchEntry[];
+  entries: IndexedDocsEntry[];
   etag: string | null;
   expiresAt: number;
 };
@@ -40,45 +55,42 @@ function searchTerms(query: string) {
   return meaningful.length ? meaningful : all;
 }
 
-function hasPrefix(tokens: string[], term: string) {
-  return term.length >= 3 && tokens.some((token) => token.startsWith(term) || term.startsWith(token));
+function hasPrefix(tokens: readonly string[], term: string) {
+  if (term.length < 3) return false;
+  for (const token of tokens) {
+    if (token.startsWith(term) || term.startsWith(token)) return true;
+  }
+  return false;
 }
 
-function scoreEntry(entry: DocsSearchEntry, query: string, terms: string[]) {
-  const title = normalized(entry.title);
-  const section = normalized(entry.section ?? "");
-  const text = normalized(entry.text);
-  const titleWords = words(entry.title);
-  const sectionWords = words(entry.section ?? "");
-  const textWords = new Set(words(entry.text));
-  const phrase = normalized(query);
+function scoreEntry(entry: IndexedDocsEntry, phrase: string, terms: readonly string[]) {
   let score = 0;
   let matched = 0;
 
-  if (phrase && title.includes(phrase)) score += 50;
-  if (phrase && section.includes(phrase)) score += 40;
-  if (phrase && text.includes(phrase)) score += 18;
+  if (phrase && entry.titleNorm.includes(phrase)) score += 50;
+  if (phrase && entry.sectionNorm.includes(phrase)) score += 40;
+  if (phrase && entry.textNorm.includes(phrase)) score += 18;
 
   for (const term of terms) {
     let termMatched = false;
-    if (titleWords.includes(term)) {
+    if (entry.titleWords.has(term)) {
       score += 14;
       termMatched = true;
-    } else if (hasPrefix(titleWords, term)) {
+    } else if (hasPrefix(entry.titleWordList, term)) {
       score += 7;
       termMatched = true;
     }
-    if (sectionWords.includes(term)) {
+    if (entry.sectionWords.has(term)) {
       score += 11;
       termMatched = true;
-    } else if (hasPrefix(sectionWords, term)) {
+    } else if (hasPrefix(entry.sectionWordList, term)) {
       score += 5;
       termMatched = true;
     }
-    if (textWords.has(term)) {
+    if (entry.textWords.has(term)) {
       score += 3;
       termMatched = true;
-    } else if (term.length >= 3 && [...textWords].some((word) => word.startsWith(term) || term.startsWith(word))) {
+    } else if (hasPrefix(entry.textWordList, term)) {
       score += 1;
       termMatched = true;
     }
@@ -89,13 +101,18 @@ function scoreEntry(entry: DocsSearchEntry, query: string, terms: string[]) {
   return score + (matched / terms.length) * 20;
 }
 
-function excerpt(entry: DocsSearchEntry, query: string, terms: string[], maxLength = 360) {
-  const lower = entry.text.toLowerCase();
-  const phraseAt = lower.indexOf(query.toLowerCase());
-  const termPositions = terms
-    .map((term) => lower.indexOf(term))
-    .filter((position) => position >= 0);
-  const matchAt = phraseAt >= 0 ? phraseAt : termPositions.length ? Math.min(...termPositions) : 0;
+function excerpt(entry: IndexedDocsEntry, queryLower: string, terms: readonly string[], maxLength = 360) {
+  const lower = entry.textLower;
+  const phraseAt = lower.indexOf(queryLower);
+  let matchAt = phraseAt;
+  if (matchAt < 0) {
+    let earliest = -1;
+    for (const term of terms) {
+      const pos = lower.indexOf(term);
+      if (pos >= 0 && (earliest < 0 || pos < earliest)) earliest = pos;
+    }
+    matchAt = earliest >= 0 ? earliest : 0;
+  }
   let start = Math.max(0, matchAt - Math.floor(maxLength / 3));
   let end = Math.min(entry.text.length, start + maxLength);
 
@@ -110,7 +127,29 @@ function excerpt(entry: DocsSearchEntry, query: string, terms: string[], maxLeng
   return `${start > 0 ? "…" : ""}${entry.text.slice(start, end)}${end < entry.text.length ? "…" : ""}`;
 }
 
-function parseIndex(payload: unknown): DocsSearchEntry[] {
+function indexEntry(entry: DocsSearchEntry): IndexedDocsEntry {
+  const titleTokens = words(entry.title);
+  const sectionTokens = words(entry.section ?? "");
+  const textTokens = words(entry.text);
+  const titleWords = new Set(titleTokens);
+  const sectionWords = new Set(sectionTokens);
+  const textWords = new Set(textTokens);
+  return {
+    ...entry,
+    titleNorm: titleTokens.join(" "),
+    sectionNorm: sectionTokens.join(" "),
+    textNorm: textTokens.join(" "),
+    titleWords,
+    titleWordList: [...titleWords],
+    sectionWords,
+    sectionWordList: [...sectionWords],
+    textWords,
+    textWordList: [...textWords],
+    textLower: entry.text.toLowerCase(),
+  };
+}
+
+function parseIndex(payload: unknown): IndexedDocsEntry[] {
   if (!payload || typeof payload !== "object") throw new Error("documentation index must be an object");
   const candidate = payload as { version?: unknown; entries?: unknown };
   if (candidate.version !== 1 || !Array.isArray(candidate.entries) || candidate.entries.length > MAX_INDEX_ENTRIES) {
@@ -135,7 +174,7 @@ function parseIndex(payload: unknown): DocsSearchEntry[] {
     if (url.origin !== "https://www.kanera.app" || !url.pathname.startsWith("/docs")) {
       throw new Error("documentation index contains an unexpected URL");
     }
-    return { title: entry.title, section: entry.section, url: url.toString(), text: entry.text };
+    return indexEntry({ title: entry.title, section: entry.section, url: url.toString(), text: entry.text });
   });
 }
 
@@ -145,7 +184,7 @@ export class KaneraDocsSearch {
   private readonly cacheTtlMs: number;
   private readonly now: () => number;
   private cache?: CachedIndex;
-  private refreshing?: Promise<DocsSearchEntry[]>;
+  private refreshing?: Promise<IndexedDocsEntry[]>;
 
   constructor(options: KaneraDocsSearchOptions = {}) {
     this.indexUrl = options.indexUrl ?? DEFAULT_INDEX_URL;
@@ -157,17 +196,21 @@ export class KaneraDocsSearch {
   async search(query: string, limit: number) {
     const entries = await this.entries();
     const terms = searchTerms(query);
-    const results = entries
-      .map((entry, order) => ({ entry, order, score: scoreEntry(entry, query, terms) }))
-      .filter((result) => result.score > 0)
-      .sort((left, right) => right.score - left.score || left.order - right.order)
-      .slice(0, limit)
-      .map(({ entry }) => ({
-        title: entry.title,
-        ...(entry.section ? { section: entry.section } : {}),
-        url: entry.url,
-        excerpt: excerpt(entry, query, terms),
-      }));
+    const phrase = normalized(query);
+    const queryLower = query.toLowerCase();
+    const scored: { entry: IndexedDocsEntry; order: number; score: number }[] = [];
+    for (let order = 0; order < entries.length; order += 1) {
+      const entry = entries[order]!;
+      const score = scoreEntry(entry, phrase, terms);
+      if (score > 0) scored.push({ entry, order, score });
+    }
+    scored.sort((left, right) => right.score - left.score || left.order - right.order);
+    const results = scored.slice(0, limit).map(({ entry }) => ({
+      title: entry.title,
+      ...(entry.section ? { section: entry.section } : {}),
+      url: entry.url,
+      excerpt: excerpt(entry, queryLower, terms),
+    }));
     return { query, results };
   }
 

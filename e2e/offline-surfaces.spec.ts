@@ -192,6 +192,28 @@ test("Team overview and a teammate's queue survive offline reloads, stay read-on
     await expect(dock.getByRole("button", { name: "Add card to Up next", exact: true })).toBeVisible();
     // The focused-person Board has its own queue endpoint and must restore that snapshot too.
     await personPanel.getByRole("button", { name: `Open ${person.displayName}’s cards`, exact: true }).click();
+    await expect(page).toHaveURL(/[?&]view=board(?:&|$)/);
+    // The overview's dock already showed this queue, so its text cannot prove the Board has loaded.
+    // Go offline only once the Board's own snapshot, focused on this person, has replaced the
+    // overview's; before that a reload correctly restores the whole team.
+    await expect.poll(() => page.evaluate(async () => {
+      const db = await new Promise<IDBDatabase>((resolve, reject) => {
+        const request = indexedDB.open("kanera-offline");
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error ?? new Error("Could not open the offline cache"));
+      });
+      try {
+        const rows = await new Promise<{ key: string; definition: { display: string; filters: { assigneeIds: string[] } } }[]>((resolve, reject) => {
+          const request = db.transaction("globalWork").objectStore("globalWork").getAll();
+          request.onsuccess = () => resolve(request.result);
+          request.onerror = () => reject(request.error ?? new Error("Could not read the offline cache"));
+        });
+        const team = rows.find((row) => row.key.endsWith(":team"));
+        return team ? [team.definition.display, ...team.definition.filters.assigneeIds] : null;
+      } finally {
+        db.close();
+      }
+    })).toEqual(["board", person.id]);
     await expect(dock).toContainText(`${queued.title} updated`);
     await socket.cut();
     await page.route("**/api/**", (route) => route.abort("internetdisconnected"));
