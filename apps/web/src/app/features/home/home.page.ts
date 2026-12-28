@@ -22,7 +22,6 @@ import { StatTileComponent } from "../../shared/stat-tile.component";
 import { UpgradePromptService } from "../../shared/upgrade-prompt.service";
 import { BoardMenuCoordinator } from "../board/board-menu-coordinator.service";
 import { PriorityQueueComponent } from "../../shared/priority-queue/priority-queue.component";
-import { StandaloneBoardCreateDialogComponent } from "../standalone-board/standalone-board-create.dialog";
 import { AgendaGroupComponent } from "./agenda-group.component";
 import { GettingStartedComponent } from "./getting-started.component";
 import { HomeActivityComponent } from "./home-activity.component";
@@ -522,13 +521,14 @@ export class HomePage implements OnInit {
   }
 
   /** Same dialog and same plan gate the sidebar uses, so both entry points behave identically. */
-  newStandaloneBoard(): void {
+  async newStandaloneBoard(): Promise<void> {
     if (this.boardLimitReached()) {
       this.createAttempted.set("board");
       void this.upgradePrompt.open({ reason: "board", source: "home", boardCount: this.state.boardCount() });
       return;
     }
     this.createAttempted.set(null);
+    const { StandaloneBoardCreateDialogComponent } = await import("../standalone-board/standalone-board-create.dialog");
     const ref = this.dialog.open<string>(StandaloneBoardCreateDialogComponent, {
       ariaLabel: $localize`:Dialog label:Create standalone board`,
       width: "min(440px, calc(100vw - 32px))",

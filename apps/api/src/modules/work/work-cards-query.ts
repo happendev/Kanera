@@ -1,17 +1,15 @@
 import { DEFAULT_IN_PROGRESS_ALERT_DAYS } from "@kanera/shared/workspace-defaults";
 import { dto } from "@kanera/shared";
 import type { WorkCatalog, WorkFilters, WorkQueryResponse, WorkSort, WorkTotals } from "@kanera/shared/dto";
-import { compactCardSummary } from "@kanera/shared/events";
 import {
   ACTIVITY_ACTION,
   activityEvents,
   boardMembers,
-  boards,
   cards,
   cardLabels,
   cardPriorities,
-  cardSummaryView,
   clientMembers,
+  customFieldOptions,
   customFields,
   globalWorkSeparators,
   lists,
@@ -25,7 +23,6 @@ import {
   desc,
   eq,
   gte,
-  inArray,
   isNotNull,
   isNull,
   lte,
@@ -50,12 +47,11 @@ import {
 } from "../../lib/card-due-sql.js";
 import { loadAssignedChecklistItems } from "../../lib/assigned-checklist-items.js";
 import { liveQueueRanksByCardId } from "../card-priorities/routes.js";
-import { attachFieldOptions } from "../../lib/custom-fields.js";
 import { addDays, isDueDateOverdue, localDateInTimezone } from "../../lib/due-date.js";
 import { badRequest } from "../../lib/errors.js";
 import { isOrgAdmin } from "../../lib/access.js";
 import { signedAvatarUrl } from "../../lib/media-keys.js";
-import { loadWorkCardSummaries, toWireCardSummary } from "../../lib/card-summary.js";
+import { loadWorkCardSummaries, toCompactWireCardSummary } from "../../lib/card-summary.js";
 import { escapedSearchPattern } from "../../lib/search-pattern.js";
 import { eqAnyUuid, neAllUuid } from "../../lib/sql-arrays.js";
 import { workspaceFeatureEnabledSql } from "../../lib/workspace-features.js";
@@ -435,68 +431,131 @@ function orderExpressions(sort: WorkSort, columns = cardColumns): SQL[] {
   ];
 }
 
+const visibleTeamUsersQuery = db
+  .selectDistinct({ userId: boardMembers.userId })
+  .from(boardMembers)
+  .where(and(
+    sql`${boardMembers.boardId} = any(${sql.placeholder("boardIds")}::uuid[])`,
+    sql`${boardMembers.userId} <> ${sql.placeholder("currentUserId")}`,
+  ))
+  .prepare("workVisibleTeamUsers");
+
 export async function visibleTeamUsers(boardIds: string[], currentUserId: string): Promise<string[]> {
   if (boardIds.length === 0) return [];
-  const rows = await db
-    .selectDistinct({ userId: boardMembers.userId })
-    .from(boardMembers)
-    .where(and(eqAnyUuid(boardMembers.boardId, boardIds), sql`${boardMembers.userId} <> ${currentUserId}`));
+  const rows = await visibleTeamUsersQuery.execute({ boardIds, currentUserId });
   return rows.map((row) => row.userId);
 }
+
+// Prepared once at module load so `/work/catalog` never rebuilds Drizzle SQL ASTs per request.
+const catalogListsQuery = db
+  .select()
+  .from(lists)
+  .where(and(sql`${lists.workspaceId} = any(${sql.placeholder("workspaceIds")}::uuid[])`, isNull(lists.archivedAt)))
+  .orderBy(asc(lists.position))
+  .prepare("workCatalogLists");
+
+const catalogLabelsQuery = db
+  .select()
+  .from(cardLabels)
+  .where(and(sql`${cardLabels.workspaceId} = any(${sql.placeholder("workspaceIds")}::uuid[])`, isNull(cardLabels.archivedAt)))
+  .orderBy(asc(cardLabels.position))
+  .prepare("workCatalogLabels");
+
+const catalogFieldsQuery = db
+  .select()
+  .from(customFields)
+  .where(and(sql`${customFields.workspaceId} = any(${sql.placeholder("workspaceIds")}::uuid[])`, isNull(customFields.archivedAt)))
+  .orderBy(asc(customFields.position))
+  .prepare("workCatalogFields");
+
+// Fetch options directly by workspace via custom_field so they load in parallel with fields
+// instead of waiting for a second round-trip.
+const catalogFieldOptionsQuery = db
+  .select({
+    id: customFieldOptions.id,
+    fieldId: customFieldOptions.fieldId,
+    label: customFieldOptions.label,
+    color: customFieldOptions.color,
+    position: customFieldOptions.position,
+    archivedAt: customFieldOptions.archivedAt,
+    createdAt: customFieldOptions.createdAt,
+    updatedAt: customFieldOptions.updatedAt,
+  })
+  .from(customFieldOptions)
+  .innerJoin(customFields, eq(customFields.id, customFieldOptions.fieldId))
+  .where(and(
+    sql`${customFields.workspaceId} = any(${sql.placeholder("workspaceIds")}::uuid[])`,
+    isNull(customFields.archivedAt),
+    isNull(customFieldOptions.archivedAt),
+  ))
+  .orderBy(asc(customFieldOptions.position))
+  .prepare("workCatalogFieldOptions");
+
+const catalogWorkspacesQuery = db
+  .select({ id: workspaces.id, inProgressAlertDays: workspaces.inProgressAlertDays, timeZone: workspaces.timeZone })
+  .from(workspaces)
+  .where(sql`${workspaces.id} = any(${sql.placeholder("workspaceIds")}::uuid[])`)
+  .prepare("workCatalogWorkspaces");
+
+// Aggregate board memberships per user in SQL so a 49-board catalog transfers one row per person
+// instead of repeating user identity columns for every board they belong to.
+const catalogMembersQuery = db
+  .select({
+    userId: users.id,
+    displayName: users.displayName,
+    avatarUrl: users.avatarUrl,
+    clientId: users.clientId,
+    boardIds: sql<string[]>`array_agg(${boardMembers.boardId})`,
+  })
+  .from(boardMembers)
+  .innerJoin(users, eq(users.id, boardMembers.userId))
+  .where(sql`${boardMembers.boardId} = any(${sql.placeholder("boardIds")}::uuid[])`)
+  .groupBy(users.id, users.displayName, users.avatarUrl, users.clientId)
+  .prepare("workCatalogMembers");
+
+const catalogClientMembersQuery = db
+  .select({ userId: clientMembers.userId, clientId: clientMembers.clientId })
+  .from(clientMembers)
+  .where(and(
+    sql`${clientMembers.userId} = any(${sql.placeholder("userIds")}::uuid[])`,
+    sql`${clientMembers.clientId} = any(${sql.placeholder("clientIds")}::uuid[])`,
+    isNull(clientMembers.removedAt),
+  ))
+  .prepare("workCatalogClientMembers");
 
 export async function loadCatalog(scopeBoards: AccessibleBoard[], viewerClientId: string): Promise<WorkCatalog> {
   const workspaceIds = [...new Set(scopeBoards.map((board) => board.workspaceId))];
   const workspaceOrder = new Map(workspaceIds.map((workspaceId, index) => [workspaceId, index]));
   const boardIds = scopeBoards.map((board) => board.id);
-  // Stage broad catalog reads so concurrent navigation requests share the pool fairly.
-  const [listRows, labelRows, memberRows] = await Promise.all([
-    workspaceIds.length
-      ? db.select().from(lists).where(and(inArray(lists.workspaceId, workspaceIds), isNull(lists.archivedAt))).orderBy(asc(lists.position))
-      : [],
-    workspaceIds.length
-      ? db.select().from(cardLabels).where(and(inArray(cardLabels.workspaceId, workspaceIds), isNull(cardLabels.archivedAt))).orderBy(asc(cardLabels.position))
-      : [],
-    boardIds.length
-      ? db
-          .select({
-            boardId: boardMembers.boardId,
-            userId: users.id,
-            displayName: users.displayName,
-            avatarUrl: users.avatarUrl,
-            clientId: users.clientId,
-          })
-          .from(boardMembers)
-          .innerJoin(users, eq(users.id, boardMembers.userId))
-          .where(eqAnyUuid(boardMembers.boardId, boardIds))
-      : [],
-  ]);
-  const [fieldRows, alertRows] = await Promise.all([
-    workspaceIds.length
-      ? db.select().from(customFields).where(and(inArray(customFields.workspaceId, workspaceIds), isNull(customFields.archivedAt))).orderBy(asc(customFields.position))
-      : [],
-    workspaceIds.length
-      ? db.select({ id: workspaces.id, inProgressAlertDays: workspaces.inProgressAlertDays, timeZone: workspaces.timeZone }).from(workspaces).where(inArray(workspaces.id, workspaceIds))
-      : [],
+  // Independent catalog tables load in two compact waves so we avoid waiting on field ids for
+  // options while keeping per-request pool fan-out bounded.
+  const [listRows, labelRows, fieldRows, optionRows, alertRows, memberRows] = await Promise.all([
+    workspaceIds.length ? catalogListsQuery.execute({ workspaceIds }) : [],
+    workspaceIds.length ? catalogLabelsQuery.execute({ workspaceIds }) : [],
+    workspaceIds.length ? catalogFieldsQuery.execute({ workspaceIds }) : [],
+    workspaceIds.length ? catalogFieldOptionsQuery.execute({ workspaceIds }) : [],
+    workspaceIds.length ? catalogWorkspacesQuery.execute({ workspaceIds }) : [],
+    boardIds.length ? catalogMembersQuery.execute({ boardIds }) : [],
   ]);
   const alertDaysByWorkspace = new Map(alertRows.map((row) => [row.id, row.inProgressAlertDays]));
   const timeZoneByWorkspace = new Map(alertRows.map((row) => [row.id, row.timeZone]));
   const boardClientIds = new Map(scopeBoards.map((board) => [board.id, board.clientId]));
-  const memberUserIds = [...new Set(memberRows.map((member) => member.userId))];
-  // Batch field options across workspaces, alongside independent membership enrichment.
-  const [wireFields, membershipRows] = await Promise.all([
-    attachFieldOptions(fieldRows),
-    memberUserIds.length
-      ? db
-        .select({ userId: clientMembers.userId, clientId: clientMembers.clientId })
-        .from(clientMembers)
-        .where(and(
-          inArray(clientMembers.userId, memberUserIds),
-          inArray(clientMembers.clientId, [...new Set(boardClientIds.values())]),
-          isNull(clientMembers.removedAt),
-        ))
-      : [],
-  ]);
+  const memberUserIds = memberRows.map((member) => member.userId);
+  const membershipRows = memberUserIds.length
+    ? await catalogClientMembersQuery.execute({
+        userIds: memberUserIds,
+        clientIds: [...new Set(boardClientIds.values())],
+      })
+    : [];
   const memberships = new Set(membershipRows.map((row) => `${row.userId}:${row.clientId}`));
+
+  const optionsByField = new Map<string, (typeof optionRows)[number][]>();
+  for (const option of optionRows) {
+    const list = optionsByField.get(option.fieldId);
+    if (list) list.push(option);
+    else optionsByField.set(option.fieldId, [option]);
+  }
+  const wireFields = fieldRows.map((field) => ({ ...field, options: optionsByField.get(field.id) ?? [] }));
 
   const organisations = new Map<string, WorkCatalog["organisations"][number]>();
   const workspaceMap = new Map<string, WorkCatalog["workspaces"][number]>();
@@ -519,22 +578,22 @@ export async function loadCatalog(scopeBoards: AccessibleBoard[], viewerClientId
     });
   }
 
-  const people = new Map<string, WorkCatalog["people"][number]>();
-  for (const member of memberRows) {
-    const current = people.get(member.userId) ?? {
+  const people: WorkCatalog["people"] = memberRows.map((member) => {
+    const guestBoardIds: string[] = [];
+    for (const boardId of member.boardIds) {
+      // Guest is relative to each board's organisation, not the person's home one: a user can belong
+      // to several organisations, and users.clientId is only their storage anchor.
+      if (!memberships.has(`${member.userId}:${boardClientIds.get(boardId)}`)) guestBoardIds.push(boardId);
+    }
+    return {
       userId: member.userId,
       organisationId: member.clientId,
       displayName: member.displayName,
       avatarUrl: signedAvatarUrl(member.clientId, member.avatarUrl),
-      boardIds: [],
-      guestBoardIds: [],
+      boardIds: member.boardIds,
+      guestBoardIds,
     };
-    current.boardIds.push(member.boardId);
-    // Guest is relative to each board's organisation, not the person's home one: a user can belong
-    // to several organisations, and users.clientId is only their storage anchor.
-    if (!memberships.has(`${member.userId}:${boardClientIds.get(member.boardId)}`)) current.guestBoardIds.push(member.boardId);
-    people.set(member.userId, current);
-  }
+  });
   const byWorkspaceAndPosition = (
     a: { id: string; workspaceId: string; position: string },
     b: { id: string; workspaceId: string; position: string },
@@ -580,7 +639,7 @@ export async function loadCatalog(scopeBoards: AccessibleBoard[], viewerClientId
       position: label.position,
     })),
     customFields: wireFields.sort(byWorkspaceAndPosition),
-    people: [...people.values()].sort((a, b) => a.displayName.localeCompare(b.displayName)),
+    people: people.sort((a, b) => a.displayName.localeCompare(b.displayName)),
   };
 }
 
@@ -625,13 +684,15 @@ async function visibleChecklistCardIds(
     // portfolio: true only means "do not require a card assignee"; the assignee filters are cleared
     // above, so this asks purely "would this card be listed under the current filters?".
     { portfolio: true },
+    cardDueColumns,
   );
-  const rows = await db
-    .select({ id: cardSummaryView.id })
-    .from(cardSummaryView)
-    .innerJoin(boards, eq(boards.id, cardSummaryView.boardId))
-    .innerJoin(workspaces, eq(workspaces.id, boards.workspaceId))
-    .where(and(...conditions, inArray(cardSummaryView.id, unique)));
+  // Query `card` directly (not `card_summary_view`): only the card id is needed here, and the view
+  // computes comment/attachment/checklist/label/custom-field lateral aggregates for every row.
+  const rows = await planCachedDb
+    .select({ id: cards.id })
+    .from(cards)
+    .innerJoin(workspaces, eq(workspaces.id, cards.workspaceId))
+    .where(and(...conditions, eqAnyUuid(cards.id, unique)));
   return new Set(rows.map((row) => row.id));
 }
 
@@ -710,6 +771,34 @@ async function checklistAssignments(
     }));
 }
 
+const separatorMembershipsQuery = db
+  .select({ workspaceId: workspaceMembers.workspaceId, role: workspaceMembers.role })
+  .from(workspaceMembers)
+  .where(and(
+    eq(workspaceMembers.userId, sql.placeholder("userId")),
+    sql`${workspaceMembers.workspaceId} = any(${sql.placeholder("workspaceIds")}::uuid[])`,
+  ))
+  .prepare("workSeparatorMemberships");
+
+const separatorTargetWorkspacesQuery = db
+  .select({ workspaceId: workspaceMembers.workspaceId })
+  .from(workspaceMembers)
+  .where(and(
+    eq(workspaceMembers.userId, sql.placeholder("userId")),
+    sql`${workspaceMembers.workspaceId} = any(${sql.placeholder("workspaceIds")}::uuid[])`,
+  ))
+  .prepare("workSeparatorTargetWorkspaces");
+
+const visibleGlobalWorkSeparatorsQuery = db
+  .select()
+  .from(globalWorkSeparators)
+  .where(and(
+    eq(globalWorkSeparators.targetUserId, sql.placeholder("targetUserId")),
+    sql`${globalWorkSeparators.workspaceId} = any(${sql.placeholder("workspaceIds")}::uuid[])`,
+  ))
+  .orderBy(asc(globalWorkSeparators.position), asc(globalWorkSeparators.id))
+  .prepare("workVisibleSeparators");
+
 async function loadVisibleGlobalWorkSeparators(
   auth: AuthClaims,
   targetUserId: string | null,
@@ -721,53 +810,102 @@ async function loadVisibleGlobalWorkSeparators(
 
   // Match the mutation boundary up front so an empty lane still knows whether its Add separator
   // affordance is valid. Another person's layout additionally requires admin authority.
-  const [membershipRows, ownedWorkspaceRows, targetRows] = await Promise.all([
-    db
-      .select({ workspaceId: workspaceMembers.workspaceId, role: workspaceMembers.role })
-      .from(workspaceMembers)
-      .where(and(
-        eq(workspaceMembers.userId, auth.sub),
-        inArray(workspaceMembers.workspaceId, workspaceIds),
-      )),
-    isOrgAdmin(auth)
-      ? db
-        .select({ id: workspaces.id })
-        .from(workspaces)
-        .where(and(eq(workspaces.clientId, auth.cid), inArray(workspaces.id, workspaceIds)))
-      : Promise.resolve([]),
-    db
-      .select({ workspaceId: workspaceMembers.workspaceId })
-      .from(workspaceMembers)
-      .where(and(
-        eq(workspaceMembers.userId, targetUserId),
-        inArray(workspaceMembers.workspaceId, workspaceIds),
-      )),
-  ]);
-  const targetWorkspaceIds = new Set(targetRows.map((row) => row.workspaceId));
-  const eligibleWorkspaceIds = new Set<string>(ownedWorkspaceRows.map((row) => row.id));
-  for (const membership of membershipRows) {
-    if (targetUserId === auth.sub || membership.role === "admin") {
+  // When querying oneself, membershipRows and targetRows are identical; and owned workspaces are
+  // already known from `scopeBoards` without hitting `workspace`.
+  const isSelf = targetUserId === auth.sub;
+  let resolvedMemberships: { workspaceId: string; role: string }[];
+  let resolvedTargets: { workspaceId: string }[];
+  if (isSelf) {
+    resolvedMemberships = await separatorMembershipsQuery.execute({ userId: auth.sub, workspaceIds });
+    resolvedTargets = resolvedMemberships;
+  } else {
+    [resolvedMemberships, resolvedTargets] = await Promise.all([
+      separatorMembershipsQuery.execute({ userId: auth.sub, workspaceIds }),
+      separatorTargetWorkspacesQuery.execute({ userId: targetUserId, workspaceIds }),
+    ]);
+  }
+  const targetWorkspaceIds = new Set(resolvedTargets.map((row) => row.workspaceId));
+  const eligibleWorkspaceIds = new Set<string>();
+  if (isOrgAdmin(auth)) {
+    for (const board of scopeBoards) {
+      if (board.clientId === auth.cid) eligibleWorkspaceIds.add(board.workspaceId);
+    }
+  }
+  for (const membership of resolvedMemberships) {
+    if (isSelf || membership.role === "admin") {
       eligibleWorkspaceIds.add(membership.workspaceId);
     }
   }
   const visibleWorkspaceIds = [...eligibleWorkspaceIds].filter((workspaceId) => targetWorkspaceIds.has(workspaceId));
   if (visibleWorkspaceIds.length === 0) return { separators: [], workspaceIds: [] };
 
-  const separators = await db
-    .select()
-    .from(globalWorkSeparators)
-    .where(and(
-      eq(globalWorkSeparators.targetUserId, targetUserId),
-      inArray(globalWorkSeparators.workspaceId, visibleWorkspaceIds),
-    ))
-    .orderBy(asc(globalWorkSeparators.position), asc(globalWorkSeparators.id));
+  const separators = await visibleGlobalWorkSeparatorsQuery.execute({
+    targetUserId,
+    workspaceIds: visibleWorkspaceIds,
+  });
   return { separators, workspaceIds: visibleWorkspaceIds };
 }
+
+function matchedSortKeySql(sort: WorkSort): SQL {
+  switch (sort) {
+    case "dueAsc":
+    case "dueDesc":
+      return sql`to_char(m.due_date_local_date, 'YYYY-MM-DD')`;
+    case "titleAsc":
+    case "titleDesc":
+      return sql`lower(m.title)`;
+    case "createdAsc":
+    case "createdDesc":
+      return sql`to_char(m.created_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`;
+    case "updatedAsc":
+    case "updatedDesc":
+      return sql`to_char(m.updated_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`;
+    case "inProgressAsc":
+    case "inProgressDesc":
+      return sql`case when m.in_progress_since is null then null else to_char(m.in_progress_since at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') end`;
+  }
+}
+
+function matchedOrderBySql(sort: WorkSort): SQL {
+  switch (sort) {
+    case "dueAsc": return sql`m.due_date_local_date is null, m.due_date_local_date asc, m.id asc`;
+    case "dueDesc": return sql`m.due_date_local_date is null, m.due_date_local_date desc, m.id asc`;
+    case "titleAsc": return sql`lower(m.title) asc, m.id asc`;
+    case "titleDesc": return sql`lower(m.title) desc, m.id asc`;
+    case "createdAsc": return sql`m.created_at asc, m.id asc`;
+    case "createdDesc": return sql`m.created_at desc, m.id asc`;
+    case "updatedAsc": return sql`m.updated_at asc, m.id asc`;
+    case "updatedDesc": return sql`m.updated_at desc, m.id asc`;
+    case "inProgressAsc": return sql`m.in_progress_since is null, m.in_progress_since asc, m.id asc`;
+    case "inProgressDesc": return sql`m.in_progress_since is null, m.in_progress_since desc, m.id asc`;
+  }
+}
+
+type CombinedWorkPageRow = {
+  cards: number;
+  overdue: number;
+  dueSoon: number;
+  completed: number;
+  pageRows: { id: string; workspaceId: string; sortKey: string | null }[];
+};
+
+const cardActivityBatchQuery = db
+  .select({
+    cardId: sql<string>`case when ${activityEvents.entityType} = 'card' then ${activityEvents.entityId}::text else ${activityEvents.payload}->>'cardId' end`,
+    lastActivityAt: sql<Date | null>`max(${activityEvents.createdAt})`,
+    lastMovedAt: sql<Date | null>`max(${activityEvents.createdAt}) filter (where ${activityEvents.entityType} = 'card' and ${activityEvents.action} = ${ACTIVITY_ACTION.MOVED})`,
+  })
+  .from(activityEvents)
+  .where(and(
+    eq(activityEvents.feedVisible, true),
+    sql`(case when ${activityEvents.entityType} = 'card' then ${activityEvents.entityId}::text else ${activityEvents.payload}->>'cardId' end) = any(${sql.placeholder("cardIds")}::text[])`,
+  ))
+  .groupBy(sql`case when ${activityEvents.entityType} = 'card' then ${activityEvents.entityId}::text else ${activityEvents.payload}->>'cardId' end`)
+  .prepare("workCardActivityBatch");
 
 /** `query` is the parsed `workCardsQueryBody`; callers parse once because they also read its scope. */
 export async function workCards(auth: AuthClaims, allBoards: AccessibleBoard[], query: dto.WorkCardsQuery): Promise<WorkQueryResponse> {
   const authUserId = auth.sub;
-  const viewerClientId = auth.cid;
   const scopeBoards = applyWorkScope(allBoards, query.scope);
   const boardIds = scopeBoards.map((board) => board.id);
   const filters = dto.workFiltersSchema.parse(query.filters ?? {});
@@ -805,36 +943,83 @@ export async function workCards(auth: AuthClaims, allBoards: AccessibleBoard[], 
       : []),
   ];
 
-  // Planning the page and totals queries costs PostgreSQL more than running them, so they run as
-  // cached prepared statements. Every id list in the conditions is bound as one array, so the text
-  // varies only with the filters, sort and lens in use.
-  const [pageRows, totalsRow] = await Promise.all([
-    planCachedDb
-      .select({
-        id: cards.id,
-        workspaceId: workspaces.id,
-        sortKey: sortKeySelectExpression(query.sort, cardDueColumns),
-      })
-      .from(cards)
-      .innerJoin(boards, eq(boards.id, cards.boardId))
-      .innerJoin(workspaces, eq(workspaces.id, boards.workspaceId))
-      .where(and(...pageConditions))
-      .orderBy(...orderExpressions(query.sort, cardDueColumns))
-      .limit(query.limit + 1),
-    query.includeMetadata ? planCachedDb
-      .select({
-        cards: totalsFilters.length
-          ? sql<number>`count(*) filter (where ${and(...totalsFilters)})::integer`
-          : sql<number>`count(*)::integer`,
-        overdue: sql<number>`count(*) filter (where ${overdueSql(cardDueColumns)} and ${cards.completedAt} is null)::integer`,
-        dueSoon: sql<number>`count(*) filter (where ${dueSoonSql(cardDueColumns)} and ${cards.completedAt} is null)::integer`,
-        completed: sql<number>`count(*) filter (where ${cards.completedAt} is not null)::integer`,
-      })
-      .from(cards)
-      .innerJoin(boards, eq(boards.id, cards.boardId))
-      .innerJoin(workspaces, eq(workspaces.id, boards.workspaceId))
-      .where(and(...totalsConditions)) : Promise.resolve([]),
-  ]);
+  // When loading the first page with metadata and no quick-filter split between totals and page,
+  // both read the exact same matched card set. A single CTE scans `card` heap blocks once instead
+  // of twice and holds one pool connection instead of two.
+  let pageRows: { id: string; workspaceId: string; sortKey: string | null }[];
+  let totalsRow: { cards: number; overdue: number; dueSoon: number; completed: number }[];
+  if (query.includeMetadata && !cursor && totalsFilters.length === 0) {
+    const matchedWhere = and(...conditions) ?? sql`true`;
+    const combinedResult = await planCachedDb.execute<CombinedWorkPageRow>(sql`
+      with matched as materialized (
+        select
+          ${cards.id} as id,
+          ${workspaces.id} as workspace_id,
+          ${cards.title} as title,
+          ${cards.dueDateLocalDate} as due_date_local_date,
+          ${cards.dueDateSlot} as due_date_slot,
+          ${cards.dueDateTimezone} as due_date_timezone,
+          ${cards.completedAt} as completed_at,
+          ${cards.createdAt} as created_at,
+          ${cards.updatedAt} as updated_at,
+          ${cards.inProgressSince} as in_progress_since,
+          (${overdueSql(cardDueColumns)} and ${cards.completedAt} is null) as is_overdue,
+          (${dueSoonSql(cardDueColumns)} and ${cards.completedAt} is null) as is_due_soon
+        from ${cards}
+        inner join ${workspaces} on ${eq(workspaces.id, cards.workspaceId)}
+        where ${matchedWhere}
+      ),
+      page as (
+        select
+          m.id,
+          m.workspace_id as "workspaceId",
+          ${matchedSortKeySql(query.sort)} as "sortKey"
+        from matched m
+        where m.created_at <= ${asOf}
+        order by ${matchedOrderBySql(query.sort)}
+        limit ${query.limit + 1}
+      )
+      select
+        count(*)::integer as cards,
+        count(*) filter (where m.is_overdue)::integer as overdue,
+        count(*) filter (where m.is_due_soon)::integer as "dueSoon",
+        count(*) filter (where m.completed_at is not null)::integer as completed,
+        coalesce((select json_agg(json_build_object('id', p.id, 'workspaceId', p."workspaceId", 'sortKey', p."sortKey")) from page p), '[]'::json) as "pageRows"
+      from matched m
+    `);
+    const combined = combinedResult.rows[0];
+    pageRows = combined?.pageRows ?? [];
+    totalsRow = combined ? [{ cards: combined.cards, overdue: combined.overdue, dueSoon: combined.dueSoon, completed: combined.completed }] : [];
+  } else {
+    // Planning the page and totals queries costs PostgreSQL more than running them, so they run as
+    // cached prepared statements. Every id list in the conditions is bound as one array, so the text
+    // varies only with the filters, sort and lens in use.
+    [pageRows, totalsRow] = await Promise.all([
+      planCachedDb
+        .select({
+          id: cards.id,
+          workspaceId: workspaces.id,
+          sortKey: sortKeySelectExpression(query.sort, cardDueColumns),
+        })
+        .from(cards)
+        .innerJoin(workspaces, eq(workspaces.id, cards.workspaceId))
+        .where(and(...pageConditions))
+        .orderBy(...orderExpressions(query.sort, cardDueColumns))
+        .limit(query.limit + 1),
+      query.includeMetadata ? planCachedDb
+        .select({
+          cards: totalsFilters.length
+            ? sql<number>`count(*) filter (where ${and(...totalsFilters)})::integer`
+            : sql<number>`count(*)::integer`,
+          overdue: sql<number>`count(*) filter (where ${overdueSql(cardDueColumns)} and ${cards.completedAt} is null)::integer`,
+          dueSoon: sql<number>`count(*) filter (where ${dueSoonSql(cardDueColumns)} and ${cards.completedAt} is null)::integer`,
+          completed: sql<number>`count(*) filter (where ${cards.completedAt} is not null)::integer`,
+        })
+        .from(cards)
+        .innerJoin(workspaces, eq(workspaces.id, cards.workspaceId))
+        .where(and(...totalsConditions)) : Promise.resolve([]),
+    ]);
+  }
 
   const page = pageRows.slice(0, query.limit);
   // Checklist items are only listed for one person at a time: yourself on My Cards, or the single
@@ -853,10 +1038,6 @@ export async function workCards(auth: AuthClaims, allBoards: AccessibleBoard[], 
       ? requestedTeamIds
       : null;
   const pageCardIds = page.map((row) => row.id);
-  const activityCardId = sql<string>`case
-    when ${activityEvents.entityType} = 'card' then ${activityEvents.entityId}::text
-    else ${activityEvents.payload}->>'cardId'
-  end`;
   const [richRows, checklistItems, separatorResult, activityRows, viewerQueueRanks] = await Promise.all([
     pageCardIds.length
       ? loadWorkCardSummaries(pageCardIds)
@@ -872,18 +1053,7 @@ export async function workCards(auth: AuthClaims, allBoards: AccessibleBoard[], 
       ? loadVisibleGlobalWorkSeparators(auth, separatorTargetUserId, scopeBoards)
       : Promise.resolve({ separators: [], workspaceIds: [] }),
     pageCardIds.length
-      ? planCachedDb
-          .select({
-            cardId: activityCardId,
-            lastActivityAt: sql<Date | null>`max(${activityEvents.createdAt})`,
-            lastMovedAt: sql<Date | null>`max(${activityEvents.createdAt}) filter (where ${activityEvents.entityType} = 'card' and ${activityEvents.action} = ${ACTIVITY_ACTION.MOVED})`,
-          })
-          .from(activityEvents)
-          .where(and(
-            eq(activityEvents.feedVisible, true),
-            sql`${activityCardId} = any(${sql.param(pageCardIds)}::text[])`,
-          ))
-          .groupBy(activityCardId)
+      ? cardActivityBatchQuery.execute({ cardIds: pageCardIds })
       : Promise.resolve([]),
     // The caller's own queue only, whatever the lens: skip the query altogether on an empty page.
     pageCardIds.length
@@ -907,7 +1077,7 @@ export async function workCards(auth: AuthClaims, allBoards: AccessibleBoard[], 
     cards: page.flatMap((row) => {
       const rich = richByCardId.get(row.id);
       return rich ? [{
-        ...compactCardSummary(toWireCardSummary(rich, viewerClientId)),
+        ...toCompactWireCardSummary(rich, true),
         workspaceId: row.workspaceId,
         lastActivityAt: activityByCardId.get(row.id)?.lastActivityAt ?? null,
         lastMovedAt: activityByCardId.get(row.id)?.lastMovedAt ?? null,

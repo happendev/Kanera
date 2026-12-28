@@ -184,6 +184,7 @@
           <!-- Wider than the dock (the placement logic clamps to the viewport): the rows are card
                titles sectioned board › list, with a due date in a right-hand column, and the default
                width truncated every title that mattered. -->
+          @defer (on immediate) {
           <k-anchored-picker
             title="Add to Up next"
             i18n-title="Picker heading; Up next is the personal priority queue"
@@ -196,6 +197,7 @@
             (picked)="onAddPicked($event)"
             (closed)="addOpenAt.set(null)"
           />
+          }
         }
       }
       <!-- Teaches the two gestures no button reveals: dragging in queues, dragging out removes.
@@ -223,6 +225,7 @@
      per opening rebuilds the view, so the panel registers and places itself again. Track by token,
      not by card id: right-clicking the *same* row twice has to rebuild for the same reason. -->
 @for (menu of readOnly() ? [] : actionsMenu(); track menu.token) {
+  @defer (on immediate) {
   <k-card-actions-menu
     [cardId]="menu.card.id"
     [cardKey]="menu.card.key"
@@ -239,4 +242,5 @@
     [anchorPoint]="menu.point"
     (close)="closeActionsMenu()"
   />
+  }
 }

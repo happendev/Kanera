@@ -54,8 +54,7 @@ import { UpgradePromptService } from "../../shared/upgrade-prompt.service";
 import { NotificationsPanelComponent } from "../notifications/notifications-panel.component";
 import { MyPrioritiesPanelComponent } from "../priorities/my-priorities-panel.component";
 import { GlobalSearchOverlayComponent } from "../search/global-search-overlay.component";
-import { StandaloneBoardCreateDialogComponent } from "../standalone-board/standalone-board-create.dialog";
-import { CreateOrganisationDialogComponent, JoinOrganisationDialogComponent, type CreateOrganisationResult } from "./organisation-action.dialog";
+import type { CreateOrganisationResult } from "./organisation-action.dialog";
 import { byPosition } from "../../shared/position-sort";
 import { applyPositions, withPosition } from "../../shared/positions";
 import { icu } from "../../core/i18n/icu";
@@ -818,10 +817,11 @@ export class AppShellComponent implements OnInit, OnDestroy {
     }
   }
 
-  createOrganisation(): void {
+  async createOrganisation(): Promise<void> {
     if (!this.online()) return;
     if (this.switchingOrganisationId()) return;
     this.closeUserMenu();
+    const { CreateOrganisationDialogComponent } = await import("./organisation-action.dialog");
     const ref = this.dialog.open<CreateOrganisationResult>(CreateOrganisationDialogComponent, {
       ariaLabel: $localize`:Dialog name:Create organisation`,
       width: "min(440px, calc(100vw - 32px))",
@@ -835,9 +835,10 @@ export class AppShellComponent implements OnInit, OnDestroy {
     });
   }
 
-  joinOrganisation(): void {
+  async joinOrganisation(): Promise<void> {
     if (!this.online()) return;
     this.closeUserMenu();
+    const { JoinOrganisationDialogComponent } = await import("./organisation-action.dialog");
     const ref = this.dialog.open<string>(JoinOrganisationDialogComponent, {
       ariaLabel: $localize`:Dialog name:Join organisation`,
       width: "min(440px, calc(100vw - 32px))",
@@ -1883,7 +1884,7 @@ export class AppShellComponent implements OnInit, OnDestroy {
     void this.router.navigateByUrl("/onboarding?mode=workspace");
   }
 
-  newStandaloneBoard() {
+  async newStandaloneBoard(): Promise<void> {
     if (!this.online()) return;
     if (this.boardLimitReached()) {
       this.standaloneBoardCreateAttempted.set(true);
@@ -1891,6 +1892,7 @@ export class AppShellComponent implements OnInit, OnDestroy {
       return;
     }
     this.standaloneBoardCreateAttempted.set(false);
+    const { StandaloneBoardCreateDialogComponent } = await import("../standalone-board/standalone-board-create.dialog");
     const ref = this.dialog.open<string>(StandaloneBoardCreateDialogComponent, {
       ariaLabel: $localize`:Dialog name:Create standalone board`,
       width: "min(440px, calc(100vw - 32px))",

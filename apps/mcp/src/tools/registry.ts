@@ -491,24 +491,49 @@ export class RawToolResult {
   constructor(readonly result: CallToolResult) {}
 }
 
-export function registerKaneraTool<T extends z.ZodRawShape>(
-  server: McpServer,
-  name: string,
-  description: string,
-  inputSchema: T,
-  handler: (args: ToolArgs<T>, api: KaneraClient) => Promise<unknown>,
-  ctx: KaneraMcpContext,
-  outputSchema: z.ZodType<Record<string, unknown>> = z.looseObject({}),
-) {
-  const annotations = toolAnnotations(name);
-  // The automation catalog is read-only business behavior, but its admin API deliberately
-  // requires a write-capable credential. Keep OAuth requirements separate from safety hints.
-  const requiresWriteScope = annotations.readOnlyHint !== true
-    || name === "automations.list" || name === "automations.list_executions";
-  if (ctx.readOnly && requiresWriteScope) return;
-  const cacheKey = `${name}:${ctx.toolNames ?? "dotted"}`;
+const EMPTY_OUTPUT_SCHEMA = z.looseObject({});
+
+type RegisterToolFn = (
+  toolName: string,
+  config: {
+    title: string;
+    description: string;
+    inputSchema: z.ZodType;
+    outputSchema: z.ZodType<Record<string, unknown>>;
+    annotations: ToolAnnotations;
+    _meta: Record<string, unknown>;
+  },
+  callback: (args: unknown, handlerCtx?: { mcpReq: { signal: AbortSignal } }) => Promise<CallToolResult>,
+) => void;
+
+type CapturedToolDef = {
+  name: string;
+  description: string;
+  inputSchema: z.ZodRawShape;
+  outputSchema: z.ZodType<Record<string, unknown>>;
+  handler: (args: unknown, api: KaneraClient, ctx: KaneraMcpContext) => Promise<unknown>;
+  requiresWriteScope: boolean;
+  hostedOnly: boolean;
+  compiledDotted?: CompiledToolConfig;
+  compiledUnderscore?: CompiledToolConfig;
+};
+
+const TOOL_COLLECTOR = Symbol("kaneraToolCollector");
+type ToolCollector = { [TOOL_COLLECTOR]: CapturedToolDef[] };
+
+function isToolCollector(value: unknown): value is ToolCollector {
+  return typeof value === "object" && value !== null && TOOL_COLLECTOR in value;
+}
+
+function compileToolDef(def: CapturedToolDef, toolNames: KaneraMcpContext["toolNames"]): CompiledToolConfig {
+  const cached = toolNames === "underscore" ? def.compiledUnderscore : def.compiledDotted;
+  if (cached) return cached;
+
+  const { name, description, inputSchema, outputSchema, requiresWriteScope } = def;
+  const cacheKey = `${name}:${toolNames ?? "dotted"}`;
   let compiled = compiledToolCache.get(cacheKey);
   if (!compiled) {
+    const annotations = toolAnnotations(name);
     const supportsReplayProtection = toolBehaviors[name]?.idempotentHint === false
       && name !== "cards.add_attachment"
       && name !== "notes.add_attachment";
@@ -521,9 +546,10 @@ export function registerKaneraTool<T extends z.ZodRawShape>(
     const deliveryNote = annotations.openWorldHint && !annotations.readOnlyHint && !annotations.idempotentHint && !description.includes("webhook")
       ? " May send webhooks."
       : "";
-    const presentText = toolNameText(ctx);
+    const styleCtx: KaneraMcpContext = { apiKey: "", toolNames };
+    const presentText = toolNameText(styleCtx);
     compiled = {
-      wireName: wireToolName(name, ctx),
+      wireName: wireToolName(name, styleCtx),
       title: toolTitle(name),
       // A creation remains non-idempotent without its optional replay key; avoid contradictory
       // retry guidance while keeping the discovery catalog within the host's size budget.
@@ -548,23 +574,21 @@ export function registerKaneraTool<T extends z.ZodRawShape>(
     };
     compiledToolCache.set(cacheKey, compiled);
   }
+  if (toolNames === "underscore") def.compiledUnderscore = compiled;
+  else def.compiledDotted = compiled;
+  return compiled;
+}
+
+function attachToolDef(server: McpServer, def: CapturedToolDef, ctx: KaneraMcpContext) {
+  if (ctx.readOnly && def.requiresWriteScope) return;
+  if (ctx.hosted === false && def.hostedOnly) return;
+  const compiled = compileToolDef(def, ctx.toolNames);
+  const { name, handler } = def;
   // The SDK infers handler argument types per tool; this registry erases them on purpose so one
   // wrapper can strip idempotencyKey and map errors for every tool. The schema passed below is a
   // z.object (the current overload); the deprecated raw-shape overload is never used.
   // eslint-disable-next-line @typescript-eslint/no-deprecated
-  const registerTool = server.registerTool.bind(server) as unknown as (
-    toolName: string,
-    config: {
-      title: string;
-      description: string;
-      inputSchema: z.ZodType;
-      outputSchema: z.ZodType<Record<string, unknown>>;
-      annotations: ToolAnnotations;
-      _meta: Record<string, unknown>;
-    },
-    callback: (args: unknown, handlerCtx?: { mcpReq: { signal: AbortSignal } }) => Promise<CallToolResult>,
-  ) => void;
-  registerTool(compiled.wireName, compiled, async (args, handlerCtx): Promise<CallToolResult> => {
+  (server.registerTool as unknown as RegisterToolFn)(compiled.wireName, compiled, async (args, handlerCtx): Promise<CallToolResult> => {
     const startedAt = performance.now();
     const logToolCalls = ctx.logToolCalls !== false && env.NODE_ENV !== "test" && process.env.NODE_TEST_CONTEXT === undefined;
     const gapSinceLastCallMs = callGapMs(ctx.apiKey, Date.now());
@@ -605,7 +629,7 @@ export function registerKaneraTool<T extends z.ZodRawShape>(
           throw error;
         }
       }
-      const output = await handler(handlerArgs as ToolArgs<T>, api);
+      const output = await handler(handlerArgs, api, ctx);
       const result = output instanceof RawToolResult ? output.result : content(output);
       logCall("success");
       mcpToolDuration.observe({ tool: name, outcome: "success", error_code: "none" }, (performance.now() - startedAt) / 1_000);
@@ -617,4 +641,55 @@ export function registerKaneraTool<T extends z.ZodRawShape>(
       return errorResult(error, ctx);
     }
   });
+}
+
+/**
+ * Captures a tool module's definitions once on first use so stateless HTTP requests do not
+ * reconstruct hundreds of Zod schemas per request only to discard them on `compiledToolCache` hit.
+ */
+export function cachedToolGroup(
+  define: (server: McpServer, ctx: KaneraMcpContext) => void,
+): (server: McpServer, ctx: KaneraMcpContext) => void {
+  let defs: CapturedToolDef[] | undefined;
+  return (server, ctx) => {
+    if (!defs) {
+      const collected: CapturedToolDef[] = [];
+      const collector: ToolCollector = { [TOOL_COLLECTOR]: collected };
+      define(collector as unknown as McpServer, { apiKey: "" });
+      defs = collected;
+    }
+    for (const def of defs) {
+      attachToolDef(server, def, ctx);
+    }
+  };
+}
+
+export function registerKaneraTool<T extends z.ZodRawShape>(
+  server: McpServer,
+  name: string,
+  description: string,
+  inputSchema: T,
+  handler: (args: ToolArgs<T>, api: KaneraClient, ctx: KaneraMcpContext) => Promise<unknown>,
+  ctx: KaneraMcpContext,
+  outputSchema: z.ZodType<Record<string, unknown>> = EMPTY_OUTPUT_SCHEMA,
+) {
+  const annotations = toolAnnotations(name);
+  // The automation catalog is read-only business behavior, but its admin API deliberately
+  // requires a write-capable credential. Keep OAuth requirements separate from safety hints.
+  const requiresWriteScope = annotations.readOnlyHint !== true
+    || name === "automations.list" || name === "automations.list_executions";
+  const def: CapturedToolDef = {
+    name,
+    description,
+    inputSchema,
+    outputSchema,
+    handler: handler as CapturedToolDef["handler"],
+    requiresWriteScope,
+    hostedOnly: name === "feedback.report",
+  };
+  if (isToolCollector(server)) {
+    server[TOOL_COLLECTOR].push(def);
+    return;
+  }
+  attachToolDef(server, def, ctx);
 }

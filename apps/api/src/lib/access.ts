@@ -26,39 +26,46 @@ import { meterApiOrganisation } from "./api-rate-limit.js";
 import { hasPaidPlanEntitlement, isPaidTier } from "./entitlements.js";
 import { applyMcpPolicy, assertAgentAccessAllowed } from "./mcp-policy.js";
 import { forbidden, notFound, wrongOrg } from "./errors.js";
+import { featuresFromColumns, workspaceFeatureColumns } from "./workspace-features.js";
 
-// Prepared once per process; plan is cached per connection in the pg pool.
-const boardAccessQuery = db
-  .select({
-    boardRole: boardMembers.role,
-    assignedItemsOnly: boardMembers.assignedItemsOnly,
-    workspaceRole: workspaceMembers.role,
-    boardId: boards.id,
-    boardArchivedAt: boards.archivedAt,
-    workspaceId: boards.workspaceId,
-    clientId: workspaces.clientId,
-    orgName: clients.name,
-    clientPlan: clients.plan,
-    clientBillingStatus: clients.billingStatus,
-    clientSuspendedAt: clients.suspendedAt,
-    clientDeletedAt: clients.deletedAt,
-    clientMcpPolicy: clients.mcpPolicy,
-    currentOrgRole: clientMembers.clientRole,
-    currentOrgSuspendedAt: clientMembers.suspendedAt,
-    currentOrgRemovedAt: clientMembers.removedAt,
-  })
-  .from(boards)
-  .innerJoin(workspaces, eq(workspaces.id, boards.workspaceId))
-  .innerJoin(clients, eq(clients.id, workspaces.clientId))
-  .leftJoin(clientMembers, and(
-    eq(clientMembers.clientId, workspaces.clientId),
-    eq(clientMembers.userId, sql.placeholder("userId")),
-  ))
-  .leftJoin(boardMembers, and(eq(boardMembers.boardId, boards.id), eq(boardMembers.userId, sql.placeholder("userId"))))
-  .leftJoin(workspaceMembers, and(eq(workspaceMembers.workspaceId, workspaces.id), eq(workspaceMembers.userId, sql.placeholder("userId"))))
-  .where(eq(boards.id, sql.placeholder("boardId")))
-  .limit(1)
-  .prepare("boardAccess");
+// Prepared lazily once per process so importing workspace-features doesn't hit ESM init cycles.
+function prepareBoardAccessQuery() {
+  return db
+    .select({
+      boardRole: boardMembers.role,
+      assignedItemsOnly: boardMembers.assignedItemsOnly,
+      workspaceRole: workspaceMembers.role,
+      boardId: boards.id,
+      boardArchivedAt: boards.archivedAt,
+      workspaceId: boards.workspaceId,
+      workspaceNotesEnabled: workspaces.notesEnabled,
+      clientId: workspaces.clientId,
+      orgName: clients.name,
+      clientPlan: clients.plan,
+      clientBillingStatus: clients.billingStatus,
+      clientSuspendedAt: clients.suspendedAt,
+      clientDeletedAt: clients.deletedAt,
+      clientMcpPolicy: clients.mcpPolicy,
+      currentOrgRole: clientMembers.clientRole,
+      currentOrgSuspendedAt: clientMembers.suspendedAt,
+      currentOrgRemovedAt: clientMembers.removedAt,
+      featureColumns: workspaceFeatureColumns,
+    })
+    .from(boards)
+    .innerJoin(workspaces, eq(workspaces.id, boards.workspaceId))
+    .innerJoin(clients, eq(clients.id, workspaces.clientId))
+    .leftJoin(clientMembers, and(
+      eq(clientMembers.clientId, workspaces.clientId),
+      eq(clientMembers.userId, sql.placeholder("userId")),
+    ))
+    .leftJoin(boardMembers, and(eq(boardMembers.boardId, boards.id), eq(boardMembers.userId, sql.placeholder("userId"))))
+    .leftJoin(workspaceMembers, and(eq(workspaceMembers.workspaceId, workspaces.id), eq(workspaceMembers.userId, sql.placeholder("userId"))))
+    .where(eq(boards.id, sql.placeholder("boardId")))
+    .limit(1)
+    .prepare("boardAccess");
+}
+
+let boardAccessQuery: ReturnType<typeof prepareBoardAccessQuery> | undefined;
 
 const workspaceAccessQuery = db
   .select({
@@ -247,7 +254,7 @@ export async function assertBoardAccess(
   boardId: string,
   minRole: BoardRole = "observer",
 ) {
-  const [row] = await boardAccessQuery.execute({ boardId, userId: claims.sub });
+  const [row] = await (boardAccessQuery ??= prepareBoardAccessQuery()).execute({ boardId, userId: claims.sub });
 
   if (!row) throw notFound("board not found");
   assertOrganisationContext(claims, row);
@@ -255,6 +262,9 @@ export async function assertBoardAccess(
   // Plan-downgraded boards are hidden from the product surface and must not remain reachable by
   // direct URL/API calls. They can become visible again only through the plan restoration flow.
   if (row.boardArchivedAt) throw notFound("board not found");
+
+  const features = featuresFromColumns(row.featureColumns);
+  const notesEnabled = row.workspaceNotesEnabled;
 
   // Workspace keys are pinned + scope-mapped. Personal keys fall through to the normal-user paths
   // below (keyed off claims.sub) so they inherit the owner's real per-board editor/observer role.
@@ -268,7 +278,7 @@ export async function assertBoardAccess(
     assertBoardRank(apiRole, minRole);
     requestContext.set("workspaceId", row.workspaceId);
     // An admin-scoped key acts with workspace-admin authority for board-management routes.
-    return { boardId: row.boardId, workspaceId: row.workspaceId, clientId: row.clientId, role: apiRole, source: "workspace" as const, canAccessWorkspace: true, isWorkspaceAdmin: claims.apiKeyScope === "admin", assignedItemsOnly: false };
+    return { boardId: row.boardId, workspaceId: row.workspaceId, clientId: row.clientId, role: apiRole, source: "workspace" as const, canAccessWorkspace: true, isWorkspaceAdmin: claims.apiKeyScope === "admin", assignedItemsOnly: false, features, notesEnabled };
   }
 
   // A read-scoped personal credential (its own scope, or a read-only organisation MCP policy) cannot
@@ -282,7 +292,7 @@ export async function assertBoardAccess(
     requestContext.set("workspaceId", row.workspaceId);
     // Org owners/admins manage every board in every workspace owned by their organisation. Keep
     // this effective permission true even when they have no workspace_members row of their own.
-    return { boardId: row.boardId, workspaceId: row.workspaceId, clientId: row.clientId, role: "editor" as BoardRole, source: "workspace" as const, canAccessWorkspace: true, isWorkspaceAdmin: !(isPersonalKey && claims.apiKeyScope === "read"), assignedItemsOnly: false };
+    return { boardId: row.boardId, workspaceId: row.workspaceId, clientId: row.clientId, role: "editor" as BoardRole, source: "workspace" as const, canAccessWorkspace: true, isWorkspaceAdmin: !(isPersonalKey && claims.apiKeyScope === "read"), assignedItemsOnly: false, features, notesEnabled };
   }
 
   // Explicit board membership is the sole content-access model for normal users: a `board_member`
@@ -305,6 +315,8 @@ export async function assertBoardAccess(
     // capped even when its owner is an administrator.
     isWorkspaceAdmin: row.clientId === claims.cid && row.workspaceRole === "admin" && !(isPersonalKey && claims.apiKeyScope === "read"),
     assignedItemsOnly: row.assignedItemsOnly ?? false,
+    features,
+    notesEnabled,
   };
 }
 

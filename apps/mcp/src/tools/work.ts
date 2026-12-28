@@ -1,8 +1,7 @@
 // Cross-board work reporting: activity, history, card queries, portfolio, my day, schedule, priorities.
-import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import type { KaneraClient } from "../kanera-client.js";
-import { registerKaneraTool, type KaneraMcpContext } from "./registry.js";
+import { cachedToolGroup, registerKaneraTool } from "./registry.js";
 import { cardReference, compactBody, instantInput, localDateInput, NULL_ANCHOR_EDGES, pageLimit, resolveCardReference, userDateContext, uuid, validationError, workScope } from "./shared.js";
 
 const { AGENT_WORK_HISTORY_PRESETS, WORK_COMPLETION_FILTERS, WORK_CUSTOM_FIELD_CONDITION_OPS, WORK_SORT_VALUES } = await import("@kanera/shared/dto");
@@ -176,7 +175,7 @@ async function priorityTargetUserId(api: KaneraClient, targetUserId: string | un
   return session.userId;
 }
 
-export function registerWorkTools(server: McpServer, ctx: KaneraMcpContext) {
+export const registerWorkTools = cachedToolGroup((server, ctx) => {
   registerKaneraTool(server, "activity.list", "List a cursor-paginated board-wide feed of recent activity and comments, newest first.", {
     boardId: uuid,
     cursor: z.string().min(1).max(1000).optional(),
@@ -252,4 +251,4 @@ export function registerWorkTools(server: McpServer, ctx: KaneraMcpContext) {
   registerKaneraTool(server, "priorities.remove", "Remove one entry from a user's \"Up next\" queue without changing the card itself. Requires a write-capable credential. Returns the updated queue.", {
     priorityId: uuid.describe("The queue entry id from priorities.list."),
   }, (a, api) => api.delete(`/api/v1/card-priorities/${a.priorityId}`), ctx);
-}
+});

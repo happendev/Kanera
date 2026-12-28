@@ -130,7 +130,7 @@ export type Db = typeof db;
 // sites produce a few dozen; a cap keeps a caller with unstable SQL text (an inline id list) from
 // growing every pooled connection's server-side prepared-statement cache without bound.
 const MAX_NAMED_STATEMENTS = 500;
-const namedStatements = new Set<string>();
+const namedStatementsBySql = new Map<string, string>();
 
 /**
  * The same pool and schema as `db`, but every query it runs is a named prepared statement keyed by
@@ -149,11 +149,12 @@ export const planCachedDb = drizzle(pool, { schema });
   const prepareQuery = session.prepareQuery.bind(session);
   session.prepareQuery = (query, fields, name, ...rest) => {
     if (name === undefined) {
-      const hashed = `pc_${createHash("sha256").update(query.sql).digest("base64url").slice(0, 32)}`;
-      if (namedStatements.has(hashed) || namedStatements.size < MAX_NAMED_STATEMENTS) {
-        namedStatements.add(hashed);
-        name = hashed;
+      let hashed = namedStatementsBySql.get(query.sql);
+      if (hashed === undefined && namedStatementsBySql.size < MAX_NAMED_STATEMENTS) {
+        hashed = `pc_${createHash("sha256").update(query.sql).digest("base64url").slice(0, 32)}`;
+        namedStatementsBySql.set(query.sql, hashed);
       }
+      if (hashed !== undefined) name = hashed;
     }
     return prepareQuery(query, fields, name, ...rest);
   };

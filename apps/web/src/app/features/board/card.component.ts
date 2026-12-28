@@ -222,10 +222,10 @@ export class CardComponent implements OnChanges, OnDestroy {
    */
   readonly timeInProgress = computed<TimeInProgressChip | null>(() => {
     const card = this.card();
-    const now = this.clock.now();
-    // The alert setting is only read for a card that has time to show.
-    // Workspace settings are only read for a card that has time to show.
+    // Workspace settings and the minute clock are only read when this tile actually displays time;
+    // cards without a running stint never subscribe to the shared minute tick.
     if (!(this.boardSummary()?.inProgressEnabled ?? this.state.inProgressEnabled()) || card.archivedAt || !hasTimeInProgress(card)) return null;
+    const now = card.inProgressSince ? this.clock.now() : Date.now();
     return timeInProgressChip(card, now, this.state.inProgressAlertDays(), this.state.workspaceTimeZone());
   });
 
@@ -436,37 +436,99 @@ export class CardComponent implements OnChanges, OnDestroy {
     return (name || "?").charAt(0).toUpperCase();
   }
 
-  urlFor(fieldId: string): string | null {
-    return this.customFieldValuesByField().get(fieldId)?.valueUrl?.trim() || null;
-  }
-
   hasVisibleCustomFieldBadges(): boolean {
-    return this.badgeFields().length > 0;
+    return this.badgeViewModels().length > 0;
   }
 
   /**
-   * The card-front field badges, long text values (a branch, a long reference) last. A long value gets
-   * a line of its own (.cf-badge--wide) so it never shares one with an unrelated short field, where
-   * "3" read as the next word of a branch name. Last, so the short values wrap together above it and
-   * the long one shares the closing line with the assignees: the same line count as when it sat
-   * beside a short value. Otherwise the workspace's field order.
+   * Memoized badge view models so each rendered tile formats dates/numbers, resolves select
+   * options, and builds tooltip strings once per signal change instead of repeatedly inside the
+   * template during change detection.
    */
-  readonly badgeFields = computed(() => {
-    const visible = this.customFields().filter((field) => field.showOnCard && this.hasBadge(field));
-    const wide = visible.filter((field) => this.isWideBadge(field));
-    return wide.length ? [...visible.filter((field) => !wide.includes(field)), ...wide] : visible;
+  readonly badgeViewModels = computed(() => {
+    const fields = this.customFields();
+    const values = this.customFieldValuesByField();
+    if (!fields.length || !values.size) return [];
+    const narrow: {
+      field: AnyCustomField;
+      wide: boolean;
+      value: string;
+      tooltip: string;
+      selectedOptions: WireCustomFieldOption[];
+      userCount: number;
+      url: string | null;
+    }[] = [];
+    const wide: typeof narrow = [];
+    for (const field of fields) {
+      if (!field.showOnCard) continue;
+      const v = values.get(field.id);
+      if (!v) continue;
+      if (field.type === "checkbox") {
+        if (v.valueCheckbox !== true) continue;
+        narrow.push({ field, wide: false, value: "", tooltip: field.name, selectedOptions: [], userCount: 0, url: null });
+        continue;
+      }
+      if (field.type === "select") {
+        const ids = v.valueOptionIds;
+        if (!ids?.length) continue;
+        const options = "options" in field ? field.options : [];
+        const selected = ids
+          .map((id) => options.find((o) => o.id === id))
+          .filter((o): o is WireCustomFieldOption => Boolean(o));
+        const labelText = selected.map((o) => o.label).join(", ");
+        narrow.push({
+          field,
+          wide: false,
+          value: "",
+          tooltip: labelText ? `${field.name} · ${labelText}` : field.name,
+          selectedOptions: selected,
+          userCount: 0,
+          url: null,
+        });
+        continue;
+      }
+      if (field.type === "user") {
+        const count = v.valueUserIds?.length ?? 0;
+        if (!count) continue;
+        narrow.push({ field, wide: false, value: "", tooltip: field.name, selectedOptions: [], userCount: count, url: null });
+        continue;
+      }
+      if (field.type === "url") {
+        const rawUrl = v.valueUrl ?? "";
+        if (!rawUrl) continue;
+        narrow.push({ field, wide: false, value: rawUrl, tooltip: field.name, selectedOptions: [], userCount: 0, url: rawUrl.trim() || null });
+        continue;
+      }
+      const raw = v.valueCheckbox != null
+        ? (v.valueCheckbox ? "true" : "false")
+        : (v.valueText ?? v.valueNumber ?? v.valueDate ?? v.valueUrl ?? "");
+      if (!raw) continue;
+      const formatted = field.type === "date"
+        ? (formatDate(raw, "short") || raw)
+        : field.type === "number" && Number.isFinite(Number(raw))
+          ? cachedNumberFormat(appLocale()).format(Number(raw))
+          : raw;
+      const isWide = field.type === "text" && raw.trim().length > WIDE_BADGE_MIN_CHARS;
+      const entry = {
+        field,
+        wide: isWide,
+        value: formatted,
+        tooltip: formatted ? `${field.name} · ${formatted}` : field.name,
+        selectedOptions: [] as WireCustomFieldOption[],
+        userCount: 0,
+        url: null,
+      };
+      if (isWide) wide.push(entry);
+      else narrow.push(entry);
+    }
+    return wide.length ? [...narrow, ...wide] : narrow;
   });
 
   /** Where the long values start, when short ones precede them: the footer breaks the line there. */
   readonly wideBadgeBreakIndex = computed(() => {
-    const index = this.badgeFields().findIndex((field) => this.isWideBadge(field));
+    const index = this.badgeViewModels().findIndex((entry) => entry.wide);
     return index > 0 ? index : -1;
   });
-
-  /** A text value long enough that, ellipsized beside other badges, it would read as a fragment. */
-  isWideBadge(field: AnyCustomField): boolean {
-    return field.type === "text" && this.valueFor(field.id).trim().length > WIDE_BADGE_MIN_CHARS;
-  }
 
   hasDescription(): boolean {
     const card = this.card();
@@ -510,56 +572,6 @@ export class CardComponent implements OnChanges, OnDestroy {
     return !card.archivedAt && !card.completedAt && isDueSoon(card.dueDateLocalDate, card.dueDateSlot, card.dueDateTimezone);
   });
 
-  valueFor(fieldId: string): string {
-    const v = this.customFieldValuesByField().get(fieldId);
-    if (v?.valueCheckbox != null) return v.valueCheckbox ? "true" : "false";
-    return v?.valueText ?? v?.valueNumber ?? v?.valueDate ?? v?.valueUrl ?? "";
-  }
-
-  checkboxFor(fieldId: string): boolean {
-    const v = this.customFieldValuesByField().get(fieldId);
-    return v?.valueCheckbox === true;
-  }
-
-  /** Whether a field has any value worth rendering as a card-front badge. */
-  hasBadge(field: AnyCustomField): boolean {
-    if (field.type === "checkbox") return this.checkboxFor(field.id);
-    const v = this.customFieldValuesByField().get(field.id);
-    if (!v) return false;
-    switch (field.type) {
-      case "select":
-        return Boolean(v.valueOptionIds?.length);
-      case "user":
-        return Boolean(v.valueUserIds?.length);
-      default:
-        return Boolean(this.valueFor(field.id));
-    }
-  }
-
-  /** Selected options for a select field, resolved against the field's options. */
-  selectedOptions(field: AnyCustomField): WireCustomFieldOption[] {
-    const options = "options" in field ? field.options : [];
-    const ids = this.customFieldValuesByField().get(field.id)?.valueOptionIds ?? [];
-    return ids.map((id) => options.find((o) => o.id === id)).filter((o): o is WireCustomFieldOption => Boolean(o));
-  }
-
-  /** The card-front text for a text, number or date field, in the viewer's language. */
-  badgeValueFor(field: AnyCustomField): string {
-    const value = this.valueFor(field.id);
-    if (field.type === "date") return formatDate(value, "short") || value;
-    if (field.type === "number" && value !== "" && Number.isFinite(Number(value))) {
-      return cachedNumberFormat(appLocale()).format(Number(value));
-    }
-    return value;
-  }
-
-  /** The field name, plus the value wherever the badge can ellipsize it on a narrow tile. */
-  badgeTooltip(field: AnyCustomField): string {
-    if (field.type === "checkbox" || field.type === "url" || field.type === "user") return field.name;
-    const value = field.type === "select" ? this.selectedOptions(field).map((option) => option.label).join(", ") : this.badgeValueFor(field);
-    return value ? `${field.name} · ${value}` : field.name;
-  }
-
   goToBoardLabel(name: string): string {
     return $localize`:Aria label on a card's board badge:Go to board ${name}:board:`;
   }
@@ -588,10 +600,6 @@ export class CardComponent implements OnChanges, OnDestroy {
 
   assigneeOverflowLabel(): string {
     return icu($localize`:Tooltip on the +N assignee avatar:{count, plural, other {+# more}}`, { count: this.assigneeOverflow() });
-  }
-
-  userCountFor(fieldId: string): number {
-    return this.customFieldValuesByField().get(fieldId)?.valueUserIds?.length ?? 0;
   }
 }
 
