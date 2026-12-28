@@ -13,7 +13,7 @@ Choose **Timeline** on any run to see when each step started, how long it took a
 
 - [AI agents] See an agent's current activity, steps, retries and subagents in a card's **Agents** tab
 - [AI agents] Open a timeline of any run, on desktop or phone
-- [AI agents] Reply to an agent that needs you straight from its run
+- [AI agents] See when an agent needs you, and what it needs
 - [MCP] Agents can report `steps` and a `now` line on a run, also through the CLI, SDK and API
 
 ## Improvements

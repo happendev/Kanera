@@ -59,9 +59,7 @@ test("an agent's steps, notes and question update live on the open card, then se
 
   await patch({ status: "blocked", summary: "Should I keep the old parser?" });
   await expect(runCard.locator(".run-status")).toHaveText("Needs you");
-  await runCard.getByRole("button", { name: "Reply" }).click();
-  await expect(detail.locator("k-description-editor .tiptap[contenteditable='true'] blockquote")).toContainText("Should I keep the old parser?");
-  await detail.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(runCard.locator(".run-box")).toContainText("Should I keep the old parser?");
 
   await patch({ status: "succeeded", summary: "Scans are twice as fast" });
   await expect(runCard.locator(".run-status")).toHaveText("Finished");

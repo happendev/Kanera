@@ -345,10 +345,6 @@
   margin-top: 4px;
 }
 
-.run-reply {
-  align-self: flex-start;
-}
-
 .run-foot {
   display: flex;
   flex-wrap: wrap;
@@ -373,7 +369,7 @@
 }
 
 @media (hover: none), (pointer: coarse), (any-pointer: coarse) {
-  .run-tab, .run-more, .run-action, .run-retry, .run-reply, button.run-step-row { min-height: 44px; }
+  .run-tab, .run-more, .run-action, .run-retry, button.run-step-row { min-height: 44px; }
   // The taller tap targets already hold the space around these buttons.
   .run-foot { margin-bottom: -10px; padding-top: 0; }
 }
