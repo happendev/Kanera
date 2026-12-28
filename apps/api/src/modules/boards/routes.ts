@@ -88,14 +88,16 @@ export async function boardRoutes(app: FastifyInstance) {
     const cardOffset = query.cardOffset === undefined ? 0 : Number(query.cardOffset);
     if (cardLimit !== undefined && (!Number.isInteger(cardLimit) || cardLimit < 1 || cardLimit > 100)) throw badRequest("cardLimit must be between 1 and 100");
     if (!Number.isSafeInteger(cardOffset) || cardOffset < 0) throw badRequest("cardOffset must be a non-negative integer");
+    const isPublicApi = req.url.startsWith("/api/v1/");
     // The app server still hydrates a whole board for the interactive board UI. Public API callers
     // must explicitly select one list and a bounded page so integrations can never materialize an
     // unbounded board-wide card response.
-    if (req.url.startsWith("/api/v1/") && includeCards && (!query.listId || cardLimit === undefined)) {
+    if (isPublicApi && includeCards && (!query.listId || cardLimit === undefined)) {
       throw badRequest("public board card reads require listId and cardLimit; use includeCards=false for board metadata");
     }
     const ctx = await assertBoardAccess(req.auth, id);
-    if (!includeCards) {
+    // Public board reads need an object so the API's preSerialization hook can strip internal cover metadata.
+    if (!includeCards || isPublicApi) {
       return boardPayload(
         id,
         ctx.role,
@@ -108,7 +110,7 @@ export async function boardRoutes(app: FastifyInstance) {
         parseCompletedDateParam(query.completedFrom),
         parseCompletedDateParam(query.completedTo, true),
         ctx.assignedItemsOnly ? req.auth.sub : undefined,
-        { includeCards: false, listId: query.listId, limit: cardLimit, offset: cardOffset },
+        { includeCards, listId: query.listId, limit: cardLimit, offset: cardOffset },
       );
     }
     const json = await boardPayloadJson(
