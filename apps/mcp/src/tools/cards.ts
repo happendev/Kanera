@@ -1,10 +1,9 @@
 // Cards, lists, separators, relations, comments, agent runs, attachments, watching and reminders.
 import { isCardReference } from "@kanera/sdk/card-reference-syntax";
-import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import { env } from "../env.js";
 import { KaneraApiError, type KaneraClient } from "../kanera-client.js";
-import { RawToolResult, registerKaneraTool, type KaneraMcpContext, type ToolArgs } from "./registry.js";
+import { cachedToolGroup, RawToolResult, registerKaneraTool, type ToolArgs } from "./registry.js";
 import { CARD_RELATION_DIRECTIONS, cardDueDate, cardDueDateSlot, cardReference, cardReferenceResolver, colorToken, compactBody, decodeBase64File, fileBase64, dueDateSlot, instantInput, laneItemReference, lanePositionAnchor, localDateInput, positionAnchor, resolveCardReference, resolveCardReferences, START_DATE_INPUT, uuid, validationError } from "./shared.js";
 
 const { BULK_CREATE_CARDS_MAX, createCardBody, customFieldValueColumns } = await import("@kanera/shared/dto");
@@ -311,7 +310,7 @@ const runSteps = z.array(z.object({
   detail: z.string().trim().max(200).optional().describe("Short state, e.g. \"13 of 15 checks passed\"."),
 })).max(30).describe("The whole plan, usually 3-7 steps, replacing the last one. Set a failed step back to running to record a retry.");
 
-export function registerCardTools(server: McpServer, ctx: KaneraMcpContext) {
+export const registerCardTools = cachedToolGroup((server, ctx) => {
   registerKaneraTool(server, "cards.list", "Get one bounded page of active (unarchived) cards, including completed cards, from exactly one workflow list. Use boards.get first to resolve the list id, then pass nextCursor to continue. Never returns cards from another list or an unbounded card collection. Cards are in board order, top first. Assigned-items-only members see only their assigned cards. A card with open blockers carries blockedByCount (absent means none); prefer cards without it when choosing what to work on, and read cards.get for the blockers themselves.", {
     boardId: uuid.describe("Board containing the requested workflow lists."),
     listId: uuid.describe("Exactly one workflow list id returned by boards.get."),
@@ -688,7 +687,7 @@ export function registerCardTools(server: McpServer, ctx: KaneraMcpContext) {
     steps: runSteps.optional(),
     externalUrl: z.url().max(2000).optional().describe("Where a person can watch or resume this work: a pull request, session log, or chat thread."),
   }, async (a, api) => api.post(`/api/v1/cards/${await resolveCardReference(api, a.cardId)}/agent-runs`, { title: a.title, summary: a.summary, now: a.now, steps: a.steps, externalUrl: a.externalUrl }), ctx);
-  registerKaneraTool(server, "runs.update", "Update your run at least every 10 minutes. To check in, send only runId, or now to say what is happening; neither adds to the card's history. Send steps when a step starts, finishes, fails or is retried. Send summary only for a milestone: a result, decision, problem or change of plan. Never send elapsed time or \"still running\" as a summary, because every summary is kept. Use blocked while waiting, running on resume; succeeded/failed/cancelled permanently end it. Before finishing, comments.add a concise, plain-language outcome comment for everyone on the card (plus brief technical details only when useful). In the closing summary, clearly summarise what actually happened and what is next in plain language so a reader can see what was done at a glance. Re-read cards.get and boards.get before moving; choose the list reflecting actual state without assuming names, auto-restoring the original list, or choosing by order/inProgress alone; if unclear, leave the list unchanged and ask. Runs never move/complete cards; verify saved tracking. Requires board editor access and write credentials.", {
+  registerKaneraTool(server, "runs.update", "Update your run at least every 10 minutes. To check in, send only runId, or now to say what is happening; neither adds to the card's history. Send steps when a step starts, finishes, fails or is retried. Send summary only for a milestone: a result, decision, problem or change of plan. Never send elapsed time or \"still running\" as a summary, because every summary is kept. Use blocked only when a person must answer or act, with summary saying exactly what you need from them; while waiting for a machine, CI or another job, stay running and say so in now. Set running on resume; succeeded/failed/cancelled permanently end it. Before finishing, comments.add a concise, plain-language outcome comment for everyone on the card (plus brief technical details only when useful). In the closing summary, clearly summarise what actually happened and what is next in plain language so a reader can see what was done at a glance. Re-read cards.get and boards.get before moving; choose the list reflecting actual state without assuming names, auto-restoring the original list, or choosing by order/inProgress alone; if unclear, leave the list unchanged and ask. Runs never move/complete cards; verify saved tracking. Requires board editor access and write credentials.", {
     runId: uuid,
     status: z.enum(["running", "blocked", "succeeded", "failed", "cancelled"]).optional(),
     title: z.string().trim().min(1).max(200).optional(),
@@ -702,7 +701,7 @@ export function registerCardTools(server: McpServer, ctx: KaneraMcpContext) {
     includeEnded: z.boolean().default(false),
     limit: z.number().int().min(1).max(100).default(50),
   }, async (a, api) => api.get(`/api/v1/cards/${await resolveCardReference(api, a.cardId)}/agent-runs`, { includeEnded: a.includeEnded, limit: a.limit }), ctx);
-  if (ctx.hosted !== false) registerKaneraTool(server, "feedback.report", "Kanera Cloud only: report a Kanera error you could not work around, a missing capability, or a suggestion to the Kanera team, with steps and the exact error. Not for messaging members. Emailed with the user's name, email and organisation; omit secrets and private project content unless the user agreed. Max 10 per user per hour.", {
+  registerKaneraTool(server, "feedback.report", "Kanera Cloud only: report a Kanera error you could not work around, a missing capability, or a suggestion to the Kanera team, with steps and the exact error. Not for messaging members. Emailed with the user's name, email and organisation; omit secrets and private project content unless the user agreed. Max 10 per user per hour.", {
     kind: z.enum(["error", "improvement", "other"]),
     summary: z.string().trim().min(1).max(200).describe("One line; the email subject."),
     details: z.string().trim().min(1).max(8000),
@@ -837,4 +836,4 @@ export function registerCardTools(server: McpServer, ctx: KaneraMcpContext) {
   registerKaneraTool(server, "reminders.list", "List the connected user's card reminders, soonest first, with card key, title, and link. The reminder.due event fires when one is due.", {
     status: z.enum(["pending", "all"]).default("pending").describe("all also includes delivered reminders."),
   }, (a, api) => api.get("/api/v1/reminders", { status: a.status }), ctx);
-}
+});

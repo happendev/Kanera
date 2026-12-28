@@ -66,127 +66,103 @@ function comparePosition(a: string | null, b: string | null): number {
   return Number(a ?? 0) - Number(b ?? 0);
 }
 
+// Navigation order metadata rides on every board query directly via left joins on board_group and
+// standalone_board_group, avoiding a second round-trip across the same boards and workspaces.
+type UnorderedBoardWithNavigation = {
+  board: UnorderedAccessibleBoard;
+  meta: NavigationMetadata;
+};
+
 function compareWorkspaceBoards(
-  a: UnorderedAccessibleBoard,
-  b: UnorderedAccessibleBoard,
-  metadata: Map<string, NavigationMetadata>,
+  a: UnorderedBoardWithNavigation,
+  b: UnorderedBoardWithNavigation,
 ): number {
-  const aMeta = metadata.get(a.id);
-  const bMeta = metadata.get(b.id);
-  const aGrouped = Boolean(aMeta?.boardGroupId && aMeta.boardGroupPosition !== null);
-  const bGrouped = Boolean(bMeta?.boardGroupId && bMeta.boardGroupPosition !== null);
+  const aMeta = a.meta;
+  const bMeta = b.meta;
+  const aGrouped = Boolean(aMeta.boardGroupId && aMeta.boardGroupPosition !== null);
+  const bGrouped = Boolean(bMeta.boardGroupId && bMeta.boardGroupPosition !== null);
   if (aGrouped !== bGrouped) return aGrouped ? -1 : 1;
   if (aGrouped && bGrouped) {
-    const groupOrder = comparePosition(aMeta?.boardGroupPosition ?? null, bMeta?.boardGroupPosition ?? null);
+    const groupOrder = comparePosition(aMeta.boardGroupPosition, bMeta.boardGroupPosition);
     if (groupOrder) return groupOrder;
-    const groupIdOrder = (aMeta?.boardGroupId ?? "").localeCompare(bMeta?.boardGroupId ?? "");
+    const groupIdOrder = (aMeta.boardGroupId ?? "").localeCompare(bMeta.boardGroupId ?? "");
     if (groupIdOrder) return groupIdOrder;
   }
-  return comparePosition(aMeta?.boardPosition ?? null, bMeta?.boardPosition ?? null)
-    || a.id.localeCompare(b.id);
+  return comparePosition(aMeta.boardPosition, bMeta.boardPosition)
+    || a.board.id.localeCompare(b.board.id);
 }
 
-// Every query in this file is a prelude to most Home, Global Work and search requests, so each is
-// prepared once at module load. Rebuilding drizzle's SQL text per call was the single largest CPU
-// cost on those routes; a prepared statement skips that and lets Postgres reuse its parse. Id lists
-// bind as one `uuid[]` parameter so the statement text stays the same for any number of boards.
-const navigationMetadataQuery = db
-  .select({
-    boardId: boards.id,
-    workspaceCreatedAt: workspaces.createdAt,
-    boardPosition: boards.position,
-    boardGroupId: boards.groupId,
-    boardGroupPosition: boardGroups.position,
-    standaloneGroupId: boards.standaloneGroupId,
-    standaloneGroupTitle: standaloneBoardGroups.title,
-  })
-  .from(boards)
-  .innerJoin(workspaces, eq(workspaces.id, boards.workspaceId))
-  .leftJoin(boardGroups, eq(boardGroups.id, boards.groupId))
-  .leftJoin(standaloneBoardGroups, eq(standaloneBoardGroups.id, boards.standaloneGroupId))
-  .where(sql`${boards.id} = any(${sql.placeholder("boardIds")}::uuid[])`)
-  .prepare("accessibleBoardsNavigation");
-
-async function applyNavigationOrder(
+function applyNavigationOrder(
   viewerClientId: string,
-  accessibleBoards: UnorderedAccessibleBoard[],
-): Promise<AccessibleBoard[]> {
+  accessibleBoards: UnorderedBoardWithNavigation[],
+): AccessibleBoard[] {
   if (accessibleBoards.length === 0) return [];
-  const rows = await navigationMetadataQuery.execute({ boardIds: accessibleBoards.map((board) => board.id) });
-  const metadata = new Map(rows.map((row) => [row.boardId, {
-    workspaceCreatedAt: row.workspaceCreatedAt,
-    boardPosition: row.boardPosition,
-    boardGroupId: row.boardGroupId,
-    boardGroupPosition: row.boardGroupPosition,
-    standaloneGroupId: row.standaloneGroupId,
-    standaloneGroupTitle: row.standaloneGroupTitle,
-  } satisfies NavigationMetadata]));
 
   const sourceSection = (board: UnorderedAccessibleBoard): 0 | 1 | 2 => {
     if (board.clientId !== viewerClientId) return 2;
     return board.workspaceKind === "board" ? 1 : 0;
   };
   const sorted = [...accessibleBoards].sort((a, b) => {
-    const sectionOrder = sourceSection(a) - sourceSection(b);
+    const sectionOrder = sourceSection(a.board) - sourceSection(b.board);
     if (sectionOrder) return sectionOrder;
-    const aMeta = metadata.get(a.id);
-    const bMeta = metadata.get(b.id);
+    const aMeta = a.meta;
+    const bMeta = b.meta;
 
-    if (a.clientId === viewerClientId && a.workspaceKind === "standard") {
+    if (a.board.clientId === viewerClientId && a.board.workspaceKind === "standard") {
       const workspaceCreatedOrder =
-        (aMeta?.workspaceCreatedAt.getTime() ?? 0) - (bMeta?.workspaceCreatedAt.getTime() ?? 0);
+        aMeta.workspaceCreatedAt.getTime() - bMeta.workspaceCreatedAt.getTime();
       if (workspaceCreatedOrder) return workspaceCreatedOrder;
-      const workspaceOrder = a.workspaceId.localeCompare(b.workspaceId);
-      return workspaceOrder || compareWorkspaceBoards(a, b, metadata);
+      const workspaceOrder = a.board.workspaceId.localeCompare(b.board.workspaceId);
+      return workspaceOrder || compareWorkspaceBoards(a, b);
     }
 
-    if (a.clientId === viewerClientId) {
-      const aGrouped = Boolean(aMeta?.standaloneGroupId && aMeta.standaloneGroupTitle);
-      const bGrouped = Boolean(bMeta?.standaloneGroupId && bMeta.standaloneGroupTitle);
+    if (a.board.clientId === viewerClientId) {
+      const aGrouped = Boolean(aMeta.standaloneGroupId && aMeta.standaloneGroupTitle);
+      const bGrouped = Boolean(bMeta.standaloneGroupId && bMeta.standaloneGroupTitle);
       if (aGrouped !== bGrouped) return aGrouped ? -1 : 1;
       if (aGrouped && bGrouped) {
-        const groupTitleOrder = compareText(aMeta?.standaloneGroupTitle ?? "", bMeta?.standaloneGroupTitle ?? "");
+        const groupTitleOrder = compareText(aMeta.standaloneGroupTitle ?? "", bMeta.standaloneGroupTitle ?? "");
         if (groupTitleOrder) return groupTitleOrder;
-        const groupIdOrder = (aMeta?.standaloneGroupId ?? "").localeCompare(bMeta?.standaloneGroupId ?? "");
+        const groupIdOrder = (aMeta.standaloneGroupId ?? "").localeCompare(bMeta.standaloneGroupId ?? "");
         if (groupIdOrder) return groupIdOrder;
       }
-      return compareText(a.name, b.name) || a.id.localeCompare(b.id);
+      return compareText(a.board.name, b.board.name) || a.board.id.localeCompare(b.board.id);
     }
 
-    const organisationOrder = compareText(a.clientName, b.clientName) || a.clientId.localeCompare(b.clientId);
+    const organisationOrder = compareText(a.board.clientName, b.board.clientName) || a.board.clientId.localeCompare(b.board.clientId);
     if (organisationOrder) return organisationOrder;
-    const aUngroupedStandalone = a.workspaceKind === "board"
-      && !(aMeta?.standaloneGroupId && aMeta.standaloneGroupTitle);
-    const bUngroupedStandalone = b.workspaceKind === "board"
-      && !(bMeta?.standaloneGroupId && bMeta.standaloneGroupTitle);
+    const aUngroupedStandalone = a.board.workspaceKind === "board"
+      && !(aMeta.standaloneGroupId && aMeta.standaloneGroupTitle);
+    const bUngroupedStandalone = b.board.workspaceKind === "board"
+      && !(bMeta.standaloneGroupId && bMeta.standaloneGroupTitle);
     if (aUngroupedStandalone !== bUngroupedStandalone) return aUngroupedStandalone ? 1 : -1;
     if (aUngroupedStandalone && bUngroupedStandalone) {
-      return compareText(a.name, b.name) || a.id.localeCompare(b.id);
+      return compareText(a.board.name, b.board.name) || a.board.id.localeCompare(b.board.id);
     }
 
     // Guest navigation treats standard workspaces and standalone groups as one alphabetical
     // container list. Only metadata attached to an accessible board participates here.
-    const aContainerName = a.workspaceKind === "board"
-      ? aMeta?.standaloneGroupTitle ?? a.name
-      : a.workspaceName;
-    const bContainerName = b.workspaceKind === "board"
-      ? bMeta?.standaloneGroupTitle ?? b.name
-      : b.workspaceName;
+    const aContainerName = a.board.workspaceKind === "board"
+      ? aMeta.standaloneGroupTitle ?? a.board.name
+      : a.board.workspaceName;
+    const bContainerName = b.board.workspaceKind === "board"
+      ? bMeta.standaloneGroupTitle ?? b.board.name
+      : b.board.workspaceName;
     const containerOrder = compareText(aContainerName, bContainerName);
     if (containerOrder) return containerOrder;
-    if (a.workspaceKind !== b.workspaceKind) return a.workspaceKind === "standard" ? -1 : 1;
-    if (a.workspaceKind === "standard" && b.workspaceKind === "standard") {
-      const workspaceOrder = a.workspaceId.localeCompare(b.workspaceId);
-      return workspaceOrder || compareWorkspaceBoards(a, b, metadata);
+    if (a.board.workspaceKind !== b.board.workspaceKind) return a.board.workspaceKind === "standard" ? -1 : 1;
+    if (a.board.workspaceKind === "standard" && b.board.workspaceKind === "standard") {
+      const workspaceOrder = a.board.workspaceId.localeCompare(b.board.workspaceId);
+      return workspaceOrder || compareWorkspaceBoards(a, b);
     }
     const standaloneGroupOrder =
-      (aMeta?.standaloneGroupId ?? "").localeCompare(bMeta?.standaloneGroupId ?? "");
-    return standaloneGroupOrder || compareText(a.name, b.name) || a.id.localeCompare(b.id);
+      (aMeta.standaloneGroupId ?? "").localeCompare(bMeta.standaloneGroupId ?? "");
+    return standaloneGroupOrder || compareText(a.board.name, b.board.name) || a.board.id.localeCompare(b.board.id);
   });
 
   // Array order is the catalog contract consumed by Board and Portfolio. Keeping one canonical
   // rank here prevents those projections from reimplementing the sidebar's source hierarchy.
-  return sorted.map((board, navigationOrder) => ({ ...board, navigationOrder }));
+  return sorted.map((entry, navigationOrder) => ({ ...entry.board, navigationOrder }));
 }
 
 /**
@@ -249,7 +225,8 @@ export async function loadAccessibleBoards(auth: AuthClaims): Promise<Accessible
   return pending;
 }
 
-// The board/workspace/organisation columns every access branch below selects before its own extras.
+// The board/workspace/organisation columns every access branch below selects before its own extras,
+// including navigation-order metadata so `applyNavigationOrder` needs no extra round-trip.
 const accessibleBoardColumns = {
   boardId: boards.id,
   workspaceId: boards.workspaceId,
@@ -265,7 +242,31 @@ const accessibleBoardColumns = {
   inProgressEnabled: sql<boolean>`${boards.inProgressEnabled} and ${workspaces.inProgressEnabled} and ${clients.inProgressEnabled}`,
   dependenciesEnabled: featureEnabledSql("dependencies"),
   timelineEnabled: featureEnabledSql("timeline"),
+  workspaceCreatedAt: workspaces.createdAt,
+  boardPosition: boards.position,
+  boardGroupId: boards.groupId,
+  boardGroupPosition: boardGroups.position,
+  standaloneGroupId: boards.standaloneGroupId,
+  standaloneGroupTitle: standaloneBoardGroups.title,
 } as const;
+
+function navigationMetaOf(row: {
+  workspaceCreatedAt: Date;
+  boardPosition: string;
+  boardGroupId: string | null;
+  boardGroupPosition: string | null;
+  standaloneGroupId: string | null;
+  standaloneGroupTitle: string | null;
+}): NavigationMetadata {
+  return {
+    workspaceCreatedAt: row.workspaceCreatedAt,
+    boardPosition: row.boardPosition,
+    boardGroupId: row.boardGroupId,
+    boardGroupPosition: row.boardGroupPosition,
+    standaloneGroupId: row.standaloneGroupId,
+    standaloneGroupTitle: row.standaloneGroupTitle,
+  };
+}
 
 const workspaceKeyBoardsQuery = db
   .select({
@@ -274,6 +275,8 @@ const workspaceKeyBoardsQuery = db
   .from(boards)
   .innerJoin(workspaces, eq(workspaces.id, boards.workspaceId))
   .innerJoin(clients, eq(clients.id, workspaces.clientId))
+  .leftJoin(boardGroups, eq(boardGroups.id, boards.groupId))
+  .leftJoin(standaloneBoardGroups, eq(standaloneBoardGroups.id, boards.standaloneGroupId))
   .innerJoin(workspaceMembers, and(
     eq(workspaceMembers.workspaceId, workspaces.id),
     eq(workspaceMembers.userId, sql.placeholder("userId")),
@@ -290,20 +293,7 @@ const workspaceKeyBoardsQuery = db
 
 const personalKeyBoardsQuery = db
   .select({
-    boardId: boards.id,
-    workspaceId: boards.workspaceId,
-    workspaceName: workspaces.name,
-    workspaceIcon: workspaces.icon,
-    workspaceAccentColor: workspaces.accentColor,
-    workspaceKind: workspaces.kind,
-    clientId: clients.id,
-    clientName: clients.name,
-    boardName: boards.name,
-    boardIcon: boards.icon,
-    boardIconColor: boards.iconColor,
-    inProgressEnabled: sql<boolean>`${boards.inProgressEnabled} and ${workspaces.inProgressEnabled} and ${clients.inProgressEnabled}`,
-    dependenciesEnabled: featureEnabledSql("dependencies"),
-    timelineEnabled: featureEnabledSql("timeline"),
+    ...accessibleBoardColumns,
     clientRole: clientMembers.clientRole,
     clientSuspendedAt: clientMembers.suspendedAt,
     clientRemovedAt: clientMembers.removedAt,
@@ -315,6 +305,8 @@ const personalKeyBoardsQuery = db
   .from(boards)
   .innerJoin(workspaces, eq(workspaces.id, boards.workspaceId))
   .innerJoin(clients, eq(clients.id, workspaces.clientId))
+  .leftJoin(boardGroups, eq(boardGroups.id, boards.groupId))
+  .leftJoin(standaloneBoardGroups, eq(standaloneBoardGroups.id, boards.standaloneGroupId))
   .leftJoin(clientMembers, and(
     eq(clientMembers.clientId, workspaces.clientId),
     eq(clientMembers.userId, sql.placeholder("userId")),
@@ -350,6 +342,8 @@ const orgAdminBoardsQuery = db
   .from(boards)
   .innerJoin(workspaces, eq(workspaces.id, boards.workspaceId))
   .innerJoin(clients, eq(clients.id, workspaces.clientId))
+  .leftJoin(boardGroups, eq(boardGroups.id, boards.groupId))
+  .leftJoin(standaloneBoardGroups, eq(standaloneBoardGroups.id, boards.standaloneGroupId))
   .where(and(
     eq(workspaces.clientId, sql.placeholder("clientId")),
     isNull(clients.suspendedAt),
@@ -359,6 +353,37 @@ const orgAdminBoardsQuery = db
   ))
   .orderBy(asc(workspaces.createdAt), asc(boards.position))
   .prepare("accessibleBoardsOrgAdmin");
+
+// Org admins already receive every active board in their own organisation via orgAdminBoardsQuery.
+// Fetching their pinned same-org board_member rows again only to drop them in JS wasted the
+// largest share of `loadAccessibleBoards` time; query only external guest grants instead.
+const explicitGuestBoardsQuery = db
+  .select({
+    ...accessibleBoardColumns,
+    role: boardMembers.role,
+    assignedItemsOnly: boardMembers.assignedItemsOnly,
+  })
+  .from(boardMembers)
+  .innerJoin(boards, eq(boards.id, boardMembers.boardId))
+  .innerJoin(workspaces, eq(workspaces.id, boards.workspaceId))
+  .innerJoin(clients, eq(clients.id, workspaces.clientId))
+  .leftJoin(boardGroups, eq(boardGroups.id, boards.groupId))
+  .leftJoin(standaloneBoardGroups, eq(standaloneBoardGroups.id, boards.standaloneGroupId))
+  .leftJoin(clientMembers, and(
+    eq(clientMembers.clientId, workspaces.clientId),
+    eq(clientMembers.userId, sql.placeholder("userId")),
+  ))
+  .where(and(
+    eq(boardMembers.userId, sql.placeholder("userId")),
+    sql`${workspaces.clientId} <> ${sql.placeholder("clientId")}`,
+    isNull(clients.suspendedAt),
+    isNull(clients.deletedAt),
+    isNull(clientMembers.userId),
+    isNull(workspaces.archivedAt),
+    isNull(boards.archivedAt),
+  ))
+  .orderBy(asc(workspaces.createdAt), asc(boards.position))
+  .prepare("accessibleBoardsExplicitGuests");
 
 const explicitBoardsQuery = db
   .select({
@@ -371,6 +396,8 @@ const explicitBoardsQuery = db
   .innerJoin(boards, eq(boards.id, boardMembers.boardId))
   .innerJoin(workspaces, eq(workspaces.id, boards.workspaceId))
   .innerJoin(clients, eq(clients.id, workspaces.clientId))
+  .leftJoin(boardGroups, eq(boardGroups.id, boards.groupId))
+  .leftJoin(standaloneBoardGroups, eq(standaloneBoardGroups.id, boards.standaloneGroupId))
   .leftJoin(clientMembers, and(
     eq(clientMembers.clientId, workspaces.clientId),
     eq(clientMembers.userId, sql.placeholder("userId")),
@@ -402,28 +429,31 @@ const explicitBoardsQuery = db
 
 async function loadAccessibleBoardsUncached(auth: AuthClaims): Promise<AccessibleBoard[]> {
   const readOnlyCredential = auth.apiKeyKind === "personal" && auth.apiKeyScope === "read";
-  const byId = new Map<string, UnorderedAccessibleBoard>();
+  const byId = new Map<string, UnorderedBoardWithNavigation>();
 
   if (auth.authKind === "apiKey" && auth.apiKeyKind !== "personal") {
     const rows = await workspaceKeyBoardsQuery.execute({ userId: auth.sub, workspaceId: auth.apiKeyWorkspaceId! });
     return applyNavigationOrder(auth.cid, rows.map((row) => ({
-      id: row.boardId,
-      workspaceId: row.workspaceId,
-      workspaceName: row.workspaceName,
-      workspaceIcon: row.workspaceIcon,
-      workspaceAccentColor: row.workspaceAccentColor,
-      workspaceKind: row.workspaceKind,
-      clientId: row.clientId,
-      clientName: row.clientName,
-      name: row.boardName,
-      icon: row.boardIcon,
-      iconColor: row.boardIconColor,
-      inProgressEnabled: row.inProgressEnabled,
-      dependenciesEnabled: row.dependenciesEnabled,
-      timelineEnabled: row.timelineEnabled,
-      viewerRole: auth.apiKeyScope === "read" ? "observer" : "editor",
-      assignedItemsOnly: false,
-      canAccessWorkspace: true,
+      board: {
+        id: row.boardId,
+        workspaceId: row.workspaceId,
+        workspaceName: row.workspaceName,
+        workspaceIcon: row.workspaceIcon,
+        workspaceAccentColor: row.workspaceAccentColor,
+        workspaceKind: row.workspaceKind,
+        clientId: row.clientId,
+        clientName: row.clientName,
+        name: row.boardName,
+        icon: row.boardIcon,
+        iconColor: row.boardIconColor,
+        inProgressEnabled: row.inProgressEnabled,
+        dependenciesEnabled: row.dependenciesEnabled,
+        timelineEnabled: row.timelineEnabled,
+        viewerRole: auth.apiKeyScope === "read" ? "observer" : "editor",
+        assignedItemsOnly: false,
+        canAccessWorkspace: true,
+      },
+      meta: navigationMetaOf(row),
     })));
   }
 
@@ -441,6 +471,43 @@ async function loadAccessibleBoardsUncached(auth: AuthClaims): Promise<Accessibl
       const readOnly = grantedReadOnly || policy === "read";
       const orgAdmin = row.clientRole === "owner" || row.clientRole === "admin";
       return [{
+        board: {
+          id: row.boardId,
+          workspaceId: row.workspaceId,
+          workspaceName: row.workspaceName,
+          workspaceIcon: row.workspaceIcon,
+          workspaceAccentColor: row.workspaceAccentColor,
+          workspaceKind: row.workspaceKind,
+          clientId: row.clientId,
+          clientName: row.clientName,
+          name: row.boardName,
+          icon: row.boardIcon,
+          iconColor: row.boardIconColor,
+          inProgressEnabled: row.inProgressEnabled,
+          dependenciesEnabled: row.dependenciesEnabled,
+          timelineEnabled: row.timelineEnabled,
+          viewerRole: readOnly ? "observer" as const : orgAdmin ? "editor" as const : row.boardRole!,
+          assignedItemsOnly: orgAdmin ? false : row.assignedItemsOnly ?? false,
+          canAccessWorkspace: Boolean(row.clientRole && (orgAdmin || row.workspaceMemberId)),
+        },
+        meta: navigationMetaOf(row),
+      }];
+    }));
+  }
+
+  const orgAdmin = isOrgAdmin(auth);
+  // Admin and explicit grants are independent reads. For org admins, same-org boards all come from
+  // `orgAdminBoardsQuery`, so the explicit query only needs external guest grants.
+  const [adminRows, explicitRows] = await Promise.all([
+    orgAdmin ? orgAdminBoardsQuery.execute({ clientId: auth.cid }) : [],
+    orgAdmin
+      ? explicitGuestBoardsQuery.execute({ userId: auth.sub, clientId: auth.cid })
+      : explicitBoardsQuery.execute({ userId: auth.sub, clientId: auth.cid }),
+  ]);
+
+  for (const row of adminRows) {
+    byId.set(row.boardId, {
+      board: {
         id: row.boardId,
         workspaceId: row.workspaceId,
         workspaceName: row.workspaceName,
@@ -455,62 +522,37 @@ async function loadAccessibleBoardsUncached(auth: AuthClaims): Promise<Accessibl
         inProgressEnabled: row.inProgressEnabled,
         dependenciesEnabled: row.dependenciesEnabled,
         timelineEnabled: row.timelineEnabled,
-        viewerRole: readOnly ? "observer" as const : orgAdmin ? "editor" as const : row.boardRole!,
-        assignedItemsOnly: orgAdmin ? false : row.assignedItemsOnly ?? false,
-        canAccessWorkspace: Boolean(row.clientRole && (orgAdmin || row.workspaceMemberId)),
-      }];
-    }));
-  }
-
-  // Admin and explicit grants are independent reads. Merge admins first so a narrower
-  // explicit membership cannot replace their effective authority.
-  const [adminRows, explicitRows] = await Promise.all([
-    isOrgAdmin(auth) ? orgAdminBoardsQuery.execute({ clientId: auth.cid }) : [],
-    explicitBoardsQuery.execute({ userId: auth.sub, clientId: auth.cid }),
-  ]);
-
-  for (const row of adminRows) {
-    byId.set(row.boardId, {
-      id: row.boardId,
-      workspaceId: row.workspaceId,
-      workspaceName: row.workspaceName,
-      workspaceIcon: row.workspaceIcon,
-      workspaceAccentColor: row.workspaceAccentColor,
-      workspaceKind: row.workspaceKind,
-      clientId: row.clientId,
-      clientName: row.clientName,
-      name: row.boardName,
-      icon: row.boardIcon,
-      iconColor: row.boardIconColor,
-      inProgressEnabled: row.inProgressEnabled,
-      dependenciesEnabled: row.dependenciesEnabled,
-      timelineEnabled: row.timelineEnabled,
-      viewerRole: readOnlyCredential ? "observer" : "editor",
-      assignedItemsOnly: false,
-      canAccessWorkspace: true,
+        viewerRole: readOnlyCredential ? "observer" : "editor",
+        assignedItemsOnly: false,
+        canAccessWorkspace: true,
+      },
+      meta: navigationMetaOf(row),
     });
   }
 
   for (const row of explicitRows) {
     if (byId.has(row.boardId)) continue;
     byId.set(row.boardId, {
-      id: row.boardId,
-      workspaceId: row.workspaceId,
-      workspaceName: row.workspaceName,
-      workspaceIcon: row.workspaceIcon,
-      workspaceAccentColor: row.workspaceAccentColor,
-      workspaceKind: row.workspaceKind,
-      clientId: row.clientId,
-      clientName: row.clientName,
-      name: row.boardName,
-      icon: row.boardIcon,
-      iconColor: row.boardIconColor,
-      inProgressEnabled: row.inProgressEnabled,
-      dependenciesEnabled: row.dependenciesEnabled,
-      timelineEnabled: row.timelineEnabled,
-      viewerRole: readOnlyCredential ? "observer" : row.role,
-      assignedItemsOnly: row.assignedItemsOnly,
-      canAccessWorkspace: row.clientId === auth.cid && Boolean(row.workspaceMemberId),
+      board: {
+        id: row.boardId,
+        workspaceId: row.workspaceId,
+        workspaceName: row.workspaceName,
+        workspaceIcon: row.workspaceIcon,
+        workspaceAccentColor: row.workspaceAccentColor,
+        workspaceKind: row.workspaceKind,
+        clientId: row.clientId,
+        clientName: row.clientName,
+        name: row.boardName,
+        icon: row.boardIcon,
+        iconColor: row.boardIconColor,
+        inProgressEnabled: row.inProgressEnabled,
+        dependenciesEnabled: row.dependenciesEnabled,
+        timelineEnabled: row.timelineEnabled,
+        viewerRole: readOnlyCredential ? "observer" : row.role,
+        assignedItemsOnly: row.assignedItemsOnly,
+        canAccessWorkspace: "workspaceMemberId" in row && row.clientId === auth.cid && Boolean(row.workspaceMemberId),
+      },
+      meta: navigationMetaOf(row),
     });
   }
 

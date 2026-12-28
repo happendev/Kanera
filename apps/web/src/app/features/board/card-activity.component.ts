@@ -470,11 +470,6 @@ export class CardActivityComponent {
     document.getElementById(`card-comment-${commentId}`)?.scrollIntoView({ block: "center" });
   }
 
-  replyToRun(question: string) {
-    if (!this.canMutate()) return;
-    this.openComposerWithQuote(question ? `${question.split("\n").map((line) => `> ${line}`).join("\n")}\n\n` : "");
-  }
-
   /**
    * A live run's row says what the agent is on, as an ended one says how it went. Its newest note is
    * left out, because the Agent runs section beside the feed already shows it, unless it is a question.

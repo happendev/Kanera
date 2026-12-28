@@ -51,3 +51,18 @@ void test("card summaries prefer generated PNG thumbnails so transparency surviv
   assert.match(new URL(summary.coverUrl!).pathname, /\/cover-thumb\.png$/);
   assert.deepEqual([summary.coverImageWidth, summary.coverImageHeight, summary.coverImageColor], [1200, 600, "#123456"]);
 });
+
+void test("serializeCompactCardSummariesJson signs media cover URLs and preserves non-media URLs", async () => {
+  const { serializeCompactCardSummariesJson } = await import("./card-summary.js");
+  const json = serializeCompactCardSummariesJson([
+    { cardJson: '{"id":"c1","title":"With media cover"}', coverUrl: "/api/media/client-1/cards/c1/thumb.png" },
+    { cardJson: '{"id":"c2","title":"With static cover"}', coverUrl: "/assets/perf/cover.svg" },
+    { cardJson: '{"id":"c3","title":"No cover"}', coverUrl: null },
+  ]);
+  const parsed = JSON.parse(json) as { id: string; title: string; coverUrl?: string }[];
+  assert.equal(parsed.length, 3);
+  assert.match(new URL(parsed[0]!.coverUrl!).pathname, /\/api\/media\/client-1\/cards\/c1\/thumb\.png$/);
+  assert.ok(new URL(parsed[0]!.coverUrl!).searchParams.get("t"));
+  assert.equal(parsed[1]!.coverUrl, "/assets/perf/cover.svg");
+  assert.equal("coverUrl" in parsed[2]!, false);
+});

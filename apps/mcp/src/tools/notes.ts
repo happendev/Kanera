@@ -1,8 +1,7 @@
 // Workspace and board notes, and the user's private scratchpad.
-import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import { KaneraApiError } from "../kanera-client.js";
-import { registerKaneraTool, type KaneraMcpContext } from "./registry.js";
+import { cachedToolGroup, registerKaneraTool } from "./registry.js";
 import { boundedConfiguration, collectionPageSchema, colorToken, compactBody, decodeBase64File, fileBase64, remoteCollectionPage, uuid, validationError } from "./shared.js";
 
 const { NOTE_SCOPES } = await import("@kanera/shared/schema");
@@ -56,7 +55,7 @@ function noteMutationSchema() {
   };
 }
 
-export function registerNoteTools(server: McpServer, ctx: KaneraMcpContext) {
+export const registerNoteTools = cachedToolGroup((server, ctx) => {
   registerKaneraTool(server, "notes.list", "List a cursor-paginated page of flat note metadata. parentNoteId expresses the hierarchy; use notes.get for full content. Provide exactly one of workspaceId for a standard workspace or boardId for a workspace or standalone board. Personal notes are limited to the connected user. Ordered by position within each parent.", {
     workspaceId: uuid.optional(),
     boardId: uuid.optional(),
@@ -183,4 +182,4 @@ export function registerNoteTools(server: McpServer, ctx: KaneraMcpContext) {
     if (a.title === undefined && a.content === undefined) validationError("provide title or content");
     return api.patch(`/api/v1/scratchpad/notes/${a.noteId}`, compactBody({ title: a.title, content: a.content, baseUpdatedAt: a.baseUpdatedAt }));
   }, ctx);
-}
+});

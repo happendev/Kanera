@@ -1,4 +1,5 @@
-import type { CompactCardCustomFieldValue, WireCardSummary } from "@kanera/shared/events";
+import type { CompactCardCustomFieldValue, CompactCardSummary, WireCardSummary } from "@kanera/shared/events";
+import { compactCardCustomFieldValue } from "@kanera/shared/events";
 import type { cardSummaryView } from "@kanera/shared/schema";
 import { sql, type SQL } from "drizzle-orm";
 import { planCachedDb } from "../db.js";
@@ -139,29 +140,48 @@ async function loadCardSummariesFromFilteredCards<Compact extends boolean>(
       inner join filtered_cards fc on fc.id = ca.card_id
       group by ca.card_id
     ),
+    ${shownCustomFieldsOnly ? sql`shown_fields as materialized (
+      select cf.id, cf.workspace_id
+      from custom_field cf
+      where cf.show_on_card = true
+        and cf.archived_at is null
+        and cf.workspace_id in (select distinct fc.workspace_id from filtered_cards fc)
+    ),` : sql``}
     custom_field_values as (
       select
         cfv.card_id,
         json_agg(
-          json_object(
-            'cardId' VALUE cfv.card_id,
-            'fieldId' VALUE cfv.field_id,
-            'valueText' VALUE cfv.value_text,
-            'valueNumber' VALUE cfv.value_number::text,
-            'valueCheckbox' VALUE cfv.value_checkbox,
-            'valueDate' VALUE cfv.value_date,
-            'valueUrl' VALUE cfv.value_url,
-            'valueOptionIds' VALUE cfv.value_option_ids,
-            'valueUserIds' VALUE cfv.value_user_ids,
-            'updatedAt' VALUE cfv.updated_at
-          ${compactCustomFields ? sql`ABSENT ON NULL` : sql`NULL ON NULL`} RETURNING json)
+          ${compactCustomFields ? sql`json_object(
+            'cardId': cfv.card_id,
+            'fieldId': cfv.field_id,
+            'valueText': cfv.value_text,
+            'valueNumber': cfv.value_number::text,
+            'valueCheckbox': cfv.value_checkbox,
+            'valueDate': cfv.value_date,
+            'valueUrl': cfv.value_url,
+            'valueOptionIds': cfv.value_option_ids,
+            'valueUserIds': cfv.value_user_ids,
+            'updatedAt': cfv.updated_at
+            ABSENT ON NULL
+          )` : sql`json_build_object(
+            'cardId', cfv.card_id,
+            'fieldId', cfv.field_id,
+            'valueText', cfv.value_text,
+            'valueNumber', cfv.value_number::text,
+            'valueCheckbox', cfv.value_checkbox,
+            'valueDate', cfv.value_date,
+            'valueUrl', cfv.value_url,
+            'valueOptionIds', cfv.value_option_ids,
+            'valueUserIds', cfv.value_user_ids,
+            'updatedAt', cfv.updated_at
+          )`}
           order by cfv.field_id
         ) as custom_field_values
       from card_custom_field_value cfv
       inner join filtered_cards fc on fc.id = cfv.card_id
-      ${shownCustomFieldsOnly ? sql`inner join custom_field cf
-        on cf.id = cfv.field_id and cf.workspace_id = fc.workspace_id
-        and cf.show_on_card = true and cf.archived_at is null` : sql``}
+      ${shownCustomFieldsOnly ? sql`where cfv.field_id in (
+        select sf.id from shown_fields sf where sf.workspace_id = fc.workspace_id
+      )` : sql``}
       group by cfv.card_id
     )
     select
@@ -249,6 +269,219 @@ export function loadBoardCardSummaries(options: BoardSummaryOptions & { projecti
   `, options.limit === undefined ? undefined : { limit: options.limit, offset: options.offset ?? 0 }, options.projection === "board-open" || Boolean(options.shownCustomFieldsOnly), options.projection === "board-open");
 }
 
+export type SerializedCompactCardRow = {
+  cardJson: string;
+  coverUrl: string | null;
+};
+
+/**
+ * Board-open fast path: builds each compact card JSON object directly in PostgreSQL so Node does
+ * not decode ~35 columns + 3 nested JSON blobs + timestamps per card only to immediately re-encode
+ * the ~1.5 MiB array in Fastify's serializer. Cover URLs remain signed in Node per request.
+ */
+export async function loadBoardCardSummariesJson(options: BoardSummaryOptions): Promise<SerializedCompactCardRow[]> {
+  const whereClause = sql`
+    c.board_id = ${options.boardId}
+    and ${options.listId ? sql`c.list_id = ${options.listId}` : sql`true`}
+    and ${options.includeArchived ? sql`c.archived_at is not null` : sql`c.archived_at is null`}
+    and ${completedVisibilityPredicate(options)}
+    and ${options.assignedUserId ? sql`(
+      exists (select 1 from card_assignee va where va.card_id = c.id and va.user_id = ${options.assignedUserId})
+      or exists (
+        select 1 from card_checklist_item vi
+        inner join card_checklist vc on vc.id = vi.checklist_id
+        where vc.card_id = c.id and vi.assignee_id = ${options.assignedUserId}
+      )
+    )` : sql`true`}
+  `;
+  const page = options.limit === undefined ? undefined : { limit: options.limit, offset: options.offset ?? 0 };
+  const result = await planCachedDb.execute<SerializedCompactCardRow>(sql`
+    with filtered_cards as materialized (
+      select
+        c.id,
+        c.workspace_id,
+        c.organisation_key,
+        c.number,
+        c.key,
+        c.list_id,
+        c.board_id,
+        c.title,
+        c.position,
+        c.due_date_local_date,
+        c.due_date_slot,
+        c.due_date_timezone,
+        c.start_date_local_date,
+        c.completed_at,
+        c.archived_at,
+        c.cover_attachment_id,
+        c.in_progress_since,
+        c.in_progress_seconds,
+        c.created_at,
+        c.updated_at,
+        (c.description is not null) as has_description
+      from card c
+      where ${whereClause}
+      ${page ? sql`order by c.position, c.id limit ${page.limit} offset ${page.offset}` : sql``}
+    ),
+    comment_counts as (
+      select cm.card_id, count(*)::integer as comment_count
+      from comment cm
+      inner join filtered_cards fc on fc.id = cm.card_id
+      group by cm.card_id
+    ),
+    attachment_counts as (
+      select ca.card_id, count(*)::integer as attachment_count
+      from card_attachment ca
+      inner join filtered_cards fc on fc.id = ca.card_id
+      group by ca.card_id
+    ),
+    checklist_counts as (
+      select
+        cl.card_id,
+        count(*)::integer as total_count,
+        count(*) filter (where ci.completed_at is not null)::integer as done_count
+      from card_checklist cl
+      inner join filtered_cards fc on fc.id = cl.card_id
+      inner join card_checklist_item ci on ci.checklist_id = cl.id
+      group by cl.card_id
+    ),
+    workspace_features as (
+      select w.id,
+        (o.dependencies_enabled and w.dependencies_enabled) as dependencies,
+        (o.timeline_enabled and w.timeline_enabled) as timeline
+      from workspace w
+      inner join client o on o.id = w.client_id
+      where w.id in (select distinct fc.workspace_id from filtered_cards fc)
+    ),
+    blocker_counts as (
+      select cr.target_card_id as card_id, count(*)::integer as blocked_by_count
+      from card_relation cr
+      inner join filtered_cards fc on fc.id = cr.target_card_id
+      inner join card blocker on blocker.id = cr.source_card_id
+      where cr.kind = 'blocks'
+        and blocker.completed_at is null
+        and blocker.archived_at is null
+      group by cr.target_card_id
+    ),
+    label_ids as (
+      select cla.card_id, json_agg(cla.label_id order by cla.assigned_at, cla.label_id) as label_ids
+      from card_label_assignment cla
+      inner join filtered_cards fc on fc.id = cla.card_id
+      group by cla.card_id
+    ),
+    assignee_ids as (
+      select ca.card_id, json_agg(ca.user_id order by ca.assigned_at, ca.user_id) as assignee_ids
+      from card_assignee ca
+      inner join filtered_cards fc on fc.id = ca.card_id
+      group by ca.card_id
+    ),
+    shown_fields as materialized (
+      select cf.id, cf.workspace_id
+      from custom_field cf
+      where cf.show_on_card = true
+        and cf.archived_at is null
+        and cf.workspace_id in (select distinct fc.workspace_id from filtered_cards fc)
+    ),
+    custom_field_values as (
+      select
+        cfv.card_id,
+        json_agg(
+          json_object(
+            'cardId': cfv.card_id,
+            'fieldId': cfv.field_id,
+            'valueText': cfv.value_text,
+            'valueNumber': cfv.value_number::text,
+            'valueCheckbox': cfv.value_checkbox,
+            'valueDate': cfv.value_date,
+            'valueUrl': cfv.value_url,
+            'valueOptionIds': cfv.value_option_ids,
+            'valueUserIds': cfv.value_user_ids,
+            'updatedAt': cfv.updated_at
+            ABSENT ON NULL
+          )
+          order by cfv.field_id
+        ) as custom_field_values
+      from card_custom_field_value cfv
+      inner join filtered_cards fc on fc.id = cfv.card_id
+      where cfv.field_id in (
+        select sf.id from shown_fields sf where sf.workspace_id = fc.workspace_id
+      )
+      group by cfv.card_id
+    )
+    select
+      -- json_object(... ABSENT ON NULL) omits null keys during construction without re-parsing
+      -- nested JSON trees (unlike json_strip_nulls, which ~2x slows down large-board SQL).
+      json_object(
+        'id': fc.id,
+        'workspaceId': fc.workspace_id,
+        'organisationKey': fc.organisation_key,
+        'number': fc.number,
+        'key': fc.key,
+        'listId': fc.list_id,
+        'boardId': fc.board_id,
+        'title': fc.title,
+        'position': fc.position::text,
+        'createdAt': to_char(fc.created_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),
+        'updatedAt': to_char(fc.updated_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),
+        'dueDateLocalDate': case when fc.due_date_local_date is not null then to_char(fc.due_date_local_date, 'YYYY-MM-DD') end,
+        'dueDateSlot': fc.due_date_slot,
+        'dueDateTimezone': fc.due_date_timezone,
+        'startDateLocalDate': case when coalesce(wf.timeline, true) and fc.start_date_local_date is not null then to_char(fc.start_date_local_date, 'YYYY-MM-DD') end,
+        'completedAt': case when fc.completed_at is not null then to_char(fc.completed_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') end,
+        'archivedAt': case when fc.archived_at is not null then to_char(fc.archived_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') end,
+        'coverAttachmentId': fc.cover_attachment_id,
+        'inProgressSince': case when fc.in_progress_since is not null then to_char(fc.in_progress_since at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') end,
+        'inProgressSeconds': nullif(fc.in_progress_seconds, 0),
+        'coverImageWidth': case when fc.cover_attachment_id is not null then cover.cover_image_width end,
+        'coverImageHeight': case when fc.cover_attachment_id is not null then cover.cover_image_height end,
+        'coverImageColor': case when fc.cover_attachment_id is not null then cover.cover_image_color end,
+        'hasDescription': case when fc.has_description then true end,
+        'commentCount': nullif(comment_counts.comment_count, 0),
+        'attachmentCount': nullif(attachment_counts.attachment_count, 0),
+        'checklistDoneCount': nullif(checklist_counts.done_count, 0),
+        'checklistTotalCount': nullif(checklist_counts.total_count, 0),
+        'blockedByCount': case when coalesce(wf.dependencies, true) then nullif(blocker_counts.blocked_by_count, 0) end,
+        'labelIds': label_ids.label_ids,
+        'assigneeIds': assignee_ids.assignee_ids,
+        'customFieldValues': custom_field_values.custom_field_values
+        ABSENT ON NULL
+      )::text as "cardJson",
+      case when fc.cover_attachment_id is not null
+        then coalesce(nullif(cover.thumbnail_url, ''), nullif(cover.cover_image_url, ''), nullif(cover.url, ''))
+      end as "coverUrl"
+    from filtered_cards fc
+    left join card_attachment cover on cover.id = fc.cover_attachment_id
+    left join comment_counts on comment_counts.card_id = fc.id
+    left join attachment_counts on attachment_counts.card_id = fc.id
+    left join checklist_counts on checklist_counts.card_id = fc.id
+    left join blocker_counts on blocker_counts.card_id = fc.id
+    left join workspace_features wf on wf.id = fc.workspace_id
+    left join label_ids on label_ids.card_id = fc.id
+    left join assignee_ids on assignee_ids.card_id = fc.id
+    left join custom_field_values on custom_field_values.card_id = fc.id
+    order by fc.position, fc.id
+  `);
+  return result.rows;
+}
+
+export function serializeCompactCardSummariesJson(rows: readonly SerializedCompactCardRow[]): string {
+  if (rows.length === 0) return "[]";
+  const parts = new Array<string>(rows.length);
+  for (let i = 0; i < rows.length; i += 1) {
+    const row = rows[i]!;
+    if (row.coverUrl !== null) {
+      const signed = signedAttachmentMediaUrl(row.coverUrl);
+      if (signed !== null) {
+        // `cardJson` is always a non-empty RFC 8259 JSON object (`{...}`) emitted by PostgreSQL.
+        parts[i] = `${row.cardJson.slice(0, -1)},"coverUrl":${JSON.stringify(signed)}}`;
+        continue;
+      }
+    }
+    parts[i] = row.cardJson;
+  }
+  return `[${parts.join(",")}]`;
+}
+
 /** Hydrate only the already-authorized page; Global Work needs all custom fields for its table. */
 export async function loadWorkCardSummaries(cardIds: string[]): Promise<CardSummaryRow<CompactCardCustomFieldValue>[]> {
   if (cardIds.length === 0) return [];
@@ -324,4 +557,60 @@ export function toWireCardSummary<Value extends CompactCardCustomFieldValue>(
       ? row.customFieldValues.filter((value) => customFieldIds.has(value.fieldId))
       : row.customFieldValues,
   };
+}
+
+/**
+ * Direct compact wire shaping for queries (`board-open`, `work-cards-query`) whose SQL already
+ * filtered and compacted `customFieldValues` with `ABSENT ON NULL`. Avoids allocating an
+ * intermediate full `WireCardSummary` and re-cloning every custom-field value object per card.
+ */
+export function toCompactWireCardSummary(
+  row: CardSummaryRow<CompactCardCustomFieldValue>,
+  alreadyCompactCustomFields = true,
+): CompactCardSummary {
+  const out: CompactCardSummary = {
+    id: row.id,
+    workspaceId: row.workspaceId,
+    organisationKey: row.organisationKey,
+    number: row.number,
+    key: row.key,
+    listId: row.listId,
+    boardId: row.boardId,
+    title: row.title,
+    position: row.position,
+    createdAt: row.createdAt,
+    updatedAt: row.updatedAt,
+  };
+  if (row.dueDateLocalDate !== null) out.dueDateLocalDate = row.dueDateLocalDate;
+  if (row.dueDateSlot !== null) out.dueDateSlot = row.dueDateSlot;
+  if (row.dueDateTimezone !== null) out.dueDateTimezone = row.dueDateTimezone;
+  if (row.startDateLocalDate !== null) out.startDateLocalDate = row.startDateLocalDate;
+  if (row.completedAt !== null) out.completedAt = row.completedAt;
+  if (row.archivedAt !== null) out.archivedAt = row.archivedAt;
+  if (row.coverAttachmentId !== null) {
+    out.coverAttachmentId = row.coverAttachmentId;
+    const summaryCoverUrl = signedAttachmentMediaUrl(row.coverThumbnailUrl)
+      ?? signedAttachmentMediaUrl(row.coverImageUrl)
+      ?? signedAttachmentMediaUrl(row.coverUrl);
+    if (summaryCoverUrl !== null) out.coverUrl = summaryCoverUrl;
+    if (row.coverImageWidth !== null) out.coverImageWidth = row.coverImageWidth;
+    if (row.coverImageHeight !== null) out.coverImageHeight = row.coverImageHeight;
+    if (row.coverImageColor !== null) out.coverImageColor = row.coverImageColor;
+  }
+  if (row.inProgressSince !== null) out.inProgressSince = row.inProgressSince;
+  if (row.inProgressSeconds) out.inProgressSeconds = row.inProgressSeconds;
+  if (row.hasDescription) out.hasDescription = true;
+  if (row.commentCount) out.commentCount = row.commentCount;
+  if (row.attachmentCount) out.attachmentCount = row.attachmentCount;
+  if (row.checklistDoneCount) out.checklistDoneCount = row.checklistDoneCount;
+  if (row.checklistTotalCount) out.checklistTotalCount = row.checklistTotalCount;
+  if (row.blockedByCount) out.blockedByCount = row.blockedByCount;
+  if (row.labelIds.length) out.labelIds = row.labelIds;
+  if (row.assigneeIds.length) out.assigneeIds = row.assigneeIds;
+  if (row.customFieldValues.length) {
+    out.customFieldValues = alreadyCompactCustomFields
+      ? row.customFieldValues
+      : row.customFieldValues.map(compactCardCustomFieldValue);
+  }
+  return out;
 }

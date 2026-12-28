@@ -246,15 +246,16 @@
 
   // Weekdays one ink tier up rather than weekends faded down: at 60% opacity --text-muted fell
   // below AA. Both tiers stay legible text and weekends still recede.
+  // A date is wider than its own day on a long range, so it spills evenly over the unlabelled days
+  // either side. Flex centring does that; text-align would only spill to the right.
   .rp-col-label {
+    display: flex;
     flex: 1 1 0;
+    justify-content: center;
     min-width: 0;
-    overflow: hidden;
     color: var(--text-3);
     font-size: var(--text-xs);
     line-height: 1;
-    text-align: center;
-    text-overflow: ellipsis;
     white-space: nowrap;
 
     &.is-weekend {
@@ -832,14 +833,14 @@
   gap: 3px;
 }
 
-// Same tiers as .rp-col-label: faded weekends fell below AA.
+// Same tiers and same spill as .rp-col-label: faded weekends fell below AA.
 .rp-heat-col-label {
+  display: flex;
   flex: 1 1 0;
+  justify-content: center;
   min-width: 0;
-  overflow: hidden;
   color: var(--text-3);
   font-size: var(--text-xs);
-  text-align: center;
   white-space: nowrap;
 
   &.is-weekend {
@@ -904,6 +905,11 @@
     .rp-hbar-hint {
       display: none;
     }
+  }
+
+  // Two weeks of weekday names do not fit across a phone, so every other day is named.
+  .is-fortnight .rp-col-label:nth-child(even) {
+    visibility: hidden;
   }
 }
 

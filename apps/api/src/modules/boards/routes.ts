@@ -18,7 +18,7 @@ import { moveStandaloneBoard } from "../../lib/move-standalone-board.js";
 import { deleteWorkspaceCascade } from "../../lib/workspace-delete.js";
 import { emitToBoardAudience, emitToWorkspace } from "../../realtime/emit.js";
 import { emitRevokeBoardInvite, loadBoardInvites, revokeBoardInvite } from "./board-invites.js";
-import { boardPayload, listBoardMembers, loadBoardMemberCandidates, loadBoardTransferTargets, loadCompletedCards } from "./board-queries.js";
+import { boardPayload, boardPayloadJson, listBoardMembers, loadBoardMemberCandidates, loadBoardTransferTargets, loadCompletedCards } from "./board-queries.js";
 import { createBoard, emitBoardCreated } from "./create-board.js";
 import { updateBoard, updateBoardBackground } from "./update-board.js";
 import { emitBoardMoved, moveBoard } from "./move-board.js";
@@ -78,7 +78,7 @@ export async function boardRoutes(app: FastifyInstance) {
     return board;
   });
 
-  app.post("/boards/:id/open", async (req) => {
+  app.post("/boards/:id/open", async (req, reply) => {
     const { id } = dto.uuidParams("id").parse(req.params);
     const query = dto.boardOpenQuery.parse(req.query);
     const includeCompleted = query.includeCompleted === "true";
@@ -95,7 +95,23 @@ export async function boardRoutes(app: FastifyInstance) {
       throw badRequest("public board card reads require listId and cardLimit; use includeCards=false for board metadata");
     }
     const ctx = await assertBoardAccess(req.auth, id);
-    return boardPayload(
+    if (!includeCards) {
+      return boardPayload(
+        id,
+        ctx.role,
+        ctx.source,
+        ctx.canAccessWorkspace,
+        ctx.isWorkspaceAdmin,
+        req.auth.cid,
+        includeCompleted,
+        includeArchived,
+        parseCompletedDateParam(query.completedFrom),
+        parseCompletedDateParam(query.completedTo, true),
+        ctx.assignedItemsOnly ? req.auth.sub : undefined,
+        { includeCards: false, listId: query.listId, limit: cardLimit, offset: cardOffset },
+      );
+    }
+    const json = await boardPayloadJson(
       id,
       ctx.role,
       ctx.source,
@@ -107,8 +123,9 @@ export async function boardRoutes(app: FastifyInstance) {
       parseCompletedDateParam(query.completedFrom),
       parseCompletedDateParam(query.completedTo, true),
       ctx.assignedItemsOnly ? req.auth.sub : undefined,
-      { includeCards, listId: query.listId, limit: cardLimit, offset: cardOffset },
+      { listId: query.listId, limit: cardLimit, offset: cardOffset },
     );
+    return reply.type("application/json; charset=utf-8").send(json);
   });
 
   // Static segment, so find-my-way resolves it ahead of `/boards/:id/...`. A query POST rather
@@ -150,12 +167,12 @@ export async function boardRoutes(app: FastifyInstance) {
     const { id } = dto.uuidParams("id").parse(req.params);
     const ctx = await assertBoardAccess(req.auth, id);
     const rows = await db
-      .select()
+      .select({ value: cardCustomFieldValues })
       .from(cardCustomFieldValues)
       .innerJoin(cards, eq(cards.id, cardCustomFieldValues.cardId))
       .where(and(eq(cards.boardId, id), ctx.assignedItemsOnly ? assignedCardVisibility(req.auth.sub) : undefined))
       .orderBy(asc(cardCustomFieldValues.cardId), asc(cardCustomFieldValues.fieldId));
-    return { customFieldValues: rows.map((row) => compactCardCustomFieldValue(row.card_custom_field_value)) };
+    return { customFieldValues: rows.map((row) => compactCardCustomFieldValue(row.value)) };
   });
 
   // Bulk editing only needs values for the selected cards. Keep this separate from the full-board
@@ -165,12 +182,12 @@ export async function boardRoutes(app: FastifyInstance) {
     const { cardIds } = dto.selectedCardQueryBody.parse(req.body);
     const ctx = await assertBoardAccess(req.auth, id);
     const rows = await db
-      .select()
+      .select({ value: cardCustomFieldValues })
       .from(cardCustomFieldValues)
       .innerJoin(cards, eq(cards.id, cardCustomFieldValues.cardId))
       .where(and(eq(cards.boardId, id), inArray(cards.id, cardIds), ctx.assignedItemsOnly ? assignedCardVisibility(req.auth.sub) : undefined))
       .orderBy(asc(cardCustomFieldValues.cardId), asc(cardCustomFieldValues.fieldId));
-    return { customFieldValues: rows.map((row) => compactCardCustomFieldValue(row.card_custom_field_value)) };
+    return { customFieldValues: rows.map((row) => compactCardCustomFieldValue(row.value)) };
   });
 
   app.get("/boards/:id/completed", async (req) => {

@@ -1,8 +1,7 @@
 // Checklist trees: reads, atomic batch creation and edits, and text-based item targeting.
-import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import { KaneraApiError, type KaneraClient } from "../kanera-client.js";
-import { registerKaneraTool, type KaneraMcpContext } from "./registry.js";
+import { cachedToolGroup, registerKaneraTool } from "./registry.js";
 import { cardDueDate, cardDueDateSlot, cardReference, DUE_DATE_INPUT, dueDateSlot, formatIssuePath, localDateInput, positionAnchor, resolveCardReference, uuid, validationError } from "./shared.js";
 
 const checklistText = z.string().trim().min(1).max(2000).describe("Non-empty checklist-item text, up to 2,000 characters.");
@@ -210,7 +209,7 @@ async function resolveItemTargets(
   });
 }
 
-export function registerChecklistTools(server: McpServer, ctx: KaneraMcpContext) {
+export const registerChecklistTools = cachedToolGroup((server, ctx) => {
   registerKaneraTool(server, "checklists.get", `Read one card's checklists as a nested tree: checklists > items > sub-checklists > leaf items, with every UUID needed for follow-up edits, in display order. Cheaper than cards.get when only checklists matter. Pass checklistId to return just that checklist and its items' sub-checklists. ${CHECKLIST_DEPTH_RULES}`, {
     cardId: cardReference,
     checklistId: uuid.optional().describe("Return only this checklist (with its items' sub-checklists); omit for all checklists on the card."),
@@ -307,4 +306,4 @@ export function registerChecklistTools(server: McpServer, ctx: KaneraMcpContext)
       ...(a.anchor.side === "after" ? { afterItemId: a.anchor.id } : { beforeItemId: a.anchor.id }),
     });
   }, ctx);
-}
+});

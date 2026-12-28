@@ -114,10 +114,6 @@
   <button type="button" class="run-more" (click)="logOpen.set(true)"><i aria-hidden="true" class="ti ti-chevron-down"></i>{{ earlierText(earlierNotes()) }}</button>
   }
 
-  @if (run().status === 'blocked' && canReply()) {
-  <button type="button" class="run-reply" (click)="reply.emit(run().summary ?? '')"><i aria-hidden="true" class="ti ti-arrow-back-up"></i>&ngsp;<ng-container i18n="Button: answer an AI agent's question with a comment">Reply</ng-container></button>
-  }
-
   @if (compact()) {
   <footer class="run-foot">
     <button type="button" class="run-action" (click)="viewMore.emit()"><i aria-hidden="true" class="ti ti-arrow-right"></i><ng-container i18n="Button on an AI agent run: open the Agents tab, which shows the whole run">View more</ng-container></button>

@@ -1,9 +1,15 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="-20 -39 318 278">
-  <rect x="-20" y="-39" width="318" height="278" rx="35" fill="#0b111b"/>
-  <path d="M80.406 0H5.132A5.13 5.13 0 0 0 0 5.128v48.718a5.13 5.13 0 0 0 5.132 5.128h75.274a5.13 5.13 0 0 0 5.132-5.128V5.128A5.13 5.13 0 0 0 80.406 0Z" fill="#14b8a6"/>
-  <path d="M80.406 70.94H5.132A5.13 5.13 0 0 0 0 76.068v48.718a5.13 5.13 0 0 0 5.132 5.129h75.274a5.13 5.13 0 0 0 5.132-5.129V76.068a5.13 5.13 0 0 0-5.132-5.128Z" fill="#38bdf8"/>
-  <path d="M80.406 141.026H5.132A5.13 5.13 0 0 0 0 146.154v48.718A5.13 5.13 0 0 0 5.132 200h75.274a5.13 5.13 0 0 0 5.132-5.128v-48.718a5.13 5.13 0 0 0-5.132-5.128Z" fill="#8b5cf6"/>
-  <path d="M102.646 0h21.385v200h-21.385zM143.705 1.709 260.037.855l-117.188 112.82.856-111.966ZM143.705 140.171l38.492-37.607 94.092 95.727H144.56l-1.711-2.565.856-55.555Z" fill="#f8fafc"/>
-  <!-- A roughly 5px dot at 16px, separated from the white logo by a dark rim. -->
-  <circle cx="240" cy="20" r="50" fill="#ff5c5c" stroke="#0b111b" stroke-width="14"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16">
+  <defs>
+    <linearGradient id="a" x2="1" y2="1"><stop stop-color="#14B8A6"/><stop offset="1" stop-color="#10B981"/></linearGradient>
+    <linearGradient id="b" x2="1" y2="1"><stop stop-color="#38BDF8"/><stop offset="1" stop-color="#06B6D4"/></linearGradient>
+    <linearGradient id="c" x2="1" y2="1"><stop stop-color="#6366F1"/><stop offset="1" stop-color="#8B5CF6"/></linearGradient>
+  </defs>
+  <path fill="#0C131D" d="M0 0h16v16H0z"/>
+  <g transform="translate(1 3)">
+    <path fill="url(#a)" d="M0 0h4v3H0z"/>
+    <path fill="url(#b)" d="M0 4h4v3H0z"/>
+    <path fill="url(#c)" d="M0 8h4v3H0z"/>
+    <path fill="#F5F5F5" d="M5 0h1v11H5zM7 0h6L7 6zM7 7.7l2-2L14 11H7z"/>
+  </g>
+  <circle cx="13" cy="3" r="2.75" fill="#FF5C5C" stroke="#0C131D"/>
 </svg>

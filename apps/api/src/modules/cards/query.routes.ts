@@ -1,7 +1,7 @@
 import { conditionalCardResponse } from "../../lib/conditional-card-response.js";
 import { dto } from "@kanera/shared";
 import { cards } from "@kanera/shared/schema";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import type { FastifyInstance } from "fastify";
 import { db } from "../../db.js";
 import { assertBoardAccess, assertCardAccess } from "../../lib/access.js";
@@ -10,6 +10,13 @@ import { resolveCardKey } from "../../lib/card-keys.js";
 import { repairInternalLinksAroundCard } from "../../lib/internal-links.js";
 import { absoluteCardUrl } from "../../lib/wire-card.js";
 import { loadCardDetail, queryCardContent } from "./card-queries.js";
+
+const cardByIdQuery = db
+  .select()
+  .from(cards)
+  .where(eq(cards.id, sql.placeholder("id")))
+  .limit(1)
+  .prepare("cardDetailCardById");
 
 /**
  * Card reads: lookup by key, the detail payload, and bulk content queries. Called from `cardRoutes`
@@ -34,7 +41,7 @@ export function cardQueryRoutes(app: FastifyInstance) {
 
   app.get("/cards/:id/detail", async (req, reply) => {
     const { id } = dto.uuidParams("id").parse(req.params);
-    const [card] = await db.select().from(cards).where(eq(cards.id, id)).limit(1);
+    const [card] = await cardByIdQuery.execute({ id });
     if (!card) throw notFound();
     // The row is already in hand; passing it skips a redundant re-read of its board_id.
     const ctx = await assertCardAccess(req.auth, card);

@@ -1,4 +1,4 @@
-import { parseMediaReference, signMediaReference } from "./media-keys.js";
+import { parseMediaReference, signParsedMediaReference } from "./media-keys.js";
 
 type AttachmentMediaRow = {
   url?: unknown;
@@ -11,7 +11,7 @@ export function signedAttachmentMediaUrl(storedUrl: unknown): string | null {
   if (typeof storedUrl !== "string" || storedUrl.length === 0) return null;
 
   const parsed = parseMediaReference(storedUrl);
-  return parsed ? signMediaReference(storedUrl, parsed.clientId) : storedUrl;
+  return parsed ? signParsedMediaReference(parsed) : storedUrl;
 }
 
 export function shapeAttachmentMedia<T extends AttachmentMediaRow>(row: T): T {

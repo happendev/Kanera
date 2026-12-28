@@ -1,9 +1,8 @@
 // Session, discovery, workspace and board bootstrap, configuration reads, automations and search.
-import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import { docsSearchClient } from "../docs-search.js";
 import { KaneraApiError, type KaneraClient } from "../kanera-client.js";
-import { registerKaneraTool, type KaneraMcpContext } from "./registry.js";
+import { cachedToolGroup, registerKaneraTool } from "./registry.js";
 import { boundedConfiguration, collectionPageSchema, colorToken, compactBody, remoteCollectionPage, standardWorkspaceContext, uuid, validationError, workScope, type WorkspaceDetail } from "./shared.js";
 
 const { AUTOMATION_ACTION_LIMIT, SEARCH_RESULT_TYPES, automationInProgressThresholdSource, automationInProgressThresholdUnit, automationTriggerCustomFieldValue, automationTriggerType } = await import("@kanera/shared/dto");
@@ -263,7 +262,7 @@ async function withStandaloneHint<T>(run: () => Promise<T>): Promise<T> {
   }
 }
 
-export function registerBootstrapTools(server: McpServer, ctx: KaneraMcpContext) {
+export const registerBootstrapTools = cachedToolGroup((server, ctx) => {
   registerKaneraTool(server, "session.get", "Describe the current Kanera credential and canonical web URL. Personal OAuth/API credentials are identity-wide across the user's live organisation memberships; service/workspace credentials report their pinned workspace. scope reflects the current organisation's AI agent access setting; other organisations may cap the credential to read-only or deny it.", {}, (_a, api) =>
     api.get("/api/v1/session"), ctx);
   registerKaneraTool(server, "workspaces.list", "List a cursor-paginated directory of accessible standard workspaces. Standalone boards and parent workspaces reached only through board-level guest access are excluded; use boards.list_accessible for complete board discovery. Organisations that turned AI agent access off are omitted. Oldest workspace first.", collectionPageSchema, async (a, api) => {
@@ -398,5 +397,5 @@ export function registerBootstrapTools(server: McpServer, ctx: KaneraMcpContext)
   registerKaneraTool(server, "search.docs", "Search official Kanera documentation for product behavior, setup, permissions, and workflow guidance. Returns relevant sections with concise excerpts and canonical source URLs; this does not search the user's live Kanera data.", {
     query: z.string().trim().min(1).max(200),
     limit: z.number().int().min(1).max(10).default(5),
-  }, (a, _api) => docsSearchClient(ctx.docsSearchUrl).search(a.query, a.limit), ctx);
-}
+  }, (a, _api, callCtx) => docsSearchClient(callCtx.docsSearchUrl).search(a.query, a.limit), ctx);
+});

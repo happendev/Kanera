@@ -58,7 +58,9 @@
             <span>{{ state.selectedView() ? manageViewLabel : saveViewLabel }}</span>
           </button>
           @if (openMenu() === "save") {
-            <k-save-view (closed)="closeMenu('save')" />
+            @defer (on immediate) {
+              <k-save-view (closed)="closeMenu('save')" />
+            }
           }
         </div>
         <!-- Display choices behind one menu, as on the board. Compact cards only means something on
@@ -96,7 +98,9 @@
               </div>
             }
             @if (showBackground()) {
-              <k-board-background title="Page background" i18n-title [value]="background()" [anchor]="displayMenuTrigger" (selected)="selectBackground($event)" (close)="showBackground.set(false)" />
+              @defer (on immediate) {
+                <k-board-background title="Page background" i18n-title [value]="background()" [anchor]="displayMenuTrigger" (selected)="selectBackground($event)" (close)="showBackground.set(false)" />
+              }
             }
           </div>
       </div>
@@ -1084,6 +1088,7 @@
 
 
 @if (bulkMenuPoint() && bulkSelectedCards().length) {
+  @defer (on immediate) {
   <k-bulk-card-actions-menu
     [boardId]="bulkBoardId()"
     [sourceWorkspaceId]="bulkWorkspaceId()"
@@ -1093,12 +1098,15 @@
     [currentUserId]="state.auth.user()?.id" [anchorPoint]="bulkMenuPoint()"
     (dismissed)="bulkMenuPoint.set(null)" (done)="onBulkActionsDone()"
     (editCustomFields)="openBulkCustomFields()" />
+  }
 }
 @if (bulkCustomFieldsOpen()) {
+  @defer (on immediate) {
   <k-bulk-custom-fields-dialog
     [boardId]="bulkBoardId()"
     [cardIds]="bulkSelectedIds()" [cards]="bulkSelectedCards()"
     [customFields]="bulkCustomFields()" [members]="bulkMembers()"
     [currentUserId]="state.auth.user()?.id"
     (dismissed)="bulkCustomFieldsOpen.set(false)" (done)="onBulkActionsDone()" />
+  }
 }

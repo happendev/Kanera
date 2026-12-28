@@ -1,9 +1,9 @@
 import type { SelectedCardContentQueryBody } from "@kanera/shared/dto";
 import type { WireCardDetail } from "@kanera/shared/events";
-import { cardAssignees, cardAttachments, cardChecklistTemplateApplications, cardCustomFieldValues, cardLabelAssignments, cards, users, type Card } from "@kanera/shared/schema";
+import { cardAttachments, cards, users, type Card, type CardCustomFieldValue } from "@kanera/shared/schema";
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import type { AuthClaims } from "../../auth/plugin.js";
-import { db } from "../../db.js";
+import { db, planCachedDb } from "../../db.js";
 import { assignedCardVisibility, type assertBoardAccess, type assertCardAccess } from "../../lib/access.js";
 import { loadChecklistsForCard, loadChecklistsForCards } from "../../lib/checklist-rows.js";
 import { shapeAttachmentMedia } from "../../lib/attachment-media.js";
@@ -13,7 +13,6 @@ import { toWireCard } from "../../lib/wire-card.js";
 import { attachmentRowBaseColumns } from "../../lib/attachment-rows.js";
 import { fetchReactionsByAttachment } from "../../lib/comment-reactions.js";
 import { loadCardRelations } from "../../lib/card-relations.js";
-import { loadWorkspaceFeatures } from "../../lib/workspace-features.js";
 import { orderedUniqueIds } from "./route-support.js";
 
 // Upper bound on comments serialized per card by the bounded content-query endpoint. Chosen to
@@ -47,7 +46,9 @@ type ContentQueryCommentRow = {
  * access context from `assertCardAccess` so the linked-note and feature reads stay workspace-scoped.
  */
 // Card detail opens on every card click, so its fixed-shape per-card reads are prepared once rather
-// than rebuilt by drizzle on each request.
+// than rebuilt by drizzle on each request. The four tiny per-card attribute tables (custom field
+// values, labels, assignees, applied checklist templates) are fetched in one round-trip to reduce
+// connection-pool contention under concurrent drawer traffic.
 const cardIdParam = sql.placeholder("cardId");
 const cardDetailAttachmentsQuery = db
   .select(attachmentRowBaseColumns)
@@ -56,20 +57,52 @@ const cardDetailAttachmentsQuery = db
   .where(eq(cardAttachments.cardId, cardIdParam))
   .orderBy(desc(cardAttachments.createdAt))
   .prepare("cardDetailAttachments");
-const cardDetailCustomFieldValuesQuery = db.select().from(cardCustomFieldValues)
-  .where(eq(cardCustomFieldValues.cardId, cardIdParam))
-  .prepare("cardDetailCustomFieldValues");
-const cardDetailLabelsQuery = db.select({ labelId: cardLabelAssignments.labelId }).from(cardLabelAssignments)
-  .where(eq(cardLabelAssignments.cardId, cardIdParam))
-  .prepare("cardDetailLabels");
-const cardDetailAssigneesQuery = db.select({ userId: cardAssignees.userId }).from(cardAssignees)
-  .where(eq(cardAssignees.cardId, cardIdParam))
-  .prepare("cardDetailAssignees");
-const cardDetailTemplateApplicationsQuery = db
-  .select({ templateId: cardChecklistTemplateApplications.templateId })
-  .from(cardChecklistTemplateApplications)
-  .where(eq(cardChecklistTemplateApplications.cardId, cardIdParam))
-  .prepare("cardDetailTemplateApplications");
+
+type RawCardCustomFieldValueJson = Omit<CardCustomFieldValue, "updatedAt"> & { updatedAt: string };
+type CardDetailAttributesRow = {
+  customFieldValues: RawCardCustomFieldValueJson[];
+  labelIds: string[];
+  assigneeIds: string[];
+  appliedChecklistTemplateIds: string[];
+};
+
+async function loadCardDetailAttributes(cardId: string): Promise<CardDetailAttributesRow> {
+  const result = await planCachedDb.execute<CardDetailAttributesRow>(sql`
+    select
+      coalesce((
+        select json_agg(json_build_object(
+          'cardId', cfv.card_id,
+          'fieldId', cfv.field_id,
+          'valueText', cfv.value_text,
+          'valueNumber', cfv.value_number::text,
+          'valueCheckbox', cfv.value_checkbox,
+          'valueDate', cfv.value_date,
+          'valueUrl', cfv.value_url,
+          'valueOptionIds', cfv.value_option_ids,
+          'valueUserIds', cfv.value_user_ids,
+          'updatedAt', cfv.updated_at
+        ))
+        from card_custom_field_value cfv
+        where cfv.card_id = ${cardId}::uuid
+      ), '[]'::json) as "customFieldValues",
+      coalesce((
+        select json_agg(cla.label_id)
+        from card_label_assignment cla
+        where cla.card_id = ${cardId}::uuid
+      ), '[]'::json) as "labelIds",
+      coalesce((
+        select json_agg(ca.user_id)
+        from card_assignee ca
+        where ca.card_id = ${cardId}::uuid
+      ), '[]'::json) as "assigneeIds",
+      coalesce((
+        select json_agg(ta.template_id)
+        from card_checklist_template_application ta
+        where ta.card_id = ${cardId}::uuid
+      ), '[]'::json) as "appliedChecklistTemplateIds"
+  `);
+  return result.rows[0] ?? { customFieldValues: [], labelIds: [], assigneeIds: [], appliedChecklistTemplateIds: [] };
+}
 
 export async function loadCardDetail({
   auth,
@@ -82,34 +115,33 @@ export async function loadCardDetail({
 }): Promise<WireCardDetail> {
   const id = card.id;
   const attachmentsQuery = cardDetailAttachmentsQuery.execute({ cardId: id });
-  const [customFieldValues, labelAssignments, assignees, [attachments, attachmentReactions], checklists, appliedTemplateRows, linkedNotes, relations, features] = await Promise.all([
-    cardDetailCustomFieldValuesQuery.execute({ cardId: id }),
-    cardDetailLabelsQuery.execute({ cardId: id }),
-    cardDetailAssigneesQuery.execute({ cardId: id }),
+  const [attributes, [attachments, attachmentReactions], checklists, linkedNotes, relations] = await Promise.all([
+    loadCardDetailAttributes(id),
     // Reactions need only the attachment ids, so they chain off that query instead of waiting for
     // the slowest of the other reads.
     attachmentsQuery.then(async (rows) => [rows, await fetchReactionsByAttachment(rows.map((attachment) => attachment.id))] as const),
     loadChecklistsForCard(id),
-    cardDetailTemplateApplicationsQuery.execute({ cardId: id }),
-    loadLinkedNotesForCard(auth, id, ctx.workspaceId),
+    loadLinkedNotesForCard(auth, id, ctx.workspaceId, ctx.notesEnabled),
     loadCardRelations(auth, id),
-    loadWorkspaceFeatures(ctx.workspaceId),
   ]);
 
   return {
     revision: String(card.detailRevision),
     // A start date is kept, unreported, while the workspace has the timeline switched off.
-    card: toWireCard(features.timeline ? card : { ...card, startDateLocalDate: null }, boardMediaTenants(ctx.clientId, auth.cid)),
-    customFieldValues,
-    labelIds: labelAssignments.map((assignment) => assignment.labelId),
-    assigneeIds: assignees.map((assignee) => assignee.userId),
+    card: toWireCard(ctx.features.timeline ? card : { ...card, startDateLocalDate: null }, boardMediaTenants(ctx.clientId, auth.cid)),
+    customFieldValues: attributes.customFieldValues.map((value) => ({
+      ...value,
+      updatedAt: new Date(value.updatedAt),
+    })),
+    labelIds: attributes.labelIds,
+    assigneeIds: attributes.assigneeIds,
     attachments: attachments.map(({ uploadedByClientId, uploadedByAvatarUrl, ...attachment }) => ({
       ...shapeAttachmentMedia(attachment),
       uploadedByAvatarUrl: signedAvatarUrl(uploadedByClientId, uploadedByAvatarUrl),
       reactions: attachmentReactions.get(attachment.id) ?? [],
     })),
     checklists,
-    appliedChecklistTemplateIds: appliedTemplateRows.map((row) => row.templateId),
+    appliedChecklistTemplateIds: attributes.appliedChecklistTemplateIds,
     linkedNotes,
     relations: relations.relations,
     hiddenBlockerCount: relations.hiddenBlockerCount,

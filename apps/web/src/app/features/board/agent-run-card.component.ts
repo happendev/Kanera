@@ -61,12 +61,9 @@ export class AgentRunCardComponent {
   readonly nested = input(false);
   /** Only the state, title, current step and latest notes, for the card's Agent runs section. The rest is behind `viewMore`. */
   readonly compact = input(false);
-  readonly canReply = input(false);
   readonly hasOutcomeComment = input(false);
   readonly workspaceId = input<string | null>(null);
   readonly members = input<WireBoardMemberUser[]>([]);
-  /** Carries the agent's question, so the reply can quote it. */
-  readonly reply = output<string>();
   readonly openOutcomeComment = output<void>();
   readonly viewMore = output<void>();
 

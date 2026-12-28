@@ -3,6 +3,7 @@ import { ChangeDetectionStrategy, Component, computed, effect, inject, signal, i
 import { Router, RouterLink } from "@angular/router";
 import { MyPrioritiesService } from "../../core/priorities/my-priorities.service";
 import { BodyScrollLockService } from "../../shared/body-scroll-lock.service";
+import { DrawerHistoryService } from "../../shared/drawer-history.service";
 import { EmptyStateComponent } from "../../shared/empty-state.component";
 import { PriorityQueueComponent } from "../../shared/priority-queue/priority-queue.component";
 import { TooltipDirective } from "../../shared/tooltip.directive";
@@ -38,6 +39,7 @@ export class MyPrioritiesPanelComponent {
   private readonly priorities = inject(MyPrioritiesService);
   private readonly router = inject(Router);
   private readonly bodyScrollLock = inject(BodyScrollLockService);
+  private readonly drawerHistory = inject(DrawerHistoryService);
 
   readonly open = signal(false);
   /**
@@ -223,6 +225,7 @@ export class MyPrioritiesPanelComponent {
     this.close();
     void this.router.navigate(["/b", event.boardId, "c", event.cardId], {
       ...(browserUrl ? { browserUrl } : {}),
+      ...this.drawerHistory.navigationExtras(),
     });
   }
 

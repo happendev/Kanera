@@ -9442,14 +9442,6 @@
       "src/app/features/board/agent-run-card.component.html"
     ]
   },
-  "4502286564339177240": "Reply",
-  "@4502286564339177240": {
-    "description": "Button: answer an AI agent's question with a comment",
-    "x-files": [
-      "src/app/features/board/agent-run-card.component.html",
-      "src/app/features/board/card-activity.component.html"
-    ]
-  },
   "6253319173643840363": "View more",
   "@6253319173643840363": {
     "description": "Button on an AI agent run: open the Agents tab, which shows the whole run",
@@ -11570,6 +11562,13 @@
     "x-files": [
       "src/app/features/board/card-activity.component.html",
       "src/app/features/notifications/notifications-panel.component.ts"
+    ]
+  },
+  "4502286564339177240": "Reply",
+  "@4502286564339177240": {
+    "description": "Button: reply to this comment",
+    "x-files": [
+      "src/app/features/board/card-activity.component.html"
     ]
   },
   "3605270062108788791": "Board mirror activity",

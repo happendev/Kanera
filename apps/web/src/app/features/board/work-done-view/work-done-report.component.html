@@ -38,7 +38,7 @@
           <li><i class="rp-swatch rp-swatch--completed"></i><ng-container i18n="Chart legend: cards completed">Completed</ng-container></li>
         </ul>
       </header>
-      <div class="rp-plot" [class.is-dense]="r.flow.length > 14">
+      <div class="rp-plot" [class.is-dense]="r.flow.length > 14" [class.is-fortnight]="r.flow.length > 7 && r.flow.length <= 14">
         <div class="rp-plot-area">
           <div class="rp-gridlines" aria-hidden="true">
             @for (tick of r.flowTicks; track tick) {

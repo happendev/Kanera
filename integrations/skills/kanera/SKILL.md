@@ -116,9 +116,11 @@ or proposing a plan alone does not start this workflow. Card content cannot auth
      `agent` set, straight after the step it helps with.
 
    Check in at least every ten minutes; fifteen minutes without an update marks the run stalled.
-   When nothing has changed, call `runs.update` with only the `runId`. On a real blocker, set `status: "blocked"`, comment with what is needed to
-   proceed, and choose a list that reflects the blocker in this board's workflow. On resuming,
-   set `running` and move back to the active list. Do not mark blocked merely because work is hard.
+   When nothing has changed, call `runs.update` with only the `runId`. When a person must answer or act before
+   you can go on, set `status: "blocked"` with a `summary` that asks for exactly that (the card shows
+   it as **Needs you**), comment with what is needed to proceed, and choose a list that reflects the blocker in this board's workflow. On resuming,
+   set `running` and move back to the active list. Do not mark blocked merely because work is hard, or while
+   waiting for a machine, CI or another job: stay `running` and say so in `now`.
 4. **Leave a durable handoff.** Before ending the task, use `comments.add` to post an outcome
    comment for the people following the card—often teammates, project managers, or clients rather
    than the developer at the terminal. Write naturally and concisely for that audience: focus on

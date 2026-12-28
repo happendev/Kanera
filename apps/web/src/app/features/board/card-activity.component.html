@@ -78,8 +78,8 @@
   <div class="runs">
     @for (run of currentRuns(); track run.id) {
     @let outcomeId = outcomeCommentId(run);
-    <k-agent-run-card [id]="'agent-run-' + run.id" [run]="run" [canReply]="canMutate()" [hasOutcomeComment]="outcomeId !== null" [workspaceId]="workspaceId()" [members]="members()"
-      (reply)="replyToRun($event)" (openOutcomeComment)="showComment(outcomeId)" />
+    <k-agent-run-card [id]="'agent-run-' + run.id" [run]="run" [hasOutcomeComment]="outcomeId !== null" [workspaceId]="workspaceId()" [members]="members()"
+      (openOutcomeComment)="showComment(outcomeId)" />
     }
     @if (earlierRuns().length) {
     <h3 class="runs-heading" i18n="Heading above an AI agent's older runs on a card">Earlier runs</h3>

@@ -28,9 +28,10 @@ kanera run start MKT-42 "Fix the login redirect" --quiet
    starts, finishes or fails, with titles unchanged, and set a failed step back to running to record
    a retry. Give a subagent's step an "agent", straight after the step it helps with. Use --summary
    only for a result, decision, problem or change of plan. Every summary is kept on the card, so never
-   send elapsed time or "still running". If genuinely waiting on a decision or access, set blocked, comment what you
-   need, and choose a list that reflects the blocker in this board's workflow. On resuming, set running and move
-   back to the active list.
+   send elapsed time or "still running". If a person must decide or give access, set blocked with a
+   summary asking for exactly that, comment what you need, and choose a list that reflects the blocker in this board's workflow. On resuming, set running and move
+   back to the active list. Waiting for a machine, CI or another job is not blocked: stay running and
+   say so with --now.
 
 \`\`\`bash
 kanera run update <runId> --steps '[{"title":"Fix the redirect","status":"done"},{"title":"Pass the checks","status":"running"}]' --now "Running the API tests"

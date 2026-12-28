@@ -1,7 +1,7 @@
 import type { WireCustomField, WireCustomFieldOption } from "@kanera/shared/events";
 import type { CardCustomFieldValue, CustomField, CustomFieldType } from "@kanera/shared/schema";
 import { customFieldOptions, customFields, users, workspaceMembers } from "@kanera/shared/schema";
-import { and, asc, eq, inArray, isNull } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { db, type Db } from "../db.js";
 import { badRequest } from "./errors.js";
 
@@ -35,14 +35,55 @@ export async function attachFieldOptions(fields: CustomField[], tx: Db = db): Pr
   return fields.map((field) => ({ ...field, options: byField.get(field.id) ?? [] }));
 }
 
+const workspaceCustomFieldsQuery = db
+  .select()
+  .from(customFields)
+  .where(and(eq(customFields.workspaceId, sql.placeholder("workspaceId")), isNull(customFields.archivedAt)))
+  .orderBy(asc(customFields.position))
+  .prepare("workspaceCustomFields");
+
+const workspaceCustomFieldOptionsQuery = db
+  .select({
+    id: customFieldOptions.id,
+    fieldId: customFieldOptions.fieldId,
+    label: customFieldOptions.label,
+    color: customFieldOptions.color,
+    position: customFieldOptions.position,
+    archivedAt: customFieldOptions.archivedAt,
+    createdAt: customFieldOptions.createdAt,
+    updatedAt: customFieldOptions.updatedAt,
+  })
+  .from(customFieldOptions)
+  .innerJoin(customFields, eq(customFields.id, customFieldOptions.fieldId))
+  .where(and(
+    eq(customFields.workspaceId, sql.placeholder("workspaceId")),
+    isNull(customFields.archivedAt),
+    isNull(customFieldOptions.archivedAt),
+  ))
+  .orderBy(asc(customFieldOptions.position))
+  .prepare("workspaceCustomFieldOptions");
+
 /** Load a workspace's active custom fields with their options as wire fields. */
 export async function loadWorkspaceCustomFields(workspaceId: string, tx: Db = db): Promise<WireCustomField[]> {
-  const fields = await tx
-    .select()
-    .from(customFields)
-    .where(and(eq(customFields.workspaceId, workspaceId), isNull(customFields.archivedAt)))
-    .orderBy(asc(customFields.position));
-  return attachFieldOptions(fields, tx);
+  if (tx !== db) {
+    const fields = await tx
+      .select()
+      .from(customFields)
+      .where(and(eq(customFields.workspaceId, workspaceId), isNull(customFields.archivedAt)))
+      .orderBy(asc(customFields.position));
+    return attachFieldOptions(fields, tx);
+  }
+  const [fields, optionRows] = await Promise.all([
+    workspaceCustomFieldsQuery.execute({ workspaceId }),
+    workspaceCustomFieldOptionsQuery.execute({ workspaceId }),
+  ]);
+  const byField = new Map<string, WireCustomFieldOption[]>();
+  for (const option of optionRows) {
+    const list = byField.get(option.fieldId);
+    if (list) list.push(option);
+    else byField.set(option.fieldId, [option]);
+  }
+  return fields.map((field) => ({ ...field, options: byField.get(field.id) ?? [] }));
 }
 
 // The typed value column that backs each custom field type. Kept here (not in the
