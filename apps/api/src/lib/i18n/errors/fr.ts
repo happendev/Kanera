@@ -1007,4 +1007,8 @@ export const fr: ErrorCatalog = {
     "Le fournisseur d’identité ne prend pas en charge cette méthode d’authentification au point de terminaison des jetons.",
   "no single sign-on link for that email address":
     "Aucun lien d'authentification unique (SSO) pour cette adresse e-mail.",
+  "Your plan's repeating cards limit has been reached. Upgrade to add more.": "La limite de cartes récurrentes de votre forfait est atteinte. Passez à un forfait supérieur pour en ajouter.",
+  "the rule ends before it would create a card": "La règle se termine avant de créer une carte",
+  "list is not in this workspace": "La liste ne fait pas partie de cet espace de travail",
+  "that month does not have this day": "Ce mois ne comporte pas ce jour",
 };

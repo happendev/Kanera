@@ -10,7 +10,7 @@ import { assertBoardAccess } from "../../lib/access.js";
 import { recordActivity } from "../../lib/activity.js";
 import { evaluateWorkspaceAnalyticsMilestones } from "../../lib/analytics-milestones.js";
 import { enqueueCardAssignedEmails } from "../../lib/assignee-email-notifications.js";
-import { emitAutomationEffects, runCardAssignedAutomations, runCardLabelSetAutomations, runCustomFieldValueChangedAutomations, runListEntryAutomations, type AutomationEffects } from "../../lib/automations.js";
+import { emitAutomationEffects, runCreatedCardAutomations } from "../../lib/automations.js";
 import { emitLaneRebalanced, emitWorkspaceLaneRebalanced, positionForLaneInsert, rebalanceBoardLane } from "../../lib/board-lane.js";
 import { ensureBoardMembershipForUsers, shouldAutoWatchAuthoredCards } from "../../lib/card-assignment.js";
 import { assertIntegrationEmbeddedMediaStoredLocally } from "../../lib/card-guards.js";
@@ -339,53 +339,13 @@ export async function createCard({ auth, plan, withinTransaction }: {
         ...(startDateLocalDate && { startDateLocalDate }),
       },
     });
-    // Initial values participate in the same field-change rules as create-then-set. Store all
-    // values first so every rule (including list-entry rules) sees the fully described card.
-    const customFieldAutomationEffects: AutomationEffects = { effects: [] };
-    for (const value of createdFieldValues) {
-      const effects = await runCustomFieldValueChangedAutomations(tx, {
-        cardId: card.id, fieldId: value.fieldId, previousValue: undefined, currentValue: value,
-        boardId, workspaceId: ctx.workspaceId, clientId: ctx.clientId, triggerActorId: auth.sub,
-      });
-      customFieldAutomationEffects.effects.push(...effects.effects);
-    }
-    // App and public API card creation share this route; keep list-entry
-    // automations here so both surfaces behave the same.
-    const automationEffects = await runListEntryAutomations(tx, {
-      cardId: card.id,
-      listId,
-      boardId,
-      workspaceId: ctx.workspaceId,
+    const automationEffects = await runCreatedCardAutomations(tx, {
+      cardId: card.id, listId, boardId, workspaceId: ctx.workspaceId,
       // Automation quota belongs to the board's owning organisation, never the caller's home org:
       // a cross-org guest's req.auth.cid would charge (and cap) the wrong tenant.
       clientId: ctx.clientId,
-      trigger: "create",
-      triggerActorId: auth.sub,
+      triggerActorId: auth.sub, fieldValues: createdFieldValues, assigneeIds, labelIds,
     });
-    // Creating from Global Work assigns the card immediately, so assignment-triggered
-    // automations and notifications need to see the same committed card as ordinary creation.
-    const assignmentAutomationEffects: AutomationEffects = assigneeIds.length > 0
-      ? await runCardAssignedAutomations(tx, {
-          cardId: card.id,
-          addedUserIds: assigneeIds,
-          boardId,
-          workspaceId: ctx.workspaceId,
-          clientId: ctx.clientId,
-          triggerActorId: auth.sub,
-        })
-      : { effects: [] };
-    // Labels given at creation fire label-set rules exactly as create-then-label would, so an
-    // integration that switches to the one-call form keeps the board's automations.
-    const labelAutomationEffects: AutomationEffects = labelIds.length > 0
-      ? await runCardLabelSetAutomations(tx, {
-          cardId: card.id,
-          addedLabelIds: labelIds,
-          boardId,
-          workspaceId: ctx.workspaceId,
-          clientId: ctx.clientId,
-          triggerActorId: auth.sub,
-        })
-      : { effects: [] };
     // Rebalance after the row exists so the new card takes part in the renumbering; the emit
     // below still goes out before card:created, matching the rebalance-before-move invariant.
     const rebalanced = positionResult.needsRebalance ? await rebalanceBoardLane(listId, boardId, tx) : null;
@@ -393,7 +353,7 @@ export async function createCard({ auth, plan, withinTransaction }: {
     // card:created keeps the pre-automation snapshot (automation effects emit their own events)
     // but must carry the rebalanced position, or clients would place it by a stale number.
     const createdCard = rebalanced && finalCard ? { ...card, position: finalCard.position } : card;
-    return { kind: "created", plan, card: createdCard, finalCard: finalCard ?? card, activity, customFieldAutomationEffects, automationEffects, assignmentAutomationEffects, labelAutomationEffects, rebalanced, laneRebalanced, linkFanout } as const;
+    return { kind: "created", plan, card: createdCard, finalCard: finalCard ?? card, activity, automationEffects, rebalanced, laneRebalanced, linkFanout } as const;
   });
 }
 
@@ -401,7 +361,7 @@ export async function createCard({ auth, plan, withinTransaction }: {
 export async function emitCardCreate({ auth, mailer, result }: { auth: AuthClaims; mailer: Mailer; result: CommittedCardCreate }): Promise<WireCard> {
   const media = boardMediaTenants(result.plan.ctx.clientId, auth.cid);
   if (result.kind === "replayed") return toWireCard(result.card, media);
-  const { plan, card, finalCard, activity, customFieldAutomationEffects, automationEffects, assignmentAutomationEffects, labelAutomationEffects, rebalanced, laneRebalanced, linkFanout } = result;
+  const { plan, card, finalCard, activity, automationEffects, rebalanced, laneRebalanced, linkFanout } = result;
   const { boardId, listId, ctx, assigneeIds, labelIds, customFieldValues } = plan;
   if (rebalanced) await emitLaneRebalanced(boardId, listId, rebalanced);
   if (laneRebalanced) await emitWorkspaceLaneRebalanced(listId, laneRebalanced);
@@ -431,10 +391,7 @@ export async function emitCardCreate({ auth, mailer, result }: { auth: AuthClaim
   if (labelIds.length > 0) {
     await emitToBoard(boardId, SERVER_EVENTS.CARD_LABELS_SET, { boardId, cardId: card.id, labelIds });
   }
-  await emitAutomationEffects(customFieldAutomationEffects);
   await emitAutomationEffects(automationEffects);
-  await emitAutomationEffects(assignmentAutomationEffects);
-  await emitAutomationEffects(labelAutomationEffects);
   // A card created dated and assigned goes straight into its assignees' Up next (lib/auto-queue.ts).
   // Automation-added assignees are covered by their own assigneesSet effect above.
   if (assigneeIds.length > 0 && finalCard.dueDateLocalDate) {

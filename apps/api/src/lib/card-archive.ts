@@ -8,6 +8,7 @@ import { emitActivityFeedItem, recordActivity } from "./activity.js";
 import { EMPTY_EFFECTS, emitAutomationEffects, runCardBlockedAutomations, runCardUnblockedAutomations, type AutomationEffect, type AutomationEffects } from "./automations.js";
 import { invalidateQueuesForCards } from "./card-priority-invalidation.js";
 import { captureBlockedDependents, captureUnblockedDependents, emitDependentsChanged, lockWorkspaceRelations } from "./card-relations.js";
+import { resumeRestoredSeries, stopArchivedSeries } from "./card-recurrence.js";
 import { lockCardsForWrite } from "./card-write-lock.js";
 import { notifyDependencyHandoffs, recordBlockersCleared, type DependencyHandoff } from "./dependency-notifications.js";
 import type { Mailer } from "./mailer.js";
@@ -55,7 +56,7 @@ export type CardArchiveTransition = {
  * whole-list route selects its cards after taking that lock itself, so a blocker moved into the list
  * while it waited is archived with its handoff.
  *
- * Consequences, in order: the write and a schedule recheck; one audit row per card; archiving clears
+ * Consequences, in order: the write, a schedule recheck, and stopping or resuming a repeating series; one audit row per card; archiving clears
  * the cards' notifications; then the dependency handoff. Archiving clears blockers (handoff rows, then
  * card_unblocked rules); restoring re-blocks each card's ready dependents with that card named as the
  * blocker (card_blocked rules with "blocked again"). Post-commit fanout is `emitCardArchiveTransition`.
@@ -81,6 +82,9 @@ export async function applyCardArchiveTransition(tx: TxOnly, opts: CardArchiveOp
 
   const now = new Date();
   const archivedAt = archived ? now : null;
+  // Before the write below, so its returned rows already carry the published rule's new state.
+  const stoppedSeries = archived ? await stopArchivedSeries(tx, changingIds) : new Set<string>();
+  const resumedSeries = archived ? new Set<string>() : await resumeRestoredSeries(tx, { cardIds: changingIds, clientId, now });
   const updated = await tx.update(cards).set({ archivedAt, updatedAt: now }).where(inArray(cards.id, changingIds)).returning();
   updated.sort((a, b) => a.id.localeCompare(b.id));
   await requestScheduleRecheckForCards(tx, changingIds);
@@ -93,7 +97,7 @@ export async function applyCardArchiveTransition(tx: TxOnly, opts: CardArchiveOp
       entityType: "card",
       entityId: card.id,
       action: archived ? ACTIVITY_ACTION.ARCHIVED : ACTIVITY_ACTION.UNARCHIVED,
-      payload: { title: card.title, archivedAt, ...(opts.bulk && { bulk: true }) },
+      payload: { title: card.title, archivedAt, ...(opts.bulk && { bulk: true }), ...(stoppedSeries.has(card.id) && { recurrenceStopped: true }), ...(resumedSeries.has(card.id) && { recurrenceResumed: true }) },
     });
     rows.push({ card, activity });
   }

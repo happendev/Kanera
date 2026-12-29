@@ -320,6 +320,8 @@ const toolBehaviors: Record<string, ToolBehavior> = {
   "cards.set_cover": SEND,
   "cards.set_watching": CHANGE,
   "cards.set_reminder": SEND,
+  "cards.set_recurrence": SEND,
+  "cards.clear_recurrence": SEND,
   "reminders.list": READ,
   "notifications.list": READ,
   "comments.update": SEND,

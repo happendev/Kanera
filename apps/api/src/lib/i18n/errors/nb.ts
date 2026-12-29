@@ -556,4 +556,8 @@ export const nb: ErrorCatalog = {
     "Identitetsleverandøren støtter ikke denne autentiseringsmetoden ved tokenendepunktet.",
   "no single sign-on link for that email address":
     "Det finnes ingen kobling for enkel pålogging (SSO) for denne e-postadressen.",
+  "Your plan's repeating cards limit has been reached. Upgrade to add more.": "Grensen for gjentakende kort i abonnementet ditt er nådd. Oppgrader for å legge til flere.",
+  "the rule ends before it would create a card": "Regelen slutter før den ville opprettet et kort",
+  "list is not in this workspace": "Listen er ikke i dette arbeidsområdet",
+  "that month does not have this day": "Denne måneden har ikke denne dagen",
 };

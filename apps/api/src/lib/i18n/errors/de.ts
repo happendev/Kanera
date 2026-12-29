@@ -1007,4 +1007,8 @@ export const de: ErrorCatalog = {
     "Der Identitätsanbieter unterstützt diese Authentifizierungsmethode am Token-Endpunkt nicht.",
   "no single sign-on link for that email address":
     "Für diese E-Mail-Adresse gibt es keine Single-Sign-on-Verknüpfung.",
+  "Your plan's repeating cards limit has been reached. Upgrade to add more.": "Das Limit deines Tarifs für wiederkehrende Karten ist erreicht. Führe ein Upgrade durch, um weitere hinzuzufügen.",
+  "the rule ends before it would create a card": "Die Regel endet, bevor sie eine Karte erstellen würde",
+  "list is not in this workspace": "Die Liste gehört nicht zu diesem Arbeitsbereich",
+  "that month does not have this day": "Diesen Tag gibt es in diesem Monat nicht",
 };

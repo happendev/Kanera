@@ -17,6 +17,7 @@ import {
   viewChild,
 } from "@angular/core";
 import type { CardAttachmentRow, CardFeedPage, CommentReactionSummary, ReactionType, ReactionUserSummary } from "@kanera/shared/dto";
+import type { CardRecurrence } from "@kanera/shared/recurrence";
 import { SERVER_EVENTS, type ActivityFeedEvent, type CardFeedItem, type CommentRow, type ServerToClientEvents, type WireAgentRun, type WireBoardMemberUser } from "@kanera/shared/events";
 import { ApiClient } from "../../core/api/api.client";
 import { AuthService } from "../../core/auth/auth.service";
@@ -52,6 +53,7 @@ import { AgentRunCardComponent } from "./agent-run-card.component";
 import { isLiveRun, openRuns, runDurationMs } from "./agent-run-view";
 import { agentRunStatusIcon, agentRunStatusLabel, agentRunStepIcon } from "./card-detail-text.util";
 import { arrangeFeedRuns, type FeedRunGroup } from "./card-feed-runs";
+import { describeRecurrence } from "./card-recurrence.util";
 import { AgentIconPipe } from "../../shared/agent-icon.pipe";
 
 const CARD_FEED_PAGE_SIZE = 50;
@@ -135,6 +137,7 @@ export function activityGlyph(event: Pick<ActivityFeedEvent, "action" | "payload
     case "created":
       if (typeof p["duplicatedFromId"] === "string" || typeof p["duplicatedFromBoardName"] === "string") return g("ti-copy");
       if (typeof p["importedFrom"] === "string") return g("ti-file-import");
+      if (typeof p["repeatedFromKey"] === "string") return g("ti-repeat");
       return g("ti-plus");
     case "updated":
       // A calendar only when the due date is all that changed; any title or description edit is a pencil.
@@ -147,6 +150,10 @@ export function activityGlyph(event: Pick<ActivityFeedEvent, "action" | "payload
     case "archived": return g("ti-archive");
     case "unarchived": return g("ti-archive-off");
     case "deleted": return g("ti-trash", "danger");
+    case "recurrence:set":
+    case "recurrence:continued": return g("ti-repeat");
+    case "recurrence:cleared":
+    case "recurrence:stopped": return g("ti-repeat-off");
     case "overdue": return g("ti-alarm", "danger");
     case "inProgress:tooLong": return g("ti-hourglass", "warning");
     case "schedule:conflict": return g("ti-calendar-exclamation", "warning");
@@ -1296,6 +1303,8 @@ export class CardActivityComponent {
         if (board) return ` ${$localize`:Card activity after a person's name:copied this card from ${this.v(board)}:board:`}`;
         if (typeof p["duplicatedFromId"] === "string") return ` ${$localize`:Card activity after a person's name:copied this card from another board`}`;
         if (typeof p["importedFrom"] === "string") return ` ${$localize`:Card activity after a person's name:imported this card`}`;
+        const repeatedFrom = this.activityPayloadText(p, "repeatedFromKey");
+        if (repeatedFrom) return ` ${$localize`:Card activity after the system name Kanera - a repeat rule made this card; card is the previous one's key:created this card as the repeat of ${this.cardRef(repeatedFrom, "neutral")}:card:`}`;
         return ` ${$localize`:Card activity after a person's name:created this card`}`;
       }
       case "updated": {
@@ -1334,9 +1343,27 @@ export class CardActivityComponent {
         return ` ${MARKED_INCOMPLETE()}`;
       // Written by every archive path: one card, a selection, a whole list, and board mirrors.
       case "archived":
-        return ` ${$localize`:Card activity after a person's name:archived this card`}`;
+        return p["recurrenceStopped"] === true
+          ? ` ${$localize`:Card activity after a person's name:archived this card and stopped its repeat`}`
+          : ` ${$localize`:Card activity after a person's name:archived this card`}`;
       case "unarchived":
-        return ` ${$localize`:Card activity after a person's name - the card was brought back from the archive:unarchived this card`}`;
+        return p["recurrenceResumed"] === true
+          ? ` ${$localize`:Card activity after a person's name - the card was brought back from the archive:unarchived this card and resumed its repeat`}`
+          : ` ${$localize`:Card activity after a person's name - the card was brought back from the archive:unarchived this card`}`;
+      case "recurrence:set": {
+        const rule = this.v(describeRecurrence(p["toValue"] as CardRecurrence));
+        return p["fromValue"]
+          ? ` ${$localize`:Card activity after a person's name; rule is e.g. "Every week on Monday":changed the repeat to ${rule}:rule:`}`
+          : ` ${$localize`:Card activity after a person's name; rule is e.g. "Every week on Monday":set this card to repeat: ${rule}:rule:`}`;
+      }
+      case "recurrence:cleared":
+        return ` ${$localize`:Card activity after a person's name:stopped this card from repeating`}`;
+      case "recurrence:continued":
+        return ` ${$localize`:Card activity after the system name Kanera - a repeat rule made the next card; card is its key:created the next card, ${this.cardRef(this.activityPayloadText(p, "cardKey") ?? "?", "neutral")}:card:`}`;
+      case "recurrence:stopped":
+        return p["reason"] === "plan"
+          ? ` ${$localize`:Card activity after the system name Kanera:paused the repeat because the plan's limit of repeating cards was reached`}`
+          : ` ${$localize`:Card activity after the system name Kanera:ended the repeat because its last card was created`}`;
       case "completion:set":
         if (count > 1) {
           return p["toValue"] === true

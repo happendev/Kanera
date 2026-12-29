@@ -1,4 +1,4 @@
-import { wallClockParts } from "../../../lib/date-time-formatter.js";
+import { wallTimeToInstant } from "../../../lib/date-time-formatter.js";
 import { localDateParts } from "../../../lib/local-date.js";
 
 export interface CsvDateParts {
@@ -130,18 +130,11 @@ export function toLocalDate(parts: CsvDateParts, timezone: string): string {
   return `${String(parts.year).padStart(4, "0")}-${String(parts.month).padStart(2, "0")}-${String(parts.day).padStart(2, "0")}`;
 }
 
-function timezoneOffsetMs(date: Date, timezone: string): number {
-  const local = wallClockParts(date, timezone);
-  const rendered = Date.UTC(Number(local.year), Number(local.month) - 1, Number(local.day), local.hour, local.minute, local.second);
-  return rendered - date.getTime();
-}
-
 export function toInstant(parts: CsvDateParts, timezone: string): Date {
   if (parts.instant) return parts.instant;
   // Noon avoids a date-only value changing calendar day around DST or timezone boundaries while
   // still preserving an explicitly supplied time of day for created/completed/archive timestamps.
   const hour = parts.hasTime ? parts.hour : 12;
   const utc = Date.UTC(parts.year, parts.month - 1, parts.day, hour, parts.minute, parts.second);
-  const first = new Date(utc - timezoneOffsetMs(new Date(utc), timezone));
-  return new Date(utc - timezoneOffsetMs(first, timezone));
+  return wallTimeToInstant(utc, timezone);
 }

@@ -23,6 +23,7 @@ import { disconnectUserRealtimeSockets } from "../realtime/io.js";
 import { emitCardPriorityInvalidated, emitToBoard, emitToBoardAudience, emitToWorkspaceAdmins } from "../realtime/emit.js";
 import { emitActivityFeedItem } from "./activity.js";
 import { armInProgressAutomation, loadAutomation } from "./automations.js";
+import { emitRecurrenceCard, resumeSeriesStoppedByPlan, stopSeriesOverPlanLimit, type RecurrenceCardChange } from "./card-recurrence.js";
 import { cleanupUserBoardParticipation, type BoardParticipationCleanup } from "./board-participation-cleanup.js";
 import { hasPaidPlanEntitlement } from "./entitlements.js";
 import { pendingGuestInviteCondition } from "./pending-guest-invites.js";
@@ -33,6 +34,7 @@ type PlanConversionEnv = Pick<
   | "HOSTED_FREE_MAX_BOARDS"
   | "HOSTED_FREE_MAX_ORG_MEMBERS"
   | "HOSTED_FREE_MAX_ENABLED_AUTOMATIONS"
+  | "HOSTED_FREE_MAX_REPEATING_CARDS"
 >;
 
 type PlanTarget = { plan: ClientPlan; billingStatus: ClientBillingStatus };
@@ -47,6 +49,8 @@ type RealtimeChanges = {
   automationsUpdated: { workspaceId: string; automationId: string }[];
   boardsDeleted: { workspaceId: string; boardId: string }[];
   boardsCreated: (typeof boards.$inferSelect)[];
+  /** Cards that stopped or started repeating; see card-recurrence.ts. */
+  recurrences: RecurrenceCardChange[];
 };
 
 export type ReactivatedPlanBoard = typeof boards.$inferSelect;
@@ -79,11 +83,11 @@ export async function convertClientPlan(
 
   // Billing commits the subscription metadata and event dedupe marker with the conversion. Publish
   // only after that outer transaction succeeds, so a rolled-back webhook never leaks realtime changes.
-  if (afterCommit) afterCommit(() => publishPlanChanges(changes));
-  else await publishPlanChanges(changes);
+  if (afterCommit) afterCommit(() => publishPlanChanges(changes, clientId));
+  else await publishPlanChanges(changes, clientId);
 }
 
-async function publishPlanChanges(changes: RealtimeChanges): Promise<void> {
+async function publishPlanChanges(changes: RealtimeChanges, clientId: string): Promise<void> {
   for (const { workspaceId, automationId } of changes.automationsUpdated) {
     const automation = await loadAutomation(automationId);
     if (automation) await emitToWorkspaceAdmins(workspaceId, "automation:updated", { workspaceId, automation });
@@ -97,6 +101,7 @@ async function publishPlanChanges(changes: RealtimeChanges): Promise<void> {
     // a user-created archive was touched.
     await emitToBoardAudience(board.id, "board:created", { workspaceId: board.workspaceId, board }, { workspaceId: board.workspaceId });
   }
+  for (const { card, activity } of changes.recurrences) await emitRecurrenceCard(card, activity, clientId);
   for (const { boardId, userId } of changes.boardMemberRemoved) {
     await emitToBoard(boardId, "board:member:removed", { boardId, userId });
   }
@@ -128,6 +133,7 @@ function emptyRealtimeChanges(): RealtimeChanges {
     automationsUpdated: [],
     boardsDeleted: [],
     boardsCreated: [],
+    recurrences: [],
   };
 }
 
@@ -151,6 +157,7 @@ async function applyConversion(clientId: string, target: PlanTarget, tx: Tx, con
   if (hasPaidPlanEntitlement(target.plan, target.billingStatus)) {
     const changes = emptyRealtimeChanges();
     changes.boardsCreated = await restoreFromPlanActions(clientId, tx);
+    changes.recurrences = await resumeSeriesStoppedByPlan(tx, clientId);
     return changes;
   } else {
     return reconcileToFreeTier(clientId, tx, config);
@@ -329,6 +336,10 @@ async function reconcileToFreeTier(clientId: string, tx: Tx, config: PlanConvers
       changes.boardsDeleted.push({ workspaceId: board.workspaceId, boardId: board.id });
     }
   }
+
+  // --- Repeating cards: keep the oldest N, stop the rest. After boards, because an archived board's
+  // cards do not count. The stopped series carries its own reason, so it needs no plan_action row. ---
+  changes.recurrences = await stopSeriesOverPlanLimit(tx, clientId, config.HOSTED_FREE_MAX_REPEATING_CARDS);
 
   // --- Members: suspend the newest members beyond the cap, but always keep one org owner active. ---
   const members = await tx

@@ -30,6 +30,7 @@ import { hasTimeInProgress, timeInProgressChip, type TimeInProgressChip } from "
 import { MinuteClockService } from "../../shared/minute-clock.service";
 import { DensityService } from "../../core/theme/density.service";
 import { WatcherPopoverComponent } from "./watcher-popover.component";
+import { recurrenceTooltip } from "./card-recurrence.util";
 import { blockedChipLabel } from "./card-relations.util";
 import { AgentIconPipe } from "../../shared/agent-icon.pipe";
 
@@ -167,6 +168,10 @@ export class CardComponent implements OnChanges, OnDestroy {
    * chip shows even when card detail can only say "blocked by N cards you can't access".
    */
   readonly blockedLabel = computed(() => blockedChipLabel(this.card()));
+  readonly repeatLabel = computed(() => {
+    const { recurrence } = this.card();
+    return recurrence && recurrenceTooltip(recurrence);
+  });
   readonly showCardWatchIndicator = computed(() => this.isWatchingCard() && !this.notifications.isWatchingBoard(this.card().boardId));
   readonly markCompleteLabel = $localize`:Aria label on a checklist item checkbox:Mark complete`;
   readonly markIncompleteLabel = $localize`:Aria label on a checklist item checkbox:Mark incomplete`;

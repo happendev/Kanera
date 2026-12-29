@@ -880,6 +880,7 @@ export const publicOpenApiDocument: Record<string, unknown> = {
             minimum: 0,
             description: "Tracked seconds from finished in-progress stints. Only working time counts: 09:00-17:00, Monday to Friday, in the workspace's `timeZone`. A running stint adds its working time since `inProgressSince`.",
           },
+          recurrence: nullable({ ...ref("CardRecurrence"), description: "The card's repeat rule, or null when it does not repeat. When the next card is created the rule moves to it, so only the latest card of a series carries it." }),
           createdAt: dateTime,
           updatedAt: dateTime,
           blockedByCount: {
@@ -1934,6 +1935,49 @@ export const publicOpenApiDocument: Record<string, unknown> = {
       BulkSetCardCustomFieldBody: zodSchema(dto.bulkSetCardCustomFieldBody),
       MoveCardBody: zodSchema(dto.moveCardBody),
       SetInProgressTimeBody: zodSchema(dto.setInProgressTimeBody),
+      SetCardRecurrenceBody: zodSchema(dto.setCardRecurrenceBody),
+      CardRecurrence: {
+        type: "object",
+        required: ["pattern", "mode", "workingDaysOnly", "ends", "skipIfOpen", "listId", "timezone", "startsOn", "nextDate"],
+        properties: {
+          pattern: { oneOf: [zodSchema(dto.cardRecurrencePattern), zodSchema(dto.cardRecurrenceInterval)], description: "Which dates the card repeats on. In completion mode only `frequency` and `interval`: how long after completion the next card is for." },
+          mode: { type: "string", enum: ["schedule", "completion"], description: "`schedule` creates each card on its date; `completion` creates the next card about ten seconds after this one is completed, dated one interval after that day." },
+          workingDaysOnly: { type: "boolean", description: "Dates on a weekend move to the following Monday." },
+          ends: { type: "object", required: ["type"], properties: { type: { type: "string", enum: ["never", "after", "on"] }, count: { type: "integer" }, date: { type: "string", format: "date" } } },
+          skipIfOpen: { type: "boolean", description: "Schedule mode: skip a date while the current card is still open." },
+          listId: uuid,
+          timezone: { type: "string", description: "IANA zone the rule follows: that of the person who last set it." },
+          startsOn: { type: "string", format: "date", description: "Schedule mode: the date \"every N\" counts from." },
+          nextDate: nullable({ type: "string", format: "date", description: "Next scheduled date; null in completion mode." }),
+        },
+      },
+      CardRecurrenceDetail: {
+        type: "object",
+        required: ["recurrence", "currentCard", "runs"],
+        properties: {
+          recurrence: nullable({
+            allOf: [ref("CardRecurrence")],
+            type: "object",
+            required: ["created", "stopped"],
+            properties: {
+              created: { type: "integer", minimum: 0, description: "Cards created since the rule was set." },
+              stopped: nullable({ type: "string", description: "Why the series no longer creates cards; null while active." }),
+            },
+          }),
+          currentCard: nullable({ type: "object", description: "The card the rule now sits on, when it has moved on from this one.", required: ["id", "key", "url"], properties: { id: uuid, key: { type: "string" }, url: { type: "string", format: "uri" } } }),
+          runs: arrayOf({
+            type: "object",
+            required: ["date", "status", "reason", "card", "createdAt"],
+            properties: {
+              date: { type: "string", format: "date" },
+              status: { type: "string" },
+              reason: nullable({ type: "string" }),
+              card: nullable({ type: "object", required: ["id", "key", "url"], properties: { id: uuid, key: { type: "string" }, url: { type: "string", format: "uri" } } }),
+              createdAt: dateTime,
+            },
+          }),
+        },
+      },
       CreateCardPriorityBody: zodSchema(dto.createCardPriorityBody),
       MoveCardPriorityBody: zodSchema(dto.moveCardPriorityBody),
       SetCardReminderBody: zodSchema(dto.setCardReminderBody),
@@ -2662,6 +2706,11 @@ export const publicOpenApiDocument: Record<string, unknown> = {
     "/cards/{id}/custom-fields/{fieldId}": {
       put: operation({ tags: ["Cards"], summary: "Set a card custom field value", operationId: "setCardCustomFieldValue", parameters: [idParam(), idParam("fieldId")], requestBody: jsonBody(ref("SetCustomFieldValueBody")), responses: authedResponses({ "200": ok(ref("CustomFieldValue")) }) }),
       delete: operation({ tags: ["Cards"], summary: "Clear a card custom field value", operationId: "clearCardCustomFieldValue", parameters: [idParam(), idParam("fieldId")], responses: authedResponses({ "204": noContent }) }),
+    },
+    "/cards/{id}/recurrence": {
+      get: operation({ tags: ["Cards"], summary: "Get a card's repeat rule and history", description: "Readable from any card of the series. `runs` holds the latest dates, newest first, including skipped ones.", operationId: "getCardRecurrence", parameters: [idParam()], responses: authedResponses({ "200": ok(ref("CardRecurrenceDetail")) }) }),
+      put: operation({ tags: ["Cards"], summary: "Set a card's repeat rule", description: "Replaces the whole rule. New cards copy this one with checklists unticked and dates moved to match; comments and attachments are not copied. Dates follow the credential owner's time zone and scheduled cards appear at 07:00. Returns 403 `PLAN_LIMIT` when the organisation's plan allows no more repeating cards.", operationId: "setCardRecurrence", parameters: [idParam()], requestBody: jsonBody(ref("SetCardRecurrenceBody")), responses: authedResponses({ "200": ok(ref("CardRecurrenceDetail")) }) }),
+      delete: operation({ tags: ["Cards"], summary: "Stop a card repeating", description: "Cards already created stay. Does nothing when the card does not carry the rule.", operationId: "clearCardRecurrence", parameters: [idParam()], responses: authedResponses({ "200": ok(ref("CardRecurrenceDetail")) }) }),
     },
     "/cards/{id}/checklists": {
       get: operation({

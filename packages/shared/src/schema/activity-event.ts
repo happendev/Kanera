@@ -122,6 +122,15 @@ export const ACTIVITY_ACTIONS = [
   // System: a linked pull request moved between draft, open, merged and closed (payload as above
   // plus fromState). Edits that leave the state alone are not recorded.
   "githubPull:stateChanged",
+  // A person set or changed the card's repeat rule (payload recurrence: the rule), or removed it.
+  "recurrence:set",
+  "recurrence:cleared",
+  // System, on the card a series moved away from: it created the next one (payload otherCardId,
+  // otherCardKey). Named by key only, like a relation, since the reader may not have access to it.
+  "recurrence:continued",
+  // System: the series stopped creating cards (payload reason, a CardRecurrenceStopReason). Archiving
+  // stops it too, but says so on its own row (payload recurrenceStopped).
+  "recurrence:stopped",
 ] as const;
 export type ActivityAction = (typeof ACTIVITY_ACTIONS)[number];
 export const ACTIVITY_ACTION = {
@@ -180,6 +189,10 @@ export const ACTIVITY_ACTION = {
   SCHEDULE_CONFLICT: "schedule:conflict",
   GITHUB_PULL_LINKED: "githubPull:linked",
   GITHUB_PULL_STATE_CHANGED: "githubPull:stateChanged",
+  RECURRENCE_SET: "recurrence:set",
+  RECURRENCE_CLEARED: "recurrence:cleared",
+  RECURRENCE_CONTINUED: "recurrence:continued",
+  RECURRENCE_STOPPED: "recurrence:stopped",
 } as const satisfies Record<string, ActivityAction>;
 
 export const ACTIVITY_COALESCE_KEYS = [

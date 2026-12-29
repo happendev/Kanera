@@ -513,6 +513,10 @@ export const ERROR_MESSAGES = [
   "Your organisation requires an email address in one of its verified domains.",
   "The identity provider does not support this token endpoint authentication method.",
   "no single sign-on link for that email address",
+  "Your plan's repeating cards limit has been reached. Upgrade to add more.",
+  "the rule ends before it would create a card",
+  "list is not in this workspace",
+  "that month does not have this day",
 ] as const;
 
 export type ErrorMessageKey = (typeof ERROR_MESSAGES)[number];

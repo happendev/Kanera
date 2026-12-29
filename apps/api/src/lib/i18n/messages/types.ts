@@ -387,7 +387,7 @@ export interface EmailMessages {
   };
 }
 
-export type BillingImpactKey = "board" | "user" | "automation" | "webhook" | "apiKey" | "guest" | "invite";
+export type BillingImpactKey = "board" | "user" | "automation" | "repeatingCard" | "webhook" | "apiKey" | "guest" | "invite";
 
 export interface BillingMessages {
   trialStarted: {

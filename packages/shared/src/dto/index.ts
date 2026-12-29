@@ -10,6 +10,7 @@ export * from "./board-invitations.js";
 export * from "./board-mirrors.js";
 export * from "./board-export.js";
 export * from "./boards.js";
+export * from "./card-recurrence.js";
 export * from "./card-attachments.js";
 export * from "./card-labels.js";
 export * from "./card-follow.js";

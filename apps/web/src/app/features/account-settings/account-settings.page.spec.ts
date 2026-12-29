@@ -84,7 +84,7 @@ describe("AccountSettingsPage", () => {
     smtpConfigSource: null,
     // annualCents is the per-seat yearly total, not a monthly equivalent.
     proPricing: { monthlyCents: 500, annualCents: 4900 },
-    freePlanLimits: { maxBoards: 3, maxOrgMembers: 4, maxEnabledAutomations: 3, maxAutomationExecutionsPerMonth: 100 },
+    freePlanLimits: { maxBoards: 3, maxOrgMembers: 4, maxEnabledAutomations: 3, maxRepeatingCards: 3, maxAutomationExecutionsPerMonth: 100 },
   };
   const selfHostedClient = {
     ...hostedClient,
@@ -121,6 +121,7 @@ describe("AccountSettingsPage", () => {
       maxBoards: null,
       maxOrgMembers: null,
       maxEnabledAutomations: null,
+      maxRepeatingCards: null,
       maxAutomationExecutionsPerMonth: null,
       guestsAllowed: true,
       serviceAgentsAllowed: true,
@@ -591,6 +592,7 @@ describe("AccountSettingsPage", () => {
       maxBoards: 3,
       maxOrgMembers: 4,
       maxEnabledAutomations: 1,
+      maxRepeatingCards: 1,
       maxAutomationExecutionsPerMonth: 100,
       guestsAllowed: false,
       serviceAgentsAllowed: false,

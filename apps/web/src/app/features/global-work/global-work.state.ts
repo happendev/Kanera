@@ -92,6 +92,7 @@ function defaultDefinition(): WorkViewDefinition {
       inProgressOnly: false,
       inProgressTooLongOnly: false,
       blockedOnly: false,
+      repeatingOnly: false,
       atRiskOnly: false,
       dueFrom: null,
       dueTo: null,

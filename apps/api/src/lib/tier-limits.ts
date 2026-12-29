@@ -1,5 +1,5 @@
 import type { Entitlements, PlanUsageMeter, PlanUsageResponse } from "@kanera/shared/dto";
-import { automationMonthlyUsage, automations, boards, clientGuestSeats, clientMembers, clients, users, workspaces, type ClientBillingStatus, type ClientPlan } from "@kanera/shared/schema";
+import { automationMonthlyUsage, automations, boards, cardRecurrences, cards, clientGuestSeats, clientMembers, clients, users, workspaces, type ClientBillingStatus, type ClientPlan } from "@kanera/shared/schema";
 import { and, eq, inArray, isNull, lt, ne, sql } from "drizzle-orm";
 import { db, type Tx } from "../db.js";
 import { env, type Env } from "../env.js";
@@ -13,6 +13,7 @@ type TierLimitEnv = Pick<
   | "HOSTED_FREE_MAX_ORG_MEMBERS"
   | "HOSTED_FREE_MAX_ENABLED_AUTOMATIONS"
   | "HOSTED_FREE_MAX_AUTOMATION_EXECUTIONS_MONTHLY"
+  | "HOSTED_FREE_MAX_REPEATING_CARDS"
   | "HOSTED_FREE_API_RATE_LIMIT_PER_SECOND"
   | "HOSTED_FREE_API_RATE_LIMIT_PER_MINUTE"
   | "PUBLIC_API_KEY_RATE_LIMIT_PER_SECOND"
@@ -24,6 +25,7 @@ export type FreePlanLimits = {
   maxOrgMembers: number;
   maxEnabledAutomations: number;
   maxAutomationExecutionsPerMonth: number;
+  maxRepeatingCards: number;
   apiRequestsPerSecond: number;
   apiRequestsPerMinute: number;
 };
@@ -36,6 +38,7 @@ export function getFreePlanLimits(config: FreePlanLimitEnv = env): FreePlanLimit
     maxOrgMembers: config.HOSTED_FREE_MAX_ORG_MEMBERS,
     maxEnabledAutomations: config.HOSTED_FREE_MAX_ENABLED_AUTOMATIONS,
     maxAutomationExecutionsPerMonth: config.HOSTED_FREE_MAX_AUTOMATION_EXECUTIONS_MONTHLY,
+    maxRepeatingCards: config.HOSTED_FREE_MAX_REPEATING_CARDS,
     apiRequestsPerSecond: config.HOSTED_FREE_API_RATE_LIMIT_PER_SECOND,
     apiRequestsPerMinute: config.HOSTED_FREE_API_RATE_LIMIT_PER_MINUTE,
   };
@@ -122,6 +125,23 @@ async function countEnabledAutomations(clientId: string, tx: Tx, excludeId?: str
   return row?.count ?? 0;
 }
 
+// Active series on live boards. A stopped series (ended, archived card, over the plan) frees its slot.
+async function countRepeatingCards(clientId: string, tx: Tx, excludeCardId?: string): Promise<number> {
+  const [row] = await tx
+    .select({ count: sql<number>`count(*)::int` })
+    .from(cardRecurrences)
+    .innerJoin(cards, eq(cards.id, cardRecurrences.currentCardId))
+    .innerJoin(boards, eq(boards.id, cards.boardId))
+    .innerJoin(workspaces, eq(workspaces.id, cards.workspaceId))
+    .where(and(
+      eq(workspaces.clientId, clientId),
+      isNull(cardRecurrences.stoppedReason),
+      isNull(boards.archivedAt),
+      excludeCardId ? ne(cards.id, excludeCardId) : undefined,
+    ));
+  return row?.count ?? 0;
+}
+
 // The execution allowance is a UTC calendar month, keyed by its first day.
 function automationPeriodStart(now: Date): string {
   return `${now.getUTCFullYear()}-${String(now.getUTCMonth() + 1).padStart(2, "0")}-01`;
@@ -192,6 +212,24 @@ export async function assertEnabledAutomationLimit(
   if (current >= config.HOSTED_FREE_MAX_ENABLED_AUTOMATIONS) {
     throw planLimitError("enabled automations", current, config.HOSTED_FREE_MAX_ENABLED_AUTOMATIONS);
   }
+}
+
+async function repeatingCardUsage(clientId: string, options: { excludeCardId?: string }, tx: Tx, config: TierLimitEnv): Promise<{ current: number; max: number } | null> {
+  if (await isUnlimited(clientId, tx, config)) return null;
+  // Callers already hold a workspace's graph lock. The tenant row lock would invert the order used by
+  // automations, whose first run of the month references the tenant row while holding that lock.
+  await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`repeating_cards:${clientId}`}))`);
+  return { current: await countRepeatingCards(clientId, tx, options.excludeCardId), max: config.HOSTED_FREE_MAX_REPEATING_CARDS };
+}
+
+export async function assertRepeatingCardLimit(clientId: string, options: { excludeCardId?: string } = {}, tx: Tx = db, config: TierLimitEnv = env): Promise<void> {
+  const usage = await repeatingCardUsage(clientId, options, tx, config);
+  if (usage && usage.current >= usage.max) throw planLimitError("repeating cards", usage.current, usage.max);
+}
+
+export async function hasRepeatingCardSlot(clientId: string, options: { excludeCardId?: string } = {}, tx: Tx = db, config: TierLimitEnv = env): Promise<boolean> {
+  const usage = await repeatingCardUsage(clientId, options, tx, config);
+  return !usage || usage.current < usage.max;
 }
 
 export async function claimAutomationExecution(
@@ -333,6 +371,7 @@ export function getEntitlements(
       maxOrgMembers: null,
       maxEnabledAutomations: null,
       maxAutomationExecutionsPerMonth: null,
+      maxRepeatingCards: null,
       guestsAllowed: true,
       serviceAgentsAllowed: true,
       apiRequestsPerSecond: config.PUBLIC_API_KEY_RATE_LIMIT_PER_SECOND,
@@ -360,6 +399,7 @@ type PlanUsageCounts = {
   paidGuestSeats: number;
   enabledAutomations: number;
   automationExecutions: number;
+  repeatingCards: number;
 };
 
 /**
@@ -368,7 +408,7 @@ type PlanUsageCounts = {
  * assertSeatPoolAvailable, which only caps active and past-due subscriptions, never trials.
  */
 export function projectPlanUsage(
-  entitlements: Pick<Entitlements, "tier" | "maxBoards" | "maxOrgMembers" | "maxEnabledAutomations" | "maxAutomationExecutionsPerMonth">,
+  entitlements: Pick<Entitlements, "tier" | "maxBoards" | "maxOrgMembers" | "maxEnabledAutomations" | "maxAutomationExecutionsPerMonth" | "maxRepeatingCards">,
   billing: { billingStatus: ClientBillingStatus | null | undefined; seatLimit: number },
   counts: PlanUsageCounts,
   now: Date,
@@ -396,6 +436,7 @@ export function projectPlanUsage(
       executionLimit === null
         ? { key: "automationExecutions", used: null, limit: null, resetsAt: null }
         : { key: "automationExecutions", used: counts.automationExecutions, limit: executionLimit, resetsAt: nextPeriod.toISOString() },
+      { key: "repeatingCards", used: counts.repeatingCards, limit: entitlements.maxRepeatingCards, resetsAt: null },
     ],
   };
 }
@@ -408,17 +449,18 @@ export async function getPlanUsage(clientId: string, tx: Tx = db, now = new Date
     .from(clients)
     .where(eq(clients.id, clientId))
     .limit(1);
-  const [boardCount, members, paidGuestSeats, enabledAutomations, automationExecutions] = await Promise.all([
+  const [boardCount, members, paidGuestSeats, enabledAutomations, automationExecutions, repeatingCards] = await Promise.all([
     countLiveBoards(clientId, tx),
     countActiveOrgMembers(clientId, tx),
     countPaidGuestSeats(clientId, tx),
     countEnabledAutomations(clientId, tx),
     countAutomationExecutions(clientId, tx, now),
+    countRepeatingCards(clientId, tx),
   ]);
   return projectPlanUsage(
     getEntitlements(state?.plan, state?.billingStatus, state?.currentPeriodEnd, config),
     { billingStatus: state?.billingStatus, seatLimit: state?.seatLimit ?? 1 },
-    { boards: boardCount, members, paidGuestSeats, enabledAutomations, automationExecutions },
+    { boards: boardCount, members, paidGuestSeats, enabledAutomations, automationExecutions, repeatingCards },
     now,
   );
 }

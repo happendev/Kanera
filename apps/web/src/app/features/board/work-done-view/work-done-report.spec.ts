@@ -27,6 +27,7 @@ function card(overrides: Partial<WireCardSummary> & { id: string }): WireCardSum
     position: "1",
     dueDateLocalDate: null,
     startDateLocalDate: null,
+    recurrence: null,
     dueDateSlot: null,
     dueDateTimezone: null,
     completedAt: null,

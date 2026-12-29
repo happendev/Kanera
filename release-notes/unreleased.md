@@ -1,7 +1,19 @@
 ---
-title: Follow what an AI agent is doing, step by step
-summary: A card's Agents tab now shows what an agent is doing right now, the steps it has finished and a timeline of the whole run.
+title: Repeating cards, and following an AI agent step by step
+summary: Cards can repeat on a schedule or when you complete them, and a card's Agents tab shows what an agent is doing right now.
 ---
+
+Work that comes round again no longer needs copying by hand. Set **Repeat** on a card, and Kanera creates the next one for you.
+
+## Cards that repeat
+
+![The Repeat editor open from a card, set to every week on Monday, with the date of the next card above Save](media/unreleased/repeat-editor.jpg "medium")
+
+Choose **On schedule** for work tied to the calendar, such as a report every Friday or an invoice on the last working day of the month. Choose **When completed** for work that should only come back once it's done. The next one appears a few seconds after you finish, due a set time later, such as three months. The next card keeps the description, labels, assignees and checklists, with every item unticked and the dates moved on. Comments and attachments stay on the original.
+
+A repeating card shows an icon on the board, and you can filter a board down to the cards that repeat. The Free plan includes 3 repeating cards.
+
+## Follow an AI agent's steps
 
 Open a card's **Agents** tab to see what an agent is doing now, which steps are finished and which are still to come. A step that needed several tries shows its attempt number, and any subagents helping with it are listed underneath. Agents that don't send steps get a shorter view too: their newest update, with the older ones folded away.
 
@@ -11,9 +23,13 @@ Choose **Timeline** on any run to see when each step started, how long it took a
 
 ## New features
 
+- [Cards] Repeat a card daily, weekly, monthly or yearly, on a schedule or when it's completed
+- [Cards] End a repeat after a number of cards or on a date, and see its history
+- [Boards] Filter a board or Global Work to **Repeating** cards
 - [AI agents] See an agent's current activity, steps, retries and subagents in a card's **Agents** tab
 - [AI agents] Open a timeline of any run, on desktop or phone
 - [AI agents] See when an agent needs you, and what it needs
+- [MCP] Agents can set or stop a repeat in plain words, also through the CLI, SDK and API
 - [MCP] Agents can report `steps` and a `now` line on a run, also through the CLI, SDK and API
 
 ## Improvements

@@ -3309,6 +3309,14 @@
         "packages/shared/src/dto/public-api.ts#agentDirectoryQuery"
       ],
       "directValidator": "dto.agentDirectoryQuery.parse(req.query"
+    },
+    "vb293d1240a68": {
+      "status": "validated",
+      "reason": "Runtime schema: dto.setCardRecurrenceBody. Zod enforces declared fields; unrecognised object keys follow that schema's strip/strict policy.",
+      "references": [
+        "apps/api/src/modules/cards/recurrence.routes.ts"
+      ],
+      "directValidator": "dto.setCardRecurrenceBody.parse(req.body"
     }
   },
   "evidenceFiles": {
@@ -3329,7 +3337,7 @@
     "apps/api/src/modules/activity/routes.ts": "6ec6f1e9999ac29af0244026eb3102622c6ae653853659cd043586ea5a73dc6b",
     "apps/api/src/modules/agent-runs/routes.ts": "5f26ea071ae8571b785e0b8af3dd5752fc9cc1cef1604c49b68e723859fd7ec2",
     "apps/api/src/modules/automations/routes.ts": "58f063046ba2ca405cf99159e085fb070850e27ea02af450685127965e1aaef7",
-    "apps/api/src/modules/billing/routes.ts": "31804cf6bca8c4f508cac2271624673800f9c50999ac2291a3a99d1e9635f836",
+    "apps/api/src/modules/billing/routes.ts": "1c8e30c0628b560a81bd5de3adf0a76ed67af97a358fce28d3ebfe8634ef7fb9",
     "apps/api/src/modules/board-invitations/routes.ts": "c2b0f646a1f6dd46312c1ffe0eb3edbff7f9a891fed7f0975c93ac71425961a5",
     "apps/api/src/modules/board-mirrors/routes.ts": "3f4276e07bbfd8b7b6ea2d8bb4ed7a675443ed9776a8c7a9ed0049986a18fbd4",
     "apps/api/src/modules/boards/routes.ts": "bd3ad60d4321531f8c2eeab9ef6881c94bcb8a076c80da3875f5bcbdfec3d7c0",
@@ -3385,13 +3393,13 @@
     "apps/api/src/modules/separators/routes.ts": "427fe1526a7ea100a7ec3ff0b6e045127c8dfca656dd83e9d57a9cc26a74de46",
     "apps/api/src/modules/users/routes.ts": "5fd647cc1709ae522e037d8852548105c16a2cd719763571b38bc40d2fdbba45",
     "apps/api/src/modules/work/routes.ts": "82e5ff7ea1f5e7e5f6612dc44a0a829ae73fa0491ea872451bfcbd7e83e9c057",
-    "apps/api/src/modules/work/work-cards-query.ts": "6e597d2139903617dfdaececb7493d4f5ce3733dc366faa9d2fdca8f60830337",
+    "apps/api/src/modules/work/work-cards-query.ts": "eda57dce66bc30301877bb3224cf19e7cf9c6234c7f5318391b91b506a371010",
     "apps/api/src/modules/work/agent-work.ts": "c37939ba01e8d3937a9ec28e5f7d9ce3184ffba68bd44ec9c8d75b147d45a449",
     "apps/api/src/modules/work/portfolio.ts": "a48840c920888d116af560a48f374289ea2c265cce3a113f92953d7113480da2",
     "apps/api/src/modules/workspaces/routes.ts": "b226e41cc8ab280aef977193417a85186fc0588dbd029df36cf0ef0f51b74ba9",
     "apps/api/src/oauth/routes.ts": "a744d3bbd87d3efb5656a824d9d114c90e4fc2616536d4b94e22b85a2e62a914",
     "apps/api/src/realtime/io.ts": "ca3f0c04b5daa936f74d3098131bcb7993df539f0e3e64f87a98d46dc4af95e0",
-    "apps/mcp/src/server.ts": "b12714e58ae08dcd2d97d17fb026e5a3d394a3c62dca1f11d16ff67c2589f0da",
+    "apps/mcp/src/server.ts": "4f8abf3c7d4d44740d206af9418bf94611072c0e8485e6746ea800e917c3335a",
     "packages/shared/src/dto/_colors.ts": "ab56baaaae121135856e8b06c544de99ae6106f43812d254188e531f14eb2f89",
     "packages/shared/src/dto/_icons.ts": "01e77b71b24b4b1cba94b725d58b423687322c7943cf8389dbca4579716f4bb2",
     "packages/shared/src/dto/_pagination.ts": "7ca05eb5e2a9d8523e33f00593446f66751f1e49ce3ed4e1360ea9a8f0e36d6f",
@@ -3413,7 +3421,7 @@
     "packages/shared/src/dto/card-relations.ts": "1b92fe43627a7db0ef2c2f40fabe363289bd1f213c7bb665dc2d8d5e0016d899",
     "packages/shared/src/dto/cards.ts": "0e385dd1f17cecd96327eb5bf99c8957414cb4f05fbe046f286a88fd451c80b9",
     "packages/shared/src/dto/checklist-templates.ts": "4715f008dff1172d1bf8dcbe1ec1bfd6ff6956fdf1f4de98aa8d8ee0d6f89896",
-    "packages/shared/src/dto/clients.ts": "57f650a589569e75e01313f3419f57c1b93eca2c764a3acc4800441a78a45df8",
+    "packages/shared/src/dto/clients.ts": "36f987286452a78e14386aad4df6cd5acfbae81e96ad96c18ef1e749caca9345",
     "packages/shared/src/dto/comment-reactions.ts": "d124cfc8b8cec18790bce2e675257fa516a230d83f18725beaea2f03fc84e991",
     "packages/shared/src/dto/comments.ts": "34f72e6cbb0ee0bedfb18871fb9bacf48f880fefd7d005c2a78e7932c263557b",
     "packages/shared/src/dto/completed-cards.ts": "84971a71fe21a3e5e702fa2aaf7c153eeb939ac836f90f5d40dca2d25b18bd32",
@@ -3426,7 +3434,7 @@
     "packages/shared/src/dto/github-links.ts": "77cad54df7e458c20afdc594162182d1c913d3b9bb200149cf441a13f67cb448",
     "packages/shared/src/dto/home.ts": "39d61a810e225bbb4e5215f2f040def7d3190bc12d4ac4b5c8a49bc7745cd7b9",
     "packages/shared/src/dto/imports.ts": "ed8bb089bf1420b377a52d18811b3c0afee4e265ec0b6247e32396dfb603b5d0",
-    "packages/shared/src/dto/index.ts": "ff731b4f47fe7bc35acd1f9de9ef5daea4546e762b63d635af427de9314637c9",
+    "packages/shared/src/dto/index.ts": "b8462ba85d554b0f6d3a7043fc74f7413e00fa8f2babd87697e3bc9011e155ba",
     "packages/shared/src/dto/internal-links.ts": "efc5d2f210c878566baa2961f11de4470da808c74da38ecf6a256dd02b2e720f",
     "packages/shared/src/dto/invites.ts": "5792f134ce0e7bbd9cc6b58748ffbe7e78cd7a8dc8b2bd3e0ec23ce5c5e65588",
     "packages/shared/src/dto/lists.ts": "b7af5b58071396cd275f4c73060b08c6fcc6b199e3e90c6f7ba120db63248bfc",
@@ -3436,7 +3444,7 @@
     "packages/shared/src/dto/notes.ts": "b18c6567456830347e555cb153edb61c7a7525c4261c5eff4f61ede5a8d3b732",
     "packages/shared/src/dto/notifications.ts": "3036e2e1e11c0b2b48bc140f00e6e1aa0fa7baeed944cd13c333b3c5342f554f",
     "packages/shared/src/dto/plan-usage-limits.ts": "038698e4463ecead8a3df19e259cdc1768e9b657273d4ebefb46b32e40c8a6ec",
-    "packages/shared/src/dto/plan-usage.ts": "0c82026f6067c0d348849f40c0a0d42e156e3b59447fdad8bfe85bbc8459f084",
+    "packages/shared/src/dto/plan-usage.ts": "a7805471ab4b5393442aeeff40341d4df0863f607875a0ffe4d7558818bff02d",
     "packages/shared/src/dto/public-api.ts": "f03b2a7c3dcc3cfafb868ad1b8103a55164ffd84079744ee4fe59af2db702e53",
     "packages/shared/src/dto/push-subscriptions.ts": "6bd65546b9584652ba9de0830d1b827f4934895cf99f9e2cc99fab9c795cae58",
     "packages/shared/src/dto/reminder-limits.ts": "1f3bcaf1bbd3f74208999c215edf57ca70f432104d8c1a1264598edb6c67ec34",
@@ -3449,7 +3457,7 @@
     "packages/shared/src/dto/storage.ts": "9d504c6b5565890aeee6ac746275eba4fca894d332e13333ed69ab968a74a1fd",
     "packages/shared/src/dto/user-profiles.ts": "44116d8bf48d0a8749699764fcb545f4984b14504e89e1a6b783b03af115cee5",
     "packages/shared/src/dto/work-done.ts": "a991858937dfcac2d063c03659f8861e7f8b79abd07f64a8fe352056282983b8",
-    "packages/shared/src/dto/work.ts": "5edfe46322566b3c172e17cb196cda18ab8ca0534d3822c9609f5f0136df2c6d",
+    "packages/shared/src/dto/work.ts": "9b1740ce3437a3287b3cef6ad8c8a15f82a10006cb1e9a69d31944c07ce9329b",
     "packages/shared/src/dto/workspaces.ts": "6c030c8800b0fa31172ed84f00eb100cf5f80776a023fa8e288608ee304427a8",
     "apps/mcp/src/http.ts": "c3f6c18f24670f162b7067a4c32423f35da16a6a1e8b354fb299bb5a0b18eae9",
     "apps/api/src/modules/imports/kanera-parser.ts": "6e0017b2dc021e0c4d9360d40b0a341ad1e95f8ebc1eb613c49beaa04185e6f2",
@@ -3485,13 +3493,15 @@
     "packages/shared/src/schema/note.ts": "5797b18441e9ed8bcc431eec6c56ea3ec545ec137f107b4803cb793c3329195c",
     "packages/shared/src/schema/workspace.ts": "c03f28b4d8541498c45bf097bae1655b1de20abed2722d68b04806e910689cb8",
     "apps/api/src/modules/imports/colors.ts": "3f1e32150dadf198c69328b1ad048821a97706f0913d2042eb93e77536d1ab75",
-    "apps/api/src/env.ts": "7b2ff3e6c7fbf551f8f19a92005906dd86beae9726399567de9ea5e77c770265",
+    "apps/api/src/env.ts": "c1da3035da41ba62fd85d137ee707c7051caa0fa2895969805da95791d9f57f1",
     "apps/api/src/modules/media/authorise-media.ts": "eaa61def92d95aca4e899ce12bc688e36eb355e158f995caa7947b4582684e59",
     "apps/api/src/lib/mcp-event-webhooks.ts": "3aacb6541946ba3d16e11b9d37a372fb14fada9b485694ad6c0539902a2c4493",
     "apps/api/src/auth/providers/routes.ts": "a222be47da73b2cfcfaabc95fbd6f08fb2065e702980bff42d6f321a83143c04",
     "apps/api/src/modules/imports/csv/spreadsheet.ts": "f19dbe0059fd885dcd7e2cdbc7b11ac9496c2c11b44402cac8fdb15406555ff0",
     "apps/api/src/modules/imports/csv/workbook-size.ts": "437ebcd8aa35bee0aaa545cec1e34f5f9efade23abc9b1d489cf5e758399c133",
-    "apps/api/src/lib/base-server.ts": "0cb1c09b891f97bc67ab8f971f9220d77a6c5f648ddb345b20461d34486e4bf8"
+    "apps/api/src/lib/base-server.ts": "0cb1c09b891f97bc67ab8f971f9220d77a6c5f648ddb345b20461d34486e4bf8",
+    "packages/shared/src/dto/card-recurrence.ts": "f0e831401820055844d750ce08f5e88acb4a00441748aa3558da1072f285aa2a",
+    "apps/api/src/modules/cards/recurrence.routes.ts": "1743c53ab40a4a4fafec8e7938e7c21c5897510f6e03ff27839adb71482fb3c2"
   },
   "operations": {
     "apps/api/src/admin-server.ts#http:GET /health": {
@@ -4335,7 +4345,7 @@
       "cookies": "v66f21e980a63"
     },
     "apps/api/src/modules/billing/routes.ts#http:GET /billing/downgrade-preview": {
-      "handlerSha256": "3ae1aafb33b3da10b924f24babc452f93f5f8fdda7d5405fca3c8e8f20fe5f0e",
+      "handlerSha256": "103f91deceff52f9c64bd653f21898da7d6ca59b0c821f938c74ede857555e6f",
       "params": "v322750628d67",
       "query": "v322750628d67",
       "body": "v322750628d67",
@@ -5220,6 +5230,30 @@
       "params": "ve526b1bb9057",
       "query": "v322750628d67",
       "body": "v52cd5a7ac3a1",
+      "headers": "v990063495562",
+      "cookies": "v66f21e980a63"
+    },
+    "apps/api/src/modules/cards/recurrence.routes.ts#http:DELETE /cards/:id/recurrence": {
+      "handlerSha256": "7709ea98fa7a29d447ea7b6f5db2927da97cd3815e126f04dfca16242201030e",
+      "params": "vc50b15042985",
+      "query": "v322750628d67",
+      "body": "v322750628d67",
+      "headers": "v990063495562",
+      "cookies": "v66f21e980a63"
+    },
+    "apps/api/src/modules/cards/recurrence.routes.ts#http:GET /cards/:id/recurrence": {
+      "handlerSha256": "0ae0801d462180e7d1b7233ac3fb718cd250a71952b6e9e8aa673f820b2263a5",
+      "params": "vc50b15042985",
+      "query": "v322750628d67",
+      "body": "v322750628d67",
+      "headers": "v990063495562",
+      "cookies": "v66f21e980a63"
+    },
+    "apps/api/src/modules/cards/recurrence.routes.ts#http:PUT /cards/:id/recurrence": {
+      "handlerSha256": "3913a81293213e91042628c8b2514d937ae1d0f81186e0a31888ff10a568898d",
+      "params": "vc50b15042985",
+      "query": "v322750628d67",
+      "body": "vb293d1240a68",
       "headers": "v990063495562",
       "cookies": "v66f21e980a63"
     },
@@ -7620,6 +7654,10 @@
       "handlerSha256": "e6ee0850268685f69f80214ddf580461a31e9c571cf005b5b865f81a36927f77",
       "payload": "v9c1f945ff8fe"
     },
+    "apps/mcp/src/tools/cards.ts#mcp:cards.clear_recurrence": {
+      "handlerSha256": "6eb1665883af1388f748674889a2425b2e4aae84f9b56ad6d04d6818c8f8c94d",
+      "payload": "v9c1f945ff8fe"
+    },
     "apps/mcp/src/tools/cards.ts#mcp:cards.create": {
       "handlerSha256": "9365a1632727455caf120c7be6b1b1e0b223e909dd3a3cb9ff1196ce4d61a158",
       "payload": "v9c1f945ff8fe"
@@ -7686,6 +7724,10 @@
     },
     "apps/mcp/src/tools/cards.ts#mcp:cards.set_labels": {
       "handlerSha256": "a776cbe010dbeea56f1293e1d79c5f6778f45d5b65e42131a78532ca3bb0c398",
+      "payload": "v9c1f945ff8fe"
+    },
+    "apps/mcp/src/tools/cards.ts#mcp:cards.set_recurrence": {
+      "handlerSha256": "a8cd1742f8b29eb1eef7d5cef6eba9551d52db5426d1f263b38f55a6ac2b0124",
       "payload": "v9c1f945ff8fe"
     },
     "apps/mcp/src/tools/cards.ts#mcp:cards.set_relations": {

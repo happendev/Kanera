@@ -1007,4 +1007,8 @@ export const ja: ErrorCatalog = {
     "ID プロバイダーは、このトークンエンドポイント認証方式に対応していません。",
   "no single sign-on link for that email address":
     "このメールアドレスにはシングルサインオンのリンクがありません。",
+  "Your plan's repeating cards limit has been reached. Upgrade to add more.": "ご利用のプランの繰り返しカード数の上限に達しました。追加するにはアップグレードしてください。",
+  "the rule ends before it would create a card": "カードが作成される前にルールが終了します",
+  "list is not in this workspace": "リストはこのワークスペースにありません",
+  "that month does not have this day": "その月にこの日はありません",
 };

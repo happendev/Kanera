@@ -6,6 +6,8 @@ All notable changes to Kanera are documented here.
 
 ### Added
 
+- **Repeating cards:** set **Repeat** on a card and Kanera creates the next one on a schedule or when you complete it, with new dates and unticked checklists. Free includes 3 repeating cards.
+- **Repeat rules for agents and integrations:** set one with the `cards.set_recurrence` MCP tool, `kanera card repeat`, `cards.setRecurrence()` in the SDK or `PUT /cards/{id}/recurrence`.
 - **Follow an agent run step by step:** the Agents tab on a card shows what an agent is doing now, its steps with retries and subagents, and a timeline of the whole run.
 - **Steps on agent runs:** agents can send `steps` and a `now` line through MCP, the CLI, the SDK and the API, and read a run's notes from `GET /agent-runs/{runId}/updates`.
 

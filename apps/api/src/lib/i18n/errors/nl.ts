@@ -556,4 +556,8 @@ export const nl: ErrorCatalog = {
     "De identiteitsprovider ondersteunt deze authenticatiemethode bij het tokeneindpunt niet.",
   "no single sign-on link for that email address":
     "Er is geen single sign-on-koppeling voor dat e-mailadres.",
+  "Your plan's repeating cards limit has been reached. Upgrade to add more.": "De limiet voor terugkerende kaarten van je abonnement is bereikt. Upgrade om meer toe te voegen.",
+  "the rule ends before it would create a card": "De regel eindigt voordat er een kaart wordt gemaakt",
+  "list is not in this workspace": "De lijst staat niet in deze werkruimte",
+  "that month does not have this day": "Die maand heeft deze dag niet",
 };

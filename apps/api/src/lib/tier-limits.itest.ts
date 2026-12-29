@@ -117,6 +117,7 @@ void test("auth account payload returns free, paid, trial, and self-hosted entit
         maxBoards: 5,
         maxOrgMembers: 7,
         maxEnabledAutomations: 3,
+        maxRepeatingCards: 3,
         maxAutomationExecutionsPerMonth: 100,
         apiRequestsPerSecond: env.HOSTED_FREE_API_RATE_LIMIT_PER_SECOND,
         apiRequestsPerMinute: env.HOSTED_FREE_API_RATE_LIMIT_PER_MINUTE,

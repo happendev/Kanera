@@ -1007,4 +1007,8 @@ export const es: ErrorCatalog = {
     "El proveedor de identidad no admite este método de autenticación en el endpoint de tokens.",
   "no single sign-on link for that email address":
     "No hay ningún vínculo de inicio de sesión único (SSO) para esa dirección de correo electrónico.",
+  "Your plan's repeating cards limit has been reached. Upgrade to add more.": "Has alcanzado el límite de tarjetas recurrentes de tu plan. Mejora tu plan para añadir más.",
+  "the rule ends before it would create a card": "La regla termina antes de crear una tarjeta",
+  "list is not in this workspace": "La lista no está en este espacio de trabajo",
+  "that month does not have this day": "Ese mes no tiene ese día",
 };

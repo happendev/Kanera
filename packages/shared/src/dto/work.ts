@@ -90,6 +90,8 @@ export const workFiltersSchema = z.object({
   // Open cards with at least one open blocker, hidden blockers included (the count never reveals
   // titles). Completed cards are done whatever blocked them, like the board's Blocked quick filter.
   blockedOnly: z.boolean().default(false),
+  // Cards with an active repeat rule. A series sits on its latest card, so earlier ones do not count.
+  repeatingOnly: z.boolean().default(false),
   // Open cards with a visible open blocker that is overdue or due after them: the Dependencies
   // view's "at risk". Hidden blockers do not count, since judging them would reveal their dates.
   atRiskOnly: z.boolean().default(false),
@@ -129,6 +131,7 @@ export const workViewDefinitionSchema = z.object({
     inProgressOnly: false,
     inProgressTooLongOnly: false,
     blockedOnly: false,
+    repeatingOnly: false,
     atRiskOnly: false,
     dueFrom: null,
     dueTo: null,

@@ -556,4 +556,8 @@ export const zhTW: ErrorCatalog = {
     "身分提供者不支援此權杖端點驗證方式。",
   "no single sign-on link for that email address":
     "此電子郵件地址沒有單一登入連結。",
+  "Your plan's repeating cards limit has been reached. Upgrade to add more.": "已達到你的計劃的重複卡片數量上限。升級以新增更多。",
+  "the rule ends before it would create a card": "規則會在建立卡片之前結束",
+  "list is not in this workspace": "列表不在此工作區中",
+  "that month does not have this day": "該月沒有這一天",
 };

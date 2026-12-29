@@ -556,4 +556,8 @@ export const zhCN: ErrorCatalog = {
     "身份提供商不支持此令牌端点认证方式。",
   "no single sign-on link for that email address":
     "该电子邮件地址没有单点登录关联。",
+  "Your plan's repeating cards limit has been reached. Upgrade to add more.": "已达到你的计划的重复卡片数量上限。升级后可添加更多。",
+  "the rule ends before it would create a card": "规则会在创建卡片之前结束",
+  "list is not in this workspace": "列表不在此工作区中",
+  "that month does not have this day": "该月没有这一天",
 };

@@ -1,7 +1,8 @@
 import { sql } from "drizzle-orm";
-import { boolean, date, integer, json, numeric, pgView, text, timestamp, uuid } from "drizzle-orm/pg-core";
+import { boolean, date, integer, json, jsonb, numeric, pgView, text, timestamp, uuid } from "drizzle-orm/pg-core";
 import type { CardCustomFieldValue } from "./card-custom-field-value.js";
 import type { CardDueDateSlot } from "../lib/due-date-slots.js";
+import type { CardRecurrence } from "../lib/recurrence.js";
 
 export const cardSummaryView = pgView("card_summary_view", {
   id: uuid("id").notNull(),
@@ -24,6 +25,7 @@ export const cardSummaryView = pgView("card_summary_view", {
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull(),
   inProgressSince: timestamp("in_progress_since", { withTimezone: true }),
   inProgressSeconds: integer("in_progress_seconds").notNull(),
+  recurrence: jsonb("recurrence").$type<CardRecurrence>(),
   hasDescription: boolean("has_description").notNull(),
   commentCount: integer("comment_count").notNull(),
   attachmentCount: integer("attachment_count").notNull(),
@@ -64,6 +66,7 @@ export const cardSummaryView = pgView("card_summary_view", {
     c.updated_at,
     c.in_progress_since,
     c.in_progress_seconds,
+    c.recurrence,
     c.description is not null as has_description,
     coalesce(comment_counts.comment_count, 0)::integer as comment_count,
     coalesce(attachment_counts.attachment_count, 0)::integer as attachment_count,

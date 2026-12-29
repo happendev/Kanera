@@ -19,6 +19,7 @@ const EMPTY: FilterValue = {
   showPrioritySetOnly: false,
   showReminderSetOnly: false,
   showBlockedOnly: false,
+  showRepeatingOnly: false,
 };
 
 const LABELS = [

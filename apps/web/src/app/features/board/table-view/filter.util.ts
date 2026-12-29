@@ -22,7 +22,8 @@ export function hasActiveFilter(v: FilterValue): boolean {
     v.showInProgressOnly ||
     v.showPrioritySetOnly ||
     v.showReminderSetOnly ||
-    v.showBlockedOnly
+    v.showBlockedOnly ||
+    v.showRepeatingOnly
   );
 }
 

@@ -5,7 +5,7 @@ import type {
   createChecklistItemsBody, moveCardBody, setCustomFieldValueBody, updateCardBody, updateChecklistItemBody,
   updateChecklistItemsBody,
 } from "@kanera/shared/dto";
-import type { createCardPriorityBody, moveCardPriorityBody, setCardReminderBody } from "@kanera/shared/dto";
+import type { createCardPriorityBody, moveCardPriorityBody, setCardRecurrenceBody, setCardReminderBody, CardRecurrenceDetail as SharedCardRecurrenceDetail } from "@kanera/shared/dto";
 import type { addCardRelationBody, dependencyGraphBody } from "@kanera/shared/dto";
 import type { CardRelationDirection as SharedCardRelationDirection } from "@kanera/shared/card-relations";
 import type { createCommentBody } from "@kanera/shared/dto";
@@ -28,6 +28,7 @@ import type {
 } from "./resources/cards.js";
 import type { CreateNoteInput, UpdateNoteInput } from "./resources/notes.js";
 import type { StartRunInput, UpdateRunInput } from "./resources/runs.js";
+import type { CardRecurrenceDetail, CardRecurrenceInput } from "./types.js";
 import type { SearchInput } from "./resources/search.js";
 import type { ScheduleScope } from "./resources/work.js";
 import type { UpdateSeparatorInput } from "./resources/separators.js";
@@ -73,6 +74,10 @@ type _MoveCardBySeparator = AssertAssignable<
   { listId: string; afterItem: { type: "separator"; id: string } },
   z.input<typeof moveCardBody>
 >;
+
+// Repeat rules, both ways: what the SDK sends must validate and what it reads must match.
+type _SetRecurrence = AssertAssignable<CardRecurrenceInput, z.input<typeof setCardRecurrenceBody>>;
+type _RecurrenceDetail = AssertAssignable<SharedCardRecurrenceDetail, CardRecurrenceDetail>;
 
 // Reminders. setReminder() serialises a Date to the ISO instant the API validates.
 type _SetReminder = AssertAssignable<{ remindAt: string }, z.input<typeof setCardReminderBody>>;

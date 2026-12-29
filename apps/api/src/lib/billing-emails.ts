@@ -4,6 +4,7 @@ import {
   boardInvitations,
   boardMembers,
   boards,
+  cardRecurrences,
   cards,
   clientMembers,
   clients,
@@ -55,6 +56,7 @@ type BillingEmailEnv = Pick<
   | "HOSTED_FREE_MAX_ORG_MEMBERS"
   | "HOSTED_FREE_MAX_ENABLED_AUTOMATIONS"
   | "HOSTED_FREE_MAX_AUTOMATION_EXECUTIONS_MONTHLY"
+  | "HOSTED_FREE_MAX_REPEATING_CARDS"
   | "HOSTED_FREE_API_RATE_LIMIT_PER_SECOND"
   | "HOSTED_FREE_API_RATE_LIMIT_PER_MINUTE"
 >;
@@ -253,6 +255,17 @@ export async function previewDowngradeImpact(
     .orderBy(asc(boards.createdAt));
   impact.boardsArchived += Math.max(0, liveBoards.length - config.HOSTED_FREE_MAX_BOARDS);
 
+  // Counted without the boards about to be archived: their cards free up places under the cap.
+  const archivingBoards = new Set(liveBoards.slice(config.HOSTED_FREE_MAX_BOARDS).map((board) => board.id));
+  const repeating = await database
+    .select({ boardId: cards.boardId })
+    .from(cardRecurrences)
+    .innerJoin(cards, eq(cards.id, cardRecurrences.currentCardId))
+    .innerJoin(boards, eq(boards.id, cards.boardId))
+    .innerJoin(workspaces, eq(workspaces.id, cards.workspaceId))
+    .where(and(eq(workspaces.clientId, clientId), isNull(cardRecurrences.stoppedReason), isNull(boards.archivedAt)));
+  impact.repeatingCardsStopped = Math.max(0, repeating.filter((card) => !archivingBoards.has(card.boardId)).length - config.HOSTED_FREE_MAX_REPEATING_CARDS);
+
   const members = await database
     .select({ id: clientMembers.userId, role: clientMembers.clientRole, createdAt: clientMembers.addedAt })
     .from(clientMembers)
@@ -282,6 +295,15 @@ export async function impactFromPlanActions(clientId: string, database: Tx = db)
   // A plan action is stored per board so access can be restored precisely, while the customer-facing
   // impact summary counts each affected guest only once.
   impact.guestMembersRemoved = removedGuestIds.size;
+  // A repeating card has no plan action: its series records that the plan stopped it. An archived
+  // card is left out, because it starts again when it is restored rather than on upgrade.
+  const [stopped] = await database
+    .select({ count: sql<number>`count(*)::int` })
+    .from(cardRecurrences)
+    .innerJoin(cards, eq(cards.id, cardRecurrences.currentCardId))
+    .innerJoin(workspaces, eq(workspaces.id, cards.workspaceId))
+    .where(and(eq(workspaces.clientId, clientId), eq(cardRecurrences.stoppedReason, "plan"), isNull(cards.archivedAt)));
+  impact.repeatingCardsStopped = stopped?.count ?? 0;
   return impact;
 }
 
@@ -337,6 +359,7 @@ function emptyImpact(): BillingImpactSummary {
     boardsArchived: 0,
     usersSuspended: 0,
     automationsDisabled: 0,
+    repeatingCardsStopped: 0,
     webhooksDisabled: 0,
     apiKeysRevoked: 0,
     guestMembersRemoved: 0,

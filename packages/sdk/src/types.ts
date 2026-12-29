@@ -272,6 +272,63 @@ export interface AccessibleBoard extends Board {
  */
 export type DueDateSlot = "anyTime" | "morning" | "afternoon" | "endOfWorkDay";
 
+/** Which dates a card repeats on in schedule mode. Weekdays are 0 (Sunday) to 6 (Saturday). */
+export type CardRecurrencePattern =
+  | { frequency: "daily"; interval: number }
+  | { frequency: "weekly"; interval: number; weekdays: number[] }
+  | {
+    frequency: "monthly";
+    interval: number;
+    /** A day past the end of a month uses its last day; week -1 is the last one. */
+    on: { type: "day"; day: number } | { type: "weekday"; week: 1 | 2 | 3 | 4 | -1; weekday: number } | { type: "lastWorkingDay" };
+  }
+  | { frequency: "yearly"; interval: number; month: number; day: number };
+
+export type CardRecurrenceEnd = { type: "never" } | { type: "after"; count: number } | { type: "on"; date: LocalDate };
+
+/** How long after completion the next card is for, in completion mode. */
+export type CardRecurrenceInterval = { frequency: CardRecurrencePattern["frequency"]; interval: number };
+
+/** `schedule` (default) creates each card on its date; `completion` when this one is completed. */
+export type CardRecurrenceInput = CardRecurrenceOptions & (
+  | { mode?: "schedule"; pattern: CardRecurrencePattern }
+  | { mode: "completion"; pattern: CardRecurrenceInterval }
+);
+
+export interface CardRecurrenceOptions {
+  /** Move weekend dates to the following Monday. */
+  workingDaysOnly?: boolean;
+  ends?: CardRecurrenceEnd;
+  /** Schedule mode: skip a date while the current card is still open. */
+  skipIfOpen?: boolean;
+  /** List for new cards; defaults to the current rule's list, or the card's. */
+  listId?: Uuid;
+}
+
+export type CardRecurrence = Required<CardRecurrenceInput> & {
+  timezone: string;
+  /** Schedule mode: the date "every N" counts from. */
+  startsOn: LocalDate;
+  /** Next scheduled date; null in completion mode. */
+  nextDate: LocalDate | null;
+};
+
+export interface CardRecurrenceRun {
+  date: LocalDate;
+  status: string;
+  reason: string | null;
+  card: { id: Uuid; key: string; url: string } | null;
+  createdAt: Timestamp;
+}
+
+export interface CardRecurrenceDetail {
+  recurrence: (CardRecurrence & { created: number; stopped: string | null }) | null;
+  /** The card the rule now sits on, when it has moved on from this one. */
+  currentCard: { id: Uuid; key: string; url: string } | null;
+  /** Newest first, including skipped dates. */
+  runs: CardRecurrenceRun[];
+}
+
 export interface Card {
   id: Uuid;
   workspaceId: Uuid;
@@ -306,6 +363,11 @@ export interface Card {
    * `inProgressSince`.
    */
   inProgressSeconds: number;
+  /**
+   * Repeat rule, or null when the card does not repeat. It moves to each new card, so only the
+   * latest card of a series carries it.
+   */
+  recurrence: CardRecurrence | null;
   createdAt: Timestamp;
   updatedAt: Timestamp;
   /** Canonical browser link to the card. */
@@ -756,6 +818,8 @@ export interface WorkFilters {
   inProgressTooLongOnly?: boolean;
   /** Only open cards with at least one open blocker (`blockedByCount` > 0). */
   blockedOnly?: boolean;
+  /** Only cards with an active repeat rule. */
+  repeatingOnly?: boolean;
   /** Only open cards with a visible open blocker that is overdue or due after them. */
   atRiskOnly?: boolean;
   dueFrom?: LocalDate | null;

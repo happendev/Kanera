@@ -1,6 +1,6 @@
 import { paginateCursor, type PageIterator } from "../pagination.js";
 import type {
-  Attachment, BulkArchiveResult, BulkCardResult, Card, CardDetail, CardRelation, CardRelationDirection, CardRelations, CardFollowState, CardReminderListItem, Checklist, NotificationInboxPage, ChecklistItem, CreatedChecklist, CreatedChecklistItem,
+  Attachment, BulkArchiveResult, BulkCardResult, Card, CardDetail, CardRelation, CardRelationDirection, CardRelations, CardFollowState, CardRecurrenceDetail, CardRecurrenceInput, CardReminderListItem, Checklist, NotificationInboxPage, ChecklistItem, CreatedChecklist, CreatedChecklistItem,
   DependencyGraph, DueDateSlot, LocalDate,
   LaneItemReference, LanePositionAnchor, PositionAnchor, Uuid,
 } from "../types.js";
@@ -294,6 +294,21 @@ export class Cards {
   /** Stop watching a card. Idempotent; your reminder on it is unaffected. */
   async unwatch(card: string, options: CallOptions = {}): Promise<CardFollowState> {
     return this.ctx.http.delete<CardFollowState>(`/api/v1/cards/${await this.ctx.resolveCard(card, options)}/watch`, options);
+  }
+
+  /** The card's repeat rule and its recent dates. Works from any card of the series. */
+  async getRecurrence(card: string, options: CallOptions = {}): Promise<CardRecurrenceDetail> {
+    return this.ctx.http.get<CardRecurrenceDetail>(`/api/v1/cards/${await this.ctx.resolveCard(card, options)}/recurrence`, options);
+  }
+
+  /** Make a card repeat, replacing its whole rule. Dates follow the credential owner's time zone. */
+  async setRecurrence(card: string, input: CardRecurrenceInput, options: CallOptions = {}): Promise<CardRecurrenceDetail> {
+    return this.ctx.http.put<CardRecurrenceDetail>(`/api/v1/cards/${await this.ctx.resolveCard(card, options)}/recurrence`, input, options);
+  }
+
+  /** Stop a card repeating. Cards already created stay. */
+  async clearRecurrence(card: string, options: CallOptions = {}): Promise<CardRecurrenceDetail> {
+    return this.ctx.http.delete<CardRecurrenceDetail>(`/api/v1/cards/${await this.ctx.resolveCard(card, options)}/recurrence`, options);
   }
 
   /**

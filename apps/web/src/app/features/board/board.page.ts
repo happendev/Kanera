@@ -341,6 +341,7 @@ export class BoardPage implements OnDestroy {
   readonly showReminderSetOnly = signal(false);
   /** Only cards with at least one open blocker (`blockedByCount`, hidden blockers included). */
   readonly showBlockedOnly = signal(false);
+  readonly showRepeatingOnly = signal(false);
   readonly hideCompleted = signal(false);
   readonly showArchived = signal(false);
   readonly completedFrom = signal("");
@@ -451,6 +452,7 @@ export class BoardPage implements OnDestroy {
     showPrioritySetOnly: this.showPrioritySetOnly(),
     showReminderSetOnly: this.showReminderSetOnly(),
     showBlockedOnly: this.showBlockedOnly(),
+    showRepeatingOnly: this.showRepeatingOnly(),
   }));
 
   // Every non-archived custom field is filterable via the condition builder (all seven types).
@@ -512,9 +514,10 @@ export class BoardPage implements OnDestroy {
     const prioritySetOnly = this.showPrioritySetOnly();
     const reminderSetOnly = this.showReminderSetOnly();
     const blockedOnly = this.state.dependenciesEnabled() && this.showBlockedOnly();
+    const repeatingOnly = this.showRepeatingOnly();
     const showArchived = this.showArchived();
     const hideCompleted = this.effectiveView() !== "history" && this.hideCompleted();
-    if (!hideCompleted && !q && !labelIds.length && !memberIds.length && !listIds.length && !conditions.length && !unreadOnly && (!overdueOnly || showArchived) && (!inactiveOnly || showArchived) && (!inProgressOnly || showArchived) && (!prioritySetOnly || showArchived) && (!reminderSetOnly || showArchived) && (!blockedOnly || showArchived) && (!cardFilter || showArchived)) return null;
+    if (!hideCompleted && !q && !labelIds.length && !memberIds.length && !listIds.length && !conditions.length && !unreadOnly && (!overdueOnly || showArchived) && (!inactiveOnly || showArchived) && (!inProgressOnly || showArchived) && (!prioritySetOnly || showArchived) && (!reminderSetOnly || showArchived) && (!blockedOnly || showArchived) && (!repeatingOnly || showArchived) && (!cardFilter || showArchived)) return null;
     const fieldsById = conditions.length ? this.state.customFieldsById() : null;
     const cfValuesByCard = conditions.length ? this.state.customFieldValuesByCardAndField() : null;
     const listSet = new Set(listIds);
@@ -559,6 +562,8 @@ export class BoardPage implements OnDestroy {
         }
         // Completed cards are done whatever blocked them, so they drop out like other live-work filters.
         if (!showArchived && blockedOnly && (card.completedAt || !blockedByCountOf(card))) return false;
+        // A completed card keeps its rule until the next one takes over, so completion is not checked.
+        if (!showArchived && repeatingOnly && !card.recurrence) return false;
         if (fieldsById && cfValuesByCard && !matchesCfConditions(card.id, conditions, fieldsById, cfValuesByCard)) return false;
         return true;
       });
@@ -870,6 +875,7 @@ export class BoardPage implements OnDestroy {
     this.showPrioritySetOnly() ||
     this.showReminderSetOnly() ||
     this.showBlockedOnly() ||
+    this.showRepeatingOnly() ||
     this.showArchived() ||
     this.showCompleted()
   );
@@ -1473,6 +1479,7 @@ export class BoardPage implements OnDestroy {
       this.showPrioritySetOnly.set(saved?.showPrioritySetOnly ?? false);
       this.showReminderSetOnly.set(saved?.showReminderSetOnly ?? false);
       this.showBlockedOnly.set(saved?.showBlockedOnly ?? false);
+      this.showRepeatingOnly.set(saved?.showRepeatingOnly ?? false);
       this.hideCompleted.set(!completed && (saved?.hideCompleted ?? false));
       this.showArchived.set(false);
       this.membersPopoverOpen.set(false);
@@ -1702,6 +1709,7 @@ export class BoardPage implements OnDestroy {
         showPrioritySetOnly: this.showPrioritySetOnly(),
         showReminderSetOnly: this.showReminderSetOnly(),
         showBlockedOnly: this.showBlockedOnly(),
+        showRepeatingOnly: this.showRepeatingOnly(),
         hideCompleted: this.hideCompleted(),
       };
       writeFilters(scope, filters);
@@ -2276,6 +2284,7 @@ export class BoardPage implements OnDestroy {
       this.showPrioritySetOnly.set(false);
       this.showReminderSetOnly.set(false);
       this.showBlockedOnly.set(false);
+      this.showRepeatingOnly.set(false);
     }
     const mutationSeq = this.state.cardMutationSeq();
     const data = await this.loadBoard(boardId, false, next);
@@ -2343,6 +2352,7 @@ export class BoardPage implements OnDestroy {
     this.showPrioritySetOnly.set(v.showPrioritySetOnly);
     this.showReminderSetOnly.set(v.showReminderSetOnly);
     this.showBlockedOnly.set(v.showBlockedOnly);
+    this.showRepeatingOnly.set(v.showRepeatingOnly);
   }
 
   onFilterOpened() {
@@ -2384,6 +2394,7 @@ export class BoardPage implements OnDestroy {
     this.showPrioritySetOnly.set(false);
     this.showReminderSetOnly.set(false);
     this.showBlockedOnly.set(false);
+    this.showRepeatingOnly.set(false);
     this.hideCompleted.set(false);
     this.showArchived.set(false);
     this.completedFrom.set("");

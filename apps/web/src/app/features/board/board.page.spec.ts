@@ -69,6 +69,7 @@ function card(overrides: Partial<WireCardSummary> = {}): WireCardSummary {
     position: "1000.0000000000",
     dueDateLocalDate: "2026-05-20",
     startDateLocalDate: null,
+    recurrence: null,
     dueDateSlot: "anyTime",
     dueDateTimezone: "UTC",
     completedAt: null,

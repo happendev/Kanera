@@ -107,7 +107,7 @@
 
 // The zero-height break that puts the board on that line of its own, only when something shares the
 // row with it: alone it would add an empty first line.
-.card-key-row:has(> .card-board-badge):has(> .card-key, > .card-priority-indicator, > .card-attention, > .card-unread-dot)::after {
+.card-key-row:has(> .card-board-badge):has(> .card-key, > .card-priority-indicator, > .card-repeat, > .card-attention, > .card-unread-dot)::after {
   content: "";
   order: 1;
   flex-basis: 100%;
@@ -233,7 +233,7 @@
 // it always reserves; the dots never show on touch, so touch reserves nothing for them. The board
 // line under it ellipsizes a little further while reserved rather than wrapping, so a hover never
 // grows the tile under the pointer.
-.card-key-row:first-child:has(.card-attention, .card-unread-dot, .card-board-badge) {
+.card-key-row:first-child:has(.card-repeat, .card-attention, .card-unread-dot, .card-board-badge) {
   padding-right: var(--card-key-row-reserve, 0px);
 
   @media (pointer: coarse) {
@@ -246,7 +246,7 @@
 @media (hover: hover) {
   :host(:hover),
   :host(:focus-within) {
-    .card-key-row:first-child:has(.card-attention, .card-unread-dot, .card-board-badge) {
+    .card-key-row:first-child:has(.card-repeat, .card-attention, .card-unread-dot, .card-board-badge) {
       &.reserve-actions,
       &.reserve-priority-add {
         --card-key-row-reserve: 28px;
@@ -544,7 +544,9 @@
   }
 }
 
-// With the inactivity glyph present, that glyph takes the push to the row's end and the dot follows it.
+// The first of these marks takes the push to the row's end and the others follow it.
+.card-repeat ~ .card-attention,
+.card-repeat ~ .card-unread-dot,
 .card-attention + .card-unread-dot {
   margin-left: 0;
 }
@@ -585,6 +587,7 @@
 // Inactivity ("no activity for N days"): the last item of the key row, pushed to its right end.
 // A bare muted glyph, no tile behind it: with a fill it read as a stray chip at the corner. The 17px
 // box stays so it centres on one line with the unread dot.
+.card-repeat,
 .card-attention {
   display: inline-grid;
   flex: none;

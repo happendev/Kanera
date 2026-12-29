@@ -16,6 +16,7 @@ import type {
 } from "./table-view.types";
 import { formatDateTime } from "../../../shared/date-format";
 import { icu } from "../../../core/i18n/icu";
+import { describeRecurrence } from "../card-recurrence.util";
 import { hasTimeInProgress, timeInProgressMs } from "../time-in-progress.util";
 
 // Workbook headings are written in the viewer's language. The row objects below are keyed by these
@@ -683,6 +684,8 @@ function valueForColumn(
       return card.startDateLocalDate ?? null;
     case "due":
       return card.dueDateLocalDate ?? null;
+    case REPEATS_EXPORT_ID:
+      return card.recurrence ? describeRecurrence(card.recurrence) : null;
     case "labels":
       return joinNames(ctx.labelsByCard.get(card.id)?.map((label) => label.name));
     case "checklist":
@@ -818,6 +821,10 @@ function dedupedExportCardCount(groups: BoardExportGroup[]): number {
 /** Sum or average of a numeric field across the given cards, or null when no card holds a value. */
 /** The table column id of time in progress, which aggregates alongside number custom fields. */
 export const IN_PROGRESS_COLUMN_ID = "inProgress";
+
+/** Not a Table column: exports add it after the visible ones when an exported card repeats. */
+export const REPEATS_EXPORT_ID = "repeats";
+export const REPEATS_EXPORT_LABEL = $localize`:Spreadsheet export column header - the card's repeat rule:Repeats`;
 /** Its exported header: the unit has to travel with the numbers. */
 export const IN_PROGRESS_EXPORT_LABEL = $localize`:Spreadsheet export column header - tracked time in progress, in hours:Time in progress (hours)`;
 

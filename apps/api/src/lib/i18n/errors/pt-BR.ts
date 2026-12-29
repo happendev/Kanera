@@ -1007,4 +1007,8 @@ export const ptBR: ErrorCatalog = {
     "O provedor de identidade não aceita esse método de autenticação no endpoint de tokens.",
   "no single sign-on link for that email address":
     "Não há vínculo de login único (SSO) para esse endereço de e-mail.",
+  "Your plan's repeating cards limit has been reached. Upgrade to add more.": "O limite de cartões recorrentes do seu plano foi atingido. Faça upgrade para adicionar mais.",
+  "the rule ends before it would create a card": "A regra termina antes de criar um cartão",
+  "list is not in this workspace": "A lista não está neste espaço de trabalho",
+  "that month does not have this day": "Esse mês não tem esse dia",
 };
