@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { AgentRunUpdateRow } from "@kanera/shared/dto";
 import type { WireAgentRun } from "@kanera/shared/events";
 import type { AgentRunStep } from "@kanera/shared/schema";
-import { blockedSinceMs, groupRunSteps, mergeRunNotes, openRuns, runDurationMs, stepDurationMs, timelineSegments, timelineTicks } from "./agent-run-view";
+import { blockedSinceMs, groupRunSteps, mergeRunNotes, openRuns, runDurationMs, sectionRuns, stepDurationMs, timelineSegments, timelineTicks } from "./agent-run-view";
 
 const at = (hour: number, minute = 0) => new Date(2026, 0, 1, hour, minute).getTime();
 const iso = (hour: number, minute = 0) => new Date(at(hour, minute)).toISOString();
@@ -31,6 +31,15 @@ describe("agent run view", () => {
     expect(ids(["succeeded", "stalled"])).toEqual([]);
     expect(ids(["running", "stalled", "blocked"])).toEqual(["running", "blocked"]);
     expect(ids(["stalled", "blocked"], true)).toEqual(["blocked"]);
+  });
+
+  it("falls back to the latest finished run on the card, open or closed, and to nothing older", () => {
+    const ids = (statuses: WireAgentRun["status"][], closed = false) => sectionRuns(statuses.map((status) => run({ status })), closed).map(({ status }) => status);
+    expect(ids(["succeeded", "running", "failed"])).toEqual(["running"]);
+    expect(ids(["succeeded", "failed"])).toEqual(["succeeded"]);
+    expect(ids(["failed", "succeeded"], true)).toEqual(["failed"]);
+    expect(ids(["stalled", "succeeded"], true)).toEqual([]);
+    expect(ids([])).toEqual([]);
   });
 
   it("adds up a step's attempts without the gaps between them", () => {

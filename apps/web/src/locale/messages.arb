@@ -13727,7 +13727,7 @@
   },
   "1118578891930839262": "Agent runs",
   "@1118578891930839262": {
-    "description": "Card detail section heading: AI agents currently working on the card",
+    "description": "Card detail section heading: AI agents working on the card, or the last one that did",
     "x-files": [
       "src/app/features/board/card-detail.component.html"
     ]

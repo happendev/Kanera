@@ -81,9 +81,13 @@ export class AgentRunCardComponent {
   readonly statusLabel = computed(() => agentRunStatusLabel(this.run()));
   readonly statusIcon = computed(() => agentRunStatusIcon(this.run()));
   readonly startedLabel = computed(() => agentRunStartedLabel(this.run()));
-  readonly timeText = computed(() => this.run().status === "stalled"
-    ? $localize`:Time an AI agent run that went silent last reported:Last seen ${formatTime(this.run().heartbeatAt)}:time:`
-    : formatTrackedDuration(runDurationMs(this.run(), this.now())));
+  readonly timeText = computed(() => {
+    const run = this.run();
+    if (run.status === "stalled") return $localize`:Time an AI agent run that went silent last reported:Last seen ${formatTime(run.heartbeatAt)}:time:`;
+    // A finished run stays on the card for weeks, where how old the result is matters more than how long it took.
+    if (this.compact() && !this.live() && run.endedAt) return formatRelativeTime(run.endedAt, { now: new Date(this.now()) });
+    return formatTrackedDuration(runDurationMs(run, this.now()));
+  });
 
   /** What the reader should know first, in a tinted box: the question, what is happening now, or the newest note. */
   readonly headline = computed(() => {
@@ -130,9 +134,9 @@ export class AgentRunCardComponent {
     const endMs = runEndMs(run, this.now());
     const toggled = this.toggledSteps();
     const notes = this.unboxedNotes();
-    // The compact card shows only the step being worked on, and leaves what is inside it to the full run.
+    // The compact card shows only the step being worked on, so none once the run has finished, and leaves what is inside it to the full run.
     const compact = this.compact();
-    return this.groups().filter(({ step }) => !compact || step.status === "running").map((group) => {
+    return this.groups().filter(({ step }) => !compact || (this.live() && step.status === "running")).map((group) => {
       const own = notes.filter((note) => note.stepId === group.step.id);
       const expandable = !compact && (own.length > 0 || group.subagents.length > 0);
       return {
@@ -152,8 +156,9 @@ export class AgentRunCardComponent {
     });
   });
 
-  /** Notes shown under the box: always in the compact card, else while a run without steps is going, so it still reads as progress. */
+  /** Notes shown under the box: in the compact card until the run finishes and its summary says it all, else while a run without steps is going, so it still reads as progress. */
   readonly latestNotes = computed(() => {
+    if (this.compact() && !this.live() && this.run().status !== "stalled") return [];
     if (this.compact()) return this.unboxedNotes().slice(0, COMPACT_NOTES - (this.notes().length - this.unboxedNotes().length));
     if (this.groups().length || !this.live()) return [];
     return this.unboxedNotes().slice(0, LATEST_NOTES);

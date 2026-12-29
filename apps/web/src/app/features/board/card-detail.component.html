@@ -92,20 +92,18 @@
       }
 
       <!--
-        Agent runs: the live "someone is working on this now" signal. Only in-flight runs render
-        here, above the description: a long description would otherwise push them below the fold. A
-        run that ends becomes an activity-feed row instead, so this section disappears when the
-        agent is done. The same run card as the Agents tab, cut to the latest updates. Runs do not depend on /cards/:id/detail, so they render outside that gate.
+        Agent runs: who is working on this now, or what the last agent did. It sits above the
+        description, because a long one would push it below the fold. The same run card as the Agents tab, cut to the latest updates. Runs do not depend on /cards/:id/detail, so they render outside that gate.
       -->
-      @if (openAgentRuns().length) {
+      @if (sectionAgentRuns().length) {
       <section class="detail-section agent-runs card-detail-section">
         <div class="section-label card-detail-section-label">
           <i aria-hidden="true" class="ti ti-sparkles"></i>
-          &ngsp;<ng-container i18n="Card detail section heading: AI agents currently working on the card">Agent runs</ng-container>
-          <span class="count card-detail-count">{{ openAgentRuns().length }}</span>
+          &ngsp;<ng-container i18n="Card detail section heading: AI agents working on the card, or the last one that did">Agent runs</ng-container>
+          <span class="count card-detail-count">{{ sectionAgentRuns().length }}</span>
         </div>
         <div class="agent-run-list">
-          @for (run of openAgentRuns(); track run.id) {
+          @for (run of sectionAgentRuns(); track run.id) {
           <k-agent-run-card [run]="run" [compact]="true" [workspaceId]="card().workspaceId" [members]="members()" (viewMore)="showAgentRun(run.id)" />
           }
         </div>
