@@ -11,6 +11,7 @@ All notable changes to Kanera are documented here.
 
 ### Changed
 
+- **Messages you can't miss:** confirmations and errors now stand out from the board in every theme, stack neatly when several arrive, and wait while you point at them. A bar shows how long **Undo** is still available.
 - **Agent runs section matches the Agents tab:** it shows a running agent's current step and latest two updates, with **View more** to open the full run. A stalled agent now stays there too, and the Agents tab shows whether an agent is working, stalled or waiting for you.
 - **Undo moving a whole list:** after **Move all cards to…**, choose **Undo** in the message to put the cards back where they were.
 - **Quieter agent activity:** in card activity, a running agent is one row naming its task, with **View more** to open the whole run. The Kanera skill and MCP server now tell agents to post milestones only.

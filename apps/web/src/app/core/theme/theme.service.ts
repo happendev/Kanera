@@ -66,6 +66,15 @@ export function accentForTheme(theme: Theme, accent: Accent): Accent {
   return isCoolAccent(accent) ? THEME_COOL_ACCENT[theme] : accent;
 }
 
+/**
+ * The theme whose tokens paint a surface that must stand out from the current page, such as a toast.
+ * Pairs opposite families: a light surface on a dark theme and the reverse.
+ */
+export function contrastTheme(theme: Theme): Theme {
+  if (isDarkTheme(theme)) return "light";
+  return theme === "paper" ? "carbon" : "dark";
+}
+
 export function isDarkTheme(theme: Theme): theme is DarkTheme {
   return (DARK_THEMES as readonly Theme[]).includes(theme);
 }

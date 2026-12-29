@@ -18,6 +18,8 @@ Choose **Timeline** on any run to see when each step started, how long it took a
 
 ## Improvements
 
+- [Appearance] Confirmation and error messages stand out from the board in every theme, stack neatly, and wait while you point at them
+- [Appearance] A bar on the message shows how long **Undo** is still available
 - [AI agents] The **Agent runs** section on a card shows the current step and latest two updates, with **View more** to open the full run
 - [AI agents] In card activity, each run is one row naming its task, with **View more** to open the whole run
 - [AI agents] A stalled agent stays in **Agent runs** on the card, and the **Agents** tab shows whether an agent is working, stalled or waiting for you
