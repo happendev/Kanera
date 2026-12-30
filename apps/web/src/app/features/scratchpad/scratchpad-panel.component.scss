@@ -1,3 +1,5 @@
+@use "../../shared/drawer-chrome";
+
 // Neutral surface/border/text tokens throughout, per the app's shadcn-flavoured system. The
 // scratchpad is a writing surface, so nothing here competes with the text: no accent fills, no
 // coloured chrome, one hairline border separating it from the page.
@@ -22,39 +24,114 @@
   // widens the gutter (below) and every one of them follows.
   --scratch-gutter: 16px;
 
-  // `display: contents` makes `.panel` a real grid child of the shell — the host itself must not
-  // introduce a box between them.
+  // The drawer and its scrim are fixed, so the host must not add a box to the shell grid.
   display: contents;
 }
 
-// ─── Docked panel ────────────────────────────────────────────────────────────
+// ─── Drawer ──────────────────────────────────────────────────────────────────
 
 .panel {
   position: relative;
   display: flex;
   flex-direction: column;
   min-height: 0;
-  // Load-bearing. A grid item defaults to `min-width: auto`, i.e. its max-content width — so a tab
-  // strip with enough pages would widen the panel past its grid track and run off the edge of the
-  // viewport instead of scrolling inside itself. Every descendant that can hold wide content repeats
-  // this for the same reason.
+  // Every descendant that can hold wide content repeats this, so a long page name or a wide table
+  // scrolls inside the panel instead of widening it.
   min-width: 0;
   height: 100%;
   background: var(--surface);
-  border-left: 1px solid var(--border);
-  // Column 3 of the shell grid, row 2 (row 1 is the support-session banner). Pinned explicitly for
-  // the same reason the sidebar is: an auto-placed grid child would shove the layout sideways.
-  grid-column: 3;
-  grid-row: 2;
   overflow: hidden;
+}
+
+// In the drawer the chrome sits on --surface, like the other two drawers' headers and toolbars; the
+// popped-out page keeps the recessed band.
+:host(:not(.as-page)) {
+  --scratch-band: var(--surface);
+}
+
+// The notifications and Up next drawers' geometry, except that --drawer-width is the user's.
+:host(:not(.as-page)) .panel {
+  position: fixed;
+  top: 0;
+  bottom: 0;
+  left: var(--drawer-edge, 0px);
+  z-index: 71;
+  width: min(var(--drawer-width), calc(100vw - var(--drawer-edge, 0px)));
+  height: auto;
+  // Keep the last line of text clear of the home indicator on iOS.
+  padding-bottom: env(safe-area-inset-bottom);
+  border-right: 1px solid var(--border);
+  box-shadow: var(--shadow-drawer);
+  animation: slide-in 0.22s var(--ease-drawer);
+
+  // Reserves the notch height, as in the other two drawers; the header sits on the band, so this does.
+  &::before {
+    content: "";
+    flex-shrink: 0;
+    height: env(safe-area-inset-top);
+    background: var(--scratch-band);
+  }
+
+  &.closing {
+    animation: slide-out 0.1s ease forwards;
+  }
+}
+
+.drawer-backdrop {
+  @include drawer-chrome.drawer-backdrop;
+
+  &.closing {
+    animation: fade-out 0.1s ease forwards;
+  }
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes fade-out {
+  from {
+    opacity: 1;
+  }
+
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes slide-in {
+  from {
+    transform: translateX(-100%);
+  }
+
+  to {
+    transform: translateX(0);
+  }
+}
+
+@keyframes slide-out {
+  from {
+    transform: translateX(0);
+    opacity: 1;
+  }
+
+  to {
+    transform: translateX(-40px);
+    opacity: 0;
+  }
 }
 
 .resize-handle {
   position: absolute;
   top: 0;
+  right: 0;
   bottom: 0;
-  // Straddles the border so the hit area is comfortable without a visible 6px gutter.
-  left: -3px;
   width: 6px;
   z-index: 2;
   cursor: col-resize;
@@ -69,6 +146,11 @@
     background: color-mix(in srgb, var(--accent) 45%, transparent);
     outline: none;
   }
+
+  // Phones: the drawer already fills the screen.
+  @media (max-width: 640px) {
+    display: none;
+  }
 }
 
 // ─── Header ──────────────────────────────────────────────────────────────────
@@ -78,7 +160,7 @@
   min-width: 0;
   border-bottom: 1px solid var(--border);
   background: var(--scratch-band);
-  // The dock is user-resizable from 320px up, so what fits in the header row is a function of the
+  // The drawer is user-resizable from 320px up, so what fits in the header row is a function of the
   // panel's width and not of the viewport's — hence a container, queried below for the meta text. Safe
   // for the anchored menus: they are siblings of this element, and `container-type` does not trap fixed
   // descendants anyway (see the note at the top of shared/anchored-panel.ts).
@@ -90,8 +172,7 @@
 // gutters. The right gutter is 8px rather than 16 because the two icon buttons carry their own 8px of
 // internal padding, which is the same treatment the drawers' close button gets.
 // 55px, not 56: the 1px border lives on `.panel-header` around this row, whereas the drawers, the
-// sidebar brand row and the page header count their border inside their 56px. Docked beside a board,
-// a 56px row put this header's rule 1px below theirs.
+// sidebar brand row and the page header count their border inside their 56px.
 .header-row {
   display: flex;
   align-items: center;
@@ -430,7 +511,7 @@
 // The description editor renders unencapsulated, so reaching into its shell needs ::ng-deep (same
 // approach and reason as the card composer). Everywhere else that editor is a bordered field inside a
 // form; here it IS the page, so the panel is its frame: the border and the 60dvh cap come off, and the
-// writing area grows to fill the dock. Without the flex chain below, the editor stops at its 160px
+// writing area grows to fill the drawer. Without the flex chain below, the editor stops at its 160px
 // minimum and leaves dead space that looks clickable but is not.
 .scratch-editor ::ng-deep {
   .de-shell {
@@ -444,7 +525,7 @@
   .de-host {
     flex: 1;
     min-height: 0;
-    // The default 60dvh cap would leave the bottom of a tall dock unusable.
+    // The default 60dvh cap would leave the bottom of a tall drawer unusable.
     max-height: none;
     // The text itself needs no correction — it is the gutter. The generous bottom padding is the
     // notepad's runway: clicking below the last line still lands in the document (see the ProseMirror
@@ -459,7 +540,7 @@
     background: transparent;
   }
 
-  // The dock is narrow and user-resizable, so wide content has to yield rather than widen the panel.
+  // The drawer is narrow and user-resizable, so wide content has to yield rather than widen the panel.
   // A pasted screenshot scales down; a code block or table scrolls inside its own box.
   .de-host img {
     max-width: 100%;
@@ -488,7 +569,7 @@
     gap: 1px;
   }
 
-  // Tighter than the card form's toolbar, purely to buy width. The toolbar wraps, and a dock through
+  // Tighter than the card form's toolbar, purely to buy width. The toolbar wraps, and a drawer through
   // most of its range fitted every tool but one — a lone Redo on a second row is more chrome and less
   // order than a slightly denser single row. Together with the 1px gap on `.de-toolbar` these keep the
   // full set on one line from the default 500px up (measured: 471px of tools in 479px). Narrower docks
@@ -599,27 +680,19 @@
 // ─── Popped-out page ─────────────────────────────────────────────────────────
 
 // `variant="page"`: the same panel filling its own browser tab. Only the frame changes — it stops being
-// a grid child of the shell and becomes the document — so everything here is an override of the dock's
-// geometry and nothing else. The header, menus and editor are deliberately untouched, because a
-// popped-out notepad that looked different from the docked one would read as a second feature.
+// a drawer and becomes the document — so everything here is an override of the drawer's geometry and
+// nothing else. The header, menus and editor are deliberately untouched, because a popped-out notepad
+// that looked different from the one in the app would read as a second feature.
 :host(.as-page) {
-  // The dock's `display: contents` is there so the panel can be a grid child of the shell. There is no
-  // shell grid here, so the host is a real box that owns the viewport.
+  // There is no shell here, so the host is a real box that owns the viewport.
   display: block;
   height: 100%;
-  // A full tab can afford a wider margin than a 320px dock. Setting it here moves the logo, the page
+  // A full tab can afford a wider margin than a 320px drawer. Setting it here moves the logo, the page
   // search, the toolbar and the writing together, because all four are derived from this one value.
   --scratch-gutter: 24px;
 }
 
-:host(.as-page) .panel {
-  grid-column: auto;
-  grid-row: auto;
-  height: 100%;
-  border-left: 0;
-}
-
-// The product mark this form carries in place of the dock's notes glyph. `k-logo` is `display:
+// The product mark this form carries in place of the drawer's notes glyph. `k-logo` is `display:
 // contents`, so the flex item in the title row is the image it renders and this has to target that
 // rather than the element name.
 :host(.as-page) .header-title img {
@@ -630,91 +703,29 @@
 // The page fills the tab: no centred measure, no reading column, no empty canvas either side. Popping
 // out is a request for *more* room to write in, so capping the text at a document width and parking it
 // in the middle gave back most of the space the gesture was asking for. Gutters only, slightly wider
-// than the dock's because a full tab can afford them.
+// than the drawer's because a full tab can afford them.
 :host(.as-page) .scratch-editor ::ng-deep .de-host {
   padding: 16px var(--scratch-gutter) 48px;
 }
 
-// ─── Mobile bottom sheet ─────────────────────────────────────────────────────
+// ─── Phones ──────────────────────────────────────────────────────────────────
 
-// Below 900px there is no third column to be, so the panel leaves the grid entirely and becomes a
-// sheet. The host class is set from a matchMedia signal rather than from CSS alone because the shell
-// also has to stop reserving a grid column at the same breakpoint.
-:host(.sheet) .panel {
-  position: fixed;
-  inset: auto 0 0 0;
-  z-index: 60;
-  // Height comes from the template's inline `[style.height.px]`, which is the user's remembered sheet
-  // height (defaulting to half the viewport). Deliberately NOT `height: auto`: a content-sized sheet
-  // changed height every time you switched pages, so a short page shrank the panel out from under the
-  // thumb that was about to tap the next tab. `max-height` is only the rotation guard — the service
-  // clamps the stored value against the live viewport.
-  max-height: calc(100dvh - 56px);
-  border-left: 0;
-  border-top: 1px solid var(--border);
-  border-radius: 14px 14px 0 0;
-  box-shadow: 0 -8px 28px rgb(0 0 0 / 22%);
-  // Keep the last line of text clear of the home indicator on iOS.
-  padding-bottom: env(safe-area-inset-bottom);
-  animation: scratch-sheet-in 0.2s var(--ease-drawer);
-}
+// One swipeable row instead of wrapping, which cost the writing area a second row. Sideways scrolling
+// is the familiar mobile pattern for a formatting bar, and every tool stays reachable with a swipe.
+@media (max-width: 640px) {
+  :host(:not(.as-page)) .scratch-editor ::ng-deep .de-toolbar {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scrollbar-width: none;
 
-@keyframes scratch-sheet-in {
-  from {
-    transform: translateY(100%);
-  }
-
-  to {
-    transform: translateY(0);
-  }
-}
-
-// One swipeable row instead of wrapping. On a phone the wrapped toolbar took two rows, about a fifth
-// of a half-height sheet, out of the writing area; sideways scrolling is the familiar mobile pattern
-// for a formatting bar, and every tool stays reachable with a swipe.
-:host(.sheet) .scratch-editor ::ng-deep .de-toolbar {
-  flex-wrap: nowrap;
-  overflow-x: auto;
-  overscroll-behavior-x: contain;
-  scrollbar-width: none;
-
-  &::-webkit-scrollbar {
-    display: none;
-  }
-
-  > * {
-    flex: none;
-  }
-}
-
-// The grip's hit area, not the grip itself: the visible pill is 4px tall, which is unhittable with a
-// thumb, so the whole top band of the header is the drag target. `touch-action: none` because a
-// vertical drag here means "resize" — without it the browser claims the gesture as a scroll.
-.sheet-grip-hit {
-  flex: none;
-  padding: 8px 0 4px;
-  cursor: ns-resize;
-  touch-action: none;
-
-  &:focus-visible {
-    outline: none;
-
-    .sheet-grip {
-      background: var(--accent);
+    &::-webkit-scrollbar {
+      display: none;
     }
-  }
-}
 
-.sheet-grip {
-  width: 40px;
-  height: 4px;
-  margin: 0 auto;
-  border-radius: 999px;
-  background: var(--border-strong, var(--border));
-  transition: background-color var(--motion-fast) ease;
-
-  &.active {
-    background: var(--accent);
+    > * {
+      flex: none;
+    }
   }
 }
 
@@ -742,8 +753,7 @@
     min-height: 44px;
   }
 
-  // The desktop dock buys its single-row toolbar with a 26px button; a thumb cannot spend that. The
-  // sheet is narrow enough to wrap the toolbar regardless, so there is nothing to trade here. The
+  // The desktop drawer buys its single-row toolbar with a 26px button; a thumb cannot spend that. The
   // toolbar's inset is re-derived for the bigger box.
   .scratch-editor ::ng-deep .de-tool {
     width: 32px;

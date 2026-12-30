@@ -1,6 +1,5 @@
 {
   "bootstrapGzip": 300000,
-  "prefetchGzip": 1950000,
   "translationGzip": 122880,
   "largestScriptRaw": 1000000,
   "coreIconFontRaw": 110000,

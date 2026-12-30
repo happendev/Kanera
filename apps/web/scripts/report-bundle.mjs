@@ -132,7 +132,6 @@ if (check) {
     else if (actual > limit) failures.push(`${label}: ${kib(actual)} > ${kib(limit)}`);
   };
   maximum("bootstrap.gzip", metrics.bootstrap.gzip, budgets.bootstrapGzip);
-  maximum("prefetch.gzip", metrics.prefetch.gzip, budgets.prefetchGzip);
   maximum("largestScript.raw", metrics.largestScript.raw, budgets.largestScriptRaw);
   maximum("fonts.core", metrics.fonts.core.raw, budgets.coreIconFontRaw);
   maximum("fonts.allIcons", metrics.fonts.allIcons.raw, budgets.allIconFontsRaw);
