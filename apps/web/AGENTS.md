@@ -27,6 +27,12 @@ The app is zoneless with `ChangeDetectionStrategy.OnPush` everywhere, so state l
   on every upstream change). If that effect writes back to state, it loops and freezes the tab. Key
   effects on primitive signals.
 
+## Dev server
+
+`angular.json` excludes `@kanera/shared` from Vite pre-bundling. Pre-bundled files are cached by the
+browser under a version that ignores workspace source changes, so a new shared export would fail
+with "does not provide an export named …". Keep the exclusion.
+
 ## Translation
 
 All visible text is marked for Angular i18n (`i18n` attributes, `$localize`, `icu()` for plurals
