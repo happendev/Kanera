@@ -28,7 +28,7 @@ import {
 import { and, asc, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
 import type { AuthClaims } from "../../auth/plugin.js";
-import { db, type Tx } from "../../db.js";
+import { db, type TxOnly } from "../../db.js";
 import type { assertBoardAccess, assertCardAccess } from "../../lib/access.js";
 import { emitActivityFeedItem, recordActivity } from "../../lib/activity.js";
 import { shapeAttachmentMedia } from "../../lib/attachment-media.js";
@@ -398,6 +398,12 @@ async function copyAttachmentsForDuplicate(
   return { copiedAttachments, dstStorage };
 }
 
+/** The attachments whose file, thumbnail or cover image is shown somewhere in the given Markdown. */
+function embeddedAttachments(attachments: (typeof cardAttachments.$inferSelect)[], markdown: (string | null)[]): (typeof cardAttachments.$inferSelect)[] {
+  const text = markdown.join("\n");
+  return attachments.filter((row) => [row.url, row.thumbnailUrl, row.coverImageUrl].some((url) => url && text.includes(url)));
+}
+
 type SourceCommentForDuplicate = typeof comments.$inferSelect & { authorName: string };
 type SourceActivityForDuplicate = typeof activityEvents.$inferSelect & { actorNameSnapshot: string | null };
 
@@ -548,6 +554,11 @@ export async function duplicateCardInto({
   excludeCreatedActivityHistory = false,
   attributeCreatedActivityToSource = false,
   copiedActivityPayload,
+  createdActivityActorId = actor.sub,
+  includeComments = true,
+  attachments = "all",
+  shiftChecklistDueDate = (date) => date,
+  beforeWrite,
   withinTx,
 }: {
   source: typeof cards.$inferSelect;
@@ -579,9 +590,18 @@ export async function duplicateCardInto({
   excludeCreatedActivityHistory?: boolean;
   attributeCreatedActivityToSource?: boolean;
   copiedActivityPayload?: Record<string, unknown>;
-  withinTx?: (tx: Tx, result: { newCard: typeof cards.$inferSelect; ids: DuplicateIdMap }) => Promise<void>;
+  /** Null when nobody made the copy, so its owner is not treated as the actor and left unnotified. */
+  createdActivityActorId?: string | null;
+  includeComments?: boolean;
+  /** `embedded` copies only the files shown inside the description and checklist item descriptions. */
+  attachments?: "all" | "embedded";
+  /** Repeated cards move checklist due dates along with the card's own. */
+  shiftChecklistDueDate?: (date: string) => string;
+  /** Runs first in the transaction, for locks and for checks that must still hold after the file copies. */
+  beforeWrite?: (tx: TxOnly) => Promise<void>;
+  withinTx?: (tx: TxOnly, result: { newCard: typeof cards.$inferSelect; ids: DuplicateIdMap }) => Promise<void>;
 }) {
-  const [sourceLabels, sourceFieldValues, sourceAssignees, sourceAttachments, sourceChecklists, sourceTemplateApplications, sourceComments, sourceActivityRows, targetAttributionIds, sourceListNames] = await Promise.all([
+  const [sourceLabels, sourceFieldValues, sourceAssignees, allSourceAttachments, sourceChecklists, sourceTemplateApplications, sourceComments, sourceActivityRows, targetAttributionIds, sourceListNames] = await Promise.all([
     db.select({ labelId: cardLabelAssignments.labelId }).from(cardLabelAssignments).where(eq(cardLabelAssignments.cardId, source.id)),
     db.select().from(cardCustomFieldValues).where(eq(cardCustomFieldValues.cardId, source.id)),
     includeAssignees
@@ -592,11 +612,14 @@ export async function duplicateCardInto({
     srcCtx.workspaceId === dstCtx.workspaceId
       ? db.select({ templateId: cardChecklistTemplateApplications.templateId }).from(cardChecklistTemplateApplications).where(eq(cardChecklistTemplateApplications.cardId, source.id))
       : Promise.resolve([]),
-    loadCommentsForDuplicate(source.id),
+    includeComments ? loadCommentsForDuplicate(source.id) : Promise.resolve([]),
     includeActivityHistory || attributeCreatedActivityToSource ? loadActivityForDuplicate(source) : Promise.resolve([]),
     targetAttributionUserIds(targetBoardId),
     sourceListNameMap(srcCtx.workspaceId),
   ]);
+  const sourceAttachments = attachments === "all"
+    ? allSourceAttachments
+    : embeddedAttachments(allSourceAttachments, [source.description, ...sourceChecklists.flatMap((checklist) => checklist.items.map((item) => item.description))]);
   const [sourceCommentReactions, sourceAttachmentReactions] = await Promise.all([
     sourceComments.length > 0
       ? db.select().from(commentReactions).where(inArray(commentReactions.commentId, sourceComments.map((comment) => comment.id)))
@@ -652,6 +675,7 @@ export async function duplicateCardInto({
   let linkFanout: LinkFanout = EMPTY_LINK_FANOUT;
   try {
     result = await db.transaction(async (tx) => {
+      await beforeWrite?.(tx);
       const [identity] = await allocateCardKeys(tx, dstCtx.workspaceId, 1);
       const [inserted] = await tx
         .insert(cards)
@@ -760,7 +784,7 @@ export async function duplicateCardInto({
               completedById: !resetChecklistItemCompletion && includeAssignees && item.completedById && eligibleAssignmentSet.has(item.completedById)
                 ? item.completedById
                 : null,
-              dueDateLocalDate: item.dueDateLocalDate,
+              dueDateLocalDate: item.dueDateLocalDate && shiftChecklistDueDate(item.dueDateLocalDate),
               dueDateSlot: item.dueDateSlot,
               dueDateTimezone: item.dueDateTimezone,
             };
@@ -965,7 +989,7 @@ export async function duplicateCardInto({
       const activity = await recordActivity(tx, {
         boardId: targetBoardId,
         workspaceId: dstCtx.workspaceId,
-        actorId: actor.sub,
+        actorId: createdActivityActorId,
         entityType: "card",
         entityId: finalCard.id,
         action: ACTIVITY_ACTION.CREATED,

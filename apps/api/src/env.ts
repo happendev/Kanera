@@ -123,6 +123,7 @@ export function createEnvironmentSchema(options: EnvironmentSchemaOptions = {}) 
   HOSTED_FREE_MAX_BOARDS: z.coerce.number().int().positive().default(3),
   HOSTED_FREE_MAX_ORG_MEMBERS: z.coerce.number().int().positive().default(4),
   HOSTED_FREE_MAX_ENABLED_AUTOMATIONS: z.coerce.number().int().positive().default(3),
+  HOSTED_FREE_MAX_REPEATING_CARDS: z.coerce.number().int().positive().default(3),
   HOSTED_FREE_MAX_AUTOMATION_EXECUTIONS_MONTHLY: z.coerce.number().int().positive().default(100),
   // Agent limits on a Free organisation's boards, per user (so extra keys or agent connections do
   // not multiply them). The same user gets Pro limits on a Pro organisation's boards.

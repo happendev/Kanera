@@ -4,12 +4,12 @@ import type { OnInit } from "@angular/core";
 import { ChangeDetectionStrategy, Component, computed, inject, input, signal } from "@angular/core";
 import { Router } from "@angular/router";
 import type { ColorToken } from "@kanera/shared/colors";
-import type { CreateInviteBody, CustomFieldTypeName } from "@kanera/shared/dto";
+import type { CreateInviteBody, CustomFieldTypeName, WorkspaceTemplateDetail, WorkspaceTemplateSummary } from "@kanera/shared/dto";
 import { CARD_LABEL_NAME_MAX_LENGTH, GENERAL_NAME_MAX_LENGTH, WORKSPACE_ENTITY_NAME_MAX_LENGTH } from "@kanera/shared/dto/name-limits";
 import type { Board, Workspace } from "@kanera/shared/schema";
 import { DEFAULT_WORKSPACE_TEMPLATE, WORKSPACE_TEMPLATES } from "@kanera/shared/workspace-templates";
 import { localizeWorkspaceTemplate } from "@kanera/shared/workspace-template-localize";
-import type { WorkspaceTemplate, WorkspaceTemplateId } from "@kanera/shared/workspace-templates";
+import type { WorkspaceTemplate, WorkspaceTemplateSeed } from "@kanera/shared/workspace-templates";
 import { ApiClient, ApiError } from "../../core/api/api.client";
 import { AuthService } from "../../core/auth/auth.service";
 import { markOnboardingSkipped } from "../../core/auth/onboarding-skip";
@@ -24,6 +24,8 @@ import { UpgradePromptService } from "../../shared/upgrade-prompt.service";
 import { WorkspaceModelSceneComponent } from "./workspace-model-scene.component";
 import { standaloneBoardCreatePayload, workspaceTemplateSeedPayload } from "@kanera/shared/workspace-template-payload";
 import { GlyphColorPipe } from "../../shared/glyph-color";
+import { templateCountLabels } from "../workspace-templates/template-wording";
+import { WorkspaceTemplatesService } from "../workspace-templates/workspace-templates.service";
 
 interface DraftItem {
   id: string;
@@ -34,6 +36,8 @@ interface DraftItem {
   inProgress?: boolean;
   type?: CustomFieldTypeName;
   allowMultiple?: boolean;
+  /** Fields only: a saved template keeps whether the value shows on cards. */
+  showOnCard?: boolean;
   options?: DraftFieldOption[];
 }
 
@@ -72,21 +76,28 @@ const INVITE_EXPIRY_DAYS = 7;
 const LOCALIZED_TEMPLATES = WORKSPACE_TEMPLATES.map((template) => localizeWorkspaceTemplate(template, translateTemplateText));
 const DEFAULT_TEMPLATE = LOCALIZED_TEMPLATES.find((template) => template.id === DEFAULT_WORKSPACE_TEMPLATE.id)!;
 
+/** What setup needs from the chosen template, built-in or saved. */
+type SetupTemplate = WorkspaceTemplateSeed & Pick<WorkspaceTemplate, "icon" | "workspaceName" | "initialBoardName"> & { id: string };
+
+const setupFromSavedTemplate = ({ id, name, icon, content }: WorkspaceTemplateDetail): SetupTemplate => ({
+  ...content, id, icon, workspaceName: name, initialBoardName: name,
+});
+
 const DUPLICATE_FIELD_NAME = $localize`Custom field names must be unique within a workspace.`;
 const OFFLINE_ERROR = $localize`You're offline. Reconnect and try again.`;
 
 const normalizeCustomFieldName = (name: string) => name.trim().toLocaleLowerCase();
 const draftId = (prefix: string, index: number) => `${prefix}-${index + 1}`;
-const draftListsFromTemplate = (template: WorkspaceTemplate): DraftItem[] => template.lists.map((list, index) => ({
+const draftListsFromTemplate = (template: SetupTemplate): DraftItem[] => template.lists.map((list, index) => ({
   ...list,
   id: draftId(`${template.id}-list`, index),
 }));
-const draftFieldsFromTemplate = (template: WorkspaceTemplate): DraftItem[] => template.customFields.map((field, index) => ({
+const draftFieldsFromTemplate = (template: SetupTemplate): DraftItem[] => template.customFields.map((field, index) => ({
   ...field,
   id: draftId(`${template.id}-field`, index),
   options: field.options?.map((option, optionIndex) => ({ ...option, id: draftId(`${template.id}-field-${index + 1}-option`, optionIndex) })),
 }));
-const draftLabelsFromTemplate = (template: WorkspaceTemplate): DraftLabel[] => template.labels.map((label) => ({ ...label }));
+const draftLabelsFromTemplate = (template: SetupTemplate): DraftLabel[] => template.labels.map((label) => ({ name: label.name, color: label.color ?? null }));
 
 @Component({
   selector: "k-onboarding",
@@ -103,6 +114,7 @@ export class OnboardingPage implements OnInit {
   private readonly router = inject(Router);
   private readonly sockets = inject(SocketService);
   private readonly upgradePrompt = inject(UpgradePromptService);
+  private readonly savedTemplates = inject(WorkspaceTemplatesService);
   private draftSequence = 0;
 
   readonly mode = input<string | undefined>();
@@ -117,12 +129,18 @@ export class OnboardingPage implements OnInit {
     this.sockets.connect();
     if (this.mode() === "workspace") this.setupKind.set("workspace");
     void this.refreshBoardHeadroom();
+    void this.savedTemplates.listForPicker().then((templates) => this.customTemplates.set(templates));
   }
 
   readonly templates = LOCALIZED_TEMPLATES;
+  /** The organisation's own templates, shown above the built-in ones. */
+  readonly customTemplates = signal<WorkspaceTemplateSummary[]>([]);
   readonly step = signal<1 | 2 | 3 | 4 | 5 | 6>(1);
-  readonly selectedTemplateId = signal<WorkspaceTemplateId>(DEFAULT_TEMPLATE.id);
-  readonly boardTemplateId = signal<WorkspaceTemplateId>(DEFAULT_TEMPLATE.id);
+  private readonly selectedTemplate = signal<SetupTemplate>(DEFAULT_TEMPLATE);
+  readonly selectedTemplateId = computed(() => this.selectedTemplate().id);
+  /** A saved template whose contents are loading; the next steps edit them, so setup waits. */
+  readonly loadingTemplateId = signal<string | null>(null);
+  readonly boardTemplateId = signal<string>(DEFAULT_TEMPLATE.id);
   readonly boardIcon = signal(DEFAULT_TEMPLATE.icon);
   readonly boardIconColor = signal<ColorToken | null>(null);
   readonly hasEditedBoardIcon = signal(false);
@@ -191,7 +209,10 @@ export class OnboardingPage implements OnInit {
   readonly isBlankTemplate = computed(() => this.selectedTemplateId() === "blank");
   readonly canUseOnboarding = computed(() => this.boardHeadroomLoaded() && (!this.createsInitialBoard() || !this.boardLimitReached()));
   readonly canCreateStandaloneBoard = computed(() => this.boardHeadroomLoaded() && !this.boardLimitReached() && !!this.boardName().trim());
-  readonly canContinueFromLists = computed(() => this.isBlankTemplate() || this.lists().length >= 2);
+  // The organisation decided how many lists its own templates have, so those are never held back.
+  readonly canContinueFromLists = computed(() =>
+    this.isBlankTemplate() || !this.templates.some((template) => template.id === this.selectedTemplateId()) || this.lists().length >= 2,
+  );
   readonly workspaceEntityNameMaxLength = WORKSPACE_ENTITY_NAME_MAX_LENGTH;
   readonly labelNameMaxLength = CARD_LABEL_NAME_MAX_LENGTH;
   readonly customFieldValidation = computed(() => {
@@ -211,9 +232,8 @@ export class OnboardingPage implements OnInit {
     this.setupKind.set("choice");
   }
 
-  selectBoardTemplate(templateId: WorkspaceTemplateId) {
+  selectBoardTemplate(template: { id: string; icon: string }) {
     this.error.set(null);
-    const template = this.templateById(templateId);
     this.boardTemplateId.set(template.id);
     if (!this.hasEditedBoardIcon()) this.boardIcon.set(template.icon);
   }
@@ -227,10 +247,24 @@ export class OnboardingPage implements OnInit {
     this.boardIconColor.set(color);
   }
 
-  selectTemplate(templateId: WorkspaceTemplateId) {
+  async selectSavedTemplate(id: string) {
     this.error.set(null);
-    const template = this.templateById(templateId);
-    this.selectedTemplateId.set(template.id);
+    this.loadingTemplateId.set(id);
+    try {
+      const template = setupFromSavedTemplate(await this.savedTemplates.get(id));
+      // Another choice made while this one loaded wins.
+      if (this.loadingTemplateId() === id) this.selectTemplate(template);
+    } catch (error) {
+      if (this.loadingTemplateId() !== id) return;
+      this.loadingTemplateId.set(null);
+      this.error.set(this.describeError(error));
+    }
+  }
+
+  selectTemplate(template: SetupTemplate) {
+    this.error.set(null);
+    this.loadingTemplateId.set(null);
+    this.selectedTemplate.set(template);
     this.lists.set(draftListsFromTemplate(template));
     this.fields.set(draftFieldsFromTemplate(template));
     this.labels.set(draftLabelsFromTemplate(template));
@@ -495,10 +529,12 @@ export class OnboardingPage implements OnInit {
       this.error.set($localize`Enter a board name before finishing setup.`);
       return;
     }
-    const template = this.templateById(this.boardTemplateId());
+    const templateId = this.boardTemplateId();
     this.busy.set(true);
     this.error.set(null);
     try {
+      const template = this.templates.find((item) => item.id === templateId)
+        ?? setupFromSavedTemplate(await this.savedTemplates.get(templateId));
       const created = await this.api.post<OnboardingStandaloneBoardResponse>(
         "/workspaces",
         standaloneBoardCreatePayload(name, template, {
@@ -534,7 +570,7 @@ export class OnboardingPage implements OnInit {
       this.step.set(3);
       return;
     }
-    const template = this.templateById(this.selectedTemplateId());
+    const template = this.selectedTemplate();
     this.busy.set(true);
     this.error.set(null);
     try {
@@ -553,6 +589,7 @@ export class OnboardingPage implements OnInit {
           icon: field.icon ?? "forms",
           type: field.type ?? "text",
           allowMultiple: field.allowMultiple ?? false,
+          ...(field.showOnCard !== undefined && { showOnCard: field.showOnCard }),
           ...(field.type === "select" && field.options?.length
             ? { options: field.options.map((option) => ({ label: option.label, color: option.color })) }
             : {}),
@@ -761,8 +798,8 @@ export class OnboardingPage implements OnInit {
     }
   }
 
-  private templateById(templateId: WorkspaceTemplateId): WorkspaceTemplate {
-    return this.templates.find((template) => template.id === templateId) ?? DEFAULT_TEMPLATE;
+  savedTemplateDescription(template: WorkspaceTemplateSummary): string {
+    return template.description || templateCountLabels(template.counts).join(" · ");
   }
 
   /** Accessible name and tooltip for the delete button beside a list, custom field or label. */

@@ -54,6 +54,7 @@ import { emitMirrorMetadataToBoards } from "./events.js";
 import { toWireCard } from "../wire-card.js";
 import { emitInternalLinksChanged, linkNeighbours } from "../internal-links.js";
 import { clearRemindersOnCompletedCards, emitClearedCardReminders } from "../card-follow.js";
+import { queueRecurrenceOnCompletion, resumeRestoredSeries, stopArchivedSeries } from "../card-recurrence.js";
 import { emitAutomationEffects, emitDependencyHandoffs, runCardBlockedAutomations, runCardUnblockedAutomations } from "../automations.js";
 import { recordBlockersCleared } from "../dependency-notifications.js";
 import { requestScheduleRecheckForCards } from "../schedule-events.js";
@@ -472,6 +473,9 @@ async function convergeCore(mirror: BoardMirror, sourceCardId: string, source: t
       // next reconcile heals.
       await tx.delete(externalLinks).where(eq(externalLinks.id, mirrorArchiveLink!.id));
     }
+    // The copy may repeat on its own board, so its series follows the archive like a native card's.
+    if (archiving) await stopArchivedSeries(tx, [target.id]);
+    if (unarchiving) await resumeRestoredSeries(tx, { cardIds: [target.id], clientId: actor.cid, now: new Date() });
     const [updated] = cardChanged
       ? await tx.update(cards).set({
         title: source.title,
@@ -487,6 +491,7 @@ async function convergeCore(mirror: BoardMirror, sourceCardId: string, source: t
     // A mirrored completion or archive moves the copy in or out of its board's schedule.
     if (cardChanged && (source.completedAt?.getTime() !== target.completedAt?.getTime() || archiving || unarchiving)) await requestScheduleRecheckForCards(tx, [target.id]);
     if (description !== target.description) await replaceCardMentions({ tx, boardId: mirror.targetBoardId, cardId: target.id, source: "description", markdown: description });
+    if (Boolean(source.completedAt) !== Boolean(target.completedAt)) await queueRecurrenceOnCompletion(tx, target.id, Boolean(source.completedAt));
     // A mirrored completion completes the destination card too, so its reminders go like a native one's.
     const clearedReminders = source.completedAt && !target.completedAt ? await clearRemindersOnCompletedCards(tx, [target.id]) : [];
     // ...and so do its overdue alerts, as in applyCompletionTransition: completing clears them, and

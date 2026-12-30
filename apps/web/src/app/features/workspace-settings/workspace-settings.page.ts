@@ -1,14 +1,15 @@
 import type { OnDestroy } from "@angular/core";
-import { ChangeDetectionStrategy, Component, ElementRef, ViewEncapsulation, effect, inject, input, signal } from "@angular/core";
+import { ChangeDetectionStrategy, Component, ElementRef, ViewEncapsulation, computed, effect, inject, input, signal } from "@angular/core";
 import { takeUntilDestroyed } from "@angular/core/rxjs-interop";
-import { NavigationEnd, Router, RouterLink, RouterOutlet } from "@angular/router";
+import { NavigationEnd, Router, RouterOutlet } from "@angular/router";
 import { filter } from "rxjs";
 import { AppTitleService } from "../../core/title/app-title.service";
 import { WorkspaceService } from "../../core/workspace/workspace.service";
 import { applyAccentScope } from "../../shared/accent-scope";
 import { HoldHeightOnSwitchDirective } from "../../shared/hold-height-on-switch.directive";
 import { PageHeaderComponent } from "../../shared/page-header.component";
-import { TabStripDirective } from "../../shared/tab-strip.directive";
+import { SettingsNavComponent } from "../../shared/settings-nav.component";
+import { SaveTemplateService } from "../workspace-templates/save-template.service";
 import { WorkspaceSettingsContext } from "./workspace-settings.context";
 import { isWorkspaceSettingsTab, type WorkspaceSettingsTab } from "./workspace-settings.types";
 import { GlyphColorPipe } from "../../shared/glyph-color";
@@ -22,7 +23,7 @@ function parseWorkspaceSettingsTabFromUrl(url: string): string | undefined {
 @Component({
   selector: "k-workspace-settings",
   standalone: true,
-  imports: [GlyphColorPipe, PageHeaderComponent, RouterLink, RouterOutlet, TabStripDirective, HoldHeightOnSwitchDirective],
+  imports: [GlyphColorPipe, PageHeaderComponent, RouterOutlet, SettingsNavComponent, HoldHeightOnSwitchDirective],
   providers: [WorkspaceSettingsContext],
   changeDetection: ChangeDetectionStrategy.OnPush,
   encapsulation: ViewEncapsulation.None,
@@ -49,7 +50,10 @@ export class WorkspaceSettingsPage implements OnDestroy {
   readonly accentColor = this.ctx.accentColor;
   readonly pageTitle = this.ctx.pageTitle;
   readonly tabStripLabel = this.ctx.tabStripLabel;
-  readonly settingsTabs = this.ctx.settingsTabs;
+  readonly navGroups = computed(() => [{ items: this.ctx.settingsTabs() }]);
+
+  private readonly saveTemplate = inject(SaveTemplateService);
+  readonly canSaveTemplate = computed(() => this.saveTemplate.canSave(this.workspace()?.clientId));
 
   private readonly routeTab = signal<string | undefined>(undefined);
 
@@ -101,6 +105,10 @@ export class WorkspaceSettingsPage implements OnDestroy {
   ngOnDestroy(): void {
     this.ctx.flushPendingWork();
     this.workspaceService.setActiveAccentColor(null);
+  }
+
+  saveAsTemplate(): void {
+    void this.saveTemplate.open({ source: "workspace_settings", workspaceId: this.workspaceId() });
   }
 
   selectTab(tab: WorkspaceSettingsTab, replaceUrl = false): void {

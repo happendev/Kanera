@@ -1,0 +1,105 @@
+.template-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.template-row {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.template-icon {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface-2);
+  color: var(--accent);
+  font-size: var(--text-lg);
+}
+
+.template-copy {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  gap: 2px;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+
+  strong {
+    color: var(--text);
+    font-size: var(--text-md);
+    font-weight: 600;
+  }
+
+  small {
+    font-size: var(--text-xs);
+  }
+}
+
+.template-actions {
+  display: flex;
+  flex: none;
+  gap: 2px;
+}
+
+.template-edit {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  gap: 8px;
+}
+
+.template-edit-name {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+
+  input {
+    flex: 1;
+    min-width: 0;
+  }
+}
+
+.template-edit-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+// Three 44px buttons beside the text leave it too narrow to read on a phone, so they go underneath.
+@media (max-width: 640px) {
+  .template-row {
+    flex-wrap: wrap;
+  }
+
+  .template-actions {
+    flex: 1 0 100%;
+    justify-content: flex-end;
+  }
+}
+
+@media (hover: none), (pointer: coarse), (any-pointer: coarse) {
+  .button-row button,
+  .template-actions button,
+  .template-edit input,
+  .template-edit button {
+    min-width: 44px;
+    min-height: 44px;
+  }
+}

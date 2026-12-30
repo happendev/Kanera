@@ -64,6 +64,8 @@ export interface FilterValue {
   showReminderSetOnly: boolean;
   /** Only cards with an open blocker. Board-only: Global Work filters on the server. */
   showBlockedOnly: boolean;
+  /** Only cards that repeat. A series sits on its latest card, so earlier ones do not count. */
+  showRepeatingOnly: boolean;
 }
 
 /** Whether an operator carries no operand (drives whether the builder shows a value control). */

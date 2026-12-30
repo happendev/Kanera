@@ -49,7 +49,7 @@
        its own line it gets the tile's full width before it ellipsizes. The labelled rank chip stays
        identical with or without a key, so its meaning never depends on another preference. The row
        collapses only when all of them are absent so hidden keys leave no dead spacing. -->
-  @if (showCardKeys() || priorityRank() || attention() || boardSummary() || hasUnreadNotifications()) {
+  @if (showCardKeys() || priorityRank() || repeatLabel() || attention() || boardSummary() || hasUnreadNotifications()) {
   <div class="card-key-row" [class.reserve-actions]="canEditRole() && showActions()" [class.reserve-priority-add]="canAddToPriority()">
     @if (showCardKeys()) {
     <span class="card-key">{{ card().key }}</span>
@@ -72,6 +72,9 @@
       <span class="card-board-name">{{ board.name }}</span>
     </div>
     }
+    }
+    @if (repeatLabel(); as label) {
+    <span class="card-repeat" role="img" [kTooltip]="label" [attr.aria-label]="label"><i aria-hidden="true" class="ti ti-repeat"></i></span>
     }
     <!-- Inactivity is a fact about the card, not part of its name: inline before the title the
          glyph read as a word prefix ("zZ Automate..."). Pushed to the row's end instead. -->

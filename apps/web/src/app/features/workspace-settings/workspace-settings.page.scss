@@ -1,5 +1,11 @@
 @use "../../shared/page-styles.scss";
 
+@media (hover: none), (pointer: coarse), (any-pointer: coarse) {
+  .settings-header [phActions] {
+    min-height: 44px;
+  }
+}
+
 .board-groups {
   margin-bottom: 14px;
 }

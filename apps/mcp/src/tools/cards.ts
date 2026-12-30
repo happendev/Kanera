@@ -3,8 +3,9 @@ import { isCardReference } from "@kanera/sdk/card-reference-syntax";
 import { z } from "zod";
 import { env } from "../env.js";
 import { KaneraApiError, type KaneraClient } from "../kanera-client.js";
+import { parseRepeatPhrase, REPEAT_PHRASE_FORMS } from "../repeat-phrases.js";
 import { cachedToolGroup, RawToolResult, registerKaneraTool, type ToolArgs } from "./registry.js";
-import { CARD_RELATION_DIRECTIONS, cardDueDate, cardDueDateSlot, cardReference, cardReferenceResolver, colorToken, compactBody, decodeBase64File, fileBase64, dueDateSlot, instantInput, laneItemReference, lanePositionAnchor, localDateInput, positionAnchor, resolveCardReference, resolveCardReferences, START_DATE_INPUT, uuid, validationError } from "./shared.js";
+import { CARD_RELATION_DIRECTIONS, cardDueDate, cardDueDateSlot, cardReference, cardReferenceResolver, colorToken, compactBody, decodeBase64File, fileBase64, dueDateSlot, instantInput, laneItemReference, lanePositionAnchor, localDateInput, positionAnchor, resolveCardReference, resolveCardReferences, START_DATE_INPUT, userDateContext, uuid, validationError } from "./shared.js";
 
 const { BULK_CREATE_CARDS_MAX, createCardBody, customFieldValueColumns } = await import("@kanera/shared/dto");
 const { COMMENT_REACTION_TYPES } = await import("@kanera/shared/schema");
@@ -336,7 +337,7 @@ export const registerCardTools = cachedToolGroup((server, ctx) => {
         : null,
     };
   }, ctx);
-  registerKaneraTool(server, "cards.get", "Read a card detail, including labels, assignees, checklist item descriptions, nested sub-checklists, attachments, linked notes, and relations (blocks / blocked_by / relates_to, plus hiddenBlockerCount for open blockers you cannot open). Checklists are returned flat; a sub-checklist's parentItemId identifies its owning top-level item. For checklist-only work, checklists.get returns a nested tree. Reuse the returned card id as cardId in later calls to skip key resolution. Checklists and items are in display order; attachments newest first.", { cardId: cardReference }, async (a, api) =>
+  registerKaneraTool(server, "cards.get", "Read a card detail, including labels, assignees, checklist item descriptions, nested sub-checklists, attachments, linked notes, and relations (blocks / blocked_by / relates_to, plus hiddenBlockerCount for open blockers you cannot open). Checklists are returned flat; a sub-checklist's parentItemId identifies its owning top-level item. For checklist-only work, checklists.get returns a nested tree. Reuse the returned card id as cardId in later calls to skip key resolution. Checklists and items are in display order; attachments newest first. card.recurrence is the repeat rule and nextDate, null when the card does not repeat.", { cardId: cardReference }, async (a, api) =>
     api.get(`/api/v1/cards/${await resolveCardReference(api, a.cardId)}/detail`), ctx);
   registerKaneraTool(server, "cards.get_content", `Read checklist and comment content for up to 200 selected cards in one board, avoiding one detail/comment request per card during summaries, audits, and migrations. Best-effort: ids not visible on the board are returned in missingCardIds, and cards whose bounded comment history is incomplete are listed in truncatedCardIds so cards.list_history with include "comments" can page them. Cards return in request order with comments oldest first. ${boardBatchScope}`, {
     boardId: uuid,
@@ -828,6 +829,38 @@ export const registerCardTools = cachedToolGroup((server, ctx) => {
     const path = `/api/v1/cards/${await resolveCardReference(api, a.cardId)}/reminder`;
     return a.remindAt === null ? api.delete(path) : api.put(path, { remindAt: a.remindAt });
   }, ctx);
+  registerKaneraTool(server, "cards.set_recurrence", "Make a card repeat, or replace its whole repeat rule (omitted options return to their defaults). Each new card copies this one, unticked and with its dates moved; comments and attachments are not copied. Repeat the returned pattern and nextDate back to the user. cards.get shows the rule as card.recurrence. Requires board editor access and a write-capable credential.", {
+    cardId: cardReference,
+    repeat: z.string().trim().min(1).max(100).describe(`How often: ${REPEAT_PHRASE_FORMS}. Without a day it uses the card's due date, else its start date, else today.`),
+    mode: z.enum(["schedule", "completion"]).default("schedule").describe("schedule: create each card on its date. completion: create the next one when this card is completed, due that long after; repeat then names no day, e.g. \"every 2 weeks\"."),
+    workingDaysOnly: z.boolean().default(false).describe("Move weekend dates to Monday."),
+    skipIfOpen: z.boolean().default(false).describe("schedule mode: skip a date while the last card is still open."),
+    endsAfter: z.number().int().min(1).max(999).optional().describe("Stop after creating this many cards."),
+    endsOn: localDateInput.optional().describe("Last date to create a card for, YYYY-MM-DD or a phrase. Not with endsAfter."),
+    listId: uuid.optional().describe("List for new cards; defaults to the current rule's list, else the card's."),
+  }, async (a, api) => {
+    if (a.endsAfter !== undefined && a.endsOn !== undefined) validationError("Use either endsAfter or endsOn, not both");
+    const phrase = parseRepeatPhrase(a.repeat);
+    if (!phrase) validationError(`repeat: could not read "${a.repeat}". Use ${REPEAT_PHRASE_FORMS}`);
+    if (a.mode === "completion" && !phrase.every) validationError(`repeat: "${a.repeat}" names a day, but completion mode counts from the day the card is completed. Use e.g. "every 2 weeks", or mode "schedule" with skipIfOpen`);
+    const cardId = await resolveCardReference(api, a.cardId);
+    let anchor = "";
+    if (a.mode !== "completion" && phrase.needsAnchor) {
+      const { card } = await api.get<{ card: { dueDateLocalDate: string | null; startDateLocalDate: string | null } }>(`/api/v1/cards/${cardId}/detail`);
+      anchor = card.dueDateLocalDate ?? card.startDateLocalDate ?? (await userDateContext(api)).today;
+    }
+    return api.put(`/api/v1/cards/${cardId}/recurrence`, {
+      pattern: a.mode === "completion" ? phrase.every : phrase.pattern(anchor),
+      mode: a.mode,
+      workingDaysOnly: a.workingDaysOnly,
+      skipIfOpen: a.skipIfOpen,
+      ends: a.endsAfter !== undefined ? { type: "after", count: a.endsAfter } : a.endsOn !== undefined ? { type: "on", date: a.endsOn } : { type: "never" },
+      ...(a.listId ? { listId: a.listId } : {}),
+    });
+  }, ctx);
+  registerKaneraTool(server, "cards.clear_recurrence", "Stop a card repeating; cards already created stay. The rule sits on the latest card of a series, which the returned currentCard names when it is not this one. Requires board editor access and a write-capable credential.", {
+    cardId: cardReference,
+  }, async (a, api) => api.delete(`/api/v1/cards/${await resolveCardReference(api, a.cardId)}/recurrence`), ctx);
   registerKaneraTool(server, "notifications.list", "Poll the connected user's notification inbox forward: replies, @mentions, assignments, and changes on cards they watch or are assigned, which includes every card their agent created. Call without since for the latest rows as a baseline, then pass the returned cursor as since on each later poll (repeat while hasMore) to get only what is new, oldest first. Rows appear a few seconds after the event. Notifications caused by this connection's own writes are left out unless includeSelf is true. Reading does not mark anything read. Needs a personal credential.", {
     since: z.string().min(1).max(200).optional().describe("Opaque cursor from the previous call; omit on the first poll."),
     limit: z.number().int().min(1).max(100).default(50),

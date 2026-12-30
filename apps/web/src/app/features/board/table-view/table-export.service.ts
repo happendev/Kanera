@@ -4,11 +4,14 @@ import { downloadTextFile } from "../../../core/browser/download";
 import { GettingStartedService } from "../../../core/getting-started/getting-started.service";
 import { MinuteClockService } from "../../../shared/minute-clock.service";
 import { ToastService } from "../../../shared/toast.service";
+import { describeRecurrence } from "../card-recurrence.util";
 import { hasTimeInProgress, timeInProgressMs } from "../time-in-progress.util";
 import {
   buildBoardExportPayload,
   buildWorkbookExport,
   IN_PROGRESS_COLUMN_ID,
+  REPEATS_EXPORT_ID,
+  REPEATS_EXPORT_LABEL,
   IN_PROGRESS_EXPORT_LABEL,
   neutraliseSpreadsheetFormula,
   sanitizeExportFileName,
@@ -80,7 +83,7 @@ export class TableExportService {
 
   exportCsv(ctx: TableExportContext): Promise<void> {
     return this.runExport(() => {
-      const columns = [TITLE_COLUMN_ID, ...ctx.visibleColumns];
+      const columns = [TITLE_COLUMN_ID, ...this.exportColumns(ctx, ctx.exportRows)];
       const rows = [
         columns.map((column) => this.csvCell(this.exportColumnLabel(ctx, column))),
         ...ctx.exportRows.map((card) => columns.map((column) => this.csvCell(this.exportCell(ctx, card, column)))),
@@ -149,6 +152,7 @@ export class TableExportService {
       case "assignees": return ctx.assigneesForCard(card.id).map((member) => member.displayName).join(", ");
       case "start": return ctx.formattedStart(card);
       case "due": return ctx.formattedDue(card);
+      case REPEATS_EXPORT_ID: return card.recurrence ? describeRecurrence(card.recurrence) : "";
       case "labels": return ctx.labelsForCard(card.id).map((label) => label.name).join(", ");
       case "checklist": {
         const checklist = ctx.checklistSummary(card);
@@ -190,7 +194,7 @@ export class TableExportService {
       exportedAt: new Date().toISOString(),
       groupBy: ctx.groupByLabel,
       sortBy: ctx.sortByLabel,
-      columns: ctx.visibleColumns.map((id) => ({ id, label: this.exportColumnLabel(ctx, id) })),
+      columns: this.exportColumns(ctx, groups.flatMap((group) => group.cards)).map((id) => ({ id, label: this.exportColumnLabel(ctx, id) })),
       aggregateConfig: Object.fromEntries(Object.entries(ctx.aggregateConfig).filter(([key]) => key !== IN_PROGRESS_COLUMN_ID || ctx.inProgressEnabled)),
       aggregateSplitBy: ctx.aggregateSplitBy,
       aggregateSplitLabel: ctx.splitByLabel,
@@ -222,7 +226,12 @@ export class TableExportService {
 
   /** Exports carry time in progress in hours, so its header names the unit. */
   private exportColumnLabel(ctx: TableExportContext, id: string): string {
+    if (id === REPEATS_EXPORT_ID) return REPEATS_EXPORT_LABEL;
     return id === IN_PROGRESS_COLUMN_ID ? IN_PROGRESS_EXPORT_LABEL : ctx.columnLabel(id);
+  }
+
+  private exportColumns(ctx: TableExportContext, cards: readonly AnyCard[]): string[] {
+    return cards.some((card) => card.recurrence) ? [...ctx.visibleColumns, REPEATS_EXPORT_ID] : [...ctx.visibleColumns];
   }
 
   private exportFileName(boardName: string, extension: "csv" | "xlsx" | "json"): string {

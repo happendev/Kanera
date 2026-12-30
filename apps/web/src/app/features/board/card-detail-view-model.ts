@@ -38,7 +38,7 @@ export type CardDetailHeaderModel =
   & Pick<CardDetailAttachmentsService, typeof headerAttachmentKeys[number]>;
 
 const metadataParentKeys = [
-  "assigneeIds", "boardSummary", "canEdit", "canEditRole", "dueDateLocalDate",
+  "assigneeIds", "boardSummary", "canEdit", "canEditRole", "card", "dueDateLocalDate",
   "cardLabelIds", "cardLabels", "currentUserId", "goToBoard", "labels", "members", "workspaceId",
 ] as const;
 const metadataServiceKeys = [
@@ -47,8 +47,8 @@ const metadataServiceKeys = [
   "currentList", "dueDateDueSoon", "dueDateInputValue", "dueDateOverdue", "dueDatePickerOpen",
   "dueDateSlot", "dueDateText", "durationHint", "hasDueDate", "hasStartDate", "labelPickerOpen",
   "memberPickerOpen", "moveToListOpen", "startDateInputValue", "startDatePickerOpen",
-  "startDateText", "timelineEnabled", "toggleDueDatePicker", "toggleLabelPicker",
-  "toggleMemberPicker", "toggleMoveToList", "toggleStartDatePicker",
+  "recurrenceOpen", "recurrenceText", "startDateText", "timelineEnabled", "toggleDueDatePicker",
+  "toggleLabelPicker", "toggleMemberPicker", "toggleMoveToList", "toggleRecurrence", "toggleStartDatePicker",
 ] as const;
 export type CardDetailMetadataModel =
   & Pick<CardDetailComponent, typeof metadataParentKeys[number]>

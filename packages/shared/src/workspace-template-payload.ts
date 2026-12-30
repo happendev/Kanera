@@ -4,6 +4,7 @@ import {
   type WorkspaceTemplate,
   type WorkspaceTemplateAutomation,
   type WorkspaceTemplateAutomationAction,
+  type WorkspaceTemplateSeed,
 } from "./workspace-templates.js";
 
 const normalizeSeedName = (name: string) => name.trim().toLocaleLowerCase();
@@ -30,9 +31,24 @@ const describeAutomationAction = (action: WorkspaceTemplateAutomationAction): st
         : value.kind === "number" ? String(value.number)
         : value.kind === "date" ? (value.source === "current" ? "today" : value.date)
         : value.kind === "checkbox" ? (value.checked ? "checked" : "unchecked")
+        : value.kind === "field" ? `the value of ${value.sourceFieldName}`
         : value.optionLabels.join(", ");
       return `set ${action.fieldName} to ${rendered}${action.onlyIfEmpty === false ? "" : " if empty"}`;
     }
+    case "post_comment": return "post a comment";
+  }
+};
+
+const describeTriggerValue = (
+  value: Extract<WorkspaceTemplateAutomation["trigger"], { type: "custom_field_value_changed" }>["value"],
+): string => {
+  switch (value.kind) {
+    case "text": return `"${value.text}"`;
+    case "number": return String(value.number);
+    case "checkbox": return value.checked ? "checked" : "unchecked";
+    case "date": return value.date;
+    case "url": return value.url;
+    case "select": return value.optionLabel;
   }
 };
 
@@ -44,10 +60,16 @@ const describeAutomationAction = (action: WorkspaceTemplateAutomationAction): st
 export function describeWorkspaceTemplateAutomation(automation: WorkspaceTemplateAutomation): string {
   const trigger = automation.trigger;
   const when = trigger.type === "card_enters_list" ? `When a card enters ${trigger.listName}`
+    : trigger.type === "card_leaves_list" ? `When a card leaves ${trigger.listName}`
+    : trigger.type === "due_date_approaching" ? `${trigger.daysBefore} day${trigger.daysBefore === 1 ? "" : "s"} before a card is due`
+    : trigger.type === "custom_field_value_changed" ? `When ${trigger.fieldName} changes to ${describeTriggerValue(trigger.value)}`
     : trigger.type === "due_date_arrives" ? "When a card's due date arrives"
     : trigger.type === "start_date_arrives" ? "When a card's start date arrives"
     : trigger.type === "card_becomes_inactive" ? "When a card becomes inactive"
-    : trigger.type === "card_in_progress_too_long" ? "When a card has been in progress too long"
+    : trigger.type === "card_in_progress_too_long"
+      ? trigger.threshold?.source === "fixed" ? `When a card has been in progress for over ${trigger.threshold.amount} ${trigger.threshold.unit}`
+        : trigger.threshold?.source === "custom_field" ? `When a card's time in progress passes its ${trigger.threshold.fieldName}`
+        : "When a card has been in progress too long"
     : trigger.type === "all_checklist_items_complete" ? "When every checklist item is complete"
     : trigger.type === "card_marked_complete" ? "When a card is marked complete"
     : trigger.type === "card_unblocked" ? "When a card's last blocker is cleared"
@@ -55,7 +77,7 @@ export function describeWorkspaceTemplateAutomation(automation: WorkspaceTemplat
     : trigger.type === "scheduling_conflict_appears" ? "When a card gains a scheduling conflict (a blocker planned to finish after it starts)"
     : trigger.type === "critical_path_slips" ? "When a critical-path card slips and the board's projected finish moves later"
     : `When the ${trigger.labelName} label is set`;
-  return `${when}: ${automation.actions.map(describeAutomationAction).join("; ")}`;
+  return `${when}: ${automation.actions.map(describeAutomationAction).join("; ")}${automation.enabled === false ? " (off)" : ""}`;
 }
 
 /**
@@ -64,7 +86,7 @@ export function describeWorkspaceTemplateAutomation(automation: WorkspaceTemplat
  * board dialog, and the MCP/CLI bootstrap tools so every entry point produces the same request.
  */
 export function workspaceTemplateSeedPayload(
-  template: WorkspaceTemplate,
+  template: WorkspaceTemplateSeed,
   availableListNames = template.lists.map((list) => list.name),
   availableLabelNames = template.labels.map((label) => label.name),
   availableCustomFields = template.customFields.map((field) => ({
@@ -78,8 +100,16 @@ export function workspaceTemplateSeedPayload(
     availableCustomFields.map((field) => [normalizeSeedName(field.name), new Set(field.options.map(normalizeSeedName))]),
   );
   const automations = (template.automations ?? []).flatMap((automation) => {
-    if (automation.trigger.type === "card_enters_list" && !availableLists.has(normalizeSeedName(automation.trigger.listName))) return [];
-    if (automation.trigger.type === "card_label_set" && !availableLabels.has(normalizeSeedName(automation.trigger.labelName))) return [];
+    const { trigger } = automation;
+    if ((trigger.type === "card_enters_list" || trigger.type === "card_leaves_list") && !availableLists.has(normalizeSeedName(trigger.listName))) return [];
+    if (trigger.type === "card_label_set" && !availableLabels.has(normalizeSeedName(trigger.labelName))) return [];
+    if (trigger.type === "custom_field_value_changed") {
+      const optionLabels = customFieldsByName.get(normalizeSeedName(trigger.fieldName));
+      if (!optionLabels) return [];
+      if (trigger.value.kind === "select" && !optionLabels.has(normalizeSeedName(trigger.value.optionLabel))) return [];
+    }
+    if (trigger.type === "card_in_progress_too_long" && trigger.threshold?.source === "custom_field"
+      && !customFieldsByName.has(normalizeSeedName(trigger.threshold.fieldName))) return [];
 
     const actions = automation.actions.flatMap<WorkspaceTemplateAutomationAction>((action) => {
       if (action.type === "move_to_list") {
@@ -92,6 +122,7 @@ export function workspaceTemplateSeedPayload(
       if (action.type === "populate_custom_field") {
         const optionLabels = customFieldsByName.get(normalizeSeedName(action.fieldName));
         if (!optionLabels) return [];
+        if (action.value.kind === "field") return customFieldsByName.has(normalizeSeedName(action.value.sourceFieldName)) ? [action] : [];
         if (action.value.kind !== "select") return [action];
         const selectedOptions = action.value.optionLabels.filter((label) => optionLabels.has(normalizeSeedName(label)));
         return selectedOptions.length > 0
@@ -125,7 +156,7 @@ export function workspaceTemplateSeedPayload(
 // MCP/CLI. Keep the request in one place so every entry point seeds the exact same template.
 export function standaloneBoardCreatePayload(
   name: string,
-  template: WorkspaceTemplate,
+  template: WorkspaceTemplateSeed & { icon: string },
   identity: { icon?: string; iconColor?: ColorToken | null } = {},
 ) {
   const icon = identity.icon ?? template.icon;

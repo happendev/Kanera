@@ -27,6 +27,7 @@ export type CardDueColumns = {
   createdAt: AnyPgColumn;
   updatedAt: AnyPgColumn;
   inProgressSince: AnyPgColumn;
+  recurrence: AnyPgColumn;
 };
 
 export const cardSummaryDueColumns: CardDueColumns = {
@@ -42,6 +43,7 @@ export const cardSummaryDueColumns: CardDueColumns = {
   createdAt: cardSummaryView.createdAt,
   updatedAt: cardSummaryView.updatedAt,
   inProgressSince: cardSummaryView.inProgressSince,
+  recurrence: cardSummaryView.recurrence,
 };
 
 /** Narrow-table counterpart used to page/filter ids before hydrating the rich summary view. */
@@ -58,6 +60,7 @@ export const cardDueColumns: CardDueColumns = {
   createdAt: cards.createdAt,
   updatedAt: cards.updatedAt,
   inProgressSince: cards.inProgressSince,
+  recurrence: cards.recurrence,
 };
 
 /**
@@ -218,6 +221,7 @@ const riskBlockerColumns: CardDueColumns = {
   createdAt: riskBlocker.createdAt,
   updatedAt: riskBlocker.updatedAt,
   inProgressSince: riskBlocker.inProgressSince,
+  recurrence: riskBlocker.recurrence,
 };
 
 /**

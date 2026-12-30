@@ -27,6 +27,7 @@ const workFilters = z.strictObject({
   inProgressOnly: z.boolean().optional().describe("Only open cards in a list flagged In progress (running time-in-progress stint)."),
   inProgressTooLongOnly: z.boolean().optional().describe("Only open cards whose in-progress stint has passed the workspace's inProgressAlertDays (never when that is 0)."),
   blockedOnly: z.boolean().optional().describe("Only open cards with an open blocker."),
+  repeatingOnly: z.boolean().optional().describe("Only cards that repeat."),
   atRiskOnly: z.boolean().optional().describe("Only open cards whose blocker is overdue or due after them."),
   dueFrom: localDateInput.nullable().optional().describe("Inclusive due-date lower bound: YYYY-MM-DD or a phrase such as \"today\"."),
   dueTo: localDateInput.nullable().optional().describe("Inclusive due-date upper bound: YYYY-MM-DD or a phrase such as \"end of week\"."),

@@ -68,6 +68,7 @@ export function createCard(overrides: Partial<WireCard> = {}): WireCard {
     position: "1000.0000000000",
     dueDateLocalDate: null,
     startDateLocalDate: null,
+    recurrence: null,
     dueDateSlot: null,
     dueDateTimezone: null,
     completedAt: null,

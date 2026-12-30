@@ -65,7 +65,7 @@ import { TooltipDirective } from "../../shared/tooltip.directive";
 import { BoardMirrorsService } from "../board-mirrors/board-mirrors.service";
 import { BoardState, type AnyCustomField } from "./board-state";
 import { AgentRunCardComponent } from "./agent-run-card.component";
-import { openRuns } from "./agent-run-view";
+import { sectionRuns } from "./agent-run-view";
 import { CardActivityComponent } from "./card-activity.component";
 import { CardDetailAttachmentsComponent } from "./card-detail-attachments.component";
 import { CardDetailAttachmentsService } from "./card-detail-attachments.service";
@@ -309,10 +309,9 @@ export class CardDetailComponent {
   readonly hiddenBlockerCount = computed(() => this.state.detailForCard(this.card().id)?.hiddenBlockerCount ?? 0);
   readonly dependencyChips = computed(() => computeDependencyChips(this.card(), this.relations(), this.hiddenBlockerCount()));
   readonly cardClosed = computed(() => !!(this.card().completedAt || this.card().archivedAt));
-  // Runs live on BoardState (the tile chip reads them too); detail projects only the open ones.
-  // Finished, failed and cancelled runs are history, and history belongs in the activity feed (the
-  // agentRun:ended row), not in a second list above the fields.
-  readonly openAgentRuns = computed(() => openRuns(this.state.agentRunsForCard(this.card().id), this.cardClosed()));
+  // Runs live on BoardState (the tile chip reads them too); detail projects only the open
+  // ones, or the latest finished one. Older runs are history and stay in the Agents tab.
+  readonly sectionAgentRuns = computed(() => sectionRuns(this.state.agentRunsForCard(this.card().id), this.cardClosed()));
   // Held until the activity pane exists: in the tab layout it only renders once its tab is opened.
   private readonly requestedRunId = signal<string | null>(null);
 

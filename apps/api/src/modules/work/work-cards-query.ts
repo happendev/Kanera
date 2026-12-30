@@ -309,6 +309,7 @@ export function baseCardConditions(
   if (filters.inProgressOnly) conditions.push(isNotNull(columns.inProgressSince), isNull(columns.completedAt));
   if (filters.inProgressTooLongOnly) conditions.push(isNull(columns.completedAt), inProgressTooLongSql(columns.inProgressSince));
   if (filters.blockedOnly) conditions.push(isNull(columns.completedAt), hasOpenBlockerSql(columns.id));
+  if (filters.repeatingOnly) conditions.push(isNotNull(columns.recurrence));
   if (filters.atRiskOnly) conditions.push(isNull(columns.completedAt), dependencyAtRiskSql(authUserId, options.blockerBoards ?? scopeBoards, columns));
   if (filters.completedFrom) conditions.push(gte(columns.completedAt, new Date(filters.completedFrom)));
   if (filters.completedTo) conditions.push(lte(columns.completedAt, new Date(filters.completedTo)));

@@ -33,7 +33,8 @@ export const COMMAND_ALIASES: CommandAlias[] = [
   { path: ["search"], tool: "search.content", summary: "Search live cards, comments, notes, and attachments", positionals: ["query"], group: "Discovery" },
   { path: ["docs"], tool: "search.docs", summary: "Search the Kanera product documentation", positionals: ["query"], group: "Discovery" },
 
-  { path: ["templates"], tool: "workspaces.list_templates", summary: "List workspace templates and what each one seeds", group: "Setup" },
+  { path: ["templates"], tool: "workspaces.list_templates", summary: "List workspace templates, built-in and your own, and what each one seeds", group: "Setup" },
+  { path: ["template", "save"], tool: "workspaces.save_template", summary: "Save a workspace, or a standalone board with --boardId, as a template; --preview true shows what is left out", positionals: ["name"], group: "Setup" },
   { path: ["workspace", "create"], tool: "workspaces.create", summary: "Create a standard workspace, optionally from --templateId", positionals: ["name"], group: "Setup" },
   { path: ["standalone", "create"], tool: "boards.create", summary: "Create a standalone board, optionally from --templateId", positionals: ["name"], defaults: { templateId: DEFAULT_WORKSPACE_TEMPLATE.id }, group: "Setup" },
   { path: ["board", "create"], tool: "boards.create", summary: "Add a board to a workspace, or a standalone board from --templateId", positionals: ["workspaceId", "name"], group: "Setup" },
@@ -50,6 +51,8 @@ export const COMMAND_ALIASES: CommandAlias[] = [
   { path: ["card", "block"], tool: "cards.set_relations", summary: "Mark a card as blocking another, e.g. card block API-1 WEB-2", positionals: ["cardId", "otherCardIds"], defaults: { direction: "blocks" }, group: "Cards" },
   { path: ["card", "unblock"], tool: "cards.set_relations", summary: "Remove a blocking relation added with card block", positionals: ["cardId", "otherCardIds"], defaults: { direction: "blocks", remove: true }, group: "Cards" },
   { path: ["card", "relate"], tool: "cards.set_relations", summary: "Relate two cards without an order", positionals: ["cardId", "otherCardIds"], defaults: { direction: "relates_to" }, group: "Cards" },
+  { path: ["card", "repeat"], tool: "cards.set_recurrence", summary: "Make a card repeat, e.g. card repeat MKT-42 \"every other friday\"", positionals: ["cardId", "repeat"], group: "Cards" },
+  { path: ["card", "repeat", "stop"], tool: "cards.clear_recurrence", summary: "Stop a card repeating", positionals: ["cardId"], group: "Cards" },
   { path: ["deps"], tool: "cards.dependency_graph", summary: "Map what blocks a card and what it holds up; --boardId or --workspaceId maps a whole scope", positionals: ["cardId"], group: "Cards" },
   { path: ["card", "history"], tool: "cards.list_history", summary: "List a card's activity and comments", positionals: ["cardId"], group: "Cards" },
   { path: ["card", "upload-link"], tool: "cards.create_upload_link", summary: "Get a one-time URL to attach a local file with curl -T", positionals: ["cardId", "fileName"], group: "Cards" },

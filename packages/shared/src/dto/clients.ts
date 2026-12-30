@@ -147,6 +147,7 @@ export const publicClientResponse = z.object({
     maxOrgMembers: z.number().int().positive(),
     maxEnabledAutomations: z.number().int().positive(),
     maxAutomationExecutionsPerMonth: z.number().int().positive(),
+    maxRepeatingCards: z.number().int().positive(),
     apiRequestsPerSecond: z.number().int().positive(),
     apiRequestsPerMinute: z.number().int().positive(),
   }).nullable(),
@@ -223,6 +224,7 @@ export type Entitlements = {
   maxOrgMembers: number | null;
   maxEnabledAutomations: number | null;
   maxAutomationExecutionsPerMonth: number | null;
+  maxRepeatingCards: number | null;
   guestsAllowed: boolean;
   // Personal API keys and interactive AI agent connections (Claude, ChatGPT, Cursor, the CLI) are
   // available on every plan, metered by the limits below. Workspace API keys and unattended service
@@ -236,4 +238,6 @@ export type Entitlements = {
   webhooksAllowed: boolean;
   // Optional for compatibility with cached auth payloads produced before board sync became Pro-only.
   boardSyncAllowed?: boolean;
+  /** Saving and using the organisation's own workspace templates. Optional for cached auth payloads. */
+  customTemplatesAllowed?: boolean;
 };

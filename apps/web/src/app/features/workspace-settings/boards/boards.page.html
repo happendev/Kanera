@@ -1,8 +1,8 @@
 <div class="board-settings-section">
-        <div class="guest-section-head">
+        <h2 class="guest-section-head">
           <i aria-hidden="true" class="ti ti-layout-kanban"></i>
           <span i18n="Section heading">Boards</span>
-        </div>
+        </h2>
         <k-docs-link path="boards" label="Learn more about boards" i18n-label />
         <form class="board-form" (submit)="settings.createBoard($event)">
           <input name="board" placeholder="Board name" i18n-placeholder [value]="settings.newBoardName()" (input)="settings.newBoardName.set($any($event.target).value)" [maxLength]="settings.workspaceEntityNameMaxLength" required class="grow" />
@@ -92,10 +92,10 @@
 </div>
 
 <div class="board-settings-section">
-        <div class="guest-section-head">
+        <h2 class="guest-section-head">
           <i aria-hidden="true" class="ti ti-folders"></i>
           <span i18n="Section heading: board groups">Groups</span>
-        </div>
+        </h2>
         <p class="settings-section-hint" i18n>Use groups to organize the sidebar. Boards without a group stay listed directly under Boards.</p>
         <k-docs-link path="boards" fragment="group-boards" label="Learn more about board groups" i18n-label />
         <form class="board-form" (submit)="settings.createBoardGroup($event)">

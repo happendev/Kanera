@@ -103,7 +103,7 @@ describe("OnboardingPage", () => {
     const maxBoards = overrides.maxBoards ?? signal<number | null>(null);
     const refresh = vi.fn();
     const updateUser = vi.fn((mutator: (current: AuthUser) => AuthUser) => user.set(mutator(user()!)));
-    const get = overrides.get ?? vi.fn(() => Promise.resolve({ groups: [] }));
+    const get = overrides.get ?? vi.fn((path: string) => Promise.resolve(path === "/workspace-templates" ? [] : { groups: [] }));
     const post = overrides.post ?? vi.fn(() => Promise.resolve({ ...workspace(), initialBoard: starterList() }));
     const patch = overrides.patch ?? vi.fn((_path: string, body: { name: string }) => Promise.resolve({ name: body.name }));
     const navigateByUrl = overrides.navigateByUrl ?? vi.fn(() => Promise.resolve(true));
@@ -121,6 +121,7 @@ describe("OnboardingPage", () => {
           useValue: {
             user,
             isOrgAdmin: signal(overrides.isOrgAdmin ?? true),
+            customTemplatesAllowed: signal(true),
             maxBoards,
             refresh,
             updateUser,
@@ -138,7 +139,7 @@ describe("OnboardingPage", () => {
 
   it("omits custom-field automation actions when that preset field is removed", async () => {
     const { component, post } = await render();
-    component.selectTemplate("development-team");
+    component.selectTemplate(component.templates.find((template) => template.id === "development-team")!);
     component.removeField(component.fields().findIndex((field) => field.name === "Billing Month"));
 
     await component.finish();
@@ -153,7 +154,7 @@ describe("OnboardingPage", () => {
 
   it("omits starter content references removed during workspace customization", async () => {
     const { component, post } = await render();
-    component.selectTemplate("project-delivery");
+    component.selectTemplate(component.templates.find((template) => template.id === "project-delivery")!);
     const reviewIndex = component.lists().findIndex((list) => list.name === "Review");
     const riskIndex = component.labels().findIndex((label) => label.name === "Risk");
     component.removeList(reviewIndex);
@@ -175,7 +176,7 @@ describe("OnboardingPage", () => {
     const { component } = await render();
 
     component.setWorkspaceName("Acme Launch Room");
-    component.selectTemplate("marketing");
+    component.selectTemplate(component.templates.find((template) => template.id === "marketing")!);
 
     expect(component.name()).toBe("Acme Launch Room");
     expect(component.icon()).toBe("code");

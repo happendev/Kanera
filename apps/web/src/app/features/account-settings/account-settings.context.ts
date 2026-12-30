@@ -12,7 +12,7 @@ import { SocketService } from "../../core/realtime/socket.service";
 // Two groups: the signed-in person's own settings, then organisation settings for owners and admins.
 // "org" is the organisation's General tab; its path predates the split and is linked from emails.
 const ACCOUNT_TABS = ["profile", "account-security", "preferences", "notifications", "api-keys"] as const;
-const ORG_TABS = ["org", "users", "security", "integrations", "storage", "account-plan"] as const;
+const ORG_TABS = ["org", "users", "security", "board-templates", "integrations", "storage", "account-plan"] as const;
 export type AccountSettingsTab = (typeof ACCOUNT_TABS)[number] | (typeof ORG_TABS)[number];
 export const ALL_ACCOUNT_SETTINGS_TABS: readonly string[] = [...ACCOUNT_TABS, ...ORG_TABS];
 
@@ -121,6 +121,7 @@ export class AccountSettingsContext implements OnDestroy {
   readonly freePlanMaxBoards = computed(() => this.client()?.freePlanLimits?.maxBoards ?? this.auth.entitlements()?.maxBoards ?? 3);
   readonly freePlanMaxOrgMembers = computed(() => this.client()?.freePlanLimits?.maxOrgMembers ?? this.auth.entitlements()?.maxOrgMembers ?? 5);
   readonly freePlanMaxEnabledAutomations = computed(() => this.client()?.freePlanLimits?.maxEnabledAutomations ?? this.auth.entitlements()?.maxEnabledAutomations ?? 3);
+  readonly freePlanMaxRepeatingCards = computed(() => this.client()?.freePlanLimits?.maxRepeatingCards ?? this.auth.entitlements()?.maxRepeatingCards ?? 3);
   readonly freePlanMaxAutomationExecutionsPerMonth = computed(() => this.client()?.freePlanLimits?.maxAutomationExecutionsPerMonth ?? this.auth.entitlements()?.maxAutomationExecutionsPerMonth ?? 100);
 
   // Seats currently occupied (members + paid guest seats).

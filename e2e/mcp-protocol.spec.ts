@@ -84,7 +84,7 @@ async function exercise(client: Client, cell: string, target: { boardId: string;
   // These operations stay inside a newly-created or private user scope (feedback.report reaches
   // only the Kanera team). Other writes can dispatch the workspace outbox, MCP event callbacks, or
   // previously configured automations.
-  const privateWrites = ["workspaces.create", "cards.create_upload_link", "cards.set_watching", "scratchpad.capture", "scratchpad.update", "feedback.report"];
+  const privateWrites = ["workspaces.create", "workspaces.save_template", "cards.create_upload_link", "cards.set_watching", "scratchpad.capture", "scratchpad.update", "feedback.report"];
   const adminReads = ["automations.list", "automations.list_executions"];
   const repeatableWrites = ["automations.delete", "cards.delete_attachment", "cards.set_watching", "checklists.delete_item", "checklists.update", "comments.delete", "comments.set_reaction", "lists.reorder_items", "priorities.move", "priorities.remove", "separators.delete", "separators.move"];
   for (const tool of tools.tools) {

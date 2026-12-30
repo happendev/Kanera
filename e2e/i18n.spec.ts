@@ -10,7 +10,7 @@ test("the account language follows the person to a new device, with dates and AP
   const priya = await apiAs("priya");
   try {
     await signIn(page, "priya", "/settings/profile");
-    await page.getByRole("button", { name: "Language" }).click();
+    await page.locator("k-language-menu").getByRole("button", { name: "Language" }).click();
     await page.getByRole("menuitemradio", { name: /Deutsch/ }).click();
 
     // Saved to the account, then reloaded into German.

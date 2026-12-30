@@ -8,6 +8,7 @@ import { productAnalytics } from "./lib/product-analytics.js";
 import { startAgentRunStallScheduler } from "./lib/agent-runs.js";
 import { startArchivedCardCleanupScheduler } from "./lib/archived-card-cleanup.js";
 import { startCardReminderScheduler } from "./lib/card-follow.js";
+import { startCardRecurrenceScheduler } from "./lib/card-recurrence-run.js";
 import { startBoardMirrorScheduler } from "./lib/board-mirror/scheduler.js";
 import { startAutoQueueDueSweepScheduler } from "./lib/auto-queue.js";
 import { startDueDateAutomationScheduler } from "./lib/automations.js";
@@ -89,6 +90,7 @@ export async function buildWorkerServer(options: BuildWorkerServerOptions = {}) 
   let stopOverdueScheduler: (() => Promise<void>) | null = null;
   let stopInProgressAlertScheduler: (() => Promise<void>) | null = null;
   let stopCardReminderScheduler: (() => Promise<void>) | null = null;
+  let stopCardRecurrenceScheduler: (() => Promise<void>) | null = null;
   let stopDueDateAutomationScheduler: (() => Promise<void>) | null = null;
   let stopAutoQueueDueSweepScheduler: (() => Promise<void>) | null = null;
   let stopDailyDigestScheduler: (() => Promise<void>) | null = null;
@@ -118,6 +120,7 @@ export async function buildWorkerServer(options: BuildWorkerServerOptions = {}) 
       stopOverdueScheduler?.(),
       stopInProgressAlertScheduler?.(),
       stopCardReminderScheduler?.(),
+      stopCardRecurrenceScheduler?.(),
       stopDueDateAutomationScheduler?.(),
       stopAutoQueueDueSweepScheduler?.(),
       stopDailyDigestScheduler?.(),
@@ -171,6 +174,7 @@ export async function buildWorkerServer(options: BuildWorkerServerOptions = {}) 
     stopOverdueScheduler = startOverdueNotificationScheduler(app.log);
     stopInProgressAlertScheduler = startInProgressAlertNotificationScheduler(app.log);
     stopCardReminderScheduler = startCardReminderScheduler(app.log);
+    stopCardRecurrenceScheduler = startCardRecurrenceScheduler({ mailer: app.mailer, log: app.log });
     stopAgentRunStallScheduler = startAgentRunStallScheduler(app.log);
     stopDueDateAutomationScheduler = startDueDateAutomationScheduler(app.log);
     stopAutoQueueDueSweepScheduler = startAutoQueueDueSweepScheduler(app.log);

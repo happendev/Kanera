@@ -114,6 +114,20 @@ export function wallClockParts(date: Date, timeZone: string): WallClockParts {
 }
 
 /**
+ * The instant at which clocks in `timeZone` show a wall-clock time, given as `Date.UTC` of its fields.
+ * The second pass settles times near a daylight-saving change, where the first guess can use the wrong
+ * offset; a time the change skips resolves to an instant next to the gap.
+ */
+export function wallTimeToInstant(wallTimeUtcMs: number, timeZone: string): Date {
+  const offsetAt = (date: Date): number => {
+    const local = wallClockParts(date, timeZone);
+    return Date.UTC(Number(local.year), Number(local.month) - 1, Number(local.day), local.hour, local.minute, local.second) - date.getTime();
+  };
+  const first = new Date(wallTimeUtcMs - offsetAt(new Date(wallTimeUtcMs)));
+  return new Date(wallTimeUtcMs - offsetAt(first));
+}
+
+/**
  * Like `wallClockParts`, but an unknown, malformed or empty zone falls back to UTC: a bad stored
  * zone must degrade, not take down a read path.
  */

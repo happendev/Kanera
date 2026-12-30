@@ -2,7 +2,7 @@ import type { ImportSourceName, SignInProvider } from "@kanera/shared/schema";
 
 export type ImportSource = ImportSourceName | "other";
 
-export type PremiumFeature = "members" | "boards" | "automation_rules" | "automation_executions" | "guests" | "api" | "integrations";
+export type PremiumFeature = "members" | "boards" | "automation_rules" | "automation_executions" | "guests" | "api" | "integrations" | "custom_templates";
 export type UpgradeSource =
   | "home"
   | "app_shell"
@@ -10,6 +10,7 @@ export type UpgradeSource =
   | "organisation_users"
   | "account_plan"
   | "account_settings"
+  | "board"
   | "board_members"
   | "onboarding";
 

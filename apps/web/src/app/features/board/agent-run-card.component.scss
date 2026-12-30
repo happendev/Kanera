@@ -123,6 +123,23 @@
 .run-message { color: var(--text-3); }
 .is-waiting { color: var(--warning); }
 
+// A finished run stays above the description, so a long summary must not push it off the screen.
+// The fade sits on the last line of the tallest summary, and is clipped away under a shorter one.
+.run-card.is-compact:not([data-status="stalled"]) .run-summary {
+  position: relative;
+  max-height: 190px;
+  overflow: hidden;
+
+  &::after {
+    content: "";
+    position: absolute;
+    inset: 158px 0 auto;
+    height: 32px;
+    background: linear-gradient(to bottom, transparent, var(--surface));
+    pointer-events: none;
+  }
+}
+
 .run-progress {
   display: flex;
   gap: 3px;

@@ -54,6 +54,7 @@ import { searchRoutes } from "./modules/search/routes.js";
 import { separatorRoutes } from "./modules/separators/routes.js";
 import { ssoRoutes } from "./modules/sso/routes.js";
 import { workspaceRoutes } from "./modules/workspaces/routes.js";
+import { workspaceTemplateRoutes } from "./modules/workspace-templates/routes.js";
 import { homeRoutes } from "./modules/home/routes.js";
 import { dependencyGraphRoutes } from "./modules/cards/dependency-graph.routes.js";
 import { scheduleRoutes } from "./modules/cards/schedule.routes.js";
@@ -149,6 +150,7 @@ export async function buildServer(options: BuildServerOptions = {}) {
   await app.register(authRoutes);
   await app.register(billingRoutes);
   await app.register(workspaceRoutes);
+  await app.register(workspaceTemplateRoutes);
   await app.register(boardRoutes);
   await app.register(importRoutes);
   await app.register(boardInvitationRoutes);

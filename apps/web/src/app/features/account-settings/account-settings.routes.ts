@@ -61,6 +61,11 @@ export const ACCOUNT_SETTINGS_CHILD_ROUTES: Routes = [
     loadComponent: () => import("./security/security.page").then((m) => m.AccountSettingsSecurityPage),
   },
   {
+    path: "board-templates",
+    canActivate: [orgAdminTabGuard],
+    loadComponent: () => import("./board-templates/board-templates.page").then((m) => m.AccountSettingsBoardTemplatesPage),
+  },
+  {
     path: "integrations",
     canActivate: [orgAdminTabGuard],
     loadComponent: () => import("./integrations/integrations.page").then((m) => m.AccountSettingsIntegrationsPage),

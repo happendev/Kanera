@@ -16,6 +16,7 @@ export type DocsPath =
   | "api"
   | "automations"
   | "board-syncing"
+  | "board-templates"
   | "boards"
   | "cards"
   | "card-labels"

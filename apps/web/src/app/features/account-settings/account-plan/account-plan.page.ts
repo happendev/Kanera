@@ -14,6 +14,7 @@ const METER_LABELS: Record<PlanUsageMeterKey, { label: string; icon: string }> =
   members: { label: $localize`:Plan usage meter label:Members`, icon: "users" },
   seats: { label: $localize`:Plan usage meter label — purchased seats in use:Seats`, icon: "users" },
   activeAutomations: { label: $localize`:Plan usage meter label:Active automations`, icon: "settings-automation" },
+  repeatingCards: { label: $localize`:Plan usage meter label:Repeating cards`, icon: "repeat" },
   automationExecutions: { label: $localize`:Plan usage meter label:Automation executions this month`, icon: "bolt" },
 };
 

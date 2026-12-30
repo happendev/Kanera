@@ -107,6 +107,7 @@ export function compactWireCard(card: WireCard | CompactWireCard): CompactWireCa
   if (card.coverAttachmentId != null) out.coverAttachmentId = card.coverAttachmentId;
   if (card.inProgressSince != null) out.inProgressSince = card.inProgressSince;
   if (card.inProgressSeconds) out.inProgressSeconds = card.inProgressSeconds;
+  if (card.recurrence != null) out.recurrence = card.recurrence;
   return out;
 }
 
@@ -132,6 +133,7 @@ export function expandWireCard(card: CompactWireCard): WireCard {
     coverAttachmentId: card.coverAttachmentId ?? null,
     inProgressSince: card.inProgressSince ?? null,
     inProgressSeconds: card.inProgressSeconds ?? 0,
+    recurrence: card.recurrence ?? null,
     createdAt: card.createdAt,
     updatedAt: card.updatedAt,
   };
@@ -156,6 +158,7 @@ export type WireCardSummary = Pick<
   | "coverAttachmentId"
   | "inProgressSince"
   | "inProgressSeconds"
+  | "recurrence"
   | "createdAt"
   | "updatedAt"
 > & {
@@ -252,6 +255,7 @@ export function compactCardSummary(
   if (card.coverAttachmentId !== null) out.coverAttachmentId = card.coverAttachmentId;
   if (card.inProgressSince !== null) out.inProgressSince = card.inProgressSince;
   if (card.inProgressSeconds) out.inProgressSeconds = card.inProgressSeconds;
+  if (card.recurrence != null) out.recurrence = card.recurrence;
   if (card.coverUrl !== null) out.coverUrl = card.coverUrl;
   if (card.coverImageWidth !== null) out.coverImageWidth = card.coverImageWidth;
   if (card.coverImageHeight !== null) out.coverImageHeight = card.coverImageHeight;
@@ -290,6 +294,7 @@ export function expandCardSummary(card: CompactCardSummary): WireCardSummary {
     coverAttachmentId: card.coverAttachmentId ?? null,
     inProgressSince: card.inProgressSince ?? null,
     inProgressSeconds: card.inProgressSeconds ?? 0,
+    recurrence: card.recurrence ?? null,
     coverUrl: card.coverUrl ?? null,
     coverImageWidth: card.coverImageWidth ?? null,
     coverImageHeight: card.coverImageHeight ?? null,

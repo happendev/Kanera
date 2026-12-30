@@ -23,6 +23,7 @@ import { BoardPickerPopover, type BoardPickerPick } from "./board-picker.popover
 import { BoardState } from "./board-state";
 import { buildCardAgentPrompt } from "./card-agent-prompt";
 import { CardQuickEditPopover } from "./card-quick-edit.popover";
+import { RecurrencePopoverComponent } from "./recurrence-popover.component";
 import { ReminderPopoverComponent } from "./reminder-popover.component";
 import { CardRelationsPopoverComponent } from "./card-relations-popover.component";
 import type { DueDateSlotSelection } from "./due-date.util";
@@ -30,7 +31,7 @@ import type { DueDateSlotSelection } from "./due-date.util";
 @Component({
   selector: "k-card-actions-menu",
   standalone: true,
-  imports: [MenuDirective, BoardPickerPopover, CardQuickEditPopover, ReminderPopoverComponent, CardRelationsPopoverComponent],
+  imports: [MenuDirective, BoardPickerPopover, CardQuickEditPopover, RecurrencePopoverComponent, ReminderPopoverComponent, CardRelationsPopoverComponent],
   hostDirectives: [AnchoredPanelDirective],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
@@ -98,6 +99,27 @@ import type { DueDateSlotSelection } from "./due-date.util";
           <!-- Beside the row like Quick edit; closing it (or saving) closes the whole menu. -->
           <k-reminder-popover
             [cardId]="cardId()"
+            [panelPlacement]="{ side: 'right', align: 'start', gap: 4 }"
+            (dismissed)="close.emit()"
+          />
+        }
+      </div>
+      }
+      <!-- Only on hosts that hold the card itself: the rule starts from its dates and list. -->
+      @if (repeatCard(); as card) {
+      <div class="cam-sub">
+        <button type="button" class="k-menu-item cam-item" [class.is-active]="recurrenceOpen()" aria-haspopup="dialog" [attr.aria-expanded]="recurrenceOpen()" (click)="toggleRecurrence($event)">
+          <i aria-hidden="true" class="ti ti-repeat"></i>
+          @if (card.recurrence) {
+          <span i18n="Card menu item">Change repeat…</span>
+          } @else {
+          <span i18n="Card menu item: make this card repeat">Repeat…</span>
+          }
+          <i aria-hidden="true" class="ti ti-chevron-right k-menu-chevron"></i>
+        </button>
+        @if (recurrenceOpen()) {
+          <k-recurrence-popover
+            [card]="card"
             [panelPlacement]="{ side: 'right', align: 'start', gap: 4 }"
             (dismissed)="close.emit()"
           />
@@ -343,6 +365,9 @@ export class CardActionsMenuPopover {
   readonly moveOpen = signal(false);
   readonly reminderOpen = signal(false);
   readonly relationsOpen = signal(false);
+  readonly recurrenceOpen = signal(false);
+  readonly repeatCard = computed(() =>
+    this.archivedAt() || !this.state || !this.canEditRelations() ? null : this.state.cards().find((card) => card.id === this.cardId()) ?? null);
   readonly hasPendingReminder = computed(() => {
     const reminder = this.notifications.reminderFor(this.cardId());
     return Boolean(reminder && !reminder.firedAt);
@@ -390,6 +415,7 @@ export class CardActionsMenuPopover {
   toggleRelations(event: MouseEvent) {
     event.preventDefault();
     event.stopPropagation();
+    this.recurrenceOpen.set(false);
     this.quickEditOpen.set(false);
     this.copyOpen.set(false);
     this.moveOpen.set(false);
@@ -397,9 +423,21 @@ export class CardActionsMenuPopover {
     this.relationsOpen.update((v) => !v);
   }
 
+  toggleRecurrence(event: MouseEvent) {
+    event.preventDefault();
+    event.stopPropagation();
+    this.relationsOpen.set(false);
+    this.quickEditOpen.set(false);
+    this.copyOpen.set(false);
+    this.moveOpen.set(false);
+    this.reminderOpen.set(false);
+    this.recurrenceOpen.update((v) => !v);
+  }
+
   toggleReminder(event: MouseEvent) {
     event.preventDefault();
     event.stopPropagation();
+    this.recurrenceOpen.set(false);
     this.relationsOpen.set(false);
     this.quickEditOpen.set(false);
     this.copyOpen.set(false);
@@ -410,6 +448,7 @@ export class CardActionsMenuPopover {
   toggleCopy(event: MouseEvent) {
     event.preventDefault();
     event.stopPropagation();
+    this.recurrenceOpen.set(false);
     this.relationsOpen.set(false);
     this.quickEditOpen.set(false);
     this.moveOpen.set(false);
@@ -420,6 +459,7 @@ export class CardActionsMenuPopover {
   toggleMove(event: MouseEvent) {
     event.preventDefault();
     event.stopPropagation();
+    this.recurrenceOpen.set(false);
     this.relationsOpen.set(false);
     this.quickEditOpen.set(false);
     this.copyOpen.set(false);
@@ -430,6 +470,7 @@ export class CardActionsMenuPopover {
   toggleQuickEdit(event: MouseEvent) {
     event.preventDefault();
     event.stopPropagation();
+    this.recurrenceOpen.set(false);
     this.relationsOpen.set(false);
     this.copyOpen.set(false);
     this.moveOpen.set(false);

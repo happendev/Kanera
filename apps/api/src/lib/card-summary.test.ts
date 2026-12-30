@@ -29,6 +29,7 @@ void test("card summaries prefer generated PNG thumbnails so transparency surviv
     coverAttachmentId: "attachment-1",
     inProgressSince: null,
     inProgressSeconds: 0,
+    recurrence: null,
     createdAt: new Date("2026-07-06T00:00:00.000Z"),
     updatedAt: new Date("2026-07-06T00:00:00.000Z"),
     hasDescription: false,

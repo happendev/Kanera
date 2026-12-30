@@ -57,6 +57,7 @@ import { noteRoutes } from "./modules/notes/routes.js";
 import { searchRoutes } from "./modules/search/routes.js";
 import { separatorRoutes } from "./modules/separators/routes.js";
 import { workspaceRoutes } from "./modules/workspaces/routes.js";
+import { workspaceTemplateRoutes } from "./modules/workspace-templates/routes.js";
 import { setRealtimeLogger } from "./realtime/metrics.js";
 import { isMcpServiceRequest, oauthPublicRoutes } from "./oauth/routes.js";
 import { initRedis } from "./redis.js";
@@ -457,6 +458,8 @@ export async function buildPublicApiServer(options: BuildPublicApiServerOptions 
     await api.register((instance) => workspaceRoutes(instance, {
       exposeHomeBoardDirectory: false,
     }));
+    // An organisation's saved templates, so scripts and agents can create from them by id.
+    await api.register(workspaceTemplateRoutes);
     await api.register(boardRoutes);
     await api.register(searchRoutes);
     await api.register(listRoutes);

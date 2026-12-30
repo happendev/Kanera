@@ -1,9 +1,10 @@
 import type { OnDestroy } from "@angular/core";
-import { Injectable, computed, signal } from "@angular/core";
+import { Injectable, computed, inject, signal } from "@angular/core";
+import { ToastLayoutService } from "./toast-layout.service";
 
 /**
- * Visual tone of a toast. Only the icon colour changes between variants so a stack of mixed toasts
- * still reads as one system; the copy carries the meaning.
+ * Visual tone of a toast. Only the icon badge and accents change between variants so a stack of mixed
+ * toasts still reads as one system; the copy carries the meaning.
  */
 export type ToastVariant = "success" | "error" | "info" | "loading";
 
@@ -25,7 +26,7 @@ export interface RenderedToast extends Toast {
  * How long a toast stays mounted after it is dismissed so `k-toast` can animate it out. Must cover
  * the exit keyframes in toast.component.ts; a shorter value would cut the fade and snap the stack.
  */
-export const TOAST_EXIT_MS = 200;
+export const TOAST_EXIT_MS = 260;
 
 export interface UndoableToastOptions {
   message: string;
@@ -56,6 +57,18 @@ export interface PromiseToastOptions<T> {
 /** Lifetime of a plain confirmation or error toast. */
 const TOAST_LIFETIME_MS = 6000;
 
+/** How long the stack stays held after the pointer leaves, so crossing the gap between toasts keeps it open. */
+const HOLD_RELEASE_MS = 200;
+/** A finger "leaves" as soon as it lifts, so a tap keeps the stack open long enough to use it. */
+const TOUCH_HOLD_RELEASE_MS = 4000;
+
+interface ToastTimer {
+  remainingMs: number;
+  startedAt: number;
+  /** Null while the stack is held. */
+  handle: ReturnType<typeof setTimeout> | null;
+}
+
 /**
  * How long an undo stays available. Longer than a plain toast: the user has to notice the toast,
  * read it and reach the button, and for deferred deletes this is also the grace period before the
@@ -73,7 +86,10 @@ export const UNDO_WINDOW_MS = 10000;
 export class ToastService implements OnDestroy {
   private nextId = 0;
   private destroyed = false;
-  private readonly timers = new Map<number, ReturnType<typeof setTimeout>>();
+  private readonly layout = inject(ToastLayoutService);
+  private readonly timers = new Map<number, ToastTimer>();
+  private held = false;
+  private releaseTimer: ReturnType<typeof setTimeout> | null = null;
   private readonly exitTimers = new Map<number, ReturnType<typeof setTimeout>>();
   private readonly commits = new Map<number, () => void | Promise<void>>();
   private readonly all = signal<RenderedToast[]>([]);
@@ -90,7 +106,7 @@ export class ToastService implements OnDestroy {
   }
 
   // Application ownership keeps confirmations alive after a menu or card drawer closes.
-  success(message: string, icon = "circle-check") {
+  success(message: string, icon = "check") {
     this.push({ message, icon, variant: "success" }, TOAST_LIFETIME_MS);
   }
 
@@ -98,7 +114,7 @@ export class ToastService implements OnDestroy {
    * Failure the user should know about but that has no form to anchor an inline error to (a failed
    * undo, a background action). Validation errors belong next to the field, not here.
    */
-  error(message: string, icon = "alert-circle") {
+  error(message: string, icon = "exclamation-mark") {
     this.push({ message, icon, variant: "error" }, TOAST_LIFETIME_MS);
   }
 
@@ -114,7 +130,7 @@ export class ToastService implements OnDestroy {
       const value = await (typeof operation === "function" ? operation() : operation);
       const message = typeof options.success === "function" ? options.success(value) : options.success;
       this.settle(id, {
-        message, icon: options.icon ?? "circle-check", variant: "success",
+        message, icon: options.icon ?? "check", variant: "success",
         ...(options.undo ? { action: {
           label: $localize`:Toast button that reverses the action just taken:Undo`,
           run: () => this.undo(id, options.undo!),
@@ -124,7 +140,7 @@ export class ToastService implements OnDestroy {
     } catch (error) {
       this.settle(id, {
         message: typeof options.error === "function" ? options.error(error) : options.error,
-        icon: "alert-circle", variant: "error",
+        icon: "exclamation-mark", variant: "error",
       }, TOAST_LIFETIME_MS);
       throw error;
     }
@@ -153,6 +169,33 @@ export class ToastService implements OnDestroy {
     if (commit) void this.runCommit(commit);
   }
 
+  /**
+   * The user is pointing at or focused in the stack: fan it out and stop every clock, so nothing
+   * expires while they are reading it or reaching for Undo. Deferred commits wait too; pagehide
+   * still flushes them.
+   */
+  hold() {
+    this.cancelRelease();
+    if (this.held) return;
+    this.held = true;
+    this.layout.expanded.set(true);
+    for (const timer of this.timers.values()) {
+      this.stopTimer(timer);
+      timer.remainingMs -= Date.now() - timer.startedAt;
+    }
+  }
+
+  release(touch = false) {
+    if (!this.held) return;
+    this.cancelRelease();
+    this.releaseTimer = setTimeout(() => {
+      this.releaseTimer = null;
+      this.held = false;
+      this.layout.expanded.set(false);
+      for (const [id, timer] of this.timers) this.runTimer(id, timer);
+    }, touch ? TOUCH_HOLD_RELEASE_MS : HOLD_RELEASE_MS);
+  }
+
   /** Commit every pending deferred action immediately. Used on page hide and service teardown. */
   readonly flushPending = () => {
     for (const id of [...this.commits.keys()]) this.dismiss(id);
@@ -162,14 +205,15 @@ export class ToastService implements OnDestroy {
     this.destroyed = true;
     if (typeof window !== "undefined") window.removeEventListener("pagehide", this.flushPending);
     this.flushPending();
-    for (const timer of this.timers.values()) clearTimeout(timer);
+    this.cancelRelease();
+    for (const timer of this.timers.values()) this.stopTimer(timer);
     for (const timer of this.exitTimers.values()) clearTimeout(timer);
   }
 
   private push(toast: Omit<Toast, "id">, lifetimeMs?: number): number {
     const id = ++this.nextId;
     this.all.update((toasts) => [...toasts, { ...toast, id, leaving: false }]);
-    if (lifetimeMs !== undefined) this.timers.set(id, setTimeout(() => this.dismiss(id), lifetimeMs));
+    if (lifetimeMs !== undefined) this.startTimer(id, lifetimeMs);
     return id;
   }
 
@@ -177,11 +221,36 @@ export class ToastService implements OnDestroy {
     // Dismissal belongs to the user: a late response must never resurrect a closed toast.
     if (this.destroyed || !this.messages().some((entry) => entry.id === id)) return;
     this.all.update((toasts) => toasts.map((entry) => entry.id === id ? { ...toast, id, leaving: false } : entry));
-    this.timers.set(id, setTimeout(() => this.dismiss(id), lifetimeMs));
+    this.startTimer(id, lifetimeMs);
+  }
+
+  private startTimer(id: number, remainingMs: number) {
+    const timer: ToastTimer = { remainingMs, startedAt: Date.now(), handle: null };
+    this.timers.set(id, timer);
+    if (!this.held) this.runTimer(id, timer);
+  }
+
+  private runTimer(id: number, timer: ToastTimer) {
+    timer.startedAt = Date.now();
+    timer.handle = setTimeout(() => this.dismiss(id), timer.remainingMs);
+  }
+
+  private stopTimer(timer: ToastTimer) {
+    if (timer.handle !== null) clearTimeout(timer.handle);
+    timer.handle = null;
+  }
+
+  private cancelRelease() {
+    if (this.releaseTimer !== null) clearTimeout(this.releaseTimer);
+    this.releaseTimer = null;
   }
 
   private remove(id: number) {
-    clearTimeout(this.timers.get(id));
+    const timer = this.timers.get(id);
+    if (timer) this.stopTimer(timer);
+    // A toast removed from under the pointer or focus may never report leaving, which would hold the
+    // rest forever. If the pointer is over the next one, that toast takes the hold again.
+    this.release();
     this.timers.delete(id);
     this.commits.delete(id);
     // Keep the entry mounted with `leaving` set so the primitive can animate out; a second remove for

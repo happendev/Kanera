@@ -48,6 +48,11 @@ void test("custom-field input boundaries reject unsafe scalar values before upst
       assert.equal(result.isError, true);
       assert.equal(calls, 0);
     }
+    // Counting from completion cannot honour a weekday, so the agent is told instead of losing it.
+    const named = await client.callTool({ name: "cards.set_recurrence", arguments: { cardId: C, repeat: "every friday", mode: "completion" } });
+    assert.equal(named.isError, true);
+    assert.match(JSON.stringify(named.content), /names a day/u);
+    assert.equal(calls, 0);
     const valid = await client.callTool({ name: "cards.set_custom_field_value", arguments: { cardId: C, fieldId: F, value: { type: "number", value: "12.50" } } });
     assert.notEqual(valid.isError, true);
     assert.equal(calls, 1);
@@ -199,6 +204,10 @@ const toolCases: ToolCase[] = [
   { name: "workspaces.create", args: { name: "Delivery" }, method: "POST", path: "/api/v1/workspaces", body: { kind: "standard", name: "Delivery" } },
   // The agent's own cards replace template starter cards and land on a board named for the workspace.
   { name: "workspaces.create", args: { name: "Delivery", lists: [{ name: "Todo" }, { name: "Done" }], labels: [{ name: "Bug" }], cards: [{ title: "Ship it", listName: "todo", labelNames: ["bug"] }] }, method: "POST", path: "/api/v1/workspaces", body: { kind: "standard", name: "Delivery", initialBoard: { name: "Delivery" }, lists: [{ name: "Todo" }, { name: "Done" }], labels: [{ name: "Bug" }], cards: [{ title: "Ship it", listName: "todo", labelNames: ["bug"] }] } },
+  { name: "workspaces.list_templates", args: {}, method: "GET", path: "/api/v1/workspace-templates" },
+  { name: "workspaces.save_template", args: { workspaceId: W, cardsFromBoardId: B, preview: true }, method: "GET", path: `/api/v1/workspaces/${W}/template-preview?cardsFromBoardId=${B}` },
+  { name: "workspaces.save_template", args: { workspaceId: W, name: "Ours", description: "Our setup", icon: "star" }, method: "POST", path: "/api/v1/workspace-templates", body: { workspaceId: W, name: "Ours", description: "Our setup", icon: "star" } },
+  { name: "workspaces.save_template", args: { workspaceId: W, replaceTemplateId: O }, method: "PUT", path: `/api/v1/workspace-templates/${O}/content`, body: { workspaceId: W } },
   { name: "boards.create", args: { name: "Solo", templateId: "blank", seedStarterCards: false }, method: "POST", path: "/api/v1/workspaces", body: { kind: "board", name: "Solo", icon: "layout-kanban", initialBoard: { name: "Solo", icon: "layout-kanban" }, lists: [], customFields: [], labels: [], checklistTemplates: [], cards: [], automations: [] } },
   { name: "boards.get", args: { boardId: B }, method: "POST", path: `/api/v1/boards/${B}/open?includeCards=false` },
   { name: "cards.list", args: { boardId: B, listId: L, limit: 25 }, method: "POST", path: `/api/v1/boards/${B}/open?includeCompleted=true&archived=false&listId=${L}&cardLimit=25&cardOffset=0` },
@@ -317,6 +326,15 @@ const toolCases: ToolCase[] = [
   { name: "cards.set_watching", args: { cardId: C, watching: false }, method: "DELETE", path: `/api/v1/cards/${C}/watch` },
   { name: "cards.set_reminder", args: { cardId: C, remindAt: "2026-10-12T08:00:00Z" }, method: "PUT", path: `/api/v1/cards/${C}/reminder`, body: { remindAt: "2026-10-12T08:00:00Z" } },
   { name: "cards.set_reminder", args: { cardId: C, remindAt: null }, method: "DELETE", path: `/api/v1/cards/${C}/reminder` },
+  {
+    // Handlers run without schema defaults here; the API applies the same ones to omitted options.
+    name: "cards.set_recurrence",
+    args: { cardId: C, repeat: "every 2 weeks", mode: "completion", endsAfter: 6, listId: L },
+    method: "PUT",
+    path: `/api/v1/cards/${C}/recurrence`,
+    body: { pattern: { frequency: "weekly", interval: 2 }, mode: "completion", ends: { type: "after", count: 6 }, listId: L },
+  },
+  { name: "cards.clear_recurrence", args: { cardId: C }, method: "DELETE", path: `/api/v1/cards/${C}/recurrence` },
   { name: "reminders.list", args: { status: "pending" }, method: "GET", path: "/api/v1/reminders?status=pending" },
   { name: "notifications.list", args: { since: "2026-10-11T08:00:00.000Z|abc", limit: 20, includeSelf: false }, method: "GET", path: "/api/v1/notifications?since=2026-10-11T08%3A00%3A00.000Z%7Cabc&limit=20&includeSelf=false" },
 ];
@@ -345,11 +363,6 @@ type MultipartToolCase = {
 const standaloneLookupRequests: ExpectedRequest[] = [
   { method: "GET", path: `/api/v1/boards/${B}` },
   { method: "GET", path: `/api/v1/workspaces/${W}` },
-];
-type NoRequestToolCase = { name: string; args: unknown };
-// Tools answered entirely from bundled shared data; they must never reach the public API.
-const noRequestToolCases: NoRequestToolCase[] = [
-  { name: "workspaces.list_templates", args: {} },
 ];
 const stubItem = (id: string, checklistId: string, text: string) => ({
   id, checklistId, text, description: null, assigneeId: null, dueDateLocalDate: null, dueDateSlot: null, completedAt: null,
@@ -404,6 +417,15 @@ const multiRequestToolCases: MultiRequestToolCase[] = [
     requests: [
       { method: "GET", path: `/api/v1/cards/${C}/checklists` },
       { method: "POST", path: `/api/v1/cards/${C}/checklists/${CK}/items/batch`, body: { items: [{ text: "One" }] } },
+    ],
+  },
+  {
+    // "every 2 weeks" names no day, so the card's own date is read to supply it.
+    name: "cards.set_recurrence",
+    args: { cardId: C, repeat: "every 2 weeks", endsOn: "2027-06-30" },
+    requests: [
+      { method: "GET", path: `/api/v1/cards/${C}/detail` },
+      { method: "PUT", path: `/api/v1/cards/${C}/recurrence`, body: { pattern: { frequency: "weekly", interval: 2, weekdays: [5] }, ends: { type: "on", date: "2027-06-30" } } },
     ],
   },
   {
@@ -519,8 +541,8 @@ const multipartToolCases: MultipartToolCase[] = [{
 
 void test("every MCP tool maps to the expected public API request", async () => {
   const server = internals();
-  const expectedNames = [...new Set([...toolCases, ...noRequestToolCases, ...multiRequestToolCases, ...multipartToolCases].map((item) => item.name))].sort();
-  assert.equal(expectedNames.length, 99);
+  const expectedNames = [...new Set([...toolCases, ...multiRequestToolCases, ...multipartToolCases].map((item) => item.name))].sort();
+  assert.equal(expectedNames.length, 102);
   assert.deepEqual(Object.keys(server._registeredTools).sort(), expectedNames);
 
   const originalFetch = globalThis.fetch;
@@ -577,6 +599,12 @@ void test("every MCP tool maps to the expected public API request", async () => 
         if (url.pathname === "/api/v1/scratchpad/notes" && (init?.method ?? "GET") === "GET") {
           return new Response(JSON.stringify([{ id: N, title: "Inbox", content: "- [ ] One\n- [x] Two", position: "1000", updatedAt: "2026-06-30T00:00:00.000Z" }]), { status: 200 });
         }
+        if (url.pathname === "/api/v1/workspace-templates" && (init?.method ?? "GET") === "GET") {
+          return new Response("[]", { status: 200 });
+        }
+        if (url.pathname.startsWith("/api/v1/workspace-templates")) {
+          return new Response(JSON.stringify({ template: { id: O }, leftOut: [] }), { status: 200 });
+        }
         if (url.pathname === "/api/v1/search/query") {
           return new Response(JSON.stringify({ query: "road map", results: [] }), { status: 200 });
         }
@@ -611,14 +639,6 @@ void test("every MCP tool maps to the expected public API request", async () => 
       };
       await server._registeredTools[item.name]!.handler(item.args);
       assert.deepEqual(request, { method: item.method, path: item.path, body: item.body }, item.name);
-    }
-
-    for (const item of noRequestToolCases) {
-      globalThis.fetch = async () => {
-        throw new Error(`${item.name} must not call the public API`);
-      };
-      const result = await server._registeredTools[item.name]!.handler(item.args);
-      assert.equal(result.isError, undefined, item.name);
     }
 
     for (const item of multiRequestToolCases) {
@@ -675,6 +695,10 @@ void test("every MCP tool maps to the expected public API request", async () => 
         if (url.pathname === `/api/v1/cards/${C}/attachments/${O}/content`) {
           return new Response("hello world", { status: 206, headers: { "content-type": "text/plain", "content-range": "bytes 0-10/11" } });
         }
+        if (url.pathname === `/api/v1/cards/${C}/detail`) {
+          // 2026-10-09 is a Friday.
+          return new Response(JSON.stringify({ card: { id: C, dueDateLocalDate: "2026-10-09", startDateLocalDate: null } }), { status: 200 });
+        }
         if (url.pathname === `/api/v1/cards/${C}/relations` && (init?.method ?? "GET") === "GET") {
           return new Response(JSON.stringify({ relations: [{ id: O, direction: "blocks", card: { id: N } }], hiddenBlockerCount: 0 }), { status: 200 });
         }
@@ -730,7 +754,7 @@ void test("every MCP tool declares structured output and explicit safety annotat
     const repeatableWrites = ["automations.delete", "cards.delete_attachment", "cards.set_watching", "checklists.delete_item", "checklists.update", "comments.delete", "comments.set_reaction", "lists.reorder_items", "priorities.move", "priorities.remove", "separators.delete", "separators.move"];
     assert.equal(tool.annotations?.idempotentHint, tool.annotations?.readOnlyHint === true || repeatableWrites.includes(name), `${name} safe repeat guarantee`);
     // feedback.report emails only the Kanera team, never workspace members or webhooks.
-    const privateWrites = ["workspaces.create", "cards.create_upload_link", "cards.set_watching", "scratchpad.capture", "scratchpad.update", "feedback.report"];
+    const privateWrites = ["workspaces.create", "workspaces.save_template", "cards.create_upload_link", "cards.set_watching", "scratchpad.capture", "scratchpad.update", "feedback.report"];
     const external = name === "search.docs" || (tool.annotations?.readOnlyHint === false && !privateWrites.includes(name));
     assert.equal(tool.annotations?.openWorldHint, external, `${name} external delivery destinations`);
     if (external && tool.annotations?.readOnlyHint === false) assert.equal(tool.annotations.destructiveHint, true, `${name} irreversible outbound deliveries`);
@@ -843,14 +867,18 @@ void test("tools/list exposes bounded batch content, constrained work mutations,
     // feedback.report (Kanera Cloud product feedback) adds ~1.4k: both ceilings move by 1.5k.
     // lists.reorder_items (rank a whole list in one call instead of one cards.move per card) adds ~0.8k,
     // ~1.1k with its OAuth metadata: the schema ceiling moves by 1k and the OAuth-inclusive one by 1.5k.
-    assert.ok(schemaCatalogLength <= 212_500, `the tool schemas stay within their existing budget (received ${schemaCatalogLength})`);
-    assert.ok(serializedToolCatalogLength <= 221_500, `the catalog including OAuth metadata stays bounded (received ${serializedToolCatalogLength})`);
-    // No single tool may dominate the catalog: work.query_cards is the largest at ~8.5k because its
+    // Repeating cards (cards.set_recurrence with its phrase forms, cards.clear_recurrence) add ~2.6k,
+    // ~2.8k with OAuth metadata: the schema ceiling moves by 1.5k and the OAuth-inclusive one by 2k.
+    // Custom templates (workspaces.save_template with its preview, and template UUIDs on both creation
+    // tools) bring the schemas to 216,269: both ceilings move by 3k.
+    assert.ok(schemaCatalogLength <= 217_000, `the tool schemas stay within their existing budget (received ${schemaCatalogLength})`);
+    assert.ok(serializedToolCatalogLength <= 226_500, `the catalog including OAuth metadata stays bounded (received ${serializedToolCatalogLength})`);
+    // No single tool may dominate the catalog: work.query_cards is the largest at ~8.6k because its
     // filter object is spelled out in full. Anything bigger needs its schema reconsidered, not a
     // bigger total budget.
     for (const tool of withoutAuthMetadata) {
       const size = JSON.stringify(tool).length;
-      assert.ok(size <= 8_600, `${tool.name} schema stays under the per-tool ceiling (received ${size})`);
+      assert.ok(size <= 8_700, `${tool.name} schema stays under the per-tool ceiling (received ${size})`);
     }
   } finally {
     await client.close();

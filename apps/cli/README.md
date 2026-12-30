@@ -73,6 +73,8 @@ kanera separator move <separatorId> <listId> --anchor.side before --anchor.item.
 kanera list reorder <boardId> <listId> --json-args '{"items":[{"type":"card","id":"MKT-42"},{"type":"separator","id":"<separatorId>"}]}'
 kanera workspace create "Marketing" --templateId marketing   # bootstrap a workspace (org admin)
 kanera standalone create "Reading list" --templateId simple-todo
+kanera template save --workspaceId <workspaceId> --preview true   # what a template would keep and leave out
+kanera template save "Our setup" --workspaceId <workspaceId>      # then create from its id with --templateId
 kanera doctor            # diagnose credentials and connectivity
 ```
 
