@@ -23,10 +23,8 @@ export const SCRATCHPAD_MAX_WIDTH = 720;
 // Matches --drawer-width on the notifications and Up next drawers, so the three personal panels open
 // at one width until the user resizes this one.
 const SCRATCHPAD_DEFAULT_WIDTH = 500;
-/** Bottom-sheet geometry. Tall enough to write in; never so tall the page behind it is unreachable. */
-export const SCRATCHPAD_MIN_SHEET_HEIGHT = 220;
-const SHEET_VIEWPORT_RESERVE = 72;
-const SHEET_DEFAULT_FRACTION = 0.5;
+/** How long the close animation runs before the drawer unmounts. Matches the other two drawers. */
+const CLOSE_ANIMATION_MS = 110;
 /**
  * Mirrors `MAX_SCRATCHPAD_NOTES` in `@kanera/shared/schema` — importing the value would pull Drizzle
  * into the browser bundle, so the web keeps its own copy (same pattern Global Work uses for the
@@ -87,9 +85,12 @@ export class ScratchpadService {
   readonly activeNoteId = signal<string | null>(null);
   readonly activeNote = computed(() => this.notes().find((note) => note.id === this.activeNoteId()) ?? null);
 
-  readonly open = signal(this.readOpen());
+  /** Never restored on load: a modal drawer that greets you with a scrim is not where you left off. */
+  readonly open = signal(false);
+  /** True while the close animation plays; the drawer stays mounted until it ends. */
+  readonly closing = signal(false);
+  private closeTimer: ReturnType<typeof setTimeout> | null = null;
   readonly width = signal(this.readWidth());
-  readonly sheetHeight = signal(this.readSheetHeight());
   readonly loading = signal(false);
   readonly loadError = signal<string | null>(null);
   readonly saveState = signal<ScratchpadSaveState>("idle");
@@ -135,11 +136,9 @@ export class ScratchpadService {
   private readonly onWindowBlur = () => this.flushAll();
   private readonly onPageHide = () => this.flushAll();
   private readonly onStorage = (event: StorageEvent) => {
-    if (event.key === STORAGE_KEYS.SCRATCHPAD_OPEN) this.open.set(event.newValue !== "0");
+    // Only the popped-out tab writes this, to hand the scratchpad back to the app.
+    if (event.key === STORAGE_KEYS.SCRATCHPAD_DOCK_REQUEST && event.newValue) this.setOpen(true);
     if (event.key === STORAGE_KEYS.SCRATCHPAD_WIDTH) this.width.set(this.clampWidth(Number(event.newValue)));
-    if (event.key === STORAGE_KEYS.SCRATCHPAD_SHEET_HEIGHT) {
-      this.sheetHeight.set(this.clampSheetHeight(Number(event.newValue)));
-    }
     const activeKey = this.activeKey();
     if (activeKey && event.key === activeKey && event.newValue) this.activeNoteId.set(event.newValue);
   };
@@ -218,31 +217,40 @@ export class ScratchpadService {
   // ── Panel state ────────────────────────────────────────────────────────────
 
   toggle(): void {
-    this.setOpen(!this.open());
+    if (this.open() && !this.closing()) this.close();
+    else this.setOpen(true);
   }
 
+  /** Close with the drawer's exit animation. */
+  close(): void {
+    if (!this.open() || this.closing()) return;
+    this.flushAll();
+    this.closing.set(true);
+    this.closeTimer = setTimeout(() => this.setOpen(false), CLOSE_ANIMATION_MS);
+  }
+
+  /** Open or close at once. Opening during the close animation cancels the close. */
   setOpen(open: boolean): void {
+    if (this.closeTimer) clearTimeout(this.closeTimer);
+    this.closeTimer = null;
+    this.closing.set(false);
     if (open === this.open()) return;
     // Closing is a flush boundary: the panel unmounts its editor, so a debounced save that has not
     // fired yet would otherwise be dropped along with it.
     if (!open) this.flushAll();
     this.open.set(open);
-    this.writeStorage(STORAGE_KEYS.SCRATCHPAD_OPEN, open ? "1" : "0");
     if (open) this.initialise();
   }
 
   /**
-   * Put the dock back, from the popped-out tab.
+   * Put the drawer back, from the popped-out tab.
    *
-   * Deliberately not `setOpen(true)`: the *point* of this write is the `storage` event it raises in the
-   * tab the scratchpad was popped out of, and `setOpen` returns early when the flag already matches —
-   * which is exactly the case after another tab has re-opened its own dock. Writing unconditionally is
-   * what guarantees the opener gets its dock back.
+   * The write exists for the `storage` event it raises in the tab the scratchpad was popped out of.
+   * That event only fires when the value changes, hence a timestamp rather than a flag.
    */
   requestDock(): void {
-    this.open.set(true);
-    this.writeStorage(STORAGE_KEYS.SCRATCHPAD_OPEN, "1");
-    this.initialise();
+    this.setOpen(true);
+    this.writeStorage(STORAGE_KEYS.SCRATCHPAD_DOCK_REQUEST, String(Date.now()));
   }
 
   setWidth(width: number): void {
@@ -251,14 +259,6 @@ export class ScratchpadService {
 
   persistWidth(): void {
     this.writeStorage(STORAGE_KEYS.SCRATCHPAD_WIDTH, String(this.width()));
-  }
-
-  setSheetHeight(height: number): void {
-    this.sheetHeight.set(this.clampSheetHeight(height));
-  }
-
-  persistSheetHeight(): void {
-    this.writeStorage(STORAGE_KEYS.SCRATCHPAD_SHEET_HEIGHT, String(this.sheetHeight()));
   }
 
   setActiveNote(noteId: string | null): void {
@@ -575,7 +575,7 @@ export class ScratchpadService {
     if (this.editor?.noteId === saved.id) this.editor.markClean(patch.content);
     // Re-saving the draft with the acked text as its base clears it (EditorDrafts drops a draft that
     // matches its baseline), so recovery only ever holds genuinely unsaved work.
-    // Closing the dock removes the bridge, not the queued text. Rebase that newer text rather
+    // Closing the drawer removes the bridge, not the queued text. Rebase that newer text rather
     // than the acknowledged patch, or the only recovery copy is erased before its save succeeds.
     const current = this.editor?.noteId === saved.id
       ? this.editor.currentMarkdown()
@@ -771,14 +771,6 @@ export class ScratchpadService {
     }
   }
 
-  private readOpen(): boolean {
-    try {
-      return typeof localStorage !== "undefined" && localStorage.getItem(STORAGE_KEYS.SCRATCHPAD_OPEN) === "1";
-    } catch {
-      return false;
-    }
-  }
-
   private readWidth(): number {
     try {
       const stored = typeof localStorage !== "undefined" ? localStorage.getItem(STORAGE_KEYS.SCRATCHPAD_WIDTH) : null;
@@ -791,36 +783,6 @@ export class ScratchpadService {
   private clampWidth(value: number): number {
     if (!Number.isFinite(value) || value <= 0) return SCRATCHPAD_DEFAULT_WIDTH;
     return Math.min(SCRATCHPAD_MAX_WIDTH, Math.max(SCRATCHPAD_MIN_WIDTH, Math.round(value)));
-  }
-
-  private readSheetHeight(): number {
-    try {
-      const stored = typeof localStorage !== "undefined"
-        ? localStorage.getItem(STORAGE_KEYS.SCRATCHPAD_SHEET_HEIGHT)
-        : null;
-      return this.clampSheetHeight(Number(stored));
-    } catch {
-      return this.defaultSheetHeight();
-    }
-  }
-
-  /**
-   * Stored in pixels but clamped against the *current* viewport, so a height dragged on a tablet
-   * cannot come back as a full-screen sheet on a phone, or as a sliver after a rotation.
-   */
-  private clampSheetHeight(value: number): number {
-    const ceiling = Math.max(SCRATCHPAD_MIN_SHEET_HEIGHT, this.viewportHeight() - SHEET_VIEWPORT_RESERVE);
-    if (!Number.isFinite(value) || value <= 0) return Math.min(ceiling, this.defaultSheetHeight());
-    return Math.min(ceiling, Math.max(SCRATCHPAD_MIN_SHEET_HEIGHT, Math.round(value)));
-  }
-
-  /** Half the page, per the sheet's opening posture: enough to write in, enough to still see context. */
-  private defaultSheetHeight(): number {
-    return Math.max(SCRATCHPAD_MIN_SHEET_HEIGHT, Math.round(this.viewportHeight() * SHEET_DEFAULT_FRACTION));
-  }
-
-  private viewportHeight(): number {
-    return typeof window !== "undefined" && window.innerHeight > 0 ? window.innerHeight : 800;
   }
 
   private writeStorage(key: string, value: string): void {

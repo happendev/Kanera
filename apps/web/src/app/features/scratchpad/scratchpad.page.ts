@@ -9,7 +9,7 @@ import { ScratchpadService } from "./scratchpad.service";
  * Deliberately outside the app shell. There is no sidebar, no page header and no trigger row here,
  * because the point of popping out is a tab that is nothing but the notepad — a second window you can
  * put beside a board, a call, or another app. Everything else, including autosave, realtime and crash
- * recovery, is the same `ScratchpadPanelComponent` the dock uses; only its frame differs.
+ * recovery, is the same `ScratchpadPanelComponent` the drawer uses; only its frame differs.
  *
  * Root-provided `ScratchpadService` still owns the state, so this tab converges with every other one
  * through the same socket events and last-write-wins rules that already cover two devices.
