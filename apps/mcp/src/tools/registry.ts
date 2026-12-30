@@ -233,6 +233,7 @@ const toolBehaviors: Record<string, ToolBehavior> = {
   "workspaces.list": READ,
   "workspaces.list_templates": READ,
   "workspaces.create": ADD,
+  "workspaces.save_template": { ...CHANGE, idempotentHint: false },
   "boards.create": SEND,
   "boards.list_accessible": READ,
   "workspaces.get": READ,

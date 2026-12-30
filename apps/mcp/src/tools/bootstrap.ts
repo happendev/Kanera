@@ -1,11 +1,13 @@
 // Session, discovery, workspace and board bootstrap, configuration reads, automations and search.
+import type { ReplaceWorkspaceTemplateContentBody, SavedWorkspaceTemplate, WorkspaceTemplateDetail, WorkspaceTemplatePreview, WorkspaceTemplateSummary } from "@kanera/shared/dto";
+import type { WorkspaceTemplateSeed } from "@kanera/shared/workspace-templates";
 import { z } from "zod";
 import { docsSearchClient } from "../docs-search.js";
 import { KaneraApiError, type KaneraClient } from "../kanera-client.js";
 import { cachedToolGroup, registerKaneraTool } from "./registry.js";
 import { boundedConfiguration, collectionPageSchema, colorToken, compactBody, remoteCollectionPage, standardWorkspaceContext, uuid, validationError, workScope, type WorkspaceDetail } from "./shared.js";
 
-const { AUTOMATION_ACTION_LIMIT, SEARCH_RESULT_TYPES, automationInProgressThresholdSource, automationInProgressThresholdUnit, automationTriggerCustomFieldValue, automationTriggerType } = await import("@kanera/shared/dto");
+const { AUTOMATION_ACTION_LIMIT, SEARCH_RESULT_TYPES, WORKSPACE_ENTITY_NAME_MAX_LENGTH, WORKSPACE_TEMPLATE_DESCRIPTION_MAX_LENGTH, automationInProgressThresholdSource, automationInProgressThresholdUnit, automationTriggerCustomFieldValue, automationTriggerType } = await import("@kanera/shared/dto");
 const { AUTOMATION_ACTION_TYPES, CUSTOM_FIELD_TYPES } = await import("@kanera/shared/schema");
 const { WORKSPACE_TEMPLATES, DEFAULT_WORKSPACE_TEMPLATE } = await import("@kanera/shared/workspace-templates");
 const { describeWorkspaceTemplateAutomation, findWorkspaceTemplate, standaloneBoardCreatePayload, workspaceTemplateSeedPayload } = await import("@kanera/shared/workspace-template-payload");
@@ -40,7 +42,11 @@ const searchOutputSchema = z.object({
 
 type WorkspaceTemplate = (typeof WORKSPACE_TEMPLATES)[number];
 type WorkspaceTemplateId = WorkspaceTemplate["id"];
-const workspaceTemplateId = z.enum(WORKSPACE_TEMPLATES.map((template) => template.id) as [WorkspaceTemplateId, ...WorkspaceTemplateId[]]);
+// Built-in templates have fixed slugs; an organisation's own templates are addressed by UUID.
+const workspaceTemplateId = z.union([
+  z.enum(WORKSPACE_TEMPLATES.map((template) => template.id) as [WorkspaceTemplateId, ...WorkspaceTemplateId[]]),
+  uuid,
+]);
 const iconSlug = z.string().trim().min(1).max(100).describe("Tabler icon slug such as \"rocket\"; omit for the default.");
 const seedName = z.string().trim().min(1).max(100).describe("Non-empty name, up to 100 characters.");
 const seedList = z.strictObject({
@@ -53,6 +59,7 @@ const seedCustomField = z.strictObject({
   icon: iconSlug.optional(),
   type: z.enum(CUSTOM_FIELD_TYPES).describe("Custom-field value type."),
   allowMultiple: z.boolean().optional().describe("Whether select or user fields accept multiple values."),
+  showOnCard: z.boolean().optional().describe("Whether the value shows on card faces."),
   options: z.array(z.strictObject({
     label: z.string().trim().min(1).max(100).describe("Non-empty select-option label."),
     color: colorToken.nullable().optional().describe("Kanera color token, or null for no color."),
@@ -69,7 +76,7 @@ const seedCard = z.strictObject({
 // template's starter cards and automations are then narrowed to whatever survived (see
 // workspaceTemplateSeedPayload) so an agent trimming a template cannot produce an invalid request.
 const bootstrapConfigurationFields = {
-  lists: z.array(seedList).max(32).optional().describe("Ordered workflow lists. Replaces the template's lists. Must be empty or contain at least 2 entries."),
+  lists: z.array(seedList).max(32).optional().describe("Ordered workflow lists. Replaces the template's lists."),
   customFields: z.array(seedCustomField).max(32).optional().describe("Replaces the template's custom fields."),
   labels: z.array(seedLabel).max(64).optional().describe("Replaces the template's labels."),
   cards: z.array(seedCard).max(64).optional().describe("Your own cards for the initial board, top to bottom per list, matched to lists and labels by name. Replaces the template's starter cards; use cards.bulk_create afterwards for assignees or due dates."),
@@ -87,9 +94,17 @@ const standaloneSetupFields = {
 const ORGANISATION_ADMIN_CREDENTIAL = "Requires an organisation admin or owner with a write-capable personal key or OAuth grant; workspace credentials, read-only keys, and organisations limiting AI agents get 403. Creates in session.get's organisationId (check credentialKind is not \"workspace\" and scope is not \"read\"). Hosted Free board limits apply.";
 
 
-function bootstrapWorkspaceConfiguration(template: WorkspaceTemplate | undefined, args: BootstrapConfiguration) {
-  // Mirror the API refinement locally so the model gets the corrective message before a request.
-  if (args.lists?.length === 1) validationError("lists must be empty or contain at least 2 items");
+type SetupTemplate = WorkspaceTemplateSeed & { icon: string; initialBoardName: string };
+
+/** Built-in templates come from bundled data; an organisation's own are read by id. */
+async function resolveTemplate(api: KaneraClient, templateId: string): Promise<SetupTemplate> {
+  const builtIn = findWorkspaceTemplate(templateId);
+  if (builtIn) return builtIn;
+  const { content, icon, name } = await withOrganisationAdminHint(() => api.get<WorkspaceTemplateDetail>(`/api/v1/workspace-templates/${templateId}`));
+  return { ...content, icon, initialBoardName: name };
+}
+
+function bootstrapWorkspaceConfiguration(template: SetupTemplate | undefined, args: BootstrapConfiguration) {
   const lists = args.lists ?? template?.lists;
   const customFields = args.customFields ?? template?.customFields;
   const labels = args.labels ?? template?.labels;
@@ -142,6 +157,7 @@ function assertSeedCardsMatch(
 function describeWorkspaceTemplate(template: WorkspaceTemplate) {
   return {
     id: template.id,
+    source: "built_in" as const,
     name: template.name,
     description: template.description,
     icon: template.icon,
@@ -158,6 +174,20 @@ function describeWorkspaceTemplate(template: WorkspaceTemplate) {
   };
 }
 
+function describeCustomTemplate({ id, name, description, icon, listNames, counts }: WorkspaceTemplateSummary) {
+  return { id, source: "custom" as const, name, description, icon, lists: listNames, counts };
+}
+
+/** Only organisation admins can read these. Anyone else still gets the built-in templates. */
+async function customTemplates(api: KaneraClient) {
+  try {
+    return (await api.get<WorkspaceTemplateSummary[]>("/api/v1/workspace-templates")).map(describeCustomTemplate);
+  } catch (error) {
+    if (error instanceof KaneraApiError && error.status === 403) return [];
+    throw error;
+  }
+}
+
 // POST /workspaces is gated by organisation role, which /session does not report, so a pre-flight
 // cannot distinguish a member from an admin. Let the API decide and make its 403 actionable instead.
 async function withOrganisationAdminHint<T>(run: () => Promise<T>): Promise<T> {
@@ -166,7 +196,7 @@ async function withOrganisationAdminHint<T>(run: () => Promise<T>): Promise<T> {
   } catch (error) {
     // The organisation-policy 403 already names its cause; pointing at the credential would mislead.
     if (error instanceof KaneraApiError && error.status === 403 && error.code === "FORBIDDEN" && !error.message.includes("AI agent access is turned off")) {
-      throw new KaneraApiError(403, "FORBIDDEN", `${error.message}. Creating workspaces and standalone boards requires an organisation admin or owner using a write-capable personal API key or interactive OAuth grant; workspace-scoped and read-only credentials cannot, and an organisation whose AI agent access is read-only blocks it. Check session.get.`, error.retryAfter);
+      throw new KaneraApiError(403, "FORBIDDEN", `${error.message}. Creating workspaces, standalone boards, and templates requires an organisation admin or owner using a write-capable personal API key or interactive OAuth grant; workspace-scoped and read-only credentials cannot, and an organisation whose AI agent access is read-only blocks it. Check session.get.`, error.retryAfter);
     }
     throw error;
   }
@@ -226,7 +256,7 @@ async function createStandaloneBoard(
   api: KaneraClient,
   a: BootstrapConfiguration & { name: string; templateId: string; icon?: string; iconColor?: z.infer<typeof colorToken> | null },
 ) {
-  const template = findWorkspaceTemplate(a.templateId)!;
+  const template = await resolveTemplate(api, a.templateId);
   const configuration = bootstrapWorkspaceConfiguration(template, a);
   const body = compactBody({
     ...standaloneBoardCreatePayload(a.name, template, { icon: a.icon, iconColor: a.iconColor }),
@@ -277,13 +307,39 @@ export const registerBootstrapTools = cachedToolGroup((server, ctx) => {
   }, async (a, api) => a.workspaceId
     ? withStandaloneHint(() => remoteCollectionPage(api, `/api/v1/workspaces/${a.workspaceId}/boards`, { standardOnly: true }, a.limit, a.cursor, `workspace-boards:${a.workspaceId}`))
     : remoteCollectionPage(api, "/api/v1/boards", {}, a.limit, a.cursor, "accessible-boards"), ctx);
-  registerKaneraTool(server, "workspaces.list_templates", `List the built-in workspace templates with the lists, custom fields, labels, and seed-content counts each one provides. Call before workspaces.create or a standalone boards.create to choose a templateId; "blank" seeds nothing. Use "agent-workflow" for work handed to AI agents; its lists mirror run states.`, {}, async () => ({
+  registerKaneraTool(server, "workspaces.list_templates", `List workspace templates: the built-in ones, with the lists, custom fields, labels, and seed-content counts each provides, and the organisation's own (source "custom", organisation admins only), which are usually the better match when they fit. Call before workspaces.create or a standalone boards.create to choose a templateId; "blank" seeds nothing. Use "agent-workflow" for work handed to AI agents; its lists mirror run states.`, {}, async (_a, api) => ({
     defaultTemplateId: DEFAULT_WORKSPACE_TEMPLATE.id,
-    items: WORKSPACE_TEMPLATES.map(describeWorkspaceTemplate),
+    items: [...await customTemplates(api), ...WORKSPACE_TEMPLATES.map(describeWorkspaceTemplate)],
   }), ctx);
+  registerKaneraTool(server, "workspaces.save_template", "Save a standard workspace's or standalone board's lists, custom fields, labels, checklist templates, and automations as an organisation template to pass as templateId to workspaces.create or boards.create. It is a copy: later changes to either side do not affect the other. Call with preview true first and tell the user what leftOut lists (automation steps that name people or call webhooks are never saved). replaceTemplateId overwrites a template's content for good, so confirm it with the user. Requires an organisation admin with a write-capable personal key or OAuth grant, and Pro on Kanera Cloud. Not idempotent; do not retry after an ambiguous success.", {
+    workspaceId: uuid.optional().describe("Standard workspace to save. Pass exactly one of workspaceId or boardId."),
+    boardId: uuid.optional().describe("Standalone board to save."),
+    name: z.string().trim().min(1).max(WORKSPACE_ENTITY_NAME_MAX_LENGTH).optional().describe("Name of the new template. Required unless previewing or replacing."),
+    description: z.string().trim().max(WORKSPACE_TEMPLATE_DESCRIPTION_MAX_LENGTH).optional().describe("What the template is for; new templates only."),
+    icon: iconSlug.optional(),
+    cardsFromBoardId: uuid.optional().describe("Also save this board's open cards (title, description, labels, checklists; at most 64). Omit to save the setup only."),
+    replaceTemplateId: uuid.optional().describe("Existing custom template to overwrite instead of creating one."),
+    preview: z.boolean().default(false).describe("Report what would be saved and left out, without saving."),
+  }, async (a, api) => {
+    if ((a.workspaceId === undefined) === (a.boardId === undefined)) validationError("pass exactly one of workspaceId (a standard workspace) or boardId (a standalone board)");
+    if (a.replaceTemplateId && (a.name ?? a.description ?? a.icon) !== undefined) validationError("name, description, and icon are for new templates; replaceTemplateId keeps the existing ones");
+    if (!a.preview && !a.replaceTemplateId && !a.name) validationError("pass name for a new template, or replaceTemplateId to overwrite one");
+    const workspaceId = a.workspaceId ?? (await standaloneBoardContext(api, a.boardId!)).workspaceId;
+    const source: ReplaceWorkspaceTemplateContentBody = { workspaceId, cardsFromBoardId: a.cardsFromBoardId };
+    return withOrganisationAdminHint(async () => {
+      if (a.preview) {
+        const preview = await api.get<WorkspaceTemplatePreview>(`/api/v1/workspaces/${workspaceId}/template-preview`, { cardsFromBoardId: a.cardsFromBoardId });
+        return { saved: false, ...preview };
+      }
+      const { template, leftOut } = a.replaceTemplateId
+        ? await api.put<SavedWorkspaceTemplate>(`/api/v1/workspace-templates/${a.replaceTemplateId}/content`, compactBody(source))
+        : await api.post<SavedWorkspaceTemplate>("/api/v1/workspace-templates", compactBody({ ...source, name: a.name, description: a.description, icon: a.icon }));
+      return { saved: true, template: describeCustomTemplate(template), leftOut };
+    });
+  }, ctx);
   registerKaneraTool(server, "workspaces.create", `Create a standard workspace whose lists, custom fields, and labels are shared by every board inside it, optionally with an initial board. Choose a templateId from workspaces.list_templates, or supply explicit lists/customFields/labels (they replace the template's; template starter cards and automations that depend on removed items are skipped). Omitting both applies Kanera's default lists, fields, and labels. Pass cards to seed your own plan (up to 64) instead of the template's starter cards. ${ORGANISATION_ADMIN_CREDENTIAL} This is not idempotent; do not retry after an ambiguous success.`, {
     name: seedName.describe("Workspace name."),
-    templateId: workspaceTemplateId.optional().describe("Template to seed from. Omit for Kanera defaults; use \"blank\" for nothing."),
+    templateId: workspaceTemplateId.optional().describe("Template to seed from: a built-in id or a custom template's UUID. Omit for Kanera defaults; use \"blank\" for nothing."),
     icon: iconSlug.optional(),
     cardKeyPrefix: z.string().regex(/^[A-Za-z][A-Za-z0-9]{1,9}$/u).optional().describe("Human card-key prefix such as PROJ. Omit to derive one from the name."),
     initialBoard: z.strictObject({
@@ -293,7 +349,7 @@ export const registerBootstrapTools = cachedToolGroup((server, ctx) => {
     }).optional().describe("First board to create. Defaults to the template's board when starter cards are seeded."),
     ...bootstrapConfigurationFields,
   }, async (a, api) => {
-    const template = a.templateId ? findWorkspaceTemplate(a.templateId) : undefined;
+    const template = a.templateId ? await resolveTemplate(api, a.templateId) : undefined;
     const configuration = bootstrapWorkspaceConfiguration(template, a);
     // Starter cards need a board to land in; mirror the web onboarding default rather than failing.
     // Without a template, the agent's cards go on a board named after the workspace.
@@ -312,7 +368,7 @@ export const registerBootstrapTools = cachedToolGroup((server, ctx) => {
   }, ctx);
   registerKaneraTool(server, "boards.create", `Add a board to a standard workspace, or create a standalone board with its own configuration. With workspaceId, add a board to that standard workspace; it shares the workspace's lists, fields, labels, and automations (workspace admin; workspace-scoped admin keys work). Without workspaceId, pass templateId (see workspaces.list_templates; "blank" seeds nothing) and/or lists, customFields, labels, or cards to create a standalone board with its own private configuration, hidden from workspaces.list and listed by boards.list_accessible; read its configuration with workspaces.get and its boardId. ${ORGANISATION_ADMIN_CREDENTIAL} for a standalone board. This is not idempotent; do not retry after an ambiguous success.`, {
     workspaceId: uuid.optional().describe("Standard workspace to add the board to. Omit to create a standalone board."),
-    templateId: workspaceTemplateId.optional().describe(`Standalone boards only: template to seed from (default "${DEFAULT_WORKSPACE_TEMPLATE.id}" when other setup fields are given).`),
+    templateId: workspaceTemplateId.optional().describe(`Standalone boards only: built-in id or custom template UUID to seed from (default "${DEFAULT_WORKSPACE_TEMPLATE.id}" when other setup fields are given).`),
     name: seedName.describe("Board name."),
     description: z.string().max(2000).optional().describe("Board description; workspace boards only."),
     icon: iconSlug.optional(),

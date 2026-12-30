@@ -187,7 +187,7 @@ describe("BoardPage", () => {
         { provide: AnalyticsService, useValue: analytics },
         { provide: ApiClient, useValue: api },
         { provide: MyPrioritiesService, useValue: { ranksByCardId: priorityRanks.asReadonly() } },
-        { provide: AuthService, useValue: { user: signal({ id: "user-1" }) } },
+        { provide: AuthService, useValue: { user: signal({ id: "user-1" }), isOrgAdmin: signal(false) } },
         { provide: Router, useValue: router },
         { provide: SocketService, useValue: { connect: vi.fn(() => socket.asSocket()), joinWorkspace: vi.fn(() => vi.fn()), joinBoard: vi.fn(() => vi.fn()), online: signal(true), displayedOnline: signal(true), reconnecting: signal(false), accessRefreshing: signal(false) } },
         { provide: OfflineCacheService, useValue: offlineCache },

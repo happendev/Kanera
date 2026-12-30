@@ -238,4 +238,6 @@ export type Entitlements = {
   webhooksAllowed: boolean;
   // Optional for compatibility with cached auth payloads produced before board sync became Pro-only.
   boardSyncAllowed?: boolean;
+  /** Saving and using the organisation's own workspace templates. Optional for cached auth payloads. */
+  customTemplatesAllowed?: boolean;
 };

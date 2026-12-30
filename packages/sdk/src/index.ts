@@ -10,6 +10,7 @@ import { Search } from "./resources/search.js";
 import { Separators } from "./resources/separators.js";
 import { WebhookEndpoints } from "./resources/webhook-endpoints.js";
 import { Work } from "./resources/work.js";
+import { WorkspaceTemplates } from "./resources/workspace-templates.js";
 import { Automations, Workspaces } from "./resources/workspaces.js";
 import type { Session } from "./types.js";
 
@@ -32,6 +33,7 @@ import type { Session } from "./types.js";
 export class Kanera {
   readonly http: KaneraHttpClient;
   readonly workspaces: Workspaces;
+  readonly workspaceTemplates: WorkspaceTemplates;
   readonly boards: Boards;
   readonly lists: Lists;
   readonly cards: Cards;
@@ -51,6 +53,7 @@ export class Kanera {
       resolveCard: createCardReferenceResolver(this.http),
     };
     this.workspaces = new Workspaces(ctx);
+    this.workspaceTemplates = new WorkspaceTemplates(ctx);
     this.boards = new Boards(ctx);
     this.lists = new Lists(ctx);
     this.cards = new Cards(ctx);
@@ -98,6 +101,7 @@ export {
   type CreateSeparatorInput, type MoveSeparatorInput, type SeparatorMoveResult, type UpdateSeparatorInput,
 } from "./resources/separators.js";
 export { Work, type ScheduleScope, type WorkCardsInput, type WorkHistoryInput } from "./resources/work.js";
+export { WorkspaceTemplates } from "./resources/workspace-templates.js";
 export { Automations, Workspaces, type Automation, type AutomationExecution, type WorkspaceDetail } from "./resources/workspaces.js";
 export {
   WebhookEndpoints,

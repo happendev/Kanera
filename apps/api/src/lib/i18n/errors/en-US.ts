@@ -23,6 +23,8 @@ export const enUS: Partial<ErrorCatalog> = {
     "No Stripe customer exists for this organization",
   "No Stripe subscription exists for this organisation":
     "No Stripe subscription exists for this organization",
+  "Organisations can have up to {max} saved templates. Delete or replace one first.":
+    "Organizations can have up to {max} saved templates. Delete or replace one first.",
   "Organisation members are added directly to the board, not invited as guests.":
     "Organization members are added directly to the board, not invited as guests.",
   "no active organisation membership":

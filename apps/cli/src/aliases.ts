@@ -33,7 +33,8 @@ export const COMMAND_ALIASES: CommandAlias[] = [
   { path: ["search"], tool: "search.content", summary: "Search live cards, comments, notes, and attachments", positionals: ["query"], group: "Discovery" },
   { path: ["docs"], tool: "search.docs", summary: "Search the Kanera product documentation", positionals: ["query"], group: "Discovery" },
 
-  { path: ["templates"], tool: "workspaces.list_templates", summary: "List workspace templates and what each one seeds", group: "Setup" },
+  { path: ["templates"], tool: "workspaces.list_templates", summary: "List workspace templates, built-in and your own, and what each one seeds", group: "Setup" },
+  { path: ["template", "save"], tool: "workspaces.save_template", summary: "Save a workspace, or a standalone board with --boardId, as a template; --preview true shows what is left out", positionals: ["name"], group: "Setup" },
   { path: ["workspace", "create"], tool: "workspaces.create", summary: "Create a standard workspace, optionally from --templateId", positionals: ["name"], group: "Setup" },
   { path: ["standalone", "create"], tool: "boards.create", summary: "Create a standalone board, optionally from --templateId", positionals: ["name"], defaults: { templateId: DEFAULT_WORKSPACE_TEMPLATE.id }, group: "Setup" },
   { path: ["board", "create"], tool: "boards.create", summary: "Add a board to a workspace, or a standalone board from --templateId", positionals: ["workspaceId", "name"], group: "Setup" },

@@ -3,6 +3,14 @@ import type { ErrorCatalog } from "./source.js";
 // es translations of the API error catalog. Terms and voice follow apps/web/src/locale/GLOSSARY.md.
 export const es: ErrorCatalog = {
   "external reference already exists": "la referencia externa ya existe",
+  "Custom templates are not available on your plan. Upgrade to save and use your own templates.":
+    "Las plantillas propias no están disponibles en tu plan. Mejora tu plan para guardar y usar las tuyas.",
+  "This template is too large to save. Leave the cards out, or shorten their descriptions.":
+    "Esta plantilla es demasiado grande para guardarla. No incluyas las tarjetas o acorta sus descripciones.",
+  "board not in workspace":
+    "el tablero no está en el espacio de trabajo",
+  "template not found":
+    "plantilla no encontrada",
   "AI agent access is turned off for this organisation":
     "El acceso de agentes de IA está desactivado para esta organización.",
   "Additional notification destinations are not available on your plan. Upgrade to configure ntfy, Gotify, or a personal webhook.":
@@ -852,6 +860,10 @@ export const es: ErrorCatalog = {
     "No se encontró el anclaje {type}.",
   "{provider} requires a webhook url":
     "{provider} requiere una URL de webhook.",
+  "This setup cannot be saved as a template: {field} {problem}":
+    "Esta configuración no se puede guardar como plantilla: {field} {problem}",
+  "Organisations can have up to {max} saved templates. Delete or replace one first.":
+    "Las organizaciones pueden tener hasta {max} plantillas guardadas. Elimina o reemplaza una primero.",
   "CSV column {column} does not exist":
     "La columna {column} del CSV no existe.",
   "CSV exceeds the {max} column limit":

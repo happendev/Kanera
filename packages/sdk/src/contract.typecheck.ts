@@ -18,7 +18,15 @@ import type {
   scheduleAttentionBody, scheduleBody,
   ScheduleAttentionResponse as SharedScheduleAttention, ScheduleResponse as SharedSchedule,
 } from "@kanera/shared/dto";
-import type { createBoardBody, createWorkspaceBody } from "@kanera/shared/dto";
+import type {
+  createBoardBody,
+  createWorkspaceBody,
+  createWorkspaceTemplateBody,
+  replaceWorkspaceTemplateContentBody,
+  updateWorkspaceTemplateBody,
+  WorkspaceTemplateOmission as SharedWorkspaceTemplateOmission,
+  workspaceTemplateContent,
+} from "@kanera/shared/dto";
 import type { createWebhookEndpointBody, updateWebhookEndpointBody } from "@kanera/shared/dto";
 import type { archiveListCardsBody, moveListCardsBody } from "@kanera/shared/dto";
 import type { WorkspaceTemplateId as SharedWorkspaceTemplateId } from "@kanera/shared/workspace-templates";
@@ -35,7 +43,8 @@ import type { UpdateSeparatorInput } from "./resources/separators.js";
 import type { Lists, ReorderLaneResult } from "./resources/boards.js";
 import type { CreateWebhookEndpointInput, UpdateWebhookEndpointInput } from "./resources/webhook-endpoints.js";
 import type {
-  CardRelationDirection, CreateBoardInput, CreateWorkspaceInput, LaneItemReference, Schedule, ScheduleAttention, WorkFilters, WorkScope, WorkSort, WorkspaceTemplateId,
+  CardRelationDirection, CreateBoardInput, CreateWorkspaceInput, CreateWorkspaceTemplateInput, LaneItemReference, Schedule, ScheduleAttention, UpdateWorkspaceTemplateInput,
+  WorkFilters, WorkScope, WorkSort, WorkspaceTemplateContent, WorkspaceTemplateId, WorkspaceTemplateOmission, WorkspaceTemplateSource,
 } from "./types.js";
 
 /**
@@ -56,6 +65,13 @@ type AssertAssignable<Actual extends Expected, Expected> = Extends<Actual, Expec
 // Workspace and board bootstrap. Seed content is name-referenced; both directions of the template
 // id union are asserted so adding a template in packages/shared shows up here.
 type _CreateWorkspace = AssertAssignable<CreateWorkspaceInput, z.input<typeof createWorkspaceBody>>;
+// Both directions, so a trigger, step or setting added to templates shows up here.
+type _TemplateContentForward = AssertAssignable<WorkspaceTemplateContent, z.input<typeof workspaceTemplateContent>>;
+type _TemplateContentBackward = AssertAssignable<z.input<typeof workspaceTemplateContent>, Partial<WorkspaceTemplateContent>>;
+type _CreateTemplate = AssertAssignable<CreateWorkspaceTemplateInput, z.input<typeof createWorkspaceTemplateBody>>;
+type _ReplaceTemplate = AssertAssignable<WorkspaceTemplateSource, z.input<typeof replaceWorkspaceTemplateContentBody>>;
+type _UpdateTemplate = AssertAssignable<UpdateWorkspaceTemplateInput, z.input<typeof updateWorkspaceTemplateBody>>;
+type _TemplateOmissionForward = AssertAssignable<SharedWorkspaceTemplateOmission, WorkspaceTemplateOmission>;
 type _CreateBoard = AssertAssignable<CreateBoardInput, z.input<typeof createBoardBody>>;
 type _TemplateIdForward = AssertAssignable<WorkspaceTemplateId, SharedWorkspaceTemplateId>;
 type _TemplateIdBackward = AssertAssignable<SharedWorkspaceTemplateId, WorkspaceTemplateId>;

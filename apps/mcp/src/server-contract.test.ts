@@ -204,6 +204,10 @@ const toolCases: ToolCase[] = [
   { name: "workspaces.create", args: { name: "Delivery" }, method: "POST", path: "/api/v1/workspaces", body: { kind: "standard", name: "Delivery" } },
   // The agent's own cards replace template starter cards and land on a board named for the workspace.
   { name: "workspaces.create", args: { name: "Delivery", lists: [{ name: "Todo" }, { name: "Done" }], labels: [{ name: "Bug" }], cards: [{ title: "Ship it", listName: "todo", labelNames: ["bug"] }] }, method: "POST", path: "/api/v1/workspaces", body: { kind: "standard", name: "Delivery", initialBoard: { name: "Delivery" }, lists: [{ name: "Todo" }, { name: "Done" }], labels: [{ name: "Bug" }], cards: [{ title: "Ship it", listName: "todo", labelNames: ["bug"] }] } },
+  { name: "workspaces.list_templates", args: {}, method: "GET", path: "/api/v1/workspace-templates" },
+  { name: "workspaces.save_template", args: { workspaceId: W, cardsFromBoardId: B, preview: true }, method: "GET", path: `/api/v1/workspaces/${W}/template-preview?cardsFromBoardId=${B}` },
+  { name: "workspaces.save_template", args: { workspaceId: W, name: "Ours", description: "Our setup", icon: "star" }, method: "POST", path: "/api/v1/workspace-templates", body: { workspaceId: W, name: "Ours", description: "Our setup", icon: "star" } },
+  { name: "workspaces.save_template", args: { workspaceId: W, replaceTemplateId: O }, method: "PUT", path: `/api/v1/workspace-templates/${O}/content`, body: { workspaceId: W } },
   { name: "boards.create", args: { name: "Solo", templateId: "blank", seedStarterCards: false }, method: "POST", path: "/api/v1/workspaces", body: { kind: "board", name: "Solo", icon: "layout-kanban", initialBoard: { name: "Solo", icon: "layout-kanban" }, lists: [], customFields: [], labels: [], checklistTemplates: [], cards: [], automations: [] } },
   { name: "boards.get", args: { boardId: B }, method: "POST", path: `/api/v1/boards/${B}/open?includeCards=false` },
   { name: "cards.list", args: { boardId: B, listId: L, limit: 25 }, method: "POST", path: `/api/v1/boards/${B}/open?includeCompleted=true&archived=false&listId=${L}&cardLimit=25&cardOffset=0` },
@@ -359,11 +363,6 @@ type MultipartToolCase = {
 const standaloneLookupRequests: ExpectedRequest[] = [
   { method: "GET", path: `/api/v1/boards/${B}` },
   { method: "GET", path: `/api/v1/workspaces/${W}` },
-];
-type NoRequestToolCase = { name: string; args: unknown };
-// Tools answered entirely from bundled shared data; they must never reach the public API.
-const noRequestToolCases: NoRequestToolCase[] = [
-  { name: "workspaces.list_templates", args: {} },
 ];
 const stubItem = (id: string, checklistId: string, text: string) => ({
   id, checklistId, text, description: null, assigneeId: null, dueDateLocalDate: null, dueDateSlot: null, completedAt: null,
@@ -542,8 +541,8 @@ const multipartToolCases: MultipartToolCase[] = [{
 
 void test("every MCP tool maps to the expected public API request", async () => {
   const server = internals();
-  const expectedNames = [...new Set([...toolCases, ...noRequestToolCases, ...multiRequestToolCases, ...multipartToolCases].map((item) => item.name))].sort();
-  assert.equal(expectedNames.length, 101);
+  const expectedNames = [...new Set([...toolCases, ...multiRequestToolCases, ...multipartToolCases].map((item) => item.name))].sort();
+  assert.equal(expectedNames.length, 102);
   assert.deepEqual(Object.keys(server._registeredTools).sort(), expectedNames);
 
   const originalFetch = globalThis.fetch;
@@ -600,6 +599,12 @@ void test("every MCP tool maps to the expected public API request", async () => 
         if (url.pathname === "/api/v1/scratchpad/notes" && (init?.method ?? "GET") === "GET") {
           return new Response(JSON.stringify([{ id: N, title: "Inbox", content: "- [ ] One\n- [x] Two", position: "1000", updatedAt: "2026-06-30T00:00:00.000Z" }]), { status: 200 });
         }
+        if (url.pathname === "/api/v1/workspace-templates" && (init?.method ?? "GET") === "GET") {
+          return new Response("[]", { status: 200 });
+        }
+        if (url.pathname.startsWith("/api/v1/workspace-templates")) {
+          return new Response(JSON.stringify({ template: { id: O }, leftOut: [] }), { status: 200 });
+        }
         if (url.pathname === "/api/v1/search/query") {
           return new Response(JSON.stringify({ query: "road map", results: [] }), { status: 200 });
         }
@@ -634,14 +639,6 @@ void test("every MCP tool maps to the expected public API request", async () => 
       };
       await server._registeredTools[item.name]!.handler(item.args);
       assert.deepEqual(request, { method: item.method, path: item.path, body: item.body }, item.name);
-    }
-
-    for (const item of noRequestToolCases) {
-      globalThis.fetch = async () => {
-        throw new Error(`${item.name} must not call the public API`);
-      };
-      const result = await server._registeredTools[item.name]!.handler(item.args);
-      assert.equal(result.isError, undefined, item.name);
     }
 
     for (const item of multiRequestToolCases) {
@@ -757,7 +754,7 @@ void test("every MCP tool declares structured output and explicit safety annotat
     const repeatableWrites = ["automations.delete", "cards.delete_attachment", "cards.set_watching", "checklists.delete_item", "checklists.update", "comments.delete", "comments.set_reaction", "lists.reorder_items", "priorities.move", "priorities.remove", "separators.delete", "separators.move"];
     assert.equal(tool.annotations?.idempotentHint, tool.annotations?.readOnlyHint === true || repeatableWrites.includes(name), `${name} safe repeat guarantee`);
     // feedback.report emails only the Kanera team, never workspace members or webhooks.
-    const privateWrites = ["workspaces.create", "cards.create_upload_link", "cards.set_watching", "scratchpad.capture", "scratchpad.update", "feedback.report"];
+    const privateWrites = ["workspaces.create", "workspaces.save_template", "cards.create_upload_link", "cards.set_watching", "scratchpad.capture", "scratchpad.update", "feedback.report"];
     const external = name === "search.docs" || (tool.annotations?.readOnlyHint === false && !privateWrites.includes(name));
     assert.equal(tool.annotations?.openWorldHint, external, `${name} external delivery destinations`);
     if (external && tool.annotations?.readOnlyHint === false) assert.equal(tool.annotations.destructiveHint, true, `${name} irreversible outbound deliveries`);
@@ -872,8 +869,10 @@ void test("tools/list exposes bounded batch content, constrained work mutations,
     // ~1.1k with its OAuth metadata: the schema ceiling moves by 1k and the OAuth-inclusive one by 1.5k.
     // Repeating cards (cards.set_recurrence with its phrase forms, cards.clear_recurrence) add ~2.6k,
     // ~2.8k with OAuth metadata: the schema ceiling moves by 1.5k and the OAuth-inclusive one by 2k.
-    assert.ok(schemaCatalogLength <= 214_000, `the tool schemas stay within their existing budget (received ${schemaCatalogLength})`);
-    assert.ok(serializedToolCatalogLength <= 223_500, `the catalog including OAuth metadata stays bounded (received ${serializedToolCatalogLength})`);
+    // Custom templates (workspaces.save_template with its preview, and template UUIDs on both creation
+    // tools) bring the schemas to 216,269: both ceilings move by 3k.
+    assert.ok(schemaCatalogLength <= 217_000, `the tool schemas stay within their existing budget (received ${schemaCatalogLength})`);
+    assert.ok(serializedToolCatalogLength <= 226_500, `the catalog including OAuth metadata stays bounded (received ${serializedToolCatalogLength})`);
     // No single tool may dominate the catalog: work.query_cards is the largest at ~8.6k because its
     // filter object is spelled out in full. Anything bigger needs its schema reconsidered, not a
     // bigger total budget.

@@ -1,0 +1,119 @@
+<section class="save-template" aria-labelledby="save-template-title">
+  <header>
+    <div>
+      <h2 id="save-template-title">
+        @if (data.replace; as template) {
+        <ng-container i18n="Dialog title; a template name follows">Replace {{ template.name // i18n(ph="name") }}</ng-container>
+        } @else {
+        <ng-container i18n="Dialog title">Save as template</ng-container>
+        }
+      </h2>
+      <p i18n>A template is a copy. Boards made from it, and later changes here, stay separate.</p>
+      <div class="links">
+        <k-docs-link path="board-templates" label="Learn more about templates" i18n-label />
+        @if (existing().length > 0) {
+        <a routerLink="/settings/board-templates" (click)="close()" i18n="Link to the page listing the organisation's templates">Manage templates</a>
+        }
+      </div>
+    </div>
+    <button type="button" class="ghost icon" (click)="close()" aria-label="Close" i18n-aria-label="Button: close the dialog"><i aria-hidden="true" class="ti ti-x"></i></button>
+  </header>
+
+  <form (submit)="$event.preventDefault(); save()">
+    <div class="fields">
+      @if (data.sources.length > 1) {
+      <label>
+        <span i18n="Form field label: the workspace or board a template is copied from">Copy the setup from</span>
+        <select [value]="source().workspaceId" (change)="selectSource($any($event.target).value)">
+          @for (option of data.sources; track option.workspaceId) {
+          <option [value]="option.workspaceId" [selected]="option.workspaceId === source().workspaceId">{{ option.name }}</option>
+          }
+        </select>
+      </label>
+      }
+
+      @if (!data.replace && existing().length > 0) {
+      <label>
+        <span i18n="Form field label: save a new template or replace an existing one">Save to</span>
+        <select [value]="replaceId()" (change)="replaceId.set($any($event.target).value)">
+          <option value="" [selected]="!replaceId()" i18n="Option: do not replace an existing template">A new template</option>
+          <optgroup label="Replace a template" i18n-label="Heading above existing templates in a select">
+            @for (template of existing(); track template.id) {
+            <option [value]="template.id" [selected]="template.id === replaceId()">{{ template.name }}</option>
+            }
+          </optgroup>
+        </select>
+      </label>
+      }
+
+      @if (!replaceId()) {
+      <div class="field">
+        <label for="save-template-name" i18n="Form field label">Template name</label>
+        <div class="name-row">
+          <k-icon-picker [value]="icon()" (valueChange)="icon.set($event)" />
+          <input id="save-template-name" [value]="name()" (input)="name.set($any($event.target).value)" [maxLength]="nameMaxLength" autocomplete="off" />
+        </div>
+      </div>
+      <label>
+        <span i18n="Form field label">Description (optional)</span>
+        <input [value]="description()" (input)="description.set($any($event.target).value)" [maxLength]="descriptionMaxLength" autocomplete="off" />
+      </label>
+      }
+
+      @if (source().boards.length > 0) {
+      <div class="field">
+        <label class="check-row">
+          <input type="checkbox" [checked]="includeCards()" (change)="setIncludeCards($any($event.target).checked)" />
+          <span class="check-copy">
+            <span i18n="Checkbox label">Include open cards</span>
+            <span class="help" i18n>Saves titles, descriptions, labels and checklists. Assignees, dates, field values, comments and files are left out.</span>
+          </span>
+        </label>
+        @if (includeCards() && source().boards.length > 1) {
+        <select aria-label="Board to copy cards from" i18n-aria-label [value]="cardsBoardId()" (change)="selectCardsBoard($any($event.target).value)">
+          @for (board of source().boards; track board.id) {
+          <option [value]="board.id" [selected]="board.id === cardsBoardId()">{{ board.name }}</option>
+          }
+        </select>
+        }
+      </div>
+      }
+
+      <div class="contents" aria-live="polite">
+        @if (preview()) {
+        <h3 i18n="Heading above what a template will contain">What it saves</h3>
+        <ul class="counts">
+          @for (count of counts(); track count) { <li>{{ count }}</li> }
+          @empty { <li i18n>An empty setup</li> }
+        </ul>
+        @if (leftOut().length > 0) {
+        <h3 i18n="Heading above what a template will not contain, or will change">Left out or changed</h3>
+        <ul class="left-out">
+          @for (group of leftOut(); track group.title) {
+          <li>
+            <strong>{{ group.title }}</strong>
+            @for (detail of group.details; track $index) { <span>{{ detail }}</span> }
+          </li>
+          }
+        </ul>
+        }
+        } @else if (!error()) {
+        <p class="help"><i aria-hidden="true" class="ti ti-loader-2"></i> <ng-container i18n>Checking what will be saved…</ng-container></p>
+        }
+      </div>
+
+      @if (error(); as message) {
+      <p class="error" role="alert">{{ message }}</p>
+      }
+    </div>
+
+    <footer>
+      <button type="button" class="ghost" (click)="close()" i18n="Button: dismiss the dialog">Cancel</button>
+      <button type="submit" [disabled]="!canSave()">
+        @if (busy()) { <ng-container i18n="Button label while a template is being saved">Saving…</ng-container> }
+        @else if (replaceId()) { <ng-container i18n="Button: overwrite an existing template">Replace template</ng-container> }
+        @else { <ng-container i18n="Button">Save template</ng-container> }
+      </button>
+    </footer>
+  </form>
+</section>

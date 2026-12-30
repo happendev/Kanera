@@ -3,6 +3,14 @@ import type { ErrorCatalog } from "./source.js";
 // pt-BR translations of the API error catalog. Terms and voice follow apps/web/src/locale/GLOSSARY.md.
 export const ptBR: ErrorCatalog = {
   "external reference already exists": "a referência externa já existe",
+  "Custom templates are not available on your plan. Upgrade to save and use your own templates.":
+    "Modelos próprios não estão disponíveis no seu plano. Faça upgrade para salvar e usar os seus.",
+  "This template is too large to save. Leave the cards out, or shorten their descriptions.":
+    "Este modelo é grande demais para ser salvo. Deixe os cartões de fora ou encurte as descrições.",
+  "board not in workspace":
+    "o quadro não está no espaço de trabalho",
+  "template not found":
+    "modelo não encontrado",
   "AI agent access is turned off for this organisation":
     "O acesso de agentes de IA está desativado para esta organização.",
   "Additional notification destinations are not available on your plan. Upgrade to configure ntfy, Gotify, or a personal webhook.":
@@ -852,6 +860,10 @@ export const ptBR: ErrorCatalog = {
     "Âncora {type} não encontrada.",
   "{provider} requires a webhook url":
     "{provider} exige uma URL de webhook.",
+  "This setup cannot be saved as a template: {field} {problem}":
+    "Esta configuração não pode ser salva como modelo: {field} {problem}",
+  "Organisations can have up to {max} saved templates. Delete or replace one first.":
+    "As organizações podem ter até {max} modelos salvos. Exclua ou substitua um primeiro.",
   "CSV column {column} does not exist":
     "A coluna {column} do CSV não existe.",
   "CSV exceeds the {max} column limit":

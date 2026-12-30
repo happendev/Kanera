@@ -303,6 +303,14 @@ export async function assertWebhooksAllowed(clientId: string, tx: Tx = db, confi
   });
 }
 
+export async function assertCustomTemplatesAllowed(clientId: string, tx: Tx = db, config: TierLimitEnv = env): Promise<void> {
+  if (await isUnlimited(clientId, tx, config)) return;
+  throw new AppError(403, "PLAN_LIMIT", "Custom templates are not available on your plan. Upgrade to save and use your own templates.", {
+    limit: "customTemplates",
+    upgradePlan: "paid",
+  });
+}
+
 /** Whether an organisation may participate in board syncing. Self-hosted installations remain unrestricted. */
 export function hasBoardSyncEntitlement(
   plan: ClientPlan | null | undefined,
@@ -378,6 +386,7 @@ export function getEntitlements(
       apiRequestsPerMinute: config.PUBLIC_API_KEY_RATE_LIMIT_PER_MINUTE,
       webhooksAllowed: true,
       boardSyncAllowed: true,
+      customTemplatesAllowed: true,
     };
   }
   return {
@@ -390,6 +399,7 @@ export function getEntitlements(
     serviceAgentsAllowed: false,
     webhooksAllowed: false,
     boardSyncAllowed: false,
+    customTemplatesAllowed: false,
   };
 }
 

@@ -548,6 +548,65 @@ export const publicOpenApiDocument: Record<string, unknown> = {
         properties: { workspaceId: uuid, userId: uuid, role: { type: "string", enum: ["admin", "member"] }, user: ref("User") },
         additionalProperties: true,
       },
+      WorkspaceTemplateCounts: {
+        type: "object",
+        required: ["lists", "customFields", "labels", "checklistTemplates", "automations", "cards"],
+        properties: Object.fromEntries(["lists", "customFields", "labels", "checklistTemplates", "automations", "cards"].map((section) => [section, { type: "integer", minimum: 0 }])),
+      },
+      WorkspaceTemplateSummary: {
+        type: "object",
+        required: ["id", "name", "description", "icon", "listNames", "counts", "createdAt", "updatedAt"],
+        properties: {
+          id: uuid,
+          name: { type: "string" },
+          description: { type: "string" },
+          icon: { type: "string" },
+          listNames: arrayOf({ type: "string" }),
+          counts: ref("WorkspaceTemplateCounts"),
+          createdAt: dateTime,
+          updatedAt: dateTime,
+        },
+      },
+      WorkspaceTemplateDetail: {
+        allOf: [
+          ref("WorkspaceTemplateSummary"),
+          { type: "object", required: ["content"], properties: { content: ref("WorkspaceTemplateContent") } },
+        ],
+      },
+      WorkspaceTemplateOmission: {
+        type: "object",
+        description: "Something the template does not carry over exactly. `kind` decides which other properties are present: `automation` and `automation_step` name the rule and why it (or one step) is not saved; `mentions` keeps a comment step but turns its @mentions into plain names; `over_limit` counts items beyond a section's limit; `renamed` is an item saved under another name, because template names are unique; `completed_cards` counts cards left out because they are done.",
+        required: ["kind"],
+        properties: {
+          kind: { type: "string", enum: ["automation", "automation_step", "mentions", "over_limit", "renamed", "completed_cards"] },
+          automation: {
+            type: "object",
+            required: ["number", "triggerType", "target"],
+            properties: {
+              number: { type: "integer", description: "The rule's place in the workspace's automation list, from 1." },
+              triggerType: { type: "string" },
+              target: { type: ["string", "null"], description: "The list, label or field its trigger names." },
+            },
+          },
+          actionType: { type: "string" },
+          reason: { type: "string", enum: ["people", "webhook", "missing_item", "no_steps"] },
+          section: { type: "string" },
+          count: { type: "integer" },
+          limit: { type: "integer" },
+          from: { type: "string" },
+          to: { type: "string" },
+        },
+      },
+      WorkspaceTemplatePreview: {
+        type: "object",
+        required: ["counts", "leftOut"],
+        properties: { counts: ref("WorkspaceTemplateCounts"), leftOut: arrayOf(ref("WorkspaceTemplateOmission")) },
+      },
+      SavedWorkspaceTemplate: {
+        type: "object",
+        required: ["template", "leftOut"],
+        properties: { template: ref("WorkspaceTemplateSummary"), leftOut: arrayOf(ref("WorkspaceTemplateOmission")) },
+      },
       CreatedWorkspace: {
         allOf: [
           ref("Workspace"),
@@ -1847,6 +1906,10 @@ export const publicOpenApiDocument: Record<string, unknown> = {
         additionalProperties: false,
       },
       CreateWorkspaceBody: zodSchema(dto.createWorkspaceBody),
+      WorkspaceTemplateContent: zodSchema(dto.workspaceTemplateContent),
+      CreateWorkspaceTemplateBody: zodSchema(dto.createWorkspaceTemplateBody),
+      ReplaceWorkspaceTemplateContentBody: zodSchema(dto.replaceWorkspaceTemplateContentBody),
+      UpdateWorkspaceTemplateBody: zodSchema(dto.updateWorkspaceTemplateBody),
       UpdateWorkspaceBody: zodSchema(dto.updateWorkspaceBody),
       DeleteWorkspaceBody: zodSchema(dto.deleteWorkspaceBody),
       AddWorkspaceMemberBody: zodSchema(dto.addWorkspaceMemberBody),
@@ -2112,6 +2175,17 @@ export const publicOpenApiDocument: Record<string, unknown> = {
       }),
       post: operation({ tags: ["Workspaces"], summary: "Create a workspace", description: "Set `kind` to `board` and include `initialBoard` to create a standalone board. The server mirrors the initial board name, icon, and icon color onto its hidden workspace. Callers may seed `lists`, `customFields`, `labels`, `checklistTemplates`, starter `cards`, and `automations` (all name-referenced) so a workspace is usable from the first request. Requires an organisation admin or owner using a write-capable personal key or OAuth grant; workspace-scoped keys receive 403. An identity-wide personal key can select the owning organisation with `X-Kanera-Organisation-Id`; no new key is required.", operationId: "createWorkspace", parameters: [personalOrganisationHeader()], requestBody: jsonBody(ref("CreateWorkspaceBody")), responses: authedResponses({ "201": created(ref("CreatedWorkspace")) }) }),
     },
+    "/workspace-templates": {
+      get: operation({ tags: ["Workspaces"], summary: "List your organisation's templates", description: "Templates the organisation saved itself, by name, without their content. The built-in templates are not included. Requires an organisation admin or owner using a personal credential.", operationId: "listWorkspaceTemplates", parameters: [personalOrganisationHeader()], responses: authedResponses({ "200": ok(arrayOf(ref("WorkspaceTemplateSummary"))) }) }),
+      post: operation({ tags: ["Workspaces"], summary: "Save a template", description: "Copies the lists, custom fields, labels, checklist templates and automations of a standard workspace, or of a standalone board by its `workspaceId`, into a new template. Pass `cardsFromBoardId` to copy that board's open cards too. `leftOut` reports what a template cannot keep, such as automation steps that name people or call webhooks. Templates are snapshots, up to 50 per organisation. Requires an organisation admin or owner using a write-capable personal credential, and Pro on Kanera Cloud (403 `PLAN_LIMIT`).", operationId: "createWorkspaceTemplate", parameters: [personalOrganisationHeader()], requestBody: jsonBody(ref("CreateWorkspaceTemplateBody")), responses: authedResponses({ "201": created(ref("SavedWorkspaceTemplate")) }) }),
+    },
+    "/workspace-templates/{id}": {
+      get: operation({ tags: ["Workspaces"], summary: "Get a template", description: "Includes `content`, which can be spread into the body of `POST /workspaces` to create from it. Needs Pro on Kanera Cloud.", operationId: "getWorkspaceTemplate", parameters: [idParam(), personalOrganisationHeader()], responses: authedResponses({ "200": ok(ref("WorkspaceTemplateDetail")) }) }),
+      patch: operation({ tags: ["Workspaces"], summary: "Rename a template", description: "Changes the name, description or icon.", operationId: "updateWorkspaceTemplate", parameters: [idParam(), personalOrganisationHeader()], requestBody: jsonBody(ref("UpdateWorkspaceTemplateBody")), responses: authedResponses({ "200": ok(ref("WorkspaceTemplateSummary")) }) }),
+      delete: operation({ tags: ["Workspaces"], summary: "Delete a template", description: "Boards and workspaces already made from it are not affected.", operationId: "deleteWorkspaceTemplate", parameters: [idParam(), personalOrganisationHeader()], responses: authedResponses({ "204": noContent }) }),
+    },
+    "/workspace-templates/{id}/content": pathItem("put", operation({ tags: ["Workspaces"], summary: "Replace a template's content", description: "Overwrites what the template contains with a fresh copy of a workspace or standalone board, keeping its name, description and icon. Needs Pro on Kanera Cloud.", operationId: "replaceWorkspaceTemplateContent", parameters: [idParam(), personalOrganisationHeader()], requestBody: jsonBody(ref("ReplaceWorkspaceTemplateContentBody")), responses: authedResponses({ "200": ok(ref("SavedWorkspaceTemplate")) }) })),
+    "/workspaces/{id}/template-preview": pathItem("get", operation({ tags: ["Workspaces"], summary: "Preview a template", description: "Reports what saving this workspace as a template would include and leave out, without saving.", operationId: "previewWorkspaceTemplate", parameters: [idParam(), queryParam("cardsFromBoardId", { type: "string", format: "uuid" }, "Also count this board's open cards."), personalOrganisationHeader()], responses: authedResponses({ "200": ok(ref("WorkspaceTemplatePreview")) }) })),
     "/workspaces/{id}": {
       get: operation({ tags: ["Workspaces"], summary: "Get workspace details", operationId: "getWorkspace", parameters: [idParam()], responses: authedResponses({ "200": ok(ref("WorkspaceDetail")) }) }),
       patch: operation({ tags: ["Workspaces"], summary: "Update a workspace", operationId: "updateWorkspace", parameters: [idParam()], requestBody: jsonBody(ref("UpdateWorkspaceBody")), responses: authedResponses({ "200": ok(ref("Workspace")) }) }),

@@ -55,6 +55,7 @@ export * from "./agent-work.js";
 export * from "./work.js";
 export * from "./user-profiles.js";
 export * from "./workspaces.js";
+export * from "./workspace-templates.js";
 export * from "./mcp-events.js";
 export * from "./route-params.js";
 export * from "./boundary-inputs.js";

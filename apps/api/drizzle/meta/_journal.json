@@ -792,6 +792,13 @@
       "when": 1798551973533,
       "tag": "0112_swift_monster_badoon",
       "breakpoints": true
+    },
+    {
+      "idx": 113,
+      "version": "7",
+      "when": 1798564429988,
+      "tag": "0113_soft_whirlwind",
+      "breakpoints": true
     }
   ]
 }

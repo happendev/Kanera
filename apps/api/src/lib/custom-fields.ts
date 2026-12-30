@@ -19,7 +19,7 @@ export async function loadFieldOptions(fieldId: string, tx: Db = db): Promise<Wi
 }
 
 /** Attach active options to already-loaded field rows, producing wire fields. */
-export async function attachFieldOptions(fields: CustomField[], tx: Db = db): Promise<WireCustomField[]> {
+export async function attachFieldOptions(fields: CustomField[], tx: DbOrTx = db): Promise<WireCustomField[]> {
   if (fields.length === 0) return [];
   const optionRows = await tx
     .select()

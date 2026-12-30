@@ -54,6 +54,7 @@ concurrent request bursts do not replace deterministic database race tests.
 | [notification-group-read](notification-group-read.spec.ts) | Marking day and board groups read while keeping other groups unread and updating open tabs. |
 | [offline-surfaces](offline-surfaces.spec.ts) | Read-only offline reloads and reconnect recovery for Up next, Team overview and workspace notes. |
 | [offline-views](offline-views.spec.ts) | Offline Timeline, Dependencies, Work done, and reports retaining data, disabling writes, isolating history queries, and recovering on reconnect. |
+| [custom-templates](custom-templates.spec.ts) | Saving a workspace as a template, matching standalone boards and workspaces made from it (including a working copied rule), managing templates, and admin-only saving. |
 | [onboarding](onboarding.spec.ts) | Workspace and standalone signup, shared configuration, template flags/colours, and correct onboarding completion state. Onboarding checklist guidance, automatic completion, hiding, account-menu access, and removal. |
 | [performance-backend](performance-backend.spec.ts) | Permission-safe linked-item batching/revocation and child-activity timestamps. |
 | [performance-frontend](performance-frontend.spec.ts) | Complete description diffs, coalesced bounded deep-table refreshes retaining exact IDs, and offline note persistence without unrelated rewrites. |

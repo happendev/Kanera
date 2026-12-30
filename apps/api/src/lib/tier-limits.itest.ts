@@ -125,6 +125,7 @@ void test("auth account payload returns free, paid, trial, and self-hosted entit
         serviceAgentsAllowed: false,
         webhooksAllowed: false,
         boardSyncAllowed: false,
+        customTemplatesAllowed: false,
       });
 
       await setBilling(user.clientId, "paid", "active");

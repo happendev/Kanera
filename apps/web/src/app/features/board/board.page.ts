@@ -85,6 +85,7 @@ import { boardArchiveFileName, boardArchiveToReportRows, boardReportColumnWidths
 import { MirrorCreateDialogComponent } from "../board-mirrors/mirror-create.dialog";
 import { BoardMirrorsDialogComponent } from "../board-mirrors/board-mirrors.dialog";
 import { BoardMirrorsService } from "../board-mirrors/board-mirrors.service";
+import { SaveTemplateService } from "../workspace-templates/save-template.service";
 
 import { createSortedLaneProjection, createLaneItemsProjection } from "./lane-projection";
 import { formatRelativeTime } from "../../shared/date-format";
@@ -164,6 +165,7 @@ export class BoardPage implements OnDestroy {
   private readonly unsavedWork = inject(UnsavedWorkService);
   private readonly boardMirrors = inject(BoardMirrorsService);
   private readonly panelStack = inject(PanelStackService);
+  private readonly saveTemplate = inject(SaveTemplateService);
   private readonly el = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly shortcuts = inject(KeyboardShortcutsService);
   private readonly destroyRef = inject(DestroyRef);
@@ -403,9 +405,10 @@ export class BoardPage implements OnDestroy {
   /** Where Board overview and Watch board open while their own triggers are folded into the board menu. */
   readonly foldedPanelAnchor = computed(() => this.phoneHeader() ? this.boardMenuTriggerRef()?.nativeElement ?? null : null);
   /** The menu renders only when at least one of its sections would; an empty menu is worse than none. */
+  readonly canSaveTemplate = computed(() => this.saveTemplate.canSave(this.state.workspaceClientId()));
   readonly boardMenuAvailable = computed(() =>
     this.state.board() !== null
-    && (this.phoneHeader() || this.effectiveView() === "board" || this.state.canEdit() || (this.state.canEditRole() && !this.viewOwnsChrome()) || this.mirrorMenuAvailable()));
+    && (this.phoneHeader() || this.effectiveView() === "board" || this.state.canEdit() || (this.state.canEditRole() && !this.viewOwnsChrome()) || this.canSaveTemplate() || this.mirrorMenuAvailable()));
   readonly boardSyncAvailable = computed(() => {
     if (!this.state.boardSyncAllowed()) return false;
     // The board-open value describes the board owner and is essential for guest boards. When the
@@ -2148,6 +2151,11 @@ export class BoardPage implements OnDestroy {
   openBackgroundFromMenu() {
     this.boardMenuOpen.set(false);
     this.toggleBackground();
+  }
+
+  saveAsTemplate({ id, workspaceId }: { id: string; workspaceId: string }) {
+    this.boardMenuOpen.set(false);
+    void this.saveTemplate.open({ source: "board", workspaceId, boardId: id });
   }
 
   openMirrorCreate() {

@@ -9,7 +9,7 @@ import { icu } from "../core/i18n/icu";
 import { appLocale } from "../core/i18n/locale";
 import { UpgradePromptDialogComponent, type UpgradePromptContent } from "./upgrade-prompt-dialog.component";
 
-export type UpgradePromptReason = "member" | "board" | "automation" | "automationRule" | "guest" | "api" | "integration";
+export type UpgradePromptReason = "member" | "board" | "automation" | "automationRule" | "guest" | "api" | "integration" | "template";
 
 export interface UpgradePromptOptions {
   reason: UpgradePromptReason;
@@ -109,6 +109,7 @@ export class UpgradePromptService {
       case "guest": return "guests";
       case "api": return "api";
       case "integration": return "integrations";
+      case "template": return "custom_templates";
     }
   }
 
@@ -218,6 +219,14 @@ export class UpgradePromptService {
           valueReceived: $localize`:Upgrade dialog:Your workspace already has the card activity your team needs to follow.`,
           cost,
           freeConsequence: $localize`:Upgrade dialog:Work stays available in Kanera, but updates will not post to Slack, Discord, Telegram, or Zulip.`,
+        };
+      case "template":
+        return {
+          headline: $localize`:Upgrade dialog headline; Pro is the plan name:Start every project from your own setup with Pro.`,
+          attemptedAction: $localize`:Upgrade dialog label for the blocked action:Save a template`,
+          valueReceived: $localize`:Upgrade dialog:Your lists, fields, labels and automations already match how your team works.`,
+          cost,
+          freeConsequence: $localize`:Upgrade dialog:Kanera's built-in templates stay available, but you cannot save or use your own.`,
         };
     }
   }

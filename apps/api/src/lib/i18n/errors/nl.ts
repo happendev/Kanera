@@ -2,6 +2,14 @@ import type { ErrorCatalog } from "./source.js";
 
 export const nl: ErrorCatalog = {
   "external reference already exists": "de externe verwijzing bestaat al",
+  "Custom templates are not available on your plan. Upgrade to save and use your own templates.":
+    "Eigen sjablonen zijn niet beschikbaar in je abonnement. Upgrade om je eigen sjablonen op te slaan en te gebruiken.",
+  "This template is too large to save. Leave the cards out, or shorten their descriptions.":
+    "Dit sjabloon is te groot om op te slaan. Laat de kaarten weg of maak de beschrijvingen korter.",
+  "board not in workspace":
+    "het bord staat niet in de werkruimte",
+  "template not found":
+    "sjabloon niet gevonden",
   "AI agent access is turned off for this organisation": "Toegang tot AI-agenten is uitgeschakeld voor deze organisatie",
   "Additional notification destinations are not available on your plan. Upgrade to configure ntfy, Gotify, or a personal webhook.": "Er zijn geen aanvullende meldingsbestemmingen beschikbaar in je abonnement. Upgrade om ntfy, Gotify of een persoonlijke webhook te configureren.",
   "All purchased seats are in use. Buy more seats to add this person.": "Alle gekochte licenties zijn in gebruik. Koop meer licenties om deze persoon toe te voegen.",
@@ -431,6 +439,10 @@ export const nl: ErrorCatalog = {
   "{field} not found": "{field} niet gevonden",
   "{type} anchor not found": "{type} anker niet gevonden",
   "{provider} requires a webhook url": "{provider} vereist een webhook-URL",
+  "This setup cannot be saved as a template: {field} {problem}":
+    "Deze inrichting kan niet als sjabloon worden opgeslagen: {field} {problem}",
+  "Organisations can have up to {max} saved templates. Delete or replace one first.":
+    "Organisaties kunnen maximaal {max} opgeslagen sjablonen hebben. Verwijder of vervang er eerst een.",
   "CSV column {column} does not exist": "CSV kolom {column} bestaat niet",
   "CSV exceeds the {max} column limit": "CSV overschrijdt de limiet van {max} kolommen",
   "CSV exceeds the {max} row limit": "CSV overschrijdt de limiet van {max} rijen",

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { KaneraHttpClient } from "./client.js";
 import { KaneraApiError, KaneraConnectionError } from "./errors.js";
+import { WorkspaceTemplates } from "./resources/workspace-templates.js";
 
 interface Call { url: string; init: RequestInit }
 
@@ -139,4 +140,28 @@ void test("an HTTP/2 failure without a reason phrase or problem document still h
   assert.ok(error instanceof KaneraApiError);
   assert.equal(error.code, "HTTP_502");
   assert.equal(error.message, "the Kanera request failed");
+});
+
+void test("workspace template methods call their documented endpoints", async () => {
+  const { calls, fetchImpl } = stub([() => json({})]);
+  const templates = new WorkspaceTemplates({ http: client(fetchImpl), resolveCard: (reference) => Promise.resolve(reference) });
+  const source = { workspaceId: "w1", cardsFromBoardId: "b1" };
+  await templates.list();
+  await templates.get("t1");
+  await templates.preview(source);
+  await templates.preview({ workspaceId: "w1" });
+  await templates.create({ ...source, name: "Ours" });
+  await templates.replaceContent("t1", source);
+  await templates.update("t1", { name: "Mine" });
+  await templates.delete("t1");
+  assert.deepEqual(calls.map(({ url, init }) => [init.method, url.replace("https://api.example.test/api/v1", ""), init.body ?? null]), [
+    ["GET", "/workspace-templates", null],
+    ["GET", "/workspace-templates/t1", null],
+    ["GET", "/workspaces/w1/template-preview?cardsFromBoardId=b1", null],
+    ["GET", "/workspaces/w1/template-preview", null],
+    ["POST", "/workspace-templates", JSON.stringify({ ...source, name: "Ours" })],
+    ["PUT", "/workspace-templates/t1/content", JSON.stringify(source)],
+    ["PATCH", "/workspace-templates/t1", JSON.stringify({ name: "Mine" })],
+    ["DELETE", "/workspace-templates/t1", null],
+  ]);
 });

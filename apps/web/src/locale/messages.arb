@@ -4669,6 +4669,13 @@
       "src/app/features/account-settings/account-settings.page.html"
     ]
   },
+  "7136108533263600034": "Board templates",
+  "@7136108533263600034": {
+    "description": "Settings tab: the organisation's saved board and workspace templates",
+    "x-files": [
+      "src/app/features/account-settings/account-settings.page.html"
+    ]
+  },
   "4944372417149760037": "Integrations",
   "@4944372417149760037": {
     "description": "Settings tab",
@@ -4908,6 +4915,225 @@
   "@1764095411237845157": {
     "x-files": [
       "src/app/features/account-settings/api-keys/api-keys.page.ts"
+    ]
+  },
+  "341288605505763363": "Board and workspace templates",
+  "@341288605505763363": {
+    "description": "Settings section heading: the organisation's saved board and workspace templates",
+    "x-files": [
+      "src/app/features/account-settings/board-templates/board-templates.page.html"
+    ]
+  },
+  "2642342378051340312": "Save a board or workspace you like as a template, then start new ones from it. Organisation owners and admins can use and manage these.",
+  "@2642342378051340312": {
+    "x-files": [
+      "src/app/features/account-settings/board-templates/board-templates.page.html"
+    ]
+  },
+  "8116377475261892851": "Learn more about templates",
+  "@8116377475261892851": {
+    "x-files": [
+      "src/app/features/account-settings/board-templates/board-templates.page.html",
+      "src/app/features/workspace-templates/save-template.dialog.html"
+    ]
+  },
+  "1628964035780950254": "Saving and using your own templates needs the Pro plan. Templates you already have are kept.",
+  "@1628964035780950254": {
+    "x-files": [
+      "src/app/features/account-settings/board-templates/board-templates.page.html"
+    ]
+  },
+  "8232570424521227292": "New template",
+  "@8232570424521227292": {
+    "description": "Button: save a board or workspace as a new template",
+    "x-files": [
+      "src/app/features/account-settings/board-templates/board-templates.page.html"
+    ]
+  },
+  "3518640731486539180": "Template name",
+  "@3518640731486539180": {
+    "x-files": [
+      "src/app/features/account-settings/board-templates/board-templates.page.html",
+      "src/app/features/workspace-templates/save-template.dialog.html"
+    ]
+  },
+  "4902817035128594900": "Description",
+  "@4902817035128594900": {
+    "description": "Field label: template description",
+    "x-files": [
+      "src/app/features/account-settings/board-templates/board-templates.page.html",
+      "src/app/features/board/board-export.util.ts",
+      "src/app/features/board/card-detail-description.component.html",
+      "src/app/features/board/card-detail.component.html",
+      "src/app/features/completed-cards/completed-cards-panel.component.ts",
+      "src/app/features/import/trello-import.page.html",
+      "src/app/features/import/trello-import.page.ts",
+      "src/app/features/share-target/share-target.page.html"
+    ]
+  },
+  "3327094637278066401": "Description (optional)",
+  "@3327094637278066401": {
+    "x-files": [
+      "src/app/features/account-settings/board-templates/board-templates.page.html",
+      "src/app/features/workspace-templates/save-template.dialog.html"
+    ]
+  },
+  "2159130950882492111": "Cancel",
+  "@2159130950882492111": {
+    "description": "Button: stop editing without saving",
+    "x-files": [
+      "src/app/features/account-settings/board-templates/board-templates.page.html",
+      "src/app/features/account-settings/profile/profile.page.html",
+      "src/app/features/board-mirrors/board-mirrors.dialog.ts",
+      "src/app/features/board-mirrors/mirror-create.dialog.ts",
+      "src/app/features/board/bulk-card-actions-menu.popover.ts",
+      "src/app/features/board/bulk-custom-fields.dialog.ts",
+      "src/app/features/board/card-actions-menu.popover.ts",
+      "src/app/features/board/card-composer.dialog.html",
+      "src/app/features/board/card-detail-checklists.component.html",
+      "src/app/features/board/card-detail.component.html",
+      "src/app/features/board/card-relations.component.ts",
+      "src/app/features/board/description-editor.component.ts",
+      "src/app/features/board/editor-pending.component.ts",
+      "src/app/features/board/separator.component.ts",
+      "src/app/features/dependencies/dependency-map.component.html",
+      "src/app/features/global-work/save-view.popover.ts",
+      "src/app/features/oauth/oauth-authorize.page.ts",
+      "src/app/features/onboarding/onboarding.page.html",
+      "src/app/features/share-target/share-target.page.html",
+      "src/app/features/shell/organisation-action.dialog.ts",
+      "src/app/features/standalone-board/standalone-board-create.dialog.ts",
+      "src/app/features/workspace-settings/api/api.page.html",
+      "src/app/features/workspace-settings/integrations/integrations.page.html",
+      "src/app/features/workspace-templates/save-template.dialog.html",
+      "src/app/shared/confirm-dialog.component.ts"
+    ]
+  },
+  "3768927257183755959": "Save",
+  "@3768927257183755959": {
+    "description": "Button: save changes to a template",
+    "x-files": [
+      "src/app/features/account-settings/board-templates/board-templates.page.html",
+      "src/app/features/account-settings/notifications/notifications.page.html",
+      "src/app/features/account-settings/org/org.page.html",
+      "src/app/features/account-settings/profile/profile.page.html",
+      "src/app/features/board/card-activity.component.html",
+      "src/app/features/board/card-detail.component.html",
+      "src/app/features/board/description-editor.component.ts",
+      "src/app/features/board/recurrence-popover.component.ts",
+      "src/app/features/notes/note-editor.component.ts"
+    ]
+  },
+  "1328771830292402769": "Rename template",
+  "@1328771830292402769": {
+    "x-files": [
+      "src/app/features/account-settings/board-templates/board-templates.page.html"
+    ]
+  },
+  "6041115344061899387": "Rename",
+  "@6041115344061899387": {
+    "description": "Button tooltip",
+    "x-files": [
+      "src/app/features/account-settings/board-templates/board-templates.page.html",
+      "src/app/features/board/card-detail-checklists.component.html"
+    ]
+  },
+  "6595304770940820990": "Replace template",
+  "@6595304770940820990": {
+    "x-files": [
+      "src/app/features/account-settings/board-templates/board-templates.page.html",
+      "src/app/features/workspace-templates/save-template.dialog.html"
+    ]
+  },
+  "6458023748032929690": "Replace with another setup",
+  "@6458023748032929690": {
+    "description": "Button tooltip",
+    "x-files": [
+      "src/app/features/account-settings/board-templates/board-templates.page.html"
+    ]
+  },
+  "7541993445429880190": "Delete template",
+  "@7541993445429880190": {
+    "x-files": [
+      "src/app/features/account-settings/board-templates/board-templates.page.html",
+      "src/app/features/account-settings/board-templates/board-templates.page.ts",
+      "src/app/features/workspace-settings/templates/templates.page.html"
+    ]
+  },
+  "7022070615528435141": "Delete",
+  "@7022070615528435141": {
+    "description": "Button tooltip",
+    "x-files": [
+      "src/app/features/account-settings/board-templates/board-templates.page.html",
+      "src/app/features/account-settings/org/org.page.html",
+      "src/app/features/account-settings/storage/storage.page.html",
+      "src/app/features/account-settings/storage/storage.page.ts",
+      "src/app/features/board-mirrors/board-mirrors.dialog.ts",
+      "src/app/features/board/card-activity.component.html",
+      "src/app/features/board/card-detail-attachments.component.html",
+      "src/app/features/board/card-detail-checklists.component.html",
+      "src/app/features/notes/note-editor.component.ts",
+      "src/app/features/notes/note-tree-node.component.ts",
+      "src/app/features/workspace-settings/automations/automations.page.html",
+      "src/app/features/workspace-settings/general/general.page.html",
+      "src/app/features/workspace-settings/integrations/integrations.page.html",
+      "src/app/shared/confirm-dialog.component.ts"
+    ]
+  },
+  "7480406581262431820": "No templates yet",
+  "@7480406581262431820": {
+    "x-files": [
+      "src/app/features/account-settings/board-templates/board-templates.page.html"
+    ]
+  },
+  "2912397109368495580": "Save a board or workspace to reuse its lists, fields, labels, checklists and automations.",
+  "@2912397109368495580": {
+    "x-files": [
+      "src/app/features/account-settings/board-templates/board-templates.page.html"
+    ]
+  },
+  "1244809840005635797": "Loading templates…",
+  "@1244809840005635797": {
+    "x-files": [
+      "src/app/features/account-settings/board-templates/board-templates.page.html"
+    ]
+  },
+  "8406554187399015237": "Could not load your templates.",
+  "@8406554187399015237": {
+    "x-files": [
+      "src/app/features/account-settings/board-templates/board-templates.page.ts"
+    ]
+  },
+  "5281688076720070044": "Updated {$date}",
+  "@5281688076720070044": {
+    "description": "When a template was last changed; a date follows",
+    "x-files": [
+      "src/app/features/account-settings/board-templates/board-templates.page.ts"
+    ]
+  },
+  "5560315609590552040": "Could not update the template.",
+  "@5560315609590552040": {
+    "x-files": [
+      "src/app/features/account-settings/board-templates/board-templates.page.ts"
+    ]
+  },
+  "1117670417459973962": "Delete {$name}?",
+  "@1117670417459973962": {
+    "description": "Confirmation title; a template name follows",
+    "x-files": [
+      "src/app/features/account-settings/board-templates/board-templates.page.ts"
+    ]
+  },
+  "7195860843187351419": "Boards and workspaces already made from this template are not affected.",
+  "@7195860843187351419": {
+    "x-files": [
+      "src/app/features/account-settings/board-templates/board-templates.page.ts"
+    ]
+  },
+  "8710238282208584454": "Could not delete the template.",
+  "@8710238282208584454": {
+    "x-files": [
+      "src/app/features/account-settings/board-templates/board-templates.page.ts"
     ]
   },
   "866630630847185796": "GitHub App",
@@ -5937,20 +6163,6 @@
       "src/app/features/account-settings/notifications/notifications.page.html"
     ]
   },
-  "3768927257183755959": "Save",
-  "@3768927257183755959": {
-    "description": "Button",
-    "x-files": [
-      "src/app/features/account-settings/notifications/notifications.page.html",
-      "src/app/features/account-settings/org/org.page.html",
-      "src/app/features/account-settings/profile/profile.page.html",
-      "src/app/features/board/card-activity.component.html",
-      "src/app/features/board/card-detail.component.html",
-      "src/app/features/board/description-editor.component.ts",
-      "src/app/features/board/recurrence-popover.component.ts",
-      "src/app/features/notes/note-editor.component.ts"
-    ]
-  },
   "8012253758203504217": "Remove token",
   "@8012253758203504217": {
     "description": "Button",
@@ -6216,25 +6428,6 @@
       "src/app/features/account-settings/storage/storage.page.html"
     ]
   },
-  "7022070615528435141": "Delete",
-  "@7022070615528435141": {
-    "description": "Button: delete the organisation",
-    "x-files": [
-      "src/app/features/account-settings/org/org.page.html",
-      "src/app/features/account-settings/storage/storage.page.html",
-      "src/app/features/account-settings/storage/storage.page.ts",
-      "src/app/features/board-mirrors/board-mirrors.dialog.ts",
-      "src/app/features/board/card-activity.component.html",
-      "src/app/features/board/card-detail-attachments.component.html",
-      "src/app/features/board/card-detail-checklists.component.html",
-      "src/app/features/notes/note-editor.component.ts",
-      "src/app/features/notes/note-tree-node.component.ts",
-      "src/app/features/workspace-settings/automations/automations.page.html",
-      "src/app/features/workspace-settings/general/general.page.html",
-      "src/app/features/workspace-settings/integrations/integrations.page.html",
-      "src/app/shared/confirm-dialog.component.ts"
-    ]
-  },
   "5333570567723332958": "Organisation name saved.",
   "@5333570567723332958": {
     "x-files": [
@@ -6356,35 +6549,6 @@
     "description": "Button",
     "x-files": [
       "src/app/features/account-settings/profile/profile.page.html"
-    ]
-  },
-  "2159130950882492111": "Cancel",
-  "@2159130950882492111": {
-    "description": "Button",
-    "x-files": [
-      "src/app/features/account-settings/profile/profile.page.html",
-      "src/app/features/board-mirrors/board-mirrors.dialog.ts",
-      "src/app/features/board-mirrors/mirror-create.dialog.ts",
-      "src/app/features/board/bulk-card-actions-menu.popover.ts",
-      "src/app/features/board/bulk-custom-fields.dialog.ts",
-      "src/app/features/board/card-actions-menu.popover.ts",
-      "src/app/features/board/card-composer.dialog.html",
-      "src/app/features/board/card-detail-checklists.component.html",
-      "src/app/features/board/card-detail.component.html",
-      "src/app/features/board/card-relations.component.ts",
-      "src/app/features/board/description-editor.component.ts",
-      "src/app/features/board/editor-pending.component.ts",
-      "src/app/features/board/separator.component.ts",
-      "src/app/features/dependencies/dependency-map.component.html",
-      "src/app/features/global-work/save-view.popover.ts",
-      "src/app/features/oauth/oauth-authorize.page.ts",
-      "src/app/features/onboarding/onboarding.page.html",
-      "src/app/features/share-target/share-target.page.html",
-      "src/app/features/shell/organisation-action.dialog.ts",
-      "src/app/features/standalone-board/standalone-board-create.dialog.ts",
-      "src/app/features/workspace-settings/api/api.page.html",
-      "src/app/features/workspace-settings/integrations/integrations.page.html",
-      "src/app/shared/confirm-dialog.component.ts"
     ]
   },
   "2409672154570643758": "Display name",
@@ -8992,6 +9156,7 @@
       "src/app/features/shell/organisation-action.dialog.ts",
       "src/app/features/standalone-board/standalone-board-create.dialog.ts",
       "src/app/features/workspace-settings/automations/automation-examples.popover.ts",
+      "src/app/features/workspace-templates/save-template.dialog.html",
       "src/app/shared/anchored-picker.popover.ts",
       "src/app/shared/shortcuts-sheet.component.ts",
       "src/app/shared/upgrade-prompt-dialog.component.ts"
@@ -9818,19 +9983,6 @@
       "src/app/features/share-target/share-target.page.html"
     ]
   },
-  "4902817035128594900": "Description",
-  "@4902817035128594900": {
-    "description": "Board export spreadsheet column, card description",
-    "x-files": [
-      "src/app/features/board/board-export.util.ts",
-      "src/app/features/board/card-detail-description.component.html",
-      "src/app/features/board/card-detail.component.html",
-      "src/app/features/completed-cards/completed-cards-panel.component.ts",
-      "src/app/features/import/trello-import.page.html",
-      "src/app/features/import/trello-import.page.ts",
-      "src/app/features/share-target/share-target.page.html"
-    ]
-  },
   "4580853214337140621": "Assignees",
   "@4580853214337140621": {
     "description": "Board export spreadsheet column, people assigned to the card",
@@ -9988,6 +10140,7 @@
       "src/app/features/board/work-done-view/work-done-day.component.ts",
       "src/app/features/global-work/up-next-panel.component.ts",
       "src/app/features/home/home.page.ts",
+      "src/app/features/workspace-templates/template-wording.ts",
       "src/app/shared/priority-queue/priority-queue.component.ts"
     ]
   },
@@ -10263,6 +10416,22 @@
       "src/app/features/completed-cards/completed-cards-panel.component.html"
     ]
   },
+  "7851842417240183826": "Save as template",
+  "@7851842417240183826": {
+    "description": "Button: opens the dialog that saves this setup as a template",
+    "x-files": [
+      "src/app/features/board/board.page.html",
+      "src/app/features/workspace-settings/workspace-settings.page.html",
+      "src/app/features/workspace-templates/save-template.dialog.html"
+    ]
+  },
+  "9180373599343595325": "Save workspace as template",
+  "@9180373599343595325": {
+    "description": "Board menu item: saves the setup shared by every board in this workspace as a template",
+    "x-files": [
+      "src/app/features/board/board.page.html"
+    ]
+  },
   "8719281480324954471": "Mirrors",
   "@8719281480324954471": {
     "description": "Board menu heading: boards that sync cards with this one",
@@ -10327,6 +10496,7 @@
       "src/app/features/completed-cards/completed-cards-panel.component.html",
       "src/app/features/completed-cards/completed-cards-panel.component.ts",
       "src/app/features/workspace-settings/general/general.page.html",
+      "src/app/features/workspace-templates/template-wording.ts",
       "src/app/shared/user-profile/user-profile-popover.component.html"
     ]
   },
@@ -10772,7 +10942,8 @@
     "description": "Bulk card menu item",
     "x-files": [
       "src/app/features/board/bulk-card-actions-menu.popover.ts",
-      "src/app/features/board/card-detail.component.ts"
+      "src/app/features/board/card-detail.component.ts",
+      "src/app/features/workspace-templates/template-wording.ts"
     ]
   },
   "2283813907160895136": "Custom fields...",
@@ -13060,13 +13231,6 @@
       "src/app/features/board/card-detail-checklists.component.html"
     ]
   },
-  "6041115344061899387": "Rename",
-  "@6041115344061899387": {
-    "description": "Menu item: rename the checklist item",
-    "x-files": [
-      "src/app/features/board/card-detail-checklists.component.html"
-    ]
-  },
   "8502065112576581103": "Move up",
   "@8502065112576581103": {
     "description": "Menu item: move the checklist item one place up",
@@ -14755,6 +14919,7 @@
       "src/app/features/board/description-editor.component.ts",
       "src/app/features/board/table-view/table-text.util.ts",
       "src/app/features/onboarding/onboarding.page.html",
+      "src/app/features/workspace-templates/save-template.dialog.html",
       "src/app/shared/autosave-status.component.ts"
     ]
   },
@@ -21073,7 +21238,8 @@
   "@8676771531657414139": {
     "description": "Pro usage on the trial banner",
     "x-files": [
-      "src/app/features/home/home.page.ts"
+      "src/app/features/home/home.page.ts",
+      "src/app/features/workspace-templates/template-wording.ts"
     ]
   },
   "4514220606458135106": "API connection",
@@ -24082,6 +24248,22 @@
   "@8632155598280751796": {
     "x-files": [
       "src/app/features/onboarding/onboarding.page.html"
+    ]
+  },
+  "4845789561610336770": "Your templates",
+  "@4845789561610336770": {
+    "description": "Heading above the organisation's own templates",
+    "x-files": [
+      "src/app/features/onboarding/onboarding.page.html",
+      "src/app/features/standalone-board/standalone-board-create.dialog.ts"
+    ]
+  },
+  "6087852136138766981": "Kanera templates",
+  "@6087852136138766981": {
+    "description": "Heading above the built-in templates",
+    "x-files": [
+      "src/app/features/onboarding/onboarding.page.html",
+      "src/app/features/standalone-board/standalone-board-create.dialog.ts"
     ]
   },
   "8499207384930603682": "Who works on this with you?",
@@ -27195,6 +27377,149 @@
       "src/app/features/workspace-settings/automations/automation-presentation.util.ts"
     ]
   },
+  "7668288151074274498": "Card leaves",
+  "@7668288151074274498": {
+    "description": "Automation trigger, followed by a list name",
+    "x-files": [
+      "src/app/features/workspace-settings/automations/automation-presentation.util.ts"
+    ]
+  },
+  "3222050841322327446": "Due date arrives",
+  "@3222050841322327446": {
+    "description": "Automation trigger",
+    "x-files": [
+      "src/app/features/workspace-settings/automations/automation-presentation.util.ts",
+      "src/app/features/workspace-settings/automations/automations.page.ts"
+    ]
+  },
+  "7423470025708798439": "Due date approaches",
+  "@7423470025708798439": {
+    "description": "Automation trigger",
+    "x-files": [
+      "src/app/features/workspace-settings/automations/automation-presentation.util.ts"
+    ]
+  },
+  "1787654363982544271": "Start date arrives",
+  "@1787654363982544271": {
+    "description": "Automation trigger",
+    "x-files": [
+      "src/app/features/workspace-settings/automations/automation-presentation.util.ts",
+      "src/app/features/workspace-settings/automations/automations.page.ts"
+    ]
+  },
+  "2874228315578384068": "Card becomes inactive",
+  "@2874228315578384068": {
+    "description": "Automation trigger",
+    "x-files": [
+      "src/app/features/workspace-settings/automations/automation-presentation.util.ts",
+      "src/app/features/workspace-settings/automations/automations.page.ts"
+    ]
+  },
+  "161971796185578225": "Card in progress too long",
+  "@161971796185578225": {
+    "description": "Automation trigger",
+    "x-files": [
+      "src/app/features/workspace-settings/automations/automation-presentation.util.ts",
+      "src/app/features/workspace-settings/automations/automations.page.ts"
+    ]
+  },
+  "6784180516152703159": "All checklist items complete",
+  "@6784180516152703159": {
+    "description": "Automation trigger",
+    "x-files": [
+      "src/app/features/workspace-settings/automations/automation-presentation.util.ts",
+      "src/app/features/workspace-settings/automations/automations.page.ts"
+    ]
+  },
+  "2130467055961509019": "Card assigned to",
+  "@2130467055961509019": {
+    "description": "Automation trigger, followed by member names",
+    "x-files": [
+      "src/app/features/workspace-settings/automations/automation-presentation.util.ts"
+    ]
+  },
+  "1588489930637355388": "Card marked complete",
+  "@1588489930637355388": {
+    "description": "Automation trigger",
+    "x-files": [
+      "src/app/features/workspace-settings/automations/automation-presentation.util.ts",
+      "src/app/features/workspace-settings/automations/automations.page.ts"
+    ]
+  },
+  "3871725793027682844": "Card blocked",
+  "@3871725793027682844": {
+    "description": "Automation trigger - the card gains its first open blocker",
+    "x-files": [
+      "src/app/features/workspace-settings/automations/automation-presentation.util.ts",
+      "src/app/features/workspace-settings/automations/automations.page.ts"
+    ]
+  },
+  "2867349105333655925": "Card unblocked",
+  "@2867349105333655925": {
+    "description": "Automation trigger - the card no longer waits on any open card",
+    "x-files": [
+      "src/app/features/workspace-settings/automations/automation-presentation.util.ts",
+      "src/app/features/workspace-settings/automations/automations.page.ts"
+    ]
+  },
+  "3646240886091375318": "Scheduling conflict appears",
+  "@3646240886091375318": {
+    "description": "Automation trigger - an open blocker is now planned to finish on or after this card's planned start",
+    "x-files": [
+      "src/app/features/workspace-settings/automations/automation-presentation.util.ts",
+      "src/app/features/workspace-settings/automations/automations.page.ts"
+    ]
+  },
+  "7950858148047003051": "Critical path slips",
+  "@7950858148047003051": {
+    "description": "Automation trigger - a card on the board's critical path was rescheduled later",
+    "x-files": [
+      "src/app/features/workspace-settings/automations/automation-presentation.util.ts",
+      "src/app/features/workspace-settings/automations/automations.page.ts"
+    ]
+  },
+  "6658910321306597865": "Label set to",
+  "@6658910321306597865": {
+    "description": "Automation trigger, followed by a label name",
+    "x-files": [
+      "src/app/features/workspace-settings/automations/automation-presentation.util.ts"
+    ]
+  },
+  "7827337937027268557": "Custom field changes to",
+  "@7827337937027268557": {
+    "description": "Automation trigger, followed by field = value",
+    "x-files": [
+      "src/app/features/workspace-settings/automations/automation-presentation.util.ts"
+    ]
+  },
+  "6102884179176015358": "Card created or moved into",
+  "@6102884179176015358": {
+    "description": "Automation trigger, followed by a list name",
+    "x-files": [
+      "src/app/features/workspace-settings/automations/automation-presentation.util.ts"
+    ]
+  },
+  "6137573798516215992": "Card created in",
+  "@6137573798516215992": {
+    "description": "Automation trigger, followed by a list name",
+    "x-files": [
+      "src/app/features/workspace-settings/automations/automation-presentation.util.ts"
+    ]
+  },
+  "4357770727874931633": "Card moved into",
+  "@4357770727874931633": {
+    "description": "Automation trigger, followed by a list name",
+    "x-files": [
+      "src/app/features/workspace-settings/automations/automation-presentation.util.ts"
+    ]
+  },
+  "257248297730568409": "Card enters",
+  "@257248297730568409": {
+    "description": "Automation trigger, followed by a list name",
+    "x-files": [
+      "src/app/features/workspace-settings/automations/automation-presentation.util.ts"
+    ]
+  },
   "2635669371875031718": "{days, plural, one {# day before} other {# days before}}",
   "@2635669371875031718": {
     "description": "Automation trigger target",
@@ -27234,21 +27559,24 @@
   "@7400057484769414886": {
     "description": "Unconfigured automation trigger target",
     "x-files": [
-      "src/app/features/workspace-settings/automations/automation-presentation.util.ts"
+      "src/app/features/workspace-settings/automations/automation-presentation.util.ts",
+      "src/app/features/workspace-templates/template-wording.ts"
     ]
   },
   "5931273093676385438": "selected users",
   "@5931273093676385438": {
     "description": "Unconfigured automation trigger target",
     "x-files": [
-      "src/app/features/workspace-settings/automations/automation-presentation.util.ts"
+      "src/app/features/workspace-settings/automations/automation-presentation.util.ts",
+      "src/app/features/workspace-templates/template-wording.ts"
     ]
   },
   "4775274569448363408": "a selected value",
   "@4775274569448363408": {
     "description": "Unconfigured automation trigger target",
     "x-files": [
-      "src/app/features/workspace-settings/automations/automation-presentation.util.ts"
+      "src/app/features/workspace-settings/automations/automation-presentation.util.ts",
+      "src/app/features/workspace-templates/template-wording.ts"
     ]
   },
   "6783509286949870862": "Deleted option",
@@ -27261,7 +27589,8 @@
   "@6896987776866509009": {
     "description": "Unconfigured automation trigger target",
     "x-files": [
-      "src/app/features/workspace-settings/automations/automation-presentation.util.ts"
+      "src/app/features/workspace-settings/automations/automation-presentation.util.ts",
+      "src/app/features/workspace-templates/template-wording.ts"
     ]
   },
   "2803703892124313301": "Current date",
@@ -28227,7 +28556,8 @@
   "@2958939279822108233": {
     "description": "Automation title; a list name follows",
     "x-files": [
-      "src/app/features/workspace-settings/automations/automations-settings.service.ts"
+      "src/app/features/workspace-settings/automations/automations-settings.service.ts",
+      "src/app/features/workspace-templates/template-wording.ts"
     ]
   },
   "7658314877213089982": "{days, plural, one {Due date approaches # day before} other {Due date approaches # days before}}",
@@ -28241,21 +28571,24 @@
   "@9154949708046429321": {
     "description": "Automation title; member names follow",
     "x-files": [
-      "src/app/features/workspace-settings/automations/automations-settings.service.ts"
+      "src/app/features/workspace-settings/automations/automations-settings.service.ts",
+      "src/app/features/workspace-templates/template-wording.ts"
     ]
   },
   "469808662973752227": "Label set to {$label}",
   "@469808662973752227": {
     "description": "Automation title; a label name follows",
     "x-files": [
-      "src/app/features/workspace-settings/automations/automations-settings.service.ts"
+      "src/app/features/workspace-settings/automations/automations-settings.service.ts",
+      "src/app/features/workspace-templates/template-wording.ts"
     ]
   },
   "8537083668379142549": "Custom field changes to {$condition}",
   "@8537083668379142549": {
     "description": "Automation title; \"field = value\" follows",
     "x-files": [
-      "src/app/features/workspace-settings/automations/automations-settings.service.ts"
+      "src/app/features/workspace-settings/automations/automations-settings.service.ts",
+      "src/app/features/workspace-templates/template-wording.ts"
     ]
   },
   "37981020602391110": "Card in progress {$limit}",
@@ -28290,150 +28623,8 @@
   "@4642611756578052030": {
     "description": "Automation title; a list name follows",
     "x-files": [
-      "src/app/features/workspace-settings/automations/automations-settings.service.ts"
-    ]
-  },
-  "7668288151074274498": "Card leaves",
-  "@7668288151074274498": {
-    "description": "Automation trigger, followed by a list name",
-    "x-files": [
-      "src/app/features/workspace-settings/automations/automations-settings.service.ts"
-    ]
-  },
-  "3222050841322327446": "Due date arrives",
-  "@3222050841322327446": {
-    "description": "Automation trigger",
-    "x-files": [
       "src/app/features/workspace-settings/automations/automations-settings.service.ts",
-      "src/app/features/workspace-settings/automations/automations.page.ts"
-    ]
-  },
-  "7423470025708798439": "Due date approaches",
-  "@7423470025708798439": {
-    "description": "Automation trigger",
-    "x-files": [
-      "src/app/features/workspace-settings/automations/automations-settings.service.ts"
-    ]
-  },
-  "1787654363982544271": "Start date arrives",
-  "@1787654363982544271": {
-    "description": "Automation trigger",
-    "x-files": [
-      "src/app/features/workspace-settings/automations/automations-settings.service.ts",
-      "src/app/features/workspace-settings/automations/automations.page.ts"
-    ]
-  },
-  "2874228315578384068": "Card becomes inactive",
-  "@2874228315578384068": {
-    "description": "Automation trigger",
-    "x-files": [
-      "src/app/features/workspace-settings/automations/automations-settings.service.ts",
-      "src/app/features/workspace-settings/automations/automations.page.ts"
-    ]
-  },
-  "161971796185578225": "Card in progress too long",
-  "@161971796185578225": {
-    "description": "Automation trigger",
-    "x-files": [
-      "src/app/features/workspace-settings/automations/automations-settings.service.ts",
-      "src/app/features/workspace-settings/automations/automations.page.ts"
-    ]
-  },
-  "6784180516152703159": "All checklist items complete",
-  "@6784180516152703159": {
-    "description": "Automation trigger",
-    "x-files": [
-      "src/app/features/workspace-settings/automations/automations-settings.service.ts",
-      "src/app/features/workspace-settings/automations/automations.page.ts"
-    ]
-  },
-  "2130467055961509019": "Card assigned to",
-  "@2130467055961509019": {
-    "description": "Automation trigger, followed by member names",
-    "x-files": [
-      "src/app/features/workspace-settings/automations/automations-settings.service.ts"
-    ]
-  },
-  "1588489930637355388": "Card marked complete",
-  "@1588489930637355388": {
-    "description": "Automation trigger",
-    "x-files": [
-      "src/app/features/workspace-settings/automations/automations-settings.service.ts",
-      "src/app/features/workspace-settings/automations/automations.page.ts"
-    ]
-  },
-  "3871725793027682844": "Card blocked",
-  "@3871725793027682844": {
-    "description": "Automation trigger - the card gains its first open blocker",
-    "x-files": [
-      "src/app/features/workspace-settings/automations/automations-settings.service.ts",
-      "src/app/features/workspace-settings/automations/automations.page.ts"
-    ]
-  },
-  "2867349105333655925": "Card unblocked",
-  "@2867349105333655925": {
-    "description": "Automation trigger - the card no longer waits on any open card",
-    "x-files": [
-      "src/app/features/workspace-settings/automations/automations-settings.service.ts",
-      "src/app/features/workspace-settings/automations/automations.page.ts"
-    ]
-  },
-  "3646240886091375318": "Scheduling conflict appears",
-  "@3646240886091375318": {
-    "description": "Automation trigger - an open blocker is now planned to finish on or after this card's planned start",
-    "x-files": [
-      "src/app/features/workspace-settings/automations/automations-settings.service.ts",
-      "src/app/features/workspace-settings/automations/automations.page.ts"
-    ]
-  },
-  "7950858148047003051": "Critical path slips",
-  "@7950858148047003051": {
-    "description": "Automation trigger - a card on the board's critical path was rescheduled later",
-    "x-files": [
-      "src/app/features/workspace-settings/automations/automations-settings.service.ts",
-      "src/app/features/workspace-settings/automations/automations.page.ts"
-    ]
-  },
-  "6658910321306597865": "Label set to",
-  "@6658910321306597865": {
-    "description": "Automation trigger, followed by a label name",
-    "x-files": [
-      "src/app/features/workspace-settings/automations/automations-settings.service.ts"
-    ]
-  },
-  "7827337937027268557": "Custom field changes to",
-  "@7827337937027268557": {
-    "description": "Automation trigger, followed by field = value",
-    "x-files": [
-      "src/app/features/workspace-settings/automations/automations-settings.service.ts"
-    ]
-  },
-  "6102884179176015358": "Card created or moved into",
-  "@6102884179176015358": {
-    "description": "Automation trigger, followed by a list name",
-    "x-files": [
-      "src/app/features/workspace-settings/automations/automations-settings.service.ts"
-    ]
-  },
-  "6137573798516215992": "Card created in",
-  "@6137573798516215992": {
-    "description": "Automation trigger, followed by a list name",
-    "x-files": [
-      "src/app/features/workspace-settings/automations/automations-settings.service.ts"
-    ]
-  },
-  "4357770727874931633": "Card moved into",
-  "@4357770727874931633": {
-    "description": "Automation trigger, followed by a list name",
-    "x-files": [
-      "src/app/features/workspace-settings/automations/automations-settings.service.ts"
-    ]
-  },
-  "257248297730568409": "Card enters",
-  "@257248297730568409": {
-    "description": "Automation trigger, followed by a list name",
-    "x-files": [
-      "src/app/features/workspace-settings/automations/automations-settings.service.ts"
+      "src/app/features/workspace-templates/template-wording.ts"
     ]
   },
   "7517126979826725386": "Add a list to this board before creating an automation.",
@@ -29323,7 +29514,8 @@
   "@4292281213061791490": {
     "description": "Automation action option",
     "x-files": [
-      "src/app/features/workspace-settings/automations/automations.page.ts"
+      "src/app/features/workspace-settings/automations/automations.page.ts",
+      "src/app/features/workspace-templates/template-wording.ts"
     ]
   },
   "5751844144115992313": "Apply one or more card labels",
@@ -29337,7 +29529,8 @@
   "@2235362560415328814": {
     "description": "Automation action option",
     "x-files": [
-      "src/app/features/workspace-settings/automations/automations.page.ts"
+      "src/app/features/workspace-settings/automations/automations.page.ts",
+      "src/app/features/workspace-templates/template-wording.ts"
     ]
   },
   "2924148147185115231": "Remove one or more card labels",
@@ -29351,7 +29544,8 @@
   "@5456592690328619985": {
     "description": "Automation action option",
     "x-files": [
-      "src/app/features/workspace-settings/automations/automations.page.ts"
+      "src/app/features/workspace-settings/automations/automations.page.ts",
+      "src/app/features/workspace-templates/template-wording.ts"
     ]
   },
   "4498993865335676472": "Assign one or more members",
@@ -29365,7 +29559,8 @@
   "@6004207409637734080": {
     "description": "Automation action option",
     "x-files": [
-      "src/app/features/workspace-settings/automations/automations.page.ts"
+      "src/app/features/workspace-settings/automations/automations.page.ts",
+      "src/app/features/workspace-templates/template-wording.ts"
     ]
   },
   "620707944592209353": "Unassign one or more members",
@@ -29379,7 +29574,8 @@
   "@5849458068704952546": {
     "description": "Automation action option",
     "x-files": [
-      "src/app/features/workspace-settings/automations/automations.page.ts"
+      "src/app/features/workspace-settings/automations/automations.page.ts",
+      "src/app/features/workspace-templates/template-wording.ts"
     ]
   },
   "2397476210321863050": "Add items from checklist templates",
@@ -29421,7 +29617,8 @@
   "@3769932474175993506": {
     "description": "Automation action option",
     "x-files": [
-      "src/app/features/workspace-settings/automations/automations.page.ts"
+      "src/app/features/workspace-settings/automations/automations.page.ts",
+      "src/app/features/workspace-templates/template-wording.ts"
     ]
   },
   "3691235176377784654": "Write or copy a value into a field",
@@ -29456,7 +29653,8 @@
   "@4660479229046199827": {
     "description": "Automation action option",
     "x-files": [
-      "src/app/features/workspace-settings/automations/automations.page.ts"
+      "src/app/features/workspace-settings/automations/automations.page.ts",
+      "src/app/features/workspace-templates/template-wording.ts"
     ]
   },
   "1056778008767152234": "Send the card to a workspace webhook endpoint",
@@ -31027,12 +31225,6 @@
       "src/app/features/workspace-settings/templates/templates.page.html"
     ]
   },
-  "7541993445429880190": "Delete template",
-  "@7541993445429880190": {
-    "x-files": [
-      "src/app/features/workspace-settings/templates/templates.page.html"
-    ]
-  },
   "6945988051184690124": "Remove item",
   "@6945988051184690124": {
     "x-files": [
@@ -31148,6 +31340,249 @@
     "description": "Validation error; the name of the invalid field follows",
     "x-files": [
       "src/app/features/workspace-settings/workspace-settings.types.ts"
+    ]
+  },
+  "6710662088367453813": "Replace {$NAME}",
+  "@6710662088367453813": {
+    "description": "Dialog title; a template name follows",
+    "x-files": [
+      "src/app/features/workspace-templates/save-template.dialog.html"
+    ]
+  },
+  "2200583266419382309": "A template is a copy. Boards made from it, and later changes here, stay separate.",
+  "@2200583266419382309": {
+    "x-files": [
+      "src/app/features/workspace-templates/save-template.dialog.html"
+    ]
+  },
+  "4778756222420356104": "Manage templates",
+  "@4778756222420356104": {
+    "description": "Link to the page listing the organisation's templates",
+    "x-files": [
+      "src/app/features/workspace-templates/save-template.dialog.html"
+    ]
+  },
+  "8724506164778535966": "Copy the setup from",
+  "@8724506164778535966": {
+    "description": "Form field label: the workspace or board a template is copied from",
+    "x-files": [
+      "src/app/features/workspace-templates/save-template.dialog.html"
+    ]
+  },
+  "5924559757556526785": "Save to",
+  "@5924559757556526785": {
+    "description": "Form field label: save a new template or replace an existing one",
+    "x-files": [
+      "src/app/features/workspace-templates/save-template.dialog.html"
+    ]
+  },
+  "7647744369065285435": "A new template",
+  "@7647744369065285435": {
+    "description": "Option: do not replace an existing template",
+    "x-files": [
+      "src/app/features/workspace-templates/save-template.dialog.html"
+    ]
+  },
+  "5483029988332160793": "Replace a template",
+  "@5483029988332160793": {
+    "description": "Heading above existing templates in a select",
+    "x-files": [
+      "src/app/features/workspace-templates/save-template.dialog.html"
+    ]
+  },
+  "5784632463306467063": "Include open cards",
+  "@5784632463306467063": {
+    "description": "Checkbox label",
+    "x-files": [
+      "src/app/features/workspace-templates/save-template.dialog.html"
+    ]
+  },
+  "692207770001234916": "Saves titles, descriptions, labels and checklists. Assignees, dates, field values, comments and files are left out.",
+  "@692207770001234916": {
+    "x-files": [
+      "src/app/features/workspace-templates/save-template.dialog.html"
+    ]
+  },
+  "70127269500277359": "Board to copy cards from",
+  "@70127269500277359": {
+    "x-files": [
+      "src/app/features/workspace-templates/save-template.dialog.html"
+    ]
+  },
+  "3597932881047353084": "What it saves",
+  "@3597932881047353084": {
+    "description": "Heading above what a template will contain",
+    "x-files": [
+      "src/app/features/workspace-templates/save-template.dialog.html"
+    ]
+  },
+  "3907404416183543037": "An empty setup",
+  "@3907404416183543037": {
+    "x-files": [
+      "src/app/features/workspace-templates/save-template.dialog.html"
+    ]
+  },
+  "1986287939344607494": "Left out or changed",
+  "@1986287939344607494": {
+    "description": "Heading above what a template will not contain, or will change",
+    "x-files": [
+      "src/app/features/workspace-templates/save-template.dialog.html"
+    ]
+  },
+  "7146130475026569623": "Checking what will be saved…",
+  "@7146130475026569623": {
+    "x-files": [
+      "src/app/features/workspace-templates/save-template.dialog.html"
+    ]
+  },
+  "1690741661649241088": "Save template",
+  "@1690741661649241088": {
+    "description": "Button",
+    "x-files": [
+      "src/app/features/workspace-templates/save-template.dialog.html"
+    ]
+  },
+  "2122769708424074622": "Could not check what this template will include.",
+  "@2122769708424074622": {
+    "x-files": [
+      "src/app/features/workspace-templates/save-template.dialog.ts"
+    ]
+  },
+  "7128512534678947271": "Could not save the template.",
+  "@7128512534678947271": {
+    "x-files": [
+      "src/app/features/workspace-templates/save-template.dialog.ts"
+    ]
+  },
+  "11496583483869527": "Create a board or workspace first, then save it as a template.",
+  "@11496583483869527": {
+    "x-files": [
+      "src/app/features/workspace-templates/save-template.service.ts"
+    ]
+  },
+  "4692144131937127088": "Template saved",
+  "@4692144131937127088": {
+    "description": "Toast after saving a template",
+    "x-files": [
+      "src/app/features/workspace-templates/save-template.service.ts"
+    ]
+  },
+  "2915229215235208374": "Could not load your boards and workspaces.",
+  "@2915229215235208374": {
+    "x-files": [
+      "src/app/features/workspace-templates/save-template.service.ts"
+    ]
+  },
+  "1020881546666702853": "{count, plural, one {# list} other {# lists}}",
+  "@1020881546666702853": {
+    "description": "What a template contains",
+    "x-files": [
+      "src/app/features/workspace-templates/template-wording.ts"
+    ]
+  },
+  "2122731598906419144": "{count, plural, one {# field} other {# fields}}",
+  "@2122731598906419144": {
+    "description": "What a template contains",
+    "x-files": [
+      "src/app/features/workspace-templates/template-wording.ts"
+    ]
+  },
+  "5036601802125814259": "{count, plural, one {# label} other {# labels}}",
+  "@5036601802125814259": {
+    "description": "What a template contains",
+    "x-files": [
+      "src/app/features/workspace-templates/template-wording.ts"
+    ]
+  },
+  "3176621294704170429": "{count, plural, one {# checklist} other {# checklists}}",
+  "@3176621294704170429": {
+    "description": "What a template contains",
+    "x-files": [
+      "src/app/features/workspace-templates/template-wording.ts"
+    ]
+  },
+  "3421289767709095399": "Step left out: {$step} (names specific people)",
+  "@3421289767709095399": {
+    "description": "Why one step of an automation is not saved in a template",
+    "x-files": [
+      "src/app/features/workspace-templates/template-wording.ts"
+    ]
+  },
+  "792457409090606067": "Step left out: {$step} (webhooks stay with this setup)",
+  "@792457409090606067": {
+    "description": "Why one step of an automation is not saved in a template",
+    "x-files": [
+      "src/app/features/workspace-templates/template-wording.ts"
+    ]
+  },
+  "9020901926776048149": "Step left out: {$step} (uses something that was deleted or not saved)",
+  "@9020901926776048149": {
+    "description": "Why one step of an automation is not saved in a template",
+    "x-files": [
+      "src/app/features/workspace-templates/template-wording.ts"
+    ]
+  },
+  "8690735067067369645": "Not saved: it depends on specific people",
+  "@8690735067067369645": {
+    "description": "Why an automation is not saved in a template",
+    "x-files": [
+      "src/app/features/workspace-templates/template-wording.ts"
+    ]
+  },
+  "6374225914692553881": "Not saved: it uses something that was deleted or not saved",
+  "@6374225914692553881": {
+    "description": "Why an automation is not saved in a template",
+    "x-files": [
+      "src/app/features/workspace-templates/template-wording.ts"
+    ]
+  },
+  "1168878435737591663": "Not saved: it has no steps left",
+  "@1168878435737591663": {
+    "description": "Why an automation is not saved in a template",
+    "x-files": [
+      "src/app/features/workspace-templates/template-wording.ts"
+    ]
+  },
+  "3184561989678315245": "Automation {$number}: {$trigger}",
+  "@3184561989678315245": {
+    "description": "Names one automation by its place in the list and what starts it",
+    "x-files": [
+      "src/app/features/workspace-templates/template-wording.ts"
+    ]
+  },
+  "5129627520116685839": "Mentions in its comment become plain names",
+  "@5129627520116685839": {
+    "description": "How a template changes a comment automation",
+    "x-files": [
+      "src/app/features/workspace-templates/template-wording.ts"
+    ]
+  },
+  "8746934255759358437": "Too many to save",
+  "@8746934255759358437": {
+    "description": "Heading above items that did not fit in a template",
+    "x-files": [
+      "src/app/features/workspace-templates/template-wording.ts"
+    ]
+  },
+  "3319594554936629340": "{$items} (the limit is {$limit})",
+  "@3319594554936629340": {
+    "description": "Items that did not fit in a template, e.g. 3 labels (the limit is 64)",
+    "x-files": [
+      "src/app/features/workspace-templates/template-wording.ts"
+    ]
+  },
+  "4924542041420972414": "Renamed, because names must be unique",
+  "@4924542041420972414": {
+    "description": "Heading above items whose names a template changes",
+    "x-files": [
+      "src/app/features/workspace-templates/template-wording.ts"
+    ]
+  },
+  "679015251250283627": "{$from} is saved as {$to}",
+  "@679015251250283627": {
+    "description": "An item saved in a template under another name",
+    "x-files": [
+      "src/app/features/workspace-templates/template-wording.ts"
     ]
   },
   "5256156246106566081": "{weeks, plural, one {Past # week} other {Past # weeks}}",
@@ -32185,6 +32620,34 @@
   },
   "2844275279335029403": "Work stays available in Kanera, but updates will not post to Slack, Discord, Telegram, or Zulip.",
   "@2844275279335029403": {
+    "description": "Upgrade dialog",
+    "x-files": [
+      "src/app/shared/upgrade-prompt.service.ts"
+    ]
+  },
+  "7044181564551319092": "Start every project from your own setup with Pro.",
+  "@7044181564551319092": {
+    "description": "Upgrade dialog headline; Pro is the plan name",
+    "x-files": [
+      "src/app/shared/upgrade-prompt.service.ts"
+    ]
+  },
+  "584399721781356668": "Save a template",
+  "@584399721781356668": {
+    "description": "Upgrade dialog label for the blocked action",
+    "x-files": [
+      "src/app/shared/upgrade-prompt.service.ts"
+    ]
+  },
+  "9094893998275033312": "Your lists, fields, labels and automations already match how your team works.",
+  "@9094893998275033312": {
+    "description": "Upgrade dialog",
+    "x-files": [
+      "src/app/shared/upgrade-prompt.service.ts"
+    ]
+  },
+  "8066647476535215610": "Kanera's built-in templates stay available, but you cannot save or use your own.",
+  "@8066647476535215610": {
     "description": "Upgrade dialog",
     "x-files": [
       "src/app/shared/upgrade-prompt.service.ts"

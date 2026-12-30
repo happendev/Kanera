@@ -15,6 +15,7 @@
         <a [class]="selectedTab() === 'org' ? 'sm active' : 'ghost sm'" routerLink="org"><i aria-hidden="true" class="ti ti-building-skyscraper"></i> <ng-container i18n="Settings tab: general organisation settings">General</ng-container></a>
         <a [class]="selectedTab() === 'users' ? 'sm active' : 'ghost sm'" routerLink="users"><i aria-hidden="true" class="ti ti-users"></i> <ng-container i18n="Settings tab">Users</ng-container></a>
         <a [class]="selectedTab() === 'security' ? 'sm active' : 'ghost sm'" routerLink="security"><i aria-hidden="true" class="ti ti-shield-lock"></i> <ng-container i18n="Settings tab">Security</ng-container></a>
+        <a [class]="selectedTab() === 'board-templates' ? 'sm active' : 'ghost sm'" routerLink="board-templates"><i aria-hidden="true" class="ti ti-template"></i> <ng-container i18n="Settings tab: the organisation's saved board and workspace templates">Board templates</ng-container></a>
         @if (integrationsAvailable()) {
         <a [class]="selectedTab() === 'integrations' ? 'sm active' : 'ghost sm'" routerLink="integrations"><i aria-hidden="true" class="ti ti-plug-connected"></i> <ng-container i18n="Settings tab">Integrations</ng-container></a>
         }

@@ -26,6 +26,8 @@ export const ACTIVITY_ENTITY_TYPES = [
   "cardLabel",
   "workspace",
   "workspaceMember",
+  // An organisation's saved starting point for new workspaces, so its rows carry no workspace.
+  "workspaceTemplate",
 ] as const;
 export type ActivityEntityType = (typeof ACTIVITY_ENTITY_TYPES)[number];
 export const ACTIVITY_ENTITY_TYPE = {
@@ -41,6 +43,7 @@ export const ACTIVITY_ENTITY_TYPE = {
   CARD_LABEL: "cardLabel",
   WORKSPACE: "workspace",
   WORKSPACE_MEMBER: "workspaceMember",
+  WORKSPACE_TEMPLATE: "workspaceTemplate",
 } as const satisfies Record<string, ActivityEntityType>;
 
 export const ACTIVITY_ACTIONS = [

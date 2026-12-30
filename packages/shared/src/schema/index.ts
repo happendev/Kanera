@@ -90,6 +90,7 @@ export * from "./webhook-endpoint.js";
 export * from "./workspace-api-key.js";
 export * from "./workspace-member.js";
 export * from "./workspace.js";
+export * from "./workspace-template.js";
 export * from "./workspace-analytics-milestone.js";
 export * from "./work-view.js";
 export * from "./mcp-event-subscription.js";

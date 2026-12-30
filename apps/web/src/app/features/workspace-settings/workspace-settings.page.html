@@ -8,7 +8,11 @@
         [iconColor]="accentColor() | glyphColor"
         [iconBadge]="true"
         [title]="pageTitle()"
-      />
+      >
+        @if (canSaveTemplate()) {
+        <button phActions type="button" class="outline sm" (click)="saveAsTemplate()"><i aria-hidden="true" class="ti ti-template"></i> <ng-container i18n="Button: opens the dialog that saves this setup as a template">Save as template</ng-container></button>
+        }
+      </k-page-header>
       <!-- Icons to match account settings: the two tab strips sit at the same place on the same card
            and read as one control, so one of them carrying glyphs and the other not was the tell. -->
       <div class="settings-tabs" kTabStrip [attr.aria-label]="tabStripLabel()">

@@ -66,6 +66,7 @@ import {
   automationSetCustomField,
   automationSetCustomFieldTypes,
   automationTemplateName,
+  automationTriggerEventLabel,
   automationTriggerLabelId,
   automationTriggerLabelMissing,
   automationTriggerLabelName,
@@ -505,29 +506,7 @@ export class AutomationsSettingsService implements OnDestroy {
     return $localize`:Automation title; a list name follows:Card enters ${target}:list:`;
   }
 
-  automationTriggerEventLabel(automation: WireAutomation): string {
-    if (automation.triggerType === "card_leaves_list") return $localize`:Automation trigger, followed by a list name:Card leaves`;
-    if (automation.triggerType === "due_date_arrives") return $localize`:Automation trigger:Due date arrives`;
-    if (automation.triggerType === "due_date_approaching") return $localize`:Automation trigger:Due date approaches`;
-    if (automation.triggerType === "start_date_arrives") return $localize`:Automation trigger:Start date arrives`;
-    if (automation.triggerType === "card_becomes_inactive") return $localize`:Automation trigger:Card becomes inactive`;
-    if (automation.triggerType === "card_in_progress_too_long") return $localize`:Automation trigger:Card in progress too long`;
-    if (automation.triggerType === "all_checklist_items_complete") return $localize`:Automation trigger:All checklist items complete`;
-    if (automation.triggerType === "card_assigned_to_user") return $localize`:Automation trigger, followed by member names:Card assigned to`;
-    if (automation.triggerType === "card_marked_complete") return $localize`:Automation trigger:Card marked complete`;
-    if (automation.triggerType === "card_blocked") return $localize`:Automation trigger - the card gains its first open blocker:Card blocked`;
-    if (automation.triggerType === "card_unblocked") return $localize`:Automation trigger - the card no longer waits on any open card:Card unblocked`;
-    if (automation.triggerType === "scheduling_conflict_appears") return $localize`:Automation trigger - an open blocker is now planned to finish on or after this card's planned start:Scheduling conflict appears`;
-    if (automation.triggerType === "critical_path_slips") return $localize`:Automation trigger - a card on the board's critical path was rescheduled later:Critical path slips`;
-    if (automation.triggerType === "card_label_set") return $localize`:Automation trigger, followed by a label name:Label set to`;
-    if (automation.triggerType === "custom_field_value_changed") return $localize`:Automation trigger, followed by field = value:Custom field changes to`;
-    if (automation.applyOnCreate && automation.applyOnMove) return $localize`:Automation trigger, followed by a list name:Card created or moved into`;
-    if (automation.applyOnCreate) return $localize`:Automation trigger, followed by a list name:Card created in`;
-    if (automation.applyOnMove) return $localize`:Automation trigger, followed by a list name:Card moved into`;
-    // Neither scope. Stay neutral in the sentence rather than mangling it — automationHasNoEntryType()
-    // raises this as a warning in the card meta, where health signals live.
-    return $localize`:Automation trigger, followed by a list name:Card enters`;
-  }
+  automationTriggerEventLabel(automation: WireAutomation): string { return automationTriggerEventLabel(automation); }
 
   /**
    * A list-entry rule with neither entry type can never fire, however healthy it otherwise looks.

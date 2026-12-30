@@ -126,7 +126,7 @@ type SeedCustomField = {
 
 type SeedLabel = {
   name: string;
-  color: ColorToken;
+  color?: ColorToken | null;
 };
 
 type SeedAutomation = {

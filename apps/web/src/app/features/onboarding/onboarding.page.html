@@ -109,9 +109,27 @@
       <h2 i18n="Section heading: the template a new board starts from">Starting template</h2>
       <p i18n>You can change the lists, fields, and labels later.</p>
     </div>
+    @if (customTemplates().length > 0) {
+    <h2 class="ob-template-heading" i18n="Heading above the organisation's own templates">Your templates</h2>
+    <div class="ob-template-grid">
+      @for (template of customTemplates(); track template.id) {
+      <button type="button" class="ob-template-option" [class.is-selected]="boardTemplateId() === template.id" (click)="selectBoardTemplate(template)">
+        <span class="ob-template-icon"><i aria-hidden="true" [class]="'ti ti-' + template.icon"></i></span>
+        <span class="ob-template-copy">
+          <span class="ob-template-name">{{ template.name }}</span>
+          <span class="ob-template-description">{{ savedTemplateDescription(template) }}</span>
+        </span>
+        @if (boardTemplateId() === template.id) {
+        <i aria-hidden="true" class="ti ti-check ob-template-check"></i>
+        }
+      </button>
+      }
+    </div>
+    <h2 class="ob-template-heading" i18n="Heading above the built-in templates">Kanera templates</h2>
+    }
     <div class="ob-template-grid">
       @for (template of templates; track template.id) {
-      <button type="button" class="ob-template-option" [class.is-selected]="boardTemplateId() === template.id" (click)="selectBoardTemplate(template.id)">
+      <button type="button" class="ob-template-option" [class.is-selected]="boardTemplateId() === template.id" (click)="selectBoardTemplate(template)">
         <span class="ob-template-icon"><i aria-hidden="true" [class]="'ti ti-' + template.icon"></i></span>
         <span class="ob-template-copy">
           <span class="ob-template-name">{{ template.name }}</span>
@@ -256,9 +274,29 @@
       <p i18n>Pick a starting point for your workspace. You can adjust the shared workflow, fields, and labels before setup finishes.</p>
     </div>
 
+    @if (customTemplates().length > 0) {
+    <h2 class="ob-template-heading" i18n="Heading above the organisation's own templates">Your templates</h2>
+    <div class="ob-template-grid">
+      @for (template of customTemplates(); track template.id) {
+      <button type="button" class="ob-template-option" [class.is-selected]="selectedTemplateId() === template.id" (click)="selectSavedTemplate(template.id)">
+        <span class="ob-template-icon"><i aria-hidden="true" [class]="'ti ti-' + template.icon"></i></span>
+        <span class="ob-template-copy">
+          <span class="ob-template-name">{{ template.name }}</span>
+          <span class="ob-template-description">{{ savedTemplateDescription(template) }}</span>
+        </span>
+        @if (loadingTemplateId() === template.id) {
+        <i aria-hidden="true" class="ti ti-loader-2 ob-template-check"></i>
+        } @else if (selectedTemplateId() === template.id) {
+        <i aria-hidden="true" class="ti ti-check ob-template-check"></i>
+        }
+      </button>
+      }
+    </div>
+    <h2 class="ob-template-heading" i18n="Heading above the built-in templates">Kanera templates</h2>
+    }
     <div class="ob-template-grid">
       @for (template of templates; track template.id) {
-      <button type="button" class="ob-template-option" [class.is-selected]="selectedTemplateId() === template.id" (click)="selectTemplate(template.id)">
+      <button type="button" class="ob-template-option" [class.is-selected]="selectedTemplateId() === template.id" (click)="selectTemplate(template)">
         <span class="ob-template-icon"><i aria-hidden="true" [class]="'ti ti-' + template.icon"></i></span>
         <span class="ob-template-copy">
           <span class="ob-template-name">{{ template.name }}</span>
@@ -271,6 +309,13 @@
       }
     </div>
 
+    @if (error(); as message) {
+    <div class="ob-error" role="alert">
+      <i aria-hidden="true" class="ti ti-alert-circle"></i>
+      <span>{{ message }}</span>
+    </div>
+    }
+
     <div class="ob-footer">
       @if (canCancel()) {
       <button class="ghost" (click)="cancel()" i18n="Button: leave onboarding">Cancel</button>
@@ -278,7 +323,7 @@
       <button class="ghost" (click)="skip()" i18n="Button: leave onboarding without creating anything">Skip for now</button>
       }
       <button class="ghost" (click)="step.set(1)"><i aria-hidden="true" class="ti ti-arrow-left"></i> <ng-container i18n="Button: previous onboarding step">Back</ng-container></button>
-      <button [disabled]="!canUseOnboarding()" (click)="step.set(3)"><ng-container i18n="Button: next onboarding step">Continue</ng-container> <i aria-hidden="true" class="ti ti-arrow-right"></i></button>
+      <button [disabled]="!canUseOnboarding() || !!loadingTemplateId()" (click)="step.set(3)"><ng-container i18n="Button: next onboarding step">Continue</ng-container> <i aria-hidden="true" class="ti ti-arrow-right"></i></button>
     </div>
     }
 
