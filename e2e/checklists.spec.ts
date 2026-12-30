@@ -346,6 +346,7 @@ test("in a checklist with date and assignee columns, hovering an empty row shows
         { text: "Book venue", assigneeId: amelia.id, dueDateLocalDate: "2030-01-15" },
         { text: "Send invites" },
         { text: "Prepare the rollback note for the database migration", dueDateLocalDate: "2030-01-16", subChecklists: [{ title: "Steps", items: [{ text: "Draft" }] }] },
+        { text: "Sign off", dueDateLocalDate: "2030-09-28", dueDateSlot: "endOfWorkDay" },
       ],
     },
   });
@@ -366,7 +367,20 @@ test("in a checklist with date and assignee columns, hovering an empty row shows
   await expect(addDate).toHaveCSS("opacity", "1");
   await expect(assign).toHaveCSS("opacity", "1");
   // The date column keeps its width while the row is hovered, so nothing in the row shifts.
-  await expect(empty.locator(".checklist-duedate-wrap")).toHaveCSS("width", "96px");
+  // Every row shares the width of the widest chip, here one with a year and a time, which a fixed
+  // 96px column used to clip at both ends.
+  const longChip = itemRow(block, "Sign off").locator(".checklist-item-due");
+  const expectChipFits = async () => {
+    await expect(longChip).toHaveText(/28 Sept? 2030 · \d{1,2}:\d{2}/);
+    expect(await longChip.evaluate((chip) => chip.scrollWidth - chip.clientWidth)).toBeLessThanOrEqual(0);
+    const [chip, slot] = [(await longChip.boundingBox())!, (await longChip.locator("..").boundingBox())!];
+    expect(chip.width).toBeLessThanOrEqual(slot.width + 0.5);
+    return slot.width;
+  };
+  const columnWidth = await expectChipFits();
+  for (const wrap of await block.locator(".checklist-items > .checklist-item .checklist-duedate-wrap").all()) {
+    expect(Math.abs((await wrap.boundingBox())!.width - columnWidth)).toBeLessThan(1);
+  }
   await page.screenshot({ path: testInfo.outputPath("checklist-columns-hover.png") });
 
   // Phones leave empty date and assignee actions to the item drawer. The slots once stayed
@@ -377,6 +391,18 @@ test("in a checklist with date and assignee columns, hovering an empty row shows
   const crowded = itemRow(block, "Prepare the rollback note").locator(".checklist-item-text");
   await crowded.scrollIntoViewIfNeeded();
   expect((await crowded.boundingBox())!.width).toBeGreaterThan(200);
+  await expectChipFits();
+  // The date sits on its own line, starting where the title's text does, with the menu and grip
+  // kept beside the title.
+  const longRow = itemRow(block, "Sign off");
+  const [rowTitle, rowChip, rowGrip] = [
+    (await longRow.locator(".checklist-item-label").boundingBox())!,
+    (await longChip.boundingBox())!,
+    (await longRow.locator(".checklist-item-grip").boundingBox())!,
+  ];
+  expect(Math.abs(rowChip.x - rowTitle.x)).toBeLessThan(2);
+  expect(rowChip.y).toBeGreaterThan(rowTitle.y + rowTitle.height);
+  expect(rowGrip.y).toBeLessThan(rowChip.y);
   await page.screenshot({ path: testInfo.outputPath("checklist-columns-phone.png") });
 });
 

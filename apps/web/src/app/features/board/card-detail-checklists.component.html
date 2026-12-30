@@ -158,7 +158,7 @@
                 </button>
                 }
                 @if (showItemMeta && (itemPresentation?.hasDueDate || vm.canEditRole())) {
-                <div class="checklist-duedate-wrap" [class.is-empty]="!itemPresentation?.hasDueDate" [class.is-open]="vm.checklistItemDueDatePickerId() === item.id">
+                <div class="checklist-duedate-wrap" [attr.data-due-sizer]="progress?.dueDateSizer || null" [class.is-empty]="!itemPresentation?.hasDueDate" [class.is-open]="vm.checklistItemDueDatePickerId() === item.id">
                   @if (itemPresentation?.hasDueDate) {
                   <button type="button" class="checklist-item-due due-badge due-badge-btn" [class.overdue]="itemPresentation?.overdue" [class.is-active]="vm.checklistItemDueDatePickerId() === item.id" [disabled]="!vm.canEdit()"
                     (click)="vm.toggleChecklistItemDueDatePicker(item.id, $event)" [kTooltip]="vm.canEdit() ? vm.labels.changeDueDate : itemPresentation.dueDateText" aria-label="Change checklist item due date" i18n-aria-label>

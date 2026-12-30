@@ -135,7 +135,10 @@ export class CardDetailChecklistsService {
   // each checklist multiple times).
   // overdue feeds the header's "N overdue" chip. hasDueDates / hasAssignees reserve the date and
   // assignee columns on every row of that checklist, so chips and avatars line up like a table
-  // instead of each row sizing its own metadata.
+  // instead of each row sizing its own metadata. dueDateSizer is what the date column measures
+  // itself against: every distinct chip text, one per line, so the column fits the widest one in any
+  // locale. The chips use tabular figures, so digits collapse to 0 without changing a width, which
+  // keeps the list short however many dates a checklist has.
   readonly checklistProgressById = computed(() => {
     const map = new Map<string, {
       done: number;
@@ -145,18 +148,20 @@ export class CardDetailChecklistsService {
       fillPct: number;
       overdue: number;
       hasDueDates: boolean;
+      dueDateSizer: string;
       hasAssignees: boolean;
     }>();
+    const presentation = this.checklistItemPresentationById();
     for (const checklist of this.host.checklists()) {
       const total = checklist.items.length;
       let done = 0;
       let overdue = 0;
-      let hasDueDates = false;
+      const dueDateShapes = new Set<string>();
       let hasAssignees = false;
       for (const item of checklist.items) {
         if (item.completedAt) done++;
         else if (isOverdue(item.dueDateLocalDate, item.dueDateSlot, item.dueDateTimezone)) overdue++;
-        if (item.dueDateLocalDate) hasDueDates = true;
+        if (item.dueDateLocalDate) dueDateShapes.add(presentation.get(item.id)!.dueDateText.replace(/\d/g, "0"));
         if (item.assigneeId) hasAssignees = true;
       }
       map.set(checklist.id, {
@@ -166,7 +171,8 @@ export class CardDetailChecklistsService {
         text: `${done}/${total}`,
         fillPct: total > 0 ? (done / total) * 100 : 0,
         overdue,
-        hasDueDates,
+        hasDueDates: dueDateShapes.size > 0,
+        dueDateSizer: [...dueDateShapes].join("\n"),
         hasAssignees,
       });
     }

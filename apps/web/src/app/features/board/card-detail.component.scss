@@ -1536,8 +1536,9 @@
 }
 
 .checklist-items {
-  // Fits a "12 Nov" chip with its clear button; longer dates ellipsize inside the chip.
-  --cl-due-w: 96px;
+  // Minimum date column: fits a "12 Nov" chip with its clear button. Longer dates (a time, another
+  // year, some locales) widen the whole column through the sizer on .checklist-duedate-wrap.
+  --cl-due-min-w: 96px;
 
   display: flex;
   flex-direction: column;
@@ -2108,10 +2109,33 @@ body.is-checklist-item-dragging & .checklist-items:not(:has(.checklist-item)) {
 }
 
 .checklist-items.has-due-column .checklist-duedate-wrap {
-  flex: 0 0 var(--cl-due-w);
-  width: var(--cl-due-w);
+  display: inline-grid;
+  flex: 0 0 auto;
+  width: auto;
+  min-width: var(--cl-due-min-w);
   max-width: none;
-  justify-content: flex-start;
+  justify-content: start;
+  justify-items: start; // Chips keep their own width; only the column is shared.
+
+  > * {
+    grid-area: 1 / 1;
+  }
+
+  // Invisible copy of every date shape in the checklist, one per line, stacked behind the chip. Each
+  // row carries the same copy, so all rows resolve to the same width: that of the widest chip.
+  &::before {
+    content: attr(data-due-sizer);
+    grid-area: 1 / 1;
+    height: 0;
+    overflow: hidden;
+    visibility: hidden;
+    // The rest of the chip: 2px borders, 12px padding, the icon, two 5px gaps, the 18px clear button.
+    padding-inline-end: calc(2px + 12px + var(--text-md) + 10px + 18px);
+    font-size: var(--text-sm);
+    font-weight: 500;
+    font-variant-numeric: tabular-nums;
+    white-space: pre;
+  }
 }
 
 .checklist-items.has-assignee-column .checklist-assignee-wrap {
@@ -2137,8 +2161,8 @@ body.is-checklist-item-dragging & .checklist-items:not(:has(.checklist-item)) {
 // column width above, so hovering an undated row in a dated checklist shifted its title and button.
 // Restated here so the column keeps its width while the row is hovered or focused.
 .checklist-items.has-due-column .checklist-item:is(:hover, :focus-within) .checklist-duedate-wrap.is-empty {
-  flex-basis: var(--cl-due-w);
-  width: var(--cl-due-w);
+  flex-basis: auto;
+  width: auto;
 }
 
 .checklist-item-assign {
@@ -2169,11 +2193,16 @@ body.is-checklist-item-dragging & .checklist-items:not(:has(.checklist-item)) {
   height: var(--h-sm);
   min-height: var(--h-sm);
   max-width: 100%;
-  font-size: var(--text-sm);
-  padding: 3px 6px;
+  font-variant-numeric: tabular-nums; // The column's sizer relies on every digit being equally wide.
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+
+  // Compound, because the shared .due-badge size further down the file out-ranks a single class.
+  &.due-badge {
+    padding: 3px 6px;
+    font-size: var(--text-sm);
+  }
 }
 
 .checklist-item-due-add {
@@ -2243,27 +2272,15 @@ body.is-checklist-item-dragging & .checklist-items:not(:has(.checklist-item)) {
 }
 
 @media (max-width: 767.98px), (hover: none) {
-  // Mobile rows keep a 44px touch track with metadata inline. On a 390px phone the date chip and
-  // menu leave the title ~140px, so a one-line ellipsis cut most items to a dozen characters: the
-  // title wraps to at most two lines instead and only those rows grow. The item drawer still holds
-  // the larger editing controls.
+  // Touch rows keep a 44px track. Titles wrap to at most two lines and only those rows grow. Phones
+  // also move the date, avatar and sub-items under the title (see the container query below). The
+  // item drawer still holds the larger editing controls.
   .checklist-item {
     flex-wrap: wrap;
     height: auto;
     min-height: 44px;
     max-height: none;
     padding-block: 0;
-  }
-
-  // A row's metadata (sub-items, date chip, avatar, menu) can need most of a 390px phone, which once
-  // left a dated item with sub-items two letters of title. Below 9em of title the actions drop to a
-  // right-aligned second line instead; rows with room keep one line.
-  .checklist-item-text {
-    flex: 1 1 9em;
-  }
-
-  .checklist-item-actions {
-    margin-inline-start: auto;
   }
 
   // The button is the full row height (the 44px target) and centres the clamped label inside it.
@@ -2309,23 +2326,18 @@ body.is-checklist-item-dragging & .checklist-items:not(:has(.checklist-item)) {
   }
 
   .checklist-assignee-wrap:not(.is-empty),
-  .checklist-items.has-assignee-column .checklist-assignee-wrap:not(.is-empty) {
+  .checklist-items.has-assignee-column .checklist-assignee-wrap {
     flex-basis: 32px;
     width: 32px;
   }
 
-  // Empty date and assignee slots live in the item drawer here (see below), including in a
-  // checklist whose columns keep them on desktop. There the column rules re-enable pointer events
-  // on a slot whose button is invisible, so a tap beside an item opened a picker nobody could see,
-  // and the reserved widths left a dated item with a sub-item toggle a couple of letters of title.
-  // Specificity matches the column rules, so these must stay after them in the file.
+  // Empty date and assignee slots live in the item drawer here (see below). In a checklist with
+  // those columns the slot keeps its width, so chips stay aligned, but takes no taps: its button is
+  // invisible, and a tap beside an item once opened a picker nobody could see. Specificity matches
+  // the column rules, so these must stay after them in the file.
   .checklist-items.has-due-column .checklist-duedate-wrap.is-empty:not(.is-open),
-  .checklist-items.has-assignee-column .checklist-assignee-wrap.is-empty:not(.is-open),
-  .checklist-items.has-due-column .checklist-item:is(:hover, :focus-within) .checklist-duedate-wrap.is-empty:not(.is-open) {
-    flex-basis: 0;
-    width: 0;
+  .checklist-items.has-assignee-column .checklist-assignee-wrap.is-empty:not(.is-open) {
     opacity: 0;
-    overflow: hidden;
     pointer-events: none;
   }
 
@@ -2345,6 +2357,84 @@ body.is-checklist-item-dragging & .checklist-items:not(:has(.checklist-item)) {
     flex-basis: 32px;
     width: 32px;
     height: 32px;
+  }
+}
+
+// Phone rows are two lines: title, menu and grip on the first, then date, avatar, sub-items and notes
+// on a second that starts under the title. Sharing one line left the title a few words and pushed
+// long dates (a year and a time) past the row. Every viewport this narrow also matches the touch
+// rules above, which these refine.
+@container card-panel (max-width: 640px) {
+  // The start padding is the title's column, so anything that wraps lines up under the title; the
+  // checkbox hangs back out of it.
+  .checklist-item {
+    gap: 0 6px;
+    padding-inline-start: var(--cl-text);
+
+    // Ends the first line after the grip.
+    &::after {
+      content: "";
+      order: 2;
+      flex-basis: 100%;
+    }
+  }
+
+  .checklist-item > .checklist-check {
+    margin-inline-start: calc(var(--cl-pad) - var(--cl-text));
+  }
+
+  // Zero basis, so a long title wraps inside its line instead of pushing the menu off it.
+  .checklist-item > .checklist-item-text,
+  .checklist-item > input.checklist-item-input {
+    flex: 1 1 0;
+    width: 0;
+  }
+
+  // With its 32px height this fills the title's 44px, so renaming does not shift the row.
+  .checklist-item > input.checklist-item-input {
+    margin-block: 6px;
+  }
+
+  // About the same air above the second line whether the title takes one line or two.
+  .checklist-item > .checklist-item-text {
+    padding-block: 10px;
+  }
+
+  // Lets the menu sit beside the title (it keeps order 0, before the grip's 1) while its siblings
+  // drop to the second line.
+  .checklist-item-actions {
+    display: contents;
+  }
+
+  .checklist-duedate-wrap,
+  .checklist-assignee-wrap,
+  .checklist-item-subtoggle,
+  .checklist-item-detail {
+    margin-block-end: 10px;
+  }
+
+  .checklist-duedate-wrap { order: 3; }
+  .checklist-assignee-wrap { order: 4; }
+  .checklist-item-subtoggle { order: 5; }
+  .checklist-item-detail { order: 6; }
+
+  .checklist-subitems {
+    order: 7;
+    margin-inline-start: calc(var(--cl-pad) - var(--cl-text));
+  }
+
+  // No columns to line up across rows here: each chip takes its own width.
+  .checklist-items.has-due-column .checklist-duedate-wrap {
+    min-width: 0;
+
+    &::before {
+      content: none;
+    }
+  }
+
+  .checklist-items .checklist-duedate-wrap.is-empty:not(.is-open),
+  .checklist-items .checklist-assignee-wrap.is-empty:not(.is-open) {
+    display: none;
   }
 }
 
