@@ -400,7 +400,7 @@
     "description": "Cookie consent button - open detailed cookie choices",
     "x-files": [
       "src/app/core/consent/cookie-consent.component.html",
-      "src/app/features/account-settings/account-settings.page.html"
+      "src/app/features/account-settings/account-settings.page.ts"
     ]
   },
   "6986476289052332969": "Cookie preferences",
@@ -3731,7 +3731,7 @@
     "description": "Settings section heading",
     "x-files": [
       "src/app/features/account-settings/account-plan/account-plan.page.html",
-      "src/app/features/account-settings/account-settings.page.html"
+      "src/app/features/account-settings/account-settings.page.ts"
     ]
   },
   "3443620039351374221": "Pro trial",
@@ -3863,9 +3863,8 @@
     "description": "Plan name",
     "x-files": [
       "src/app/features/account-settings/account-plan/account-plan.page.html",
-      "src/app/features/account-settings/account-settings.page.html",
       "src/app/features/account-settings/notifications/notifications.page.html",
-      "src/app/features/workspace-settings/workspace-settings.page.html"
+      "src/app/shared/settings-nav.component.html"
     ]
   },
   "1451147550698827657": "Trial access",
@@ -4601,96 +4600,6 @@
       "src/app/features/account-settings/account-settings.page.html"
     ]
   },
-  "4073760267688290583": "Your account",
-  "@4073760267688290583": {
-    "description": "Settings tab group heading",
-    "x-files": [
-      "src/app/features/account-settings/account-settings.page.html"
-    ]
-  },
-  "4915431133669985304": "Profile",
-  "@4915431133669985304": {
-    "description": "Settings tab",
-    "x-files": [
-      "src/app/features/account-settings/account-settings.page.html"
-    ]
-  },
-  "8878700331247603166": "Security",
-  "@8878700331247603166": {
-    "description": "Settings tab",
-    "x-files": [
-      "src/app/features/account-settings/account-settings.page.html",
-      "src/app/features/account-settings/integrations/integrations.page.html"
-    ]
-  },
-  "5851560788527570644": "Notifications",
-  "@5851560788527570644": {
-    "description": "Settings tab",
-    "x-files": [
-      "src/app/features/account-settings/account-settings.page.html",
-      "src/app/features/notifications/notifications-panel.component.html",
-      "src/app/features/notifications/notifications-panel.component.ts",
-      "src/app/features/shell/app-shell.component.html",
-      "src/app/features/shell/app-shell.component.ts",
-      "src/app/features/welcome/welcome-scene.component.html"
-    ]
-  },
-  "8314475175186116953": "API Keys",
-  "@8314475175186116953": {
-    "description": "Settings tab",
-    "x-files": [
-      "src/app/features/account-settings/account-settings.page.html"
-    ]
-  },
-  "1593487004300420140": "Organisation",
-  "@1593487004300420140": {
-    "description": "Settings tab group heading",
-    "x-files": [
-      "src/app/features/account-settings/account-settings.page.html",
-      "src/app/features/account-settings/api-keys/api-keys.page.html",
-      "src/app/features/board/table-view/table-view.types.ts",
-      "src/app/features/global-work/global-work.page.ts",
-      "src/app/features/notifications/notifications-panel.component.html",
-      "src/app/features/shell/app-shell.component.html"
-    ]
-  },
-  "6439365426343089851": "General",
-  "@6439365426343089851": {
-    "description": "Settings tab: general organisation settings",
-    "x-files": [
-      "src/app/features/account-settings/account-settings.page.html",
-      "src/app/features/workspace-settings/workspace-settings.types.ts"
-    ]
-  },
-  "4555457172864212828": "Users",
-  "@4555457172864212828": {
-    "description": "Settings tab",
-    "x-files": [
-      "src/app/features/account-settings/account-settings.page.html"
-    ]
-  },
-  "7136108533263600034": "Board templates",
-  "@7136108533263600034": {
-    "description": "Settings tab: the organisation's saved board and workspace templates",
-    "x-files": [
-      "src/app/features/account-settings/account-settings.page.html"
-    ]
-  },
-  "4944372417149760037": "Integrations",
-  "@4944372417149760037": {
-    "description": "Settings tab",
-    "x-files": [
-      "src/app/features/account-settings/account-settings.page.html",
-      "src/app/features/workspace-settings/workspace-settings.types.ts"
-    ]
-  },
-  "57403663622654391": "Storage",
-  "@57403663622654391": {
-    "description": "Settings tab",
-    "x-files": [
-      "src/app/features/account-settings/account-settings.page.html"
-    ]
-  },
   "8851625016650715115": "Build information",
   "@8851625016650715115": {
     "x-files": [
@@ -4709,6 +4618,96 @@
     "description": "When the app was built",
     "x-files": [
       "src/app/features/account-settings/account-settings.page.html"
+    ]
+  },
+  "4073760267688290583": "Your account",
+  "@4073760267688290583": {
+    "description": "Settings tab group heading",
+    "x-files": [
+      "src/app/features/account-settings/account-settings.page.ts"
+    ]
+  },
+  "4915431133669985304": "Profile",
+  "@4915431133669985304": {
+    "description": "Settings tab",
+    "x-files": [
+      "src/app/features/account-settings/account-settings.page.ts"
+    ]
+  },
+  "8878700331247603166": "Security",
+  "@8878700331247603166": {
+    "description": "Settings tab",
+    "x-files": [
+      "src/app/features/account-settings/account-settings.page.ts",
+      "src/app/features/account-settings/integrations/integrations.page.html"
+    ]
+  },
+  "5851560788527570644": "Notifications",
+  "@5851560788527570644": {
+    "description": "Settings tab",
+    "x-files": [
+      "src/app/features/account-settings/account-settings.page.ts",
+      "src/app/features/notifications/notifications-panel.component.html",
+      "src/app/features/notifications/notifications-panel.component.ts",
+      "src/app/features/shell/app-shell.component.html",
+      "src/app/features/shell/app-shell.component.ts",
+      "src/app/features/welcome/welcome-scene.component.html"
+    ]
+  },
+  "8314475175186116953": "API Keys",
+  "@8314475175186116953": {
+    "description": "Settings tab",
+    "x-files": [
+      "src/app/features/account-settings/account-settings.page.ts"
+    ]
+  },
+  "1593487004300420140": "Organisation",
+  "@1593487004300420140": {
+    "description": "Settings tab group heading",
+    "x-files": [
+      "src/app/features/account-settings/account-settings.page.ts",
+      "src/app/features/account-settings/api-keys/api-keys.page.html",
+      "src/app/features/board/table-view/table-view.types.ts",
+      "src/app/features/global-work/global-work.page.ts",
+      "src/app/features/notifications/notifications-panel.component.html",
+      "src/app/features/shell/app-shell.component.html"
+    ]
+  },
+  "6439365426343089851": "General",
+  "@6439365426343089851": {
+    "description": "Settings tab - general organisation settings",
+    "x-files": [
+      "src/app/features/account-settings/account-settings.page.ts",
+      "src/app/features/workspace-settings/workspace-settings.types.ts"
+    ]
+  },
+  "4555457172864212828": "Users",
+  "@4555457172864212828": {
+    "description": "Settings tab",
+    "x-files": [
+      "src/app/features/account-settings/account-settings.page.ts"
+    ]
+  },
+  "7136108533263600034": "Board templates",
+  "@7136108533263600034": {
+    "description": "Settings tab - the organisation's saved board and workspace templates",
+    "x-files": [
+      "src/app/features/account-settings/account-settings.page.ts"
+    ]
+  },
+  "4944372417149760037": "Integrations",
+  "@4944372417149760037": {
+    "description": "Settings tab",
+    "x-files": [
+      "src/app/features/account-settings/account-settings.page.ts",
+      "src/app/features/workspace-settings/workspace-settings.types.ts"
+    ]
+  },
+  "57403663622654391": "Storage",
+  "@57403663622654391": {
+    "description": "Settings tab",
+    "x-files": [
+      "src/app/features/account-settings/account-settings.page.ts"
     ]
   },
   "8208296259801383237": "AI agent connection",
@@ -32205,6 +32204,13 @@
     "description": "Payment error fallback",
     "x-files": [
       "src/app/shared/seat-payment.service.ts"
+    ]
+  },
+  "3666056139586507823": "On this page",
+  "@3666056139586507823": {
+    "description": "Label of the list of links to the sections of the current settings page",
+    "x-files": [
+      "src/app/shared/settings-nav.component.html"
     ]
   },
   "458219320617683062": "Search shortcuts",

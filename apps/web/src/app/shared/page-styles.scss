@@ -129,6 +129,11 @@
   display: none;
 }
 
+// Where the settings nav lands when it jumps to a section (it focuses the heading).
+.settings-card :is(.settings-section-title, .guest-section-head, .integration-section-head, [data-settings-section]) {
+  scroll-margin-top: 20px;
+}
+
 @media (min-width: 900px) {
   .settings-card {
     display: grid;
@@ -140,10 +145,20 @@
       grid-column: 1 / -1;
     }
 
-    > .settings-tabs {
+    // With a tab's sections listed under it the column can be taller than the window, so it scrolls by
+    // itself instead of hiding its last tabs until the page is scrolled to the end. The padding (taken
+    // back by the margin) keeps the focus rings inside the clipped box.
+    > k-settings-nav {
       grid-column: 1;
       position: sticky;
-      top: 16px;
+      top: 12px;
+      max-height: calc(100dvh - 24px);
+      overflow-y: auto;
+      margin: -4px;
+      padding: 4px;
+    }
+
+    .settings-tabs {
       flex-direction: column;
       align-items: stretch;
       gap: 2px;
@@ -191,7 +206,7 @@
       }
     }
 
-    > :not(.settings-header):not(.settings-tabs):not(router-outlet) {
+    > :not(.settings-header):not(k-settings-nav):not(router-outlet) {
       grid-column: 2;
       min-width: 0;
     }

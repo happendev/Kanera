@@ -12,6 +12,7 @@ All notable changes to Kanera are documented here.
 - **Templates for agents and integrations:** save one with the `workspaces.save_template` MCP tool, `kanera template save`, `workspaceTemplates` in the SDK or `POST /workspace-templates`, and pass its id as `templateId` to create from it over MCP.
 - **Follow an agent run step by step:** the Agents tab on a card shows what an agent is doing now, its steps with retries and subagents, and a timeline of the whole run.
 - **Steps on agent runs:** agents can send `steps` and a `now` line through MCP, the CLI, the SDK and the API, and read a run's notes from `GET /agent-runs/{runId}/updates`.
+- **Jump to a section in settings:** the settings menu lists the sections of the page you are on; choose one to scroll to it. On phones they are under **On this page**.
 
 ### Changed
 

@@ -1,13 +1,13 @@
 import type { OnInit } from "@angular/core";
-import { ChangeDetectionStrategy, Component, effect, inject, input, signal, ViewEncapsulation } from "@angular/core";
+import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal, ViewEncapsulation } from "@angular/core";
 import { takeUntilDestroyed } from "@angular/core/rxjs-interop";
-import { NavigationEnd, Router, RouterLink, RouterOutlet } from "@angular/router";
+import { NavigationEnd, Router, RouterOutlet } from "@angular/router";
 import { filter } from "rxjs";
 import { buildInfo } from "../../../build-info.generated";
 import { formatDateTime } from "../../shared/date-format";
 import { HoldHeightOnSwitchDirective } from "../../shared/hold-height-on-switch.directive";
 import { PageHeaderComponent } from "../../shared/page-header.component";
-import { TabStripDirective } from "../../shared/tab-strip.directive";
+import { SettingsNavComponent, type SettingsNavGroup } from "../../shared/settings-nav.component";
 import {
   AccountSettingsContext,
   ALL_ACCOUNT_SETTINGS_TABS,
@@ -27,7 +27,7 @@ function parseSettingsTabFromUrl(url: string): string | undefined {
 @Component({
   selector: "k-account-settings",
   standalone: true,
-  imports: [PageHeaderComponent, RouterLink, RouterOutlet, TabStripDirective, HoldHeightOnSwitchDirective],
+  imports: [PageHeaderComponent, RouterOutlet, SettingsNavComponent, HoldHeightOnSwitchDirective],
   providers: [AccountSettingsContext],
   changeDetection: ChangeDetectionStrategy.OnPush,
   encapsulation: ViewEncapsulation.None,
@@ -43,11 +43,39 @@ export class AccountSettingsPage implements OnInit {
   readonly client = this.ctx.client;
   readonly isClientAdmin = this.ctx.isClientAdmin;
   readonly isHosted = this.ctx.isHosted;
-  readonly integrationsAvailable = this.ctx.integrationsAvailable;
   readonly selectedTab = this.ctx.selectedTab;
   readonly billingInterval = this.ctx.billingInterval;
   readonly buildVersion = buildInfo.version;
   readonly buildBuiltAt = formatBuildDate(buildInfo.builtAt);
+
+  readonly navGroups = computed<SettingsNavGroup[]>(() => {
+    const hosted = this.isHosted();
+    const admin = this.isClientAdmin();
+    const account: SettingsNavGroup = {
+      // With no organisation group beside it, the heading would label the only list there is.
+      label: admin ? $localize`:Settings tab group heading:Your account` : undefined,
+      items: [
+        { id: "profile", icon: "user-circle", label: $localize`:Settings tab:Profile` },
+        { id: "account-security", icon: "shield-lock", label: $localize`:Settings tab:Security` },
+        { id: "preferences", icon: "adjustments-horizontal", label: $localize`:Settings tab:Preferences` },
+        { id: "notifications", icon: "bell", label: $localize`:Settings tab:Notifications` },
+        { id: "api-keys", icon: "key", label: $localize`:Settings tab:API Keys`, pro: hosted },
+      ],
+    };
+    if (!admin) return [account];
+    return [account, {
+      label: $localize`:Settings tab group heading:Organisation`,
+      items: [
+        { id: "org", icon: "building-skyscraper", label: $localize`:Settings tab - general organisation settings:General` },
+        { id: "users", icon: "users", label: $localize`:Settings tab:Users` },
+        { id: "security", icon: "shield-lock", label: $localize`:Settings tab:Security` },
+        { id: "board-templates", icon: "template", label: $localize`:Settings tab - the organisation's saved board and workspace templates:Board templates` },
+        ...(this.ctx.integrationsAvailable() ? [{ id: "integrations", icon: "plug-connected", label: $localize`:Settings tab:Integrations` }] : []),
+        { id: "storage", icon: "database", label: $localize`:Settings tab:Storage` },
+        ...(hosted ? [{ id: "account-plan", icon: "credit-card", label: $localize`:Settings tab:Account Plan` }] : []),
+      ],
+    }];
+  });
 
   private readonly routeTab = signal<string | undefined>(undefined);
 

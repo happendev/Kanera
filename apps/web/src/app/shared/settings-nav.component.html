@@ -1,0 +1,31 @@
+<nav [attr.aria-label]="label()">
+  <div class="settings-tabs" kTabStrip>
+    @for (group of groups(); track $index) {
+    @if (group.label) { <span class="settings-tab-group">{{ group.label }}</span> }
+    @for (item of group.items; track item.id) {
+    <a [class]="selected() === item.id ? 'sm active' : 'ghost sm'" [routerLink]="item.id" [attr.aria-current]="selected() === item.id ? 'page' : null"><i aria-hidden="true" [class]="'ti ti-' + item.icon"></i> {{ item.label }} @if (item.pro) { <span class="pro-marker" i18n="Badge: feature needs the Pro plan">Pro</span> }</a>
+    @if (selected() === item.id && !narrow() && sections().length) {
+    <!-- role="list": Safari drops list semantics from a list without markers. -->
+    <ul class="settings-subnav" role="list" aria-label="On this page" i18n-aria-label="Label of the list of links to the sections of the current settings page">
+      @for (section of sections(); track section.heading) {
+      <li><button type="button" class="settings-subnav-item" (click)="jumpTo(section)">{{ section.label }}</button></li>
+      }
+    </ul>
+    }
+    }
+    }
+  </div>
+
+  @if (narrow() && sections().length) {
+  <button #menuTrigger type="button" class="outline sm settings-jump" aria-haspopup="menu" [attr.aria-expanded]="menuOpen()" (click)="menuOpen.set(!menuOpen())">
+    <i aria-hidden="true" class="ti ti-list"></i> <ng-container i18n="Label of the list of links to the sections of the current settings page">On this page</ng-container> <i aria-hidden="true" class="ti ti-chevron-down"></i>
+  </button>
+  @if (menuOpen()) {
+  <div kMenu class="settings-jump-menu" role="menu" aria-label="On this page" i18n-aria-label="Label of the list of links to the sections of the current settings page" kAnchoredPanel [apAnchor]="menuTrigger" [apPlacement]="{ width: 260 }" (apDismissed)="dismissMenu($event)">
+    @for (section of sections(); track section.heading) {
+    <button type="button" class="k-menu-item" role="menuitem" (click)="jumpTo(section)"><span>{{ section.label }}</span></button>
+    }
+  </div>
+  }
+  }
+</nav>
