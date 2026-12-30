@@ -11,7 +11,7 @@ import { CdkScrollable } from "@angular/cdk/scrolling";
 import { Dialog } from "@angular/cdk/dialog";
 import { NgOptimizedImage } from "@angular/common";
 import type { OnDestroy, OnInit } from "@angular/core";
-import { ChangeDetectionStrategy, Component, ElementRef, computed, effect, inject, signal, untracked, viewChild, DestroyRef } from "@angular/core";
+import { afterNextRender, ChangeDetectionStrategy, Component, ElementRef, computed, effect, inject, Injector, signal, untracked, viewChild, DestroyRef } from "@angular/core";
 import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from "@angular/router";
 import type { MoveBoardResponse, NotificationSettingsResponse } from "@kanera/shared/dto";
 import type { ServerToClientEvents } from "@kanera/shared/events";
@@ -125,16 +125,6 @@ type SidebarSwipe = {
     // The bell, Up next and scratchpad triggers live in the sidebar utility row, so no page header
     // has to reserve a band for them. The token stays declared for the height contract only.
     "[style.--bell-clearance]": "'0px'",
-    // The dock is a real third grid column, so the shell — which owns the grid — has to know about
-    // it. Suppressed on mobile, where the panel leaves the grid and becomes a bottom sheet.
-    "[class.scratchpad-docked]": "showScratchpad() && scratchpad.open() && !isScratchpadSheet()",
-    "[class.scratchpad-resizing]": "scratchpadResizing()",
-    "[style.--scratchpad-width.px]": "scratchpad.width()",
-    // How far the notifications and Up next drawers' fixed elements must move left to stay over the
-    // page instead of the dock. Published here because those live in sibling components that position
-    // against the viewport, and the shell is the only place that knows the dock's current width. 0
-    // whenever the dock is closed or in sheet mode.
-    "[style.--scratchpad-dock-offset.px]": "showScratchpad() && scratchpad.open() && !isScratchpadSheet() ? scratchpad.width() : 0",
   },
 })
 export class AppShellComponent implements OnInit, OnDestroy {
@@ -153,7 +143,8 @@ export class AppShellComponent implements OnInit, OnDestroy {
   private readonly pendingInvitations = inject(PendingInvitationsService);
   protected readonly myPriorities = inject(MyPrioritiesService);
   protected readonly scratchpad = inject(ScratchpadService);
-  protected readonly scratchpadResizing = signal(false);
+  private readonly drawerHistory = inject(DrawerHistoryService);
+  private readonly injector = inject(Injector);
   private readonly offlineCache = inject(OfflineCacheService);
   protected readonly offlineCacheError = computed(() => this.offlineCache.persistenceError?.() ?? null);
   private readonly panelStack = inject(PanelStackService);
@@ -284,21 +275,25 @@ export class AppShellComponent implements OnInit, OnDestroy {
 
   constructor() {
     // The back gesture closes an open drawer rather than navigating the page behind it.
-    inject(DrawerHistoryService).connect({
+    this.drawerHistory.connect({
       open: computed(() => this.pendingPanel() !== null
+        || (this.scratchpad.open() && !this.scratchpad.closing())
         || [this.notificationsPanel(), this.prioritiesPanel()].some((panel) => panel?.open() && !panel.closing())),
       close: () => {
-        this.pendingPanel.set(null);
-        this.notificationsPanel()?.close();
-        this.prioritiesPanel()?.close();
+        this.closeQueueDrawers();
+        this.scratchpad.close();
       },
+    });
+    // An effect, not a line in toggleScratchpad: the popped-out tab can also reopen the scratchpad.
+    effect(() => {
+      if (this.scratchpad.open()) untracked(() => this.closeQueueDrawers());
     });
   }
 
   /**
-   * Notifications and Up next open from the same edge into the same space, so only one may be open:
-   * opening one closes the other first. Both panels stay ignorant of each other; the shell, which
-   * owns both triggers, is the one place that knows there are two.
+   * Notifications, Up next and the scratchpad open from the same edge into the same space, so only one
+   * may be open: opening one closes the others. The panels stay ignorant of each other; the shell,
+   * which owns the triggers, is the one place that knows there are three.
    */
   togglePanel(which: "notifications" | "priorities"): void {
     // On a phone the trigger sits in the open nav drawer, which stacks above the panels: close it so
@@ -308,10 +303,18 @@ export class AppShellComponent implements OnInit, OnDestroy {
     this.pendingPanel.set(null);
     const other = which === "notifications" ? this.prioritiesPanel() : this.notificationsPanel();
     if (other?.open()) other.close();
+    this.scratchpad.close();
     const panel = which === "notifications" ? this.notificationsPanel() : this.prioritiesPanel();
     if (panel) panel.toggle();
     else if (!wasPending) this.pendingPanel.set(which);
   }
+
+  private closeQueueDrawers(): void {
+    this.pendingPanel.set(null);
+    this.notificationsPanel()?.close();
+    this.prioritiesPanel()?.close();
+  }
+
   openShortcuts() {
     this.closeUserMenu();
     this.shortcutsOpen.set(true);
@@ -463,14 +466,6 @@ export class AppShellComponent implements OnInit, OnDestroy {
   private static readonly NOTIFICATIONS_SWIPE_OPEN_PX = 48;
   readonly sidebarCollapsed = signal<boolean>(this.readInitialCollapsed());
   readonly isMobile = signal<boolean>(window.innerWidth <= AppShellComponent.MOBILE_BREAKPOINT);
-  /**
-   * Below 900px there is no room for a third column, so the scratchpad becomes a bottom sheet and the
-   * shell must stop reserving a grid column for it. Deliberately the *auto-collapse* breakpoint and
-   * not `isMobile` (640): between 640 and 900 the sidebar is already force-collapsed and the content
-   * column is tight, and carving a 320px dock out of it would leave the board unusable.
-   * `ScratchpadPanelComponent` matches the same width, so the two can never disagree about shape.
-   */
-  readonly isScratchpadSheet = signal<boolean>(window.innerWidth <= AppShellComponent.AUTO_COLLAPSE_BREAKPOINT);
   readonly sidebarSwipeWidth = signal<number | null>(null);
   readonly sidebarSwipeProgress = computed(() => {
     const width = this.sidebarSwipeWidth();
@@ -489,7 +484,6 @@ export class AppShellComponent implements OnInit, OnDestroy {
   private destroyed = false;
   private readonly onResize = () => {
     this.isMobile.set(window.innerWidth <= AppShellComponent.MOBILE_BREAKPOINT);
-    this.isScratchpadSheet.set(window.innerWidth <= AppShellComponent.AUTO_COLLAPSE_BREAKPOINT);
     if (window.innerWidth < AppShellComponent.AUTO_COLLAPSE_BREAKPOINT) {
       this.sidebarCollapsed.set(true);
     } else {
@@ -673,7 +667,7 @@ export class AppShellComponent implements OnInit, OnDestroy {
     // Only from the bare page: over anything modal (card detail, a dialog, the search overlay) or an
     // open drawer or popover, the edge belongs to that surface.
     if (!this.sidebarCollapsed() || this.notificationsOpen() || this.prioritiesOpen()) return;
-    if (this.scratchpad.open() && this.isScratchpadSheet()) return;
+    if (this.scratchpad.open()) return;
     // CDK dialogs carry aria-modal too. Not .cdk-overlay-pane: tooltips leave empty panes behind.
     if (this.panelStack.depth > 0 || document.querySelector("[aria-modal='true']")) return;
     this.notificationsSwipe = { startX: touch.clientX, startY: touch.clientY, horizontal: false, opened: false };
@@ -947,14 +941,15 @@ export class AppShellComponent implements OnInit, OnDestroy {
     // Utility toggles belong to their own drawer once it opens, so the same key can close it
     // without remaining active behind help, search or an unrelated dialog.
     const prioritiesDialog = () => this.host.nativeElement.querySelector<HTMLElement>('k-my-priorities-panel [role="dialog"]') ?? undefined;
+    const scratchpadDialog = () => this.host.nativeElement.querySelector<HTMLElement>('k-scratchpad-panel [role="dialog"]') ?? undefined;
     const notificationsDialog = () => this.host.nativeElement.querySelector<HTMLElement>('k-notifications-panel [role="dialog"]') ?? undefined;
     this.shortcuts.registerAll($localize`:Keyboard shortcuts sheet section — shortcuts that work on every page:Everywhere`, [
       { keys: "mod+k", label: $localize`:Keyboard shortcut description:Search everything`, allowInDialog: true, when: () => this.online(), run: () => this.search.open() },
       { keys: "?", label: $localize`:Keyboard shortcut description — open the shortcuts sheet:Keyboard shortcuts`, allowInDialog: true, run: () => this.shortcutsOpen.set(true) },
       // The four sidebar utility buttons, in their on-screen order, each on one letter. ⌘⇧. stays as
       // the scratchpad's original chord for anyone who learned it.
-      { keys: "mod+shift+.", label: $localize`:Keyboard shortcut description:Open or close scratchpad`, when: () => this.showScratchpad(), run: () => this.scratchpad.toggle() },
-      { keys: ".", label: $localize`:Keyboard shortcut description:Open or close scratchpad`, when: () => this.showScratchpad(), run: () => this.scratchpad.toggle() },
+      { keys: "mod+shift+.", label: $localize`:Keyboard shortcut description:Open or close scratchpad`, dialog: scratchpadDialog, when: () => this.showScratchpad(), run: () => this.scratchpad.toggle() },
+      { keys: ".", label: $localize`:Keyboard shortcut description:Open or close scratchpad`, dialog: scratchpadDialog, when: () => this.showScratchpad(), run: () => this.scratchpad.toggle() },
       { keys: "u", label: $localize`:Keyboard shortcut description; "Up next" is the personal priority queue:Open or close Up next`, dialog: prioritiesDialog, run: () => this.togglePanel("priorities") },
       { keys: "n", label: $localize`:Keyboard shortcut description:Open or close notifications`, dialog: notificationsDialog, run: () => this.togglePanel("notifications") },
       { keys: "shift+n", label: $localize`:Keyboard shortcut description:Mark all notifications as read`, dialog: notificationsDialog, when: () => this.canMarkAllRead(), run: () => void this.notifications.markAllRead() },
@@ -1097,6 +1092,7 @@ export class AppShellComponent implements OnInit, OnDestroy {
     // state rather than the query string: it is the user's own text and has no business in a URL.
     void this.router.navigate(["/b", target.boardId], {
       queryParams: { compose: "card" },
+      ...this.drawerHistory.navigationExtras(),
       ...(title ? { state: { [COMPOSE_TITLE_STATE]: title } } : {}),
     });
   }
@@ -1107,11 +1103,20 @@ export class AppShellComponent implements OnInit, OnDestroy {
    * board the user may add to, so the menu item fails quietly rather than with a dead end.
    */
   protected createCardFromScratchpad(title: string): void {
-    if (!this.paletteNewCardTarget()) {
+    const target = this.paletteNewCardTarget();
+    if (!target) {
       this.toast.info($localize`:Toast when a scratchpad line cannot become a card because the user cannot add cards to any board:There's no board you can add cards to.`, "square-rounded-plus");
       return;
     }
+    if (target.here) {
+      // The composer takes focus, so the drawer and its focus trap must be gone before it opens.
+      this.scratchpad.setOpen(false);
+      afterNextRender(() => this.paletteNewCard(title), { injector: this.injector });
+      return;
+    }
+    // Navigate first: the new page takes over the drawer's history entry (see DrawerHistoryService).
     this.paletteNewCard(title);
+    this.scratchpad.setOpen(false);
   }
 
   /** ⌘K's "Add to scratchpad": the typed query becomes a task on the scratchpad's Inbox page. */

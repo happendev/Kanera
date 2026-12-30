@@ -36,14 +36,12 @@ export const STORAGE_KEYS = {
   NOTIFICATION_USER_FILTER: "kanera:notif-user-filter",
   PUSH_OPT_IN_PENDING: "kanera:push-opt-in-pending",
   RECENT_BOARDS: "kanera:recent-boards",
-  // Panel open state and width are device-level (a wide monitor and a laptop want different widths),
-  // so they are deliberately NOT per-user. The active tab is per-user and organisation — see
-  // scratchpadActiveNoteKey.
-  SCRATCHPAD_OPEN: "kanera:scratchpad-open",
-  SCRATCHPAD_WIDTH: "kanera:scratchpad-width",
-  // Sheet height is the phone-shaped counterpart to width: the same device-level geometry, for the
-  // form the panel takes below the dock breakpoint.
-  SCRATCHPAD_SHEET_HEIGHT: "kanera:scratchpad-sheet-height",
+  // Width is device-level (a wide monitor and a laptop want different widths), so it is deliberately
+  // NOT per-user. The active tab is per-user and organisation — see scratchpadActiveNoteKey.
+  // The old right-hand dock used "kanera:scratchpad-width"; a width chosen for it does not carry over.
+  SCRATCHPAD_WIDTH: "kanera:scratchpad-drawer-width",
+  // Written by the popped-out tab to reopen the drawer in the app's own tab.
+  SCRATCHPAD_DOCK_REQUEST: "kanera:scratchpad-dock-request",
   SCRATCHPAD_ACTIVE_PREFIX: "kanera.scratchpad.active",
   SHARE_TARGET_DESTINATION: "kanera:share-target-destination",
   SIDEBAR_COLLAPSED: "kanera_sidebar_collapsed",

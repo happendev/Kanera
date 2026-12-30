@@ -12,12 +12,12 @@ type DrawerHistorySource = {
 };
 
 /**
- * Lets the browser/OS back gesture close the shell's modal drawers (notifications, Up next) instead
+ * Lets the browser/OS back gesture close the shell's modal drawers (notifications, Up next, scratchpad) instead
  * of navigating the page behind them.
  *
  * An open drawer owns one same-URL history entry carrying a marker. Popping it closes the drawer;
  * closing the drawer any other way steps back over it. Angular's router sees an unchanged URL either
- * way and leaves the page mounted. Both drawers share the entry, so switching between them adds none.
+ * way and leaves the page mounted. The drawers share the entry, so switching between them adds none.
  */
 @Injectable({ providedIn: "root" })
 export class DrawerHistoryService {

@@ -732,15 +732,10 @@
   <router-outlet />
 </main>
 
-<!--
-  A grid child, not an overlay: on desktop the scratchpad takes a third column so the page narrows
-  instead of being covered. It must stay after </main> and before the overlay siblings below, which
-  are all fixed-position and take no grid cell.
--->
 @if (showScratchpad()) {
-<!-- Retain the panel after its first open so autosave and close/resize cleanup keep their lifetime. -->
+<!-- Retain the panel after its first open so autosave and close cleanup keep their lifetime. -->
 @defer (when scratchpad.open()) {
-<k-scratchpad-panel (resizeStateChange)="scratchpadResizing.set($event)" (createCard)="createCardFromScratchpad($event)" />
+<k-scratchpad-panel (createCard)="createCardFromScratchpad($event)" />
 }
 }
 

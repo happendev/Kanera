@@ -1,17 +1,22 @@
 @if (visible()) {
-<!--
-  No backdrop and no focus trap by design — see the component doc comment. The board underneath stays
-  live so notes can be written while reading it.
--->
+<!-- The shell raises the sidebar over anything classed `drawer`, so the panel slides out from behind it. -->
+@if (!isPage()) {
+<div class="drawer-backdrop" [class.closing]="scratchpad.closing()" (click)="close()" aria-hidden="true"></div>
+}
 <section
   class="panel"
-  [attr.role]="isPage() ? 'main' : 'complementary'"
+  [class.drawer]="!isPage()"
+  [class.closing]="!isPage() && scratchpad.closing()"
+  [style.--drawer-width.px]="isPage() ? null : scratchpad.width()"
+  [attr.role]="isPage() ? 'main' : 'dialog'"
+  [attr.aria-modal]="isPage() ? null : 'true'"
   aria-label="Scratchpad"
   i18n-aria-label="Landmark label for the scratchpad panel"
-  [style.height.px]="sheetHeightPx()"
+  [cdkTrapFocus]="!isPage()"
+  [cdkTrapFocusAutoCapture]="!isPage()"
 >
-  @if (!isSheetForm() && !isPage()) {
-  <!-- Left-edge grab strip. A separator role with aria-valuenow so the width is keyboard-adjustable. -->
+  @if (!isPage()) {
+  <!-- Right-edge grab strip. A separator role with aria-valuenow so the width is keyboard-adjustable. -->
   <div
     class="resize-handle"
     [class.active]="resizing()"
@@ -33,31 +38,6 @@
   }
 
   <header class="panel-header">
-    @if (isSheetForm()) {
-    <!--
-      The grip is the sheet's resize handle, not decoration: a sheet you cannot make taller is a
-      worse notepad than the one it replaces. Its hit area is the full width of the header's top band
-      so it is reachable with a thumb, and Arrow keys drive the same height for anyone not dragging.
-    -->
-    <div
-      class="sheet-grip-hit"
-      role="separator"
-      tabindex="0"
-      aria-orientation="horizontal"
-      aria-label="Resize scratchpad"
-      i18n-aria-label="Label for the scratchpad resize handle"
-      [attr.aria-valuemin]="minSheetHeight"
-      [attr.aria-valuenow]="scratchpad.sheetHeight()"
-      (pointerdown)="onSheetResizePointerDown($event)"
-      (pointermove)="onSheetResizePointerMove($event)"
-      (pointerup)="onSheetResizePointerUp($event)"
-      (pointercancel)="onSheetResizePointerUp($event)"
-      (lostpointercapture)="onSheetResizePointerUp($event)"
-      (keydown)="onSheetResizeKeydown($event)"
-    >
-      <div class="sheet-grip" [class.active]="resizing()" aria-hidden="true"></div>
-    </div>
-    }
     <!--
       One row, 56px, the notifications / Up next drawer header recipe exactly: glyph, heading, count
       pill. The heading is the *current page's name* and is also the button that opens the page list,
@@ -140,6 +120,7 @@
           <i aria-hidden="true" class="ti ti-plus"></i>
         </button>
         <!-- Everything rarer than "new page" lives here: page actions, then the panel's own. -->
+        @if (activeNote() || isPage()) {
         <button
           type="button"
           class="icon-btn"
@@ -153,8 +134,15 @@
         >
           <i aria-hidden="true" class="ti ti-dots"></i>
         </button>
+        }
         @if (!isPage()) {
-        <button type="button" class="icon-btn" kTooltip="Close" i18n-kTooltip="Tooltip: close the scratchpad" aria-label="Close scratchpad" i18n-aria-label (click)="close()">
+        <!-- In the header, not the menu: the drawer covers the page, so writing beside a board means
+             popping out, and that has to be one click. -->
+        <button type="button" class="icon-btn" kTooltip="Open in a new tab" i18n-kTooltip="Menu item: pop the scratchpad out into its own browser tab" aria-label="Open in a new tab" i18n-aria-label="Menu item: pop the scratchpad out into its own browser tab" (click)="popOut()">
+          <i aria-hidden="true" class="ti ti-external-link"></i>
+        </button>
+        <!-- No tooltip: this takes focus as the drawer slides in, and a tooltip would open mid-slide. -->
+        <button type="button" class="icon-btn" cdkFocusInitial aria-label="Close scratchpad" i18n-aria-label (click)="close()">
           <i aria-hidden="true" class="ti ti-x"></i>
         </button>
         }
@@ -234,7 +222,7 @@
     <!--
       The scratchpad's bridge to the boards: a jotted line becomes real work without retyping it. The
       board's own composer opens with the line as the title, so list, labels and assignees are chosen
-      the usual way. Offered only in the dock, which sits beside a board; the popped-out page has none.
+      the usual way. Offered only in the drawer, which opens over a board; the popped-out page has none.
     -->
     @if (!isPage()) {
     <button type="button" class="k-menu-item" role="menuitem" [disabled]="!cardSourceText()" (click)="createCardFromLine()">
@@ -248,19 +236,14 @@
     <button type="button" class="k-menu-item danger" role="menuitem" (click)="removeNote(note, $event)">
       <i aria-hidden="true" class="ti ti-trash"></i><span i18n="Menu item: delete the scratchpad page">Delete page</span>
     </button>
+    }
+    <!-- The inverse of the drawer's pop-out button. -->
+    @if (isPage()) {
+    @if (open.note) {
     <div class="k-menu-separator" role="separator"></div>
     }
-    <!--
-      Pop out and Dock back are inverses and only the one that makes sense in this form is offered: a
-      Pop out on the popped-out page would be a second copy of itself.
-    -->
-    @if (!isPage()) {
-    <button type="button" class="k-menu-item" role="menuitem" (click)="popOut()">
-      <i aria-hidden="true" class="ti ti-external-link"></i><span i18n="Menu item: pop the scratchpad out into its own browser tab">Open in a new tab</span>
-    </button>
-    } @else {
     <button type="button" class="k-menu-item" role="menuitem" (click)="dockBack()">
-      <i aria-hidden="true" class="ti ti-layout-sidebar-right-expand"></i><span i18n="Menu item: return the popped-out scratchpad to the app">Dock back in the app</span>
+      <i aria-hidden="true" class="ti ti-layout-sidebar-left-expand"></i><span i18n="Menu item: return the popped-out scratchpad to the app">Dock back in the app</span>
     </button>
     }
   </div>

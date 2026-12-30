@@ -9151,7 +9151,6 @@
       "src/app/features/global-work/up-next-panel.component.html",
       "src/app/features/home/getting-started.component.html",
       "src/app/features/notes/notes-view.component.ts",
-      "src/app/features/scratchpad/scratchpad-panel.component.html",
       "src/app/features/shell/organisation-action.dialog.ts",
       "src/app/features/standalone-board/standalone-board-create.dialog.ts",
       "src/app/features/workspace-settings/automations/automation-examples.popover.ts",
@@ -24925,6 +24924,13 @@
       "src/app/features/scratchpad/scratchpad-panel.component.html"
     ]
   },
+  "234247726651010556": "Open in a new tab",
+  "@234247726651010556": {
+    "description": "Menu item: pop the scratchpad out into its own browser tab",
+    "x-files": [
+      "src/app/features/scratchpad/scratchpad-panel.component.html"
+    ]
+  },
   "3217727036148665262": "Close scratchpad",
   "@3217727036148665262": {
     "x-files": [
@@ -24984,13 +24990,6 @@
   "7647925464077975347": "Delete page",
   "@7647925464077975347": {
     "description": "Menu item: delete the scratchpad page",
-    "x-files": [
-      "src/app/features/scratchpad/scratchpad-panel.component.html"
-    ]
-  },
-  "234247726651010556": "Open in a new tab",
-  "@234247726651010556": {
-    "description": "Menu item: pop the scratchpad out into its own browser tab",
     "x-files": [
       "src/app/features/scratchpad/scratchpad-panel.component.html"
     ]
