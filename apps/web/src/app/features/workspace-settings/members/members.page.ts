@@ -14,7 +14,6 @@ import { MembersSettingsService } from "./members-settings.service";
   changeDetection: ChangeDetectionStrategy.OnPush,
   providers: [MembersSettingsService],
   templateUrl: "./members.page.html",
-  styleUrl: "./members.page.scss",
 })
 export class WorkspaceSettingsMembersPage {
   private readonly ctx = inject(WorkspaceSettingsContext);

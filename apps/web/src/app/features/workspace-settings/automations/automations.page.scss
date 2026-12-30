@@ -1,5 +1,3 @@
-@use "../../../shared/page-styles";
-
 // Automations is the only settings tab that edits a conditional graph rather than a flat list, so it
 // owns its layout instead of borrowing the checklist-template tile skin. Structure and tokens follow
 // the integrations tab, which is the closest existing high-density settings surface.
