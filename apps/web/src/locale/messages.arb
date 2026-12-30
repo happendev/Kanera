@@ -13555,6 +13555,20 @@
       "src/app/features/global-work/global-work.page.ts"
     ]
   },
+  "4897817053917542646": "Add label",
+  "@4897817053917542646": {
+    "x-files": [
+      "src/app/features/board/card-detail-metadata.component.html",
+      "src/app/features/onboarding/onboarding.page.html",
+      "src/app/features/workspace-settings/labels/labels.page.html"
+    ]
+  },
+  "2974974401326864852": "Add or remove labels",
+  "@2974974401326864852": {
+    "x-files": [
+      "src/app/features/board/card-detail-metadata.component.html"
+    ]
+  },
   "3571391964903695725": "Repeat",
   "@3571391964903695725": {
     "description": "Card detail section heading - how often the card repeats",
@@ -13579,20 +13593,6 @@
   "7267839579591704006": "Does not repeat",
   "@7267839579591704006": {
     "description": "Empty state: the card has no repeat rule",
-    "x-files": [
-      "src/app/features/board/card-detail-metadata.component.html"
-    ]
-  },
-  "4897817053917542646": "Add label",
-  "@4897817053917542646": {
-    "x-files": [
-      "src/app/features/board/card-detail-metadata.component.html",
-      "src/app/features/onboarding/onboarding.page.html",
-      "src/app/features/workspace-settings/labels/labels.page.html"
-    ]
-  },
-  "2974974401326864852": "Add or remove labels",
-  "@2974974401326864852": {
     "x-files": [
       "src/app/features/board/card-detail-metadata.component.html"
     ]
