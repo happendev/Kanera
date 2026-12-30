@@ -7,6 +7,7 @@ import { cardMoveRoutes } from "./move.routes.js";
 import { cardCustomFieldRoutes } from "./custom-fields.routes.js";
 import { cardChecklistRoutes } from "./checklists.routes.js";
 import { cardChecklistItemRoutes } from "./checklist-items.routes.js";
+import { cardRecurrenceRoutes } from "./recurrence.routes.js";
 import { cardRelationRoutes } from "./relations.routes.js";
 
 export async function cardRoutes(
@@ -24,4 +25,5 @@ export async function cardRoutes(
   cardChecklistRoutes(app);
   cardChecklistItemRoutes(app);
   cardRelationRoutes(app);
+  cardRecurrenceRoutes(app);
 }

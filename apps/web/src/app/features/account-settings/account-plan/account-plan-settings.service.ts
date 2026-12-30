@@ -49,6 +49,7 @@ export class AccountPlanSettingsService {
   readonly freePlanMaxBoards = this.ctx.freePlanMaxBoards;
   readonly freePlanMaxOrgMembers = this.ctx.freePlanMaxOrgMembers;
   readonly freePlanMaxEnabledAutomations = this.ctx.freePlanMaxEnabledAutomations;
+  readonly freePlanMaxRepeatingCards = this.ctx.freePlanMaxRepeatingCards;
   readonly freePlanMaxAutomationExecutionsPerMonth = this.ctx.freePlanMaxAutomationExecutionsPerMonth;
   readonly billingInterval = this.ctx.billingInterval;
   readonly usedSeats = this.ctx.usedSeats;

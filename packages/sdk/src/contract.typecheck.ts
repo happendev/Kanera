@@ -5,7 +5,7 @@ import type {
   createChecklistItemsBody, moveCardBody, setCustomFieldValueBody, updateCardBody, updateChecklistItemBody,
   updateChecklistItemsBody,
 } from "@kanera/shared/dto";
-import type { createCardPriorityBody, moveCardPriorityBody, setCardReminderBody } from "@kanera/shared/dto";
+import type { createCardPriorityBody, moveCardPriorityBody, setCardRecurrenceBody, setCardReminderBody, CardRecurrenceDetail as SharedCardRecurrenceDetail } from "@kanera/shared/dto";
 import type { addCardRelationBody, dependencyGraphBody } from "@kanera/shared/dto";
 import type { CardRelationDirection as SharedCardRelationDirection } from "@kanera/shared/card-relations";
 import type { createCommentBody } from "@kanera/shared/dto";
@@ -18,7 +18,15 @@ import type {
   scheduleAttentionBody, scheduleBody,
   ScheduleAttentionResponse as SharedScheduleAttention, ScheduleResponse as SharedSchedule,
 } from "@kanera/shared/dto";
-import type { createBoardBody, createWorkspaceBody } from "@kanera/shared/dto";
+import type {
+  createBoardBody,
+  createWorkspaceBody,
+  createWorkspaceTemplateBody,
+  replaceWorkspaceTemplateContentBody,
+  updateWorkspaceTemplateBody,
+  WorkspaceTemplateOmission as SharedWorkspaceTemplateOmission,
+  workspaceTemplateContent,
+} from "@kanera/shared/dto";
 import type { createWebhookEndpointBody, updateWebhookEndpointBody } from "@kanera/shared/dto";
 import type { archiveListCardsBody, moveListCardsBody } from "@kanera/shared/dto";
 import type { WorkspaceTemplateId as SharedWorkspaceTemplateId } from "@kanera/shared/workspace-templates";
@@ -28,13 +36,15 @@ import type {
 } from "./resources/cards.js";
 import type { CreateNoteInput, UpdateNoteInput } from "./resources/notes.js";
 import type { StartRunInput, UpdateRunInput } from "./resources/runs.js";
+import type { CardRecurrenceDetail, CardRecurrenceInput } from "./types.js";
 import type { SearchInput } from "./resources/search.js";
 import type { ScheduleScope } from "./resources/work.js";
 import type { UpdateSeparatorInput } from "./resources/separators.js";
 import type { Lists, ReorderLaneResult } from "./resources/boards.js";
 import type { CreateWebhookEndpointInput, UpdateWebhookEndpointInput } from "./resources/webhook-endpoints.js";
 import type {
-  CardRelationDirection, CreateBoardInput, CreateWorkspaceInput, LaneItemReference, Schedule, ScheduleAttention, WorkFilters, WorkScope, WorkSort, WorkspaceTemplateId,
+  CardRelationDirection, CreateBoardInput, CreateWorkspaceInput, CreateWorkspaceTemplateInput, LaneItemReference, Schedule, ScheduleAttention, UpdateWorkspaceTemplateInput,
+  WorkFilters, WorkScope, WorkSort, WorkspaceTemplateContent, WorkspaceTemplateId, WorkspaceTemplateOmission, WorkspaceTemplateSource,
 } from "./types.js";
 
 /**
@@ -55,6 +65,13 @@ type AssertAssignable<Actual extends Expected, Expected> = Extends<Actual, Expec
 // Workspace and board bootstrap. Seed content is name-referenced; both directions of the template
 // id union are asserted so adding a template in packages/shared shows up here.
 type _CreateWorkspace = AssertAssignable<CreateWorkspaceInput, z.input<typeof createWorkspaceBody>>;
+// Both directions, so a trigger, step or setting added to templates shows up here.
+type _TemplateContentForward = AssertAssignable<WorkspaceTemplateContent, z.input<typeof workspaceTemplateContent>>;
+type _TemplateContentBackward = AssertAssignable<z.input<typeof workspaceTemplateContent>, Partial<WorkspaceTemplateContent>>;
+type _CreateTemplate = AssertAssignable<CreateWorkspaceTemplateInput, z.input<typeof createWorkspaceTemplateBody>>;
+type _ReplaceTemplate = AssertAssignable<WorkspaceTemplateSource, z.input<typeof replaceWorkspaceTemplateContentBody>>;
+type _UpdateTemplate = AssertAssignable<UpdateWorkspaceTemplateInput, z.input<typeof updateWorkspaceTemplateBody>>;
+type _TemplateOmissionForward = AssertAssignable<SharedWorkspaceTemplateOmission, WorkspaceTemplateOmission>;
 type _CreateBoard = AssertAssignable<CreateBoardInput, z.input<typeof createBoardBody>>;
 type _TemplateIdForward = AssertAssignable<WorkspaceTemplateId, SharedWorkspaceTemplateId>;
 type _TemplateIdBackward = AssertAssignable<SharedWorkspaceTemplateId, WorkspaceTemplateId>;
@@ -73,6 +90,10 @@ type _MoveCardBySeparator = AssertAssignable<
   { listId: string; afterItem: { type: "separator"; id: string } },
   z.input<typeof moveCardBody>
 >;
+
+// Repeat rules, both ways: what the SDK sends must validate and what it reads must match.
+type _SetRecurrence = AssertAssignable<CardRecurrenceInput, z.input<typeof setCardRecurrenceBody>>;
+type _RecurrenceDetail = AssertAssignable<SharedCardRecurrenceDetail, CardRecurrenceDetail>;
 
 // Reminders. setReminder() serialises a Date to the ISO instant the API validates.
 type _SetReminder = AssertAssignable<{ remindAt: string }, z.input<typeof setCardReminderBody>>;

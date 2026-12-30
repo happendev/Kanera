@@ -3,6 +3,14 @@ import type { ErrorCatalog } from "./source.js";
 // ja translations of the API error catalog. Terms and voice follow apps/web/src/locale/GLOSSARY.md.
 export const ja: ErrorCatalog = {
   "external reference already exists": "外部参照はすでに存在します",
+  "Custom templates are not available on your plan. Upgrade to save and use your own templates.":
+    "ご利用のプランでは独自のテンプレートを利用できません。アップグレードすると、独自のテンプレートを保存して使用できます。",
+  "This template is too large to save. Leave the cards out, or shorten their descriptions.":
+    "このテンプレートは大きすぎて保存できません。カードを含めないか、説明を短くしてください。",
+  "board not in workspace":
+    "ボードがワークスペースにありません",
+  "template not found":
+    "テンプレートが見つかりません",
   "AI agent access is turned off for this organisation":
     "この組織ではAIエージェントのアクセスが無効になっています。",
   "Additional notification destinations are not available on your plan. Upgrade to configure ntfy, Gotify, or a personal webhook.":
@@ -852,6 +860,10 @@ export const ja: ErrorCatalog = {
     "{type}のアンカーが見つかりません。",
   "{provider} requires a webhook url":
     "{provider}にはWebhook URLが必要です。",
+  "This setup cannot be saved as a template: {field} {problem}":
+    "この構成はテンプレートとして保存できません：{field} {problem}",
+  "Organisations can have up to {max} saved templates. Delete or replace one first.":
+    "組織が保存できるテンプレートは{max}件までです。先に1件を削除するか置き換えてください。",
   "CSV column {column} does not exist":
     "CSVの列{column}は存在しません。",
   "CSV exceeds the {max} column limit":
@@ -1007,4 +1019,8 @@ export const ja: ErrorCatalog = {
     "ID プロバイダーは、このトークンエンドポイント認証方式に対応していません。",
   "no single sign-on link for that email address":
     "このメールアドレスにはシングルサインオンのリンクがありません。",
+  "Your plan's repeating cards limit has been reached. Upgrade to add more.": "ご利用のプランの繰り返しカード数の上限に達しました。追加するにはアップグレードしてください。",
+  "the rule ends before it would create a card": "カードが作成される前にルールが終了します",
+  "list is not in this workspace": "リストはこのワークスペースにありません",
+  "that month does not have this day": "その月にこの日はありません",
 };

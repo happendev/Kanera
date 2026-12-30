@@ -1,12 +1,14 @@
 import { DialogRef } from "@angular/cdk/dialog";
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from "@angular/core";
+import { ChangeDetectionStrategy, Component, computed, inject, signal, type OnInit } from "@angular/core";
+import type { WorkspaceTemplateSummary } from "@kanera/shared/dto";
 import type { Board, Workspace } from "@kanera/shared/schema";
-import type { WorkspaceTemplateId } from "@kanera/shared/workspace-templates";
 import { DEFAULT_WORKSPACE_TEMPLATE, WORKSPACE_TEMPLATES } from "@kanera/shared/workspace-templates";
 import { localizeWorkspaceTemplate } from "@kanera/shared/workspace-template-localize";
 import { standaloneBoardCreatePayload } from "@kanera/shared/workspace-template-payload";
 import { ApiClient, ApiError } from "../../core/api/api.client";
 import { translateTemplateText } from "../../core/i18n/workspace-template.messages";
+import { templateCountLabels } from "../workspace-templates/template-wording";
+import { WorkspaceTemplatesService } from "../workspace-templates/workspace-templates.service";
 
 type CreatedStandaloneBoard = Workspace & { initialBoard: Board };
 
@@ -40,8 +42,21 @@ const DEFAULT_TEMPLATE = LOCALIZED_TEMPLATES.find((template) => template.id === 
       <label>
         <span i18n="Form field label: the template a new board starts from">Starting template</span>
         <select [value]="templateId()" (input)="templateId.set($any($event.target).value)">
+          @if (customTemplates().length > 0) {
+          <optgroup label="Your templates" i18n-label="Heading above the organisation's own templates">
+            @for (template of customTemplates(); track template.id) {
+            <option [value]="template.id" [selected]="template.id === templateId()">{{ template.name }}</option>
+            }
+          </optgroup>
+          <optgroup label="Kanera templates" i18n-label="Heading above the built-in templates">
+            @for (template of templates; track template.id) {
+            <option [value]="template.id" [selected]="template.id === templateId()">{{ template.name }}</option>
+            }
+          </optgroup>
+          } @else {
           @for (template of templates; track template.id) {
           <option [value]="template.id" [selected]="template.id === templateId()">{{ template.name }}</option>
+          }
           }
         </select>
       </label>
@@ -83,18 +98,29 @@ const DEFAULT_TEMPLATE = LOCALIZED_TEMPLATES.find((template) => template.id === 
     footer { display: flex; justify-content: flex-end; gap: 8px; margin-top: 22px; }
   `],
 })
-export class StandaloneBoardCreateDialogComponent {
+export class StandaloneBoardCreateDialogComponent implements OnInit {
   private readonly api = inject(ApiClient);
   private readonly dialogRef = inject<DialogRef<string | undefined>>(DialogRef);
+  private readonly savedTemplates = inject(WorkspaceTemplatesService);
 
   readonly templates = LOCALIZED_TEMPLATES;
   readonly name = signal("");
-  readonly templateId = signal<WorkspaceTemplateId>(DEFAULT_TEMPLATE.id);
-  readonly selectedTemplate = computed(() =>
-    this.templates.find((template) => template.id === this.templateId()) ?? DEFAULT_TEMPLATE,
-  );
+  readonly customTemplates = signal<WorkspaceTemplateSummary[]>([]);
+  readonly templateId = signal<string>(DEFAULT_TEMPLATE.id);
+  private readonly selectedCustomTemplate = computed(() => this.customTemplates().find((template) => template.id === this.templateId()));
+  private readonly selectedBuiltInTemplate = computed(() => this.templates.find((template) => template.id === this.templateId()) ?? DEFAULT_TEMPLATE);
+  /** Name, icon and description for the preview. A saved template without a description lists its contents. */
+  readonly selectedTemplate = computed(() => {
+    const custom = this.selectedCustomTemplate();
+    if (!custom) return this.selectedBuiltInTemplate();
+    return { ...custom, description: custom.description || templateCountLabels(custom.counts).join(" · ") };
+  });
   readonly busy = signal(false);
   readonly error = signal<string | null>(null);
+
+  ngOnInit() {
+    void this.savedTemplates.listForPicker().then((templates) => this.customTemplates.set(templates));
+  }
 
   close() {
     this.dialogRef.close();
@@ -103,10 +129,12 @@ export class StandaloneBoardCreateDialogComponent {
   async create() {
     const name = this.name().trim();
     if (!name || this.busy()) return;
-    const template = this.selectedTemplate();
+    const custom = this.selectedCustomTemplate();
     this.busy.set(true);
     this.error.set(null);
     try {
+      const saved = custom && await this.savedTemplates.get(custom.id);
+      const template = saved ? { ...saved.content, icon: saved.icon } : this.selectedBuiltInTemplate();
       const created = await this.api.post<CreatedStandaloneBoard>("/workspaces", {
         ...standaloneBoardCreatePayload(name, template),
       });

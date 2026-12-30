@@ -6,11 +6,17 @@ All notable changes to Kanera are documented here.
 
 ### Added
 
+- **Repeating cards:** set **Repeat** on a card and Kanera creates the next one on a schedule or when you complete it, with new dates and unticked checklists. Free includes 3 repeating cards.
+- **Repeat rules for agents and integrations:** set one with the `cards.set_recurrence` MCP tool, `kanera card repeat`, `cards.setRecurrence()` in the SDK or `PUT /cards/{id}/recurrence`.
+- **Your own workspace and board templates** (Pro on hosted; every self-hosted organisation): organisation admins can choose **Save as template** from the board menu or at the top of a workspace's or standalone board's settings, then start new ones from it. Manage them under Settings → **Board templates**.
+- **Templates for agents and integrations:** save one with the `workspaces.save_template` MCP tool, `kanera template save`, `workspaceTemplates` in the SDK or `POST /workspace-templates`, and pass its id as `templateId` to create from it over MCP.
 - **Follow an agent run step by step:** the Agents tab on a card shows what an agent is doing now, its steps with retries and subagents, and a timeline of the whole run.
 - **Steps on agent runs:** agents can send `steps` and a `now` line through MCP, the CLI, the SDK and the API, and read a run's notes from `GET /agent-runs/{runId}/updates`.
+- **Jump to a section in settings:** the settings menu lists the sections of the page you are on; choose one to scroll to it. On phones they are under **On this page**.
 
 ### Changed
 
+- **Messages you can't miss:** confirmations and errors now stand out from the board in every theme, stack neatly when several arrive, and wait while you point at them. A bar shows how long **Undo** is still available.
 - **Agent runs section matches the Agents tab:** it shows a running agent's current step and latest two updates, with **View more** to open the full run. A stalled agent now stays there too, and the Agents tab shows whether an agent is working, stalled or waiting for you.
 - **Undo moving a whole list:** after **Move all cards to…**, choose **Undo** in the message to put the cards back where they were.
 - **Quieter agent activity:** in card activity, a running agent is one row naming its task, with **View more** to open the whole run. The Kanera skill and MCP server now tell agents to post milestones only.

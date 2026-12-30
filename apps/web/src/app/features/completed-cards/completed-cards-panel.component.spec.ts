@@ -51,6 +51,7 @@ function summary(overrides: Partial<WireCardSummary> = {}): WireCardSummary {
     position: overrides.position ?? "1000.0000000000",
     dueDateLocalDate: overrides.dueDateLocalDate ?? null,
     startDateLocalDate: overrides.startDateLocalDate ?? null,
+    recurrence: null,
     dueDateSlot: overrides.dueDateSlot ?? null,
     dueDateTimezone: overrides.dueDateTimezone ?? null,
     completedAt: overrides.completedAt ?? new Date("2026-05-20T12:00:00.000Z"),

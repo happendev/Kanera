@@ -340,6 +340,7 @@ function impactItems(impact: BillingImpactSummary | null | undefined, labels: Re
     ["board", impact.boardsArchived],
     ["user", impact.usersSuspended],
     ["automation", impact.automationsDisabled],
+    ["repeatingCard", impact.repeatingCardsStopped ?? 0],
     ["webhook", impact.webhooksDisabled],
     ["apiKey", impact.apiKeysRevoked],
     ["guest", impact.guestMembersRemoved],

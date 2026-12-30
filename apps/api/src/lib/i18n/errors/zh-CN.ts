@@ -2,6 +2,14 @@ import type { ErrorCatalog } from "./source.js";
 
 export const zhCN: ErrorCatalog = {
   "external reference already exists": "外部引用已存在",
+  "Custom templates are not available on your plan. Upgrade to save and use your own templates.":
+    "你的方案不提供自定义模板。请升级以保存和使用自己的模板。",
+  "This template is too large to save. Leave the cards out, or shorten their descriptions.":
+    "此模板过大，无法保存。请不要包含卡片，或缩短卡片描述。",
+  "board not in workspace":
+    "看板不在该工作区中",
+  "template not found":
+    "未找到模板",
   "AI agent access is turned off for this organisation": "该组织的 AI 代理访问权限已关闭",
   "Additional notification destinations are not available on your plan. Upgrade to configure ntfy, Gotify, or a personal webhook.": "你的计划不支持其他通知目的地。升级后可配置 ntfy、Gotify 或个人 Webhook。",
   "All purchased seats are in use. Buy more seats to add this person.": "所有购买的席位均已使用。购买更多席位以添加此人。",
@@ -431,6 +439,10 @@ export const zhCN: ErrorCatalog = {
   "{field} not found": "{field} 未找到",
   "{type} anchor not found": "{type} 找不到锚点",
   "{provider} requires a webhook url": "{provider} 需要 webhook url",
+  "This setup cannot be saved as a template: {field} {problem}":
+    "此设置无法保存为模板：{field} {problem}",
+  "Organisations can have up to {max} saved templates. Delete or replace one first.":
+    "每个组织最多可保存 {max} 个模板。请先删除或替换一个。",
   "CSV column {column} does not exist": "CSV 列 {column} 不存在",
   "CSV exceeds the {max} column limit": "CSV 超出 {max} 列限制",
   "CSV exceeds the {max} row limit": "CSV 超出 {max} 行限制",
@@ -556,4 +568,8 @@ export const zhCN: ErrorCatalog = {
     "身份提供商不支持此令牌端点认证方式。",
   "no single sign-on link for that email address":
     "该电子邮件地址没有单点登录关联。",
+  "Your plan's repeating cards limit has been reached. Upgrade to add more.": "已达到你的计划的重复卡片数量上限。升级后可添加更多。",
+  "the rule ends before it would create a card": "规则会在创建卡片之前结束",
+  "list is not in this workspace": "列表不在此工作区中",
+  "that month does not have this day": "该月没有这一天",
 };

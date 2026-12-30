@@ -209,6 +209,10 @@ function groupRows(rows: OptionRow[]): OptionSection[] {
                     @if (value().showInProgressOnly) { <i aria-hidden="true" class="ti ti-check fb-row-check"></i> }
                   </button>
                   }
+                  <button type="button" class="fb-row" [class.active]="value().showRepeatingOnly" (click)="toggleRepeating()">
+                    <i aria-hidden="true" class="ti ti-repeat fb-row-icon"></i><span class="fb-row-name" i18n="Quick filter - only cards with a repeat rule">Repeating</span>
+                    @if (value().showRepeatingOnly) { <i aria-hidden="true" class="ti ti-check fb-row-check"></i> }
+                  </button>
                 }
                 @if (showPrioritySet()) {
                   <button type="button" class="fb-row" [class.active]="value().showPrioritySetOnly" (click)="togglePrioritySet()">
@@ -982,6 +986,7 @@ export class FilterBarComponent implements OnDestroy {
     if (v.showPrioritySetOnly) n++;
     if (v.showReminderSetOnly) n++;
     if (v.showBlockedOnly) n++;
+    if (v.showRepeatingOnly) n++;
     if (this.completedActive()) n++;
     if (this.archived()) n++;
     if (this.hideCompleted()) n++;
@@ -1091,6 +1096,9 @@ export class FilterBarComponent implements OnDestroy {
   }
   toggleBlocked() {
     this.emit({ showBlockedOnly: !this.value().showBlockedOnly });
+  }
+  toggleRepeating() {
+    this.emit({ showRepeatingOnly: !this.value().showRepeatingOnly });
   }
   toggleArchived() {
     this.noteFilterUsed();

@@ -45,14 +45,15 @@ export async function enqueueCardAssignedEmails(params: {
   mailer: Mailer;
   webOrigin: string;
   cardId: string;
-  actorId: string;
+  /** Null when Kanera assigned the card by itself, as for a repeating card: nobody is suppressed. */
+  actorId: string | null;
   recipientUserIds: string[];
 }): Promise<number> {
-  const recipients = await loadRecipients(params.tx, params.recipientUserIds, actorSuppressionId(params.actorId));
+  const recipients = await loadRecipients(params.tx, params.recipientUserIds, params.actorId && actorSuppressionId(params.actorId));
   if (recipients.length === 0) return 0;
   const [ctx, actorName] = await Promise.all([
     loadCardEmailContext(params.tx, params.cardId),
-    resolveActorName(params.tx, params.actorId),
+    params.actorId ? resolveActorName(params.tx, params.actorId) : () => "Kanera",
   ]);
   if (!ctx || !actorName) return 0;
   const settings = await getNotificationSettingsForUsers(params.tx, recipients.map((recipient) => recipient.id));

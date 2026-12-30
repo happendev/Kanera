@@ -2,7 +2,8 @@ import type { OverlayRef } from "@angular/cdk/overlay";
 import { Overlay } from "@angular/cdk/overlay";
 import { TemplatePortal } from "@angular/cdk/portal";
 import type { AfterViewInit, EffectRef, OnDestroy, TemplateRef} from "@angular/core";
-import { ChangeDetectionStrategy, Component, ViewContainerRef, effect, inject, input, signal, viewChild } from "@angular/core";
+import { ChangeDetectionStrategy, Component, ViewContainerRef, effect, inject, input, output, signal, viewChild } from "@angular/core";
+import { ThemeService, contrastTheme } from "../core/theme/theme.service";
 import { ToastLayoutService } from "./toast-layout.service";
 import { TOAST_EXIT_MS } from "./toast.service";
 import type { ToastVariant } from "./toast.service";
@@ -18,10 +19,14 @@ import type { ToastVariant } from "./toast.service";
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <ng-template #prompt>
-      <div class="toast" [attr.data-variant]="variant()" [attr.aria-busy]="variant() === 'loading'" [attr.role]="variant() === 'error' ? 'alert' : 'status'" [attr.aria-live]="variant() === 'error' ? 'assertive' : 'polite'">
-        <i [class]="'ti ti-' + icon()" aria-hidden="true"></i>
+      <div class="toast" [class.transient]="transient()" [attr.data-variant]="variant()" [attr.aria-busy]="variant() === 'loading'" [attr.role]="variant() === 'error' ? 'alert' : 'status'" [attr.aria-live]="variant() === 'error' ? 'assertive' : 'polite'"
+        (pointerenter)="engage.emit()" (pointerleave)="disengage.emit($event.pointerType === 'touch')" (focusin)="engage.emit()" (focusout)="disengage.emit(false)">
+        <span class="badge"><i [class]="'ti ti-' + icon()" aria-hidden="true"></i></span>
         <span class="message">{{ message() }}</span>
         <ng-content />
+        @if (countdownMs(); as ms) {
+          <span class="countdown" aria-hidden="true"><span [style.animation-duration.ms]="ms"></span></span>
+        }
       </div>
     </ng-template>
   `,
@@ -30,58 +35,127 @@ import type { ToastVariant } from "./toast.service";
       display: contents;
     }
 
+    /* The data-theme attribute (see applySurface) resolves the opposite theme family's tokens for everything in here, so
+       its text and controls suit a light surface on dark themes and a dark one on light themes. Cards, columns and
+       menus all share the page's own fills, and a toast in those colours vanished on a busy board. */
     .toast {
-      max-width: min(420px, calc(100vw - 32px));
+      --tone: var(--text-muted);
+      position: relative;
+      max-width: min(380px, calc(100vw - 32px));
       box-sizing: border-box;
       display: flex;
       align-items: center;
-      gap: 12px;
-      background: var(--surface);
-      border: 1px solid var(--border);
+      gap: var(--space-3);
+      background: var(--toast-surface);
+      border: 1px solid var(--border-strong);
       border-radius: var(--radius-lg);
-      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18), 0 1px 3px rgba(0, 0, 0, 0.08);
-      padding: 12px 16px;
+      box-shadow: var(--shadow-toast);
+      padding: var(--space-3);
       /* Toasts are transient notices, not content: a drag across one should never start a selection. */
       user-select: none;
-      animation: toast-in var(--motion-base, 180ms) cubic-bezier(0.16, 1, 0.3, 1) both;
+      animation: toast-in 460ms var(--ease-toast) both, toast-fade-in 160ms linear both;
     }
 
-    /* Exit runs while the layout service has already released the slot, so neighbours ease down
-       under this toast as it fades. Duration must stay within TOAST_EXIT_MS. */
+    /* One width keeps a stack tidy. Status notices stay content-sized: they can sit there for a long
+       time, and on phones they overlap the navigation. */
+    .toast.transient { width: 380px; }
+
+    .toast[data-variant="success"] { --tone: var(--success); }
+    .toast[data-variant="error"] { --tone: var(--danger); }
+
+    /* A single ring in the toast's tone as it lands, to catch the eye from across the board. */
+    .toast.transient::after {
+      content: "";
+      position: absolute;
+      inset: -1px;
+      border-radius: inherit;
+      box-shadow: 0 0 0 3px var(--tone);
+      opacity: 0;
+      pointer-events: none;
+      animation: toast-ring 700ms ease-out 240ms;
+    }
+
+    /* A failure needs action more than a confirmation does, so it pulses twice. */
+    .toast[data-variant="error"]::after { animation-iteration-count: 2; }
+
+    /* Exit runs while the layout service has already released the slot, so neighbours close the gap
+       as this one leaves sideways. Duration must stay within TOAST_EXIT_MS. */
     .toast.leaving {
-      animation: toast-out 160ms ease-in both;
+      animation: toast-out 240ms cubic-bezier(0.3, 0.1, 0.8, 0.7) both;
       pointer-events: none;
     }
 
-    i {
-      color: var(--text-muted);
-      font-size: 18px;
-      flex-shrink: 0;
+    .badge {
+      display: grid;
+      place-items: center;
+      width: 26px;
+      height: 26px;
+      flex: none;
+      border-radius: 50%;
+      background: var(--surface-3);
+      color: var(--text);
+      font-size: 16px;
     }
 
-    .toast[data-variant="success"] > i { color: var(--success); }
-    .toast[data-variant="error"] > i { color: var(--danger); }
+    .toast[data-variant="loading"] .badge { background: transparent; font-size: 20px; }
+    /* Separate names, so a loading toast that settles restarts the pop when its variant changes. */
+    .toast[data-variant="success"] .badge { background: var(--tone); color: var(--surface); animation: badge-pop-success 320ms var(--spring) 200ms both; }
+    .toast[data-variant="error"] .badge { background: var(--tone); color: var(--surface); animation: badge-pop-error 320ms var(--spring) 200ms both; }
 
     .message {
+      flex: 1;
       overflow-wrap: anywhere;
       min-width: 0;
       font-size: var(--text-md);
+      font-weight: 500;
       line-height: 1.4;
       color: var(--text);
     }
 
-    @keyframes toast-in {
-      from { opacity: 0; transform: translateY(12px) scale(0.98) }
-      to { opacity: 1; transform: none }
+    .countdown {
+      position: absolute;
+      inset: 0;
+      overflow: hidden;
+      border-radius: inherit;
+      pointer-events: none;
     }
+
+    .countdown > span {
+      position: absolute;
+      inset: auto 0 0;
+      height: 3px;
+      background: var(--tone);
+      transform-origin: left;
+      animation: toast-countdown linear both;
+    }
+
+    .held .countdown > span { animation-play-state: paused; }
+
+    @keyframes toast-in {
+      from { transform: translateY(calc(100% + 16px)) scale(0.94) }
+      to { transform: none }
+    }
+
+    /* Apart from the rise, so the spring easing does not make the fade finish in a frame or two. */
+    @keyframes toast-fade-in { from { opacity: 0 } to { opacity: 1 } }
 
     @keyframes toast-out {
       from { opacity: 1; transform: none }
-      to { opacity: 0; transform: translateY(8px) }
+      to { opacity: 0; transform: translateX(calc(100% + 24px)) }
     }
 
+    @keyframes toast-ring {
+      from { opacity: 0.7; transform: none }
+      to { opacity: 0; transform: scale(1.04, 1.2) }
+    }
+
+    @keyframes badge-pop-success { from { transform: scale(0.3) } to { transform: none } }
+    @keyframes badge-pop-error { from { transform: scale(0.3) } to { transform: none } }
+    @keyframes toast-countdown { from { transform: none } to { transform: scaleX(0) } }
+
     @media (prefers-reduced-motion: reduce) {
-      .toast, .toast.leaving { animation-duration: 1ms; }
+      .toast, .toast.leaving, .toast.transient::after, .toast .badge { animation: none !important; }
+      .countdown { display: none; }
     }
   `,
 })
@@ -98,13 +172,23 @@ export class ToastComponent implements AfterViewInit, OnDestroy {
   private delayTimer: number | null = null;
   private exitTimer: number | null = null;
   private resizeObserver: ResizeObserver | null = null;
+  private lastY = 0;
 
   readonly variant = input<ToastVariant>("info");
   readonly show = input(false);
   readonly delayMs = input(0);
-  readonly bottomOffsetPx = input(16);
+  /** Set by the ToastService queue. Status notices leave it off and keep the corner of the stack. */
+  readonly transient = input(false);
+  /** Draws a bar that empties over this long, so the user can see how much of an undo window is left. */
+  readonly countdownMs = input(0);
   readonly icon = input.required<string>();
   readonly message = input.required<string>();
+  /** The user is pointing at or focused in this toast. */
+  readonly engage = output();
+  /** They left it. True when it was a finger, which "leaves" the moment it lifts. */
+  readonly disengage = output<boolean>();
+
+  private readonly theme = inject(ThemeService);
 
   private readonly promptTpl = viewChild.required<TemplateRef<unknown>>("prompt");
 
@@ -115,7 +199,7 @@ export class ToastComponent implements AfterViewInit, OnDestroy {
       // inline literal. It has to outrank --z-modal: a toast raised from inside a dialog used to be
       // painted under it and was simply invisible.
       panelClass: "k-toast-panel",
-      positionStrategy: this.overlay.position().global().right("16px").bottom("16px"),
+      positionStrategy: this.overlay.position().global().right("16px").bottom("calc(16px + env(safe-area-inset-bottom))"),
       scrollStrategy: this.overlay.scrollStrategies.noop(),
     });
 
@@ -143,12 +227,14 @@ export class ToastComponent implements AfterViewInit, OnDestroy {
 
       if (this.delayedShow()) {
         this.cancelExit();
-        this.stack.register(this.toastId);
-        this.updateOverlayPosition();
+        this.stack.register(this.toastId, this.transient());
+        // Before attaching, so a new toast starts in its slot instead of sliding there from the corner.
+        this.applyPlacement();
         if (!this.overlayRef.hasAttached()) {
           this.overlayRef.attach(new TemplatePortal(this.promptTpl(), this.viewContainerRef));
           this.watchToastSize();
         }
+        this.applySurface();
       } else {
         this.beginExit();
       }
@@ -205,10 +291,31 @@ export class ToastComponent implements AfterViewInit, OnDestroy {
     this.delayTimer = null;
   }
 
-  private updateOverlayPosition() {
-    const bottom = this.stack.bottomOffsetFor(this.toastId, this.bottomOffsetPx());
-    this.overlayRef.updatePositionStrategy(this.overlay.position().global().right("16px").bottom(`${bottom}px`));
-    this.overlayRef.updatePosition();
+  /** The pane carries the stack position and the toast inside it the entrance and exit, so the two never fight. */
+  private applyPlacement() {
+    const placement = this.stack.placementFor(this.toastId);
+    if (!placement) return;
+    const pane = this.overlayRef.overlayElement;
+    // Moving down closes the gap a toast is leaving; wait until that one is clear so they don't overlap.
+    pane.style.transitionDelay = placement.y < this.lastY ? "150ms" : "0ms";
+    this.lastY = placement.y;
+    pane.style.transform = `translateY(${-placement.y}px) scale(${1 - placement.depth * 0.04})`;
+    pane.style.opacity = placement.hidden ? "0" : "1";
+    // Negative insets leave room for the shadow on the sides that are not clipped.
+    pane.style.clipPath = placement.clip ? `inset(-48px -48px ${placement.clip}px)` : "";
+  }
+
+  /**
+   * Written from the effect rather than bound in the template: the overlay view does not reliably
+   * refresh for a signal that only it reads, which left open toasts in the previous theme's text colour.
+   */
+  private applySurface() {
+    const theme = contrastTheme(this.theme.theme());
+    const held = this.stack.expanded();
+    const toast = this.overlayRef.overlayElement.querySelector<HTMLElement>(".toast");
+    if (!toast) return;
+    toast.dataset["theme"] = theme;
+    toast.classList.toggle("held", held);
   }
 
   private watchToastSize() {
@@ -226,8 +333,7 @@ export class ToastComponent implements AfterViewInit, OnDestroy {
   }
 
   private measureToast(toast: HTMLElement) {
-    const rect = toast.getBoundingClientRect();
-    this.stack.updateHeight(this.toastId, rect.height || toast.offsetHeight);
-    this.updateOverlayPosition();
+    // offsetHeight ignores the scale of the entrance and of a tucked pane; a client rect would not.
+    this.stack.updateHeight(this.toastId, toast.offsetHeight);
   }
 }

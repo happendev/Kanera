@@ -15,6 +15,7 @@ import type { UserProfileAction } from "../../shared/user-profile/user-profile-c
 import type { BoardPickerPick } from "./board-picker.popover";
 import { BoardState } from "./board-state";
 import { buildCardAgentPrompt } from "./card-agent-prompt";
+import { describeRecurrence, nextRecurrenceLabel } from "./card-recurrence.util";
 import { dueDateInputValue, dueDateSlotFor, formatDueDate, isDueSoon, isOverdue, type DueDateSlotSelection } from "./due-date.util";
 import { formatTrackedDuration, hasTimeInProgress, timeInProgressChip, type ReportedInProgressClock, type TimeInProgressChip } from "./time-in-progress.util";
 
@@ -49,6 +50,7 @@ export class CardDetailMetadataService {
   readonly labelPickerOpen = signal(false);
   readonly dueDatePickerOpen = signal(false);
   readonly startDatePickerOpen = signal(false);
+  readonly recurrenceOpen = signal(false);
   readonly moveToListOpen = signal(false);
   readonly moveToListAnchor = signal<HTMLElement | null>(null);
   readonly moveToListPlacement = { width: 220, maxHeight: 320, minHeight: 150 } as const;
@@ -116,7 +118,7 @@ export class CardDetailMetadataService {
   hasOpenPopover(): boolean {
     return Boolean(
       this.moveToListOpen() || this.memberPickerOpen() || this.labelPickerOpen()
-      || this.dueDatePickerOpen() || this.startDatePickerOpen() || this.actionsMenuOpen()
+      || this.dueDatePickerOpen() || this.startDatePickerOpen() || this.recurrenceOpen() || this.actionsMenuOpen()
       || this.copyToBoardOpen() || this.moveToBoardOpen(),
     );
   }
@@ -127,6 +129,7 @@ export class CardDetailMetadataService {
     this.labelPickerOpen.set(false);
     this.dueDatePickerOpen.set(false);
     this.startDatePickerOpen.set(false);
+    this.recurrenceOpen.set(false);
     this.actionsMenuOpen.set(false);
     this.copyToBoardOpen.set(false);
     this.moveToBoardOpen.set(false);
@@ -138,6 +141,7 @@ export class CardDetailMetadataService {
     // The start and due pickers share badge styling but close independently of each other.
     if (!target?.closest(".due-picker-wrap:not(.start-picker-wrap)")) this.dueDatePickerOpen.set(false);
     if (!target?.closest(".start-picker-wrap")) this.startDatePickerOpen.set(false);
+    if (!target?.closest(".recurrence-wrap")) this.recurrenceOpen.set(false);
   }
 
   async copyCardLink(): Promise<void> {
@@ -433,6 +437,17 @@ export class CardDetailMetadataService {
   dueDateDueSoon(): boolean {
     const card = this.host.card();
     return !card.archivedAt && !card.completedAt && isDueSoon(card.dueDateLocalDate, card.dueDateSlot, card.dueDateTimezone);
+  }
+
+  /** The card's repeat rule in words, or null while it does not repeat. */
+  readonly recurrenceText = computed(() => {
+    const { recurrence } = this.host.card();
+    return recurrence && { rule: describeRecurrence(recurrence), next: nextRecurrenceLabel(recurrence) };
+  });
+
+  toggleRecurrence(e: MouseEvent): void {
+    e.stopPropagation();
+    this.recurrenceOpen.update((v) => !v);
   }
 
   toggleStartDatePicker(e: MouseEvent): void {

@@ -63,7 +63,11 @@ test("an agent's steps, notes and question update live on the open card, then se
 
   await patch({ status: "succeeded", summary: "Scans are twice as fast" });
   await expect(runCard.locator(".run-status")).toHaveText("Finished");
-  await expect(section).toHaveCount(0);
+  // The outcome stays on the card, without the older failed run, the steps or the notes.
+  await expect(section.locator(".run-card")).toHaveCount(1);
+  await expect(section.locator(".run-status")).toHaveText("Finished");
+  await expect(section.locator(".run-summary")).toContainText("Scans are twice as fast");
+  await expect(section.locator(".run-step, .run-note, .run-box")).toHaveCount(0);
   await expect(runCard.locator(".run-summary")).toContainText("Scans are twice as fast");
   await expect(runCard).toContainText("Passed on attempt 2");
 
@@ -74,6 +78,12 @@ test("an agent's steps, notes and question update live on the open card, then se
   await page.keyboard.press("Escape");
   await expect(timeline).toHaveCount(0);
   await expect(detail).toBeVisible();
+
+  // Completing the card and coming back later still shows what was done.
+  await detail.getByRole("button", { name: /complete/i }).first().click();
+  await page.reload();
+  await expect(section.locator(".run-summary")).toContainText("Scans are twice as fast");
+  await openAgentsTab(page, title);
 
   const earlierRow = detail.getByRole("button", { name: /Reproduce the slowdown/ });
   await expect(earlierRow).toContainText("Failed");

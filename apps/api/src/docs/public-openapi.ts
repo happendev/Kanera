@@ -548,6 +548,65 @@ export const publicOpenApiDocument: Record<string, unknown> = {
         properties: { workspaceId: uuid, userId: uuid, role: { type: "string", enum: ["admin", "member"] }, user: ref("User") },
         additionalProperties: true,
       },
+      WorkspaceTemplateCounts: {
+        type: "object",
+        required: ["lists", "customFields", "labels", "checklistTemplates", "automations", "cards"],
+        properties: Object.fromEntries(["lists", "customFields", "labels", "checklistTemplates", "automations", "cards"].map((section) => [section, { type: "integer", minimum: 0 }])),
+      },
+      WorkspaceTemplateSummary: {
+        type: "object",
+        required: ["id", "name", "description", "icon", "listNames", "counts", "createdAt", "updatedAt"],
+        properties: {
+          id: uuid,
+          name: { type: "string" },
+          description: { type: "string" },
+          icon: { type: "string" },
+          listNames: arrayOf({ type: "string" }),
+          counts: ref("WorkspaceTemplateCounts"),
+          createdAt: dateTime,
+          updatedAt: dateTime,
+        },
+      },
+      WorkspaceTemplateDetail: {
+        allOf: [
+          ref("WorkspaceTemplateSummary"),
+          { type: "object", required: ["content"], properties: { content: ref("WorkspaceTemplateContent") } },
+        ],
+      },
+      WorkspaceTemplateOmission: {
+        type: "object",
+        description: "Something the template does not carry over exactly. `kind` decides which other properties are present: `automation` and `automation_step` name the rule and why it (or one step) is not saved; `mentions` keeps a comment step but turns its @mentions into plain names; `over_limit` counts items beyond a section's limit; `renamed` is an item saved under another name, because template names are unique; `completed_cards` counts cards left out because they are done.",
+        required: ["kind"],
+        properties: {
+          kind: { type: "string", enum: ["automation", "automation_step", "mentions", "over_limit", "renamed", "completed_cards"] },
+          automation: {
+            type: "object",
+            required: ["number", "triggerType", "target"],
+            properties: {
+              number: { type: "integer", description: "The rule's place in the workspace's automation list, from 1." },
+              triggerType: { type: "string" },
+              target: { type: ["string", "null"], description: "The list, label or field its trigger names." },
+            },
+          },
+          actionType: { type: "string" },
+          reason: { type: "string", enum: ["people", "webhook", "missing_item", "no_steps"] },
+          section: { type: "string" },
+          count: { type: "integer" },
+          limit: { type: "integer" },
+          from: { type: "string" },
+          to: { type: "string" },
+        },
+      },
+      WorkspaceTemplatePreview: {
+        type: "object",
+        required: ["counts", "leftOut"],
+        properties: { counts: ref("WorkspaceTemplateCounts"), leftOut: arrayOf(ref("WorkspaceTemplateOmission")) },
+      },
+      SavedWorkspaceTemplate: {
+        type: "object",
+        required: ["template", "leftOut"],
+        properties: { template: ref("WorkspaceTemplateSummary"), leftOut: arrayOf(ref("WorkspaceTemplateOmission")) },
+      },
       CreatedWorkspace: {
         allOf: [
           ref("Workspace"),
@@ -880,6 +939,7 @@ export const publicOpenApiDocument: Record<string, unknown> = {
             minimum: 0,
             description: "Tracked seconds from finished in-progress stints. Only working time counts: 09:00-17:00, Monday to Friday, in the workspace's `timeZone`. A running stint adds its working time since `inProgressSince`.",
           },
+          recurrence: nullable({ ...ref("CardRecurrence"), description: "The card's repeat rule, or null when it does not repeat. When the next card is created the rule moves to it, so only the latest card of a series carries it." }),
           createdAt: dateTime,
           updatedAt: dateTime,
           blockedByCount: {
@@ -1846,6 +1906,10 @@ export const publicOpenApiDocument: Record<string, unknown> = {
         additionalProperties: false,
       },
       CreateWorkspaceBody: zodSchema(dto.createWorkspaceBody),
+      WorkspaceTemplateContent: zodSchema(dto.workspaceTemplateContent),
+      CreateWorkspaceTemplateBody: zodSchema(dto.createWorkspaceTemplateBody),
+      ReplaceWorkspaceTemplateContentBody: zodSchema(dto.replaceWorkspaceTemplateContentBody),
+      UpdateWorkspaceTemplateBody: zodSchema(dto.updateWorkspaceTemplateBody),
       UpdateWorkspaceBody: zodSchema(dto.updateWorkspaceBody),
       DeleteWorkspaceBody: zodSchema(dto.deleteWorkspaceBody),
       AddWorkspaceMemberBody: zodSchema(dto.addWorkspaceMemberBody),
@@ -1934,6 +1998,49 @@ export const publicOpenApiDocument: Record<string, unknown> = {
       BulkSetCardCustomFieldBody: zodSchema(dto.bulkSetCardCustomFieldBody),
       MoveCardBody: zodSchema(dto.moveCardBody),
       SetInProgressTimeBody: zodSchema(dto.setInProgressTimeBody),
+      SetCardRecurrenceBody: zodSchema(dto.setCardRecurrenceBody),
+      CardRecurrence: {
+        type: "object",
+        required: ["pattern", "mode", "workingDaysOnly", "ends", "skipIfOpen", "listId", "timezone", "startsOn", "nextDate"],
+        properties: {
+          pattern: { oneOf: [zodSchema(dto.cardRecurrencePattern), zodSchema(dto.cardRecurrenceInterval)], description: "Which dates the card repeats on. In completion mode only `frequency` and `interval`: how long after completion the next card is for." },
+          mode: { type: "string", enum: ["schedule", "completion"], description: "`schedule` creates each card on its date; `completion` creates the next card about ten seconds after this one is completed, dated one interval after that day." },
+          workingDaysOnly: { type: "boolean", description: "Dates on a weekend move to the following Monday." },
+          ends: { type: "object", required: ["type"], properties: { type: { type: "string", enum: ["never", "after", "on"] }, count: { type: "integer" }, date: { type: "string", format: "date" } } },
+          skipIfOpen: { type: "boolean", description: "Schedule mode: skip a date while the current card is still open." },
+          listId: uuid,
+          timezone: { type: "string", description: "IANA zone the rule follows: that of the person who last set it." },
+          startsOn: { type: "string", format: "date", description: "Schedule mode: the date \"every N\" counts from." },
+          nextDate: nullable({ type: "string", format: "date", description: "Next scheduled date; null in completion mode." }),
+        },
+      },
+      CardRecurrenceDetail: {
+        type: "object",
+        required: ["recurrence", "currentCard", "runs"],
+        properties: {
+          recurrence: nullable({
+            allOf: [ref("CardRecurrence")],
+            type: "object",
+            required: ["created", "stopped"],
+            properties: {
+              created: { type: "integer", minimum: 0, description: "Cards created since the rule was set." },
+              stopped: nullable({ type: "string", description: "Why the series no longer creates cards; null while active." }),
+            },
+          }),
+          currentCard: nullable({ type: "object", description: "The card the rule now sits on, when it has moved on from this one.", required: ["id", "key", "url"], properties: { id: uuid, key: { type: "string" }, url: { type: "string", format: "uri" } } }),
+          runs: arrayOf({
+            type: "object",
+            required: ["date", "status", "reason", "card", "createdAt"],
+            properties: {
+              date: { type: "string", format: "date" },
+              status: { type: "string" },
+              reason: nullable({ type: "string" }),
+              card: nullable({ type: "object", required: ["id", "key", "url"], properties: { id: uuid, key: { type: "string" }, url: { type: "string", format: "uri" } } }),
+              createdAt: dateTime,
+            },
+          }),
+        },
+      },
       CreateCardPriorityBody: zodSchema(dto.createCardPriorityBody),
       MoveCardPriorityBody: zodSchema(dto.moveCardPriorityBody),
       SetCardReminderBody: zodSchema(dto.setCardReminderBody),
@@ -2068,6 +2175,17 @@ export const publicOpenApiDocument: Record<string, unknown> = {
       }),
       post: operation({ tags: ["Workspaces"], summary: "Create a workspace", description: "Set `kind` to `board` and include `initialBoard` to create a standalone board. The server mirrors the initial board name, icon, and icon color onto its hidden workspace. Callers may seed `lists`, `customFields`, `labels`, `checklistTemplates`, starter `cards`, and `automations` (all name-referenced) so a workspace is usable from the first request. Requires an organisation admin or owner using a write-capable personal key or OAuth grant; workspace-scoped keys receive 403. An identity-wide personal key can select the owning organisation with `X-Kanera-Organisation-Id`; no new key is required.", operationId: "createWorkspace", parameters: [personalOrganisationHeader()], requestBody: jsonBody(ref("CreateWorkspaceBody")), responses: authedResponses({ "201": created(ref("CreatedWorkspace")) }) }),
     },
+    "/workspace-templates": {
+      get: operation({ tags: ["Workspaces"], summary: "List your organisation's templates", description: "Templates the organisation saved itself, by name, without their content. The built-in templates are not included. Requires an organisation admin or owner using a personal credential.", operationId: "listWorkspaceTemplates", parameters: [personalOrganisationHeader()], responses: authedResponses({ "200": ok(arrayOf(ref("WorkspaceTemplateSummary"))) }) }),
+      post: operation({ tags: ["Workspaces"], summary: "Save a template", description: "Copies the lists, custom fields, labels, checklist templates and automations of a standard workspace, or of a standalone board by its `workspaceId`, into a new template. Pass `cardsFromBoardId` to copy that board's open cards too. `leftOut` reports what a template cannot keep, such as automation steps that name people or call webhooks. Templates are snapshots, up to 50 per organisation. Requires an organisation admin or owner using a write-capable personal credential, and Pro on Kanera Cloud (403 `PLAN_LIMIT`).", operationId: "createWorkspaceTemplate", parameters: [personalOrganisationHeader()], requestBody: jsonBody(ref("CreateWorkspaceTemplateBody")), responses: authedResponses({ "201": created(ref("SavedWorkspaceTemplate")) }) }),
+    },
+    "/workspace-templates/{id}": {
+      get: operation({ tags: ["Workspaces"], summary: "Get a template", description: "Includes `content`, which can be spread into the body of `POST /workspaces` to create from it. Needs Pro on Kanera Cloud.", operationId: "getWorkspaceTemplate", parameters: [idParam(), personalOrganisationHeader()], responses: authedResponses({ "200": ok(ref("WorkspaceTemplateDetail")) }) }),
+      patch: operation({ tags: ["Workspaces"], summary: "Rename a template", description: "Changes the name, description or icon.", operationId: "updateWorkspaceTemplate", parameters: [idParam(), personalOrganisationHeader()], requestBody: jsonBody(ref("UpdateWorkspaceTemplateBody")), responses: authedResponses({ "200": ok(ref("WorkspaceTemplateSummary")) }) }),
+      delete: operation({ tags: ["Workspaces"], summary: "Delete a template", description: "Boards and workspaces already made from it are not affected.", operationId: "deleteWorkspaceTemplate", parameters: [idParam(), personalOrganisationHeader()], responses: authedResponses({ "204": noContent }) }),
+    },
+    "/workspace-templates/{id}/content": pathItem("put", operation({ tags: ["Workspaces"], summary: "Replace a template's content", description: "Overwrites what the template contains with a fresh copy of a workspace or standalone board, keeping its name, description and icon. Needs Pro on Kanera Cloud.", operationId: "replaceWorkspaceTemplateContent", parameters: [idParam(), personalOrganisationHeader()], requestBody: jsonBody(ref("ReplaceWorkspaceTemplateContentBody")), responses: authedResponses({ "200": ok(ref("SavedWorkspaceTemplate")) }) })),
+    "/workspaces/{id}/template-preview": pathItem("get", operation({ tags: ["Workspaces"], summary: "Preview a template", description: "Reports what saving this workspace as a template would include and leave out, without saving.", operationId: "previewWorkspaceTemplate", parameters: [idParam(), queryParam("cardsFromBoardId", { type: "string", format: "uuid" }, "Also count this board's open cards."), personalOrganisationHeader()], responses: authedResponses({ "200": ok(ref("WorkspaceTemplatePreview")) }) })),
     "/workspaces/{id}": {
       get: operation({ tags: ["Workspaces"], summary: "Get workspace details", operationId: "getWorkspace", parameters: [idParam()], responses: authedResponses({ "200": ok(ref("WorkspaceDetail")) }) }),
       patch: operation({ tags: ["Workspaces"], summary: "Update a workspace", operationId: "updateWorkspace", parameters: [idParam()], requestBody: jsonBody(ref("UpdateWorkspaceBody")), responses: authedResponses({ "200": ok(ref("Workspace")) }) }),
@@ -2662,6 +2780,11 @@ export const publicOpenApiDocument: Record<string, unknown> = {
     "/cards/{id}/custom-fields/{fieldId}": {
       put: operation({ tags: ["Cards"], summary: "Set a card custom field value", operationId: "setCardCustomFieldValue", parameters: [idParam(), idParam("fieldId")], requestBody: jsonBody(ref("SetCustomFieldValueBody")), responses: authedResponses({ "200": ok(ref("CustomFieldValue")) }) }),
       delete: operation({ tags: ["Cards"], summary: "Clear a card custom field value", operationId: "clearCardCustomFieldValue", parameters: [idParam(), idParam("fieldId")], responses: authedResponses({ "204": noContent }) }),
+    },
+    "/cards/{id}/recurrence": {
+      get: operation({ tags: ["Cards"], summary: "Get a card's repeat rule and history", description: "Readable from any card of the series. `runs` holds the latest dates, newest first, including skipped ones.", operationId: "getCardRecurrence", parameters: [idParam()], responses: authedResponses({ "200": ok(ref("CardRecurrenceDetail")) }) }),
+      put: operation({ tags: ["Cards"], summary: "Set a card's repeat rule", description: "Replaces the whole rule. New cards copy this one with checklists unticked and dates moved to match; comments and attachments are not copied. Dates follow the credential owner's time zone and scheduled cards appear at 07:00. Returns 403 `PLAN_LIMIT` when the organisation's plan allows no more repeating cards.", operationId: "setCardRecurrence", parameters: [idParam()], requestBody: jsonBody(ref("SetCardRecurrenceBody")), responses: authedResponses({ "200": ok(ref("CardRecurrenceDetail")) }) }),
+      delete: operation({ tags: ["Cards"], summary: "Stop a card repeating", description: "Cards already created stay. Does nothing when the card does not carry the rule.", operationId: "clearCardRecurrence", parameters: [idParam()], responses: authedResponses({ "200": ok(ref("CardRecurrenceDetail")) }) }),
     },
     "/cards/{id}/checklists": {
       get: operation({

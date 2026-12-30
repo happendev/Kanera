@@ -178,6 +178,18 @@
           <span>JSON</span>
         </button>
         }
+        @if (canSaveTemplate()) {
+        <!-- A workspace's boards share one setup, so from any of them the whole workspace is saved. -->
+        <div class="k-menu-separator" role="separator"></div>
+        <button type="button" class="k-menu-item board-export-item" role="menuitem" [disabled]="!state.online()" (click)="saveAsTemplate(board)">
+          <i aria-hidden="true" class="ti ti-template"></i>
+          @if (state.workspaceKind() === 'board') {
+          <span i18n="Button: opens the dialog that saves this setup as a template">Save as template</span>
+          } @else {
+          <span i18n="Board menu item: saves the setup shared by every board in this workspace as a template">Save workspace as template</span>
+          }
+        </button>
+        }
         @if (mirrorMenuAvailable()) {
         <div class="k-menu-heading board-menu-heading" i18n="Board menu heading: boards that sync cards with this one">Mirrors</div>
         <button type="button" class="k-menu-item board-export-item mirror-menu-trigger" role="menuitem" [disabled]="mirrorCreateBlocked()" (click)="openMirrorCreate()"><i aria-hidden="true" [class]="mirrorCreateBlocked() ? 'ti ti-ban' : 'ti ti-circles-relation'"></i><span>{{ mirrorCreateLabel() }}</span></button>

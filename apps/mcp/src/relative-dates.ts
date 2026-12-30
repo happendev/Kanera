@@ -13,8 +13,8 @@ export type ResolvedLocalDate = { date: string; time: LocalTime | null };
 
 const RELATIVE_DATE_FORMS = "YYYY-MM-DD, today, tomorrow, yesterday, a weekday (\"friday\" is the next one, today included; \"next friday\" is a week later), \"in 3 days\"/\"in 2 weeks\"/\"in 1 month\", \"next week\" (Monday), \"next month\" (the 1st), \"end of week\" (Friday), \"end of month\", or a month and day such as \"oct 12\"; optionally followed by a time such as 1pm, 13:30, noon, morning, afternoon, or end of day";
 
-const WEEKDAYS = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"];
-const MONTHS = ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"];
+export const WEEKDAYS = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"];
+export const MONTHS = ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"];
 
 const NAMED_TIMES: Record<string, LocalTime> = {
   noon: { hour: 12, minute: 0 },
@@ -58,7 +58,7 @@ function isValidIsoDate(value: string): boolean {
   return /^\d{4}-\d{2}-\d{2}$/u.test(value) && iso(utcDate(value)) === value;
 }
 
-function prefixMatch(word: string, names: readonly string[]): number {
+export function prefixMatch(word: string, names: readonly string[]): number {
   if (word.length < 3) return -1;
   return names.findIndex((name) => name.startsWith(word));
 }
@@ -206,7 +206,7 @@ export type DateContext = { timeZone: string; today: string };
  * Local-date keys: values are stored as dates, so a phrase's time only selects a due slot. A card's
  * planned start has no slot at all, so a time given with startDateLocalDate is dropped.
  */
-const LOCAL_DATE_KEYS = new Set(["dueDateLocalDate", "startDateLocalDate", "dueFrom", "dueTo", "valueDate"]);
+const LOCAL_DATE_KEYS = new Set(["dueDateLocalDate", "startDateLocalDate", "dueFrom", "dueTo", "valueDate", "endsOn"]);
 /** Instant keys: a phrase without a time means the start of that day in the user's zone. */
 const INSTANT_KEYS = new Set(["completedFrom", "completedTo", "lastActivityBefore", "lastMovedBefore", "from", "to", "remindAt"]);
 /**

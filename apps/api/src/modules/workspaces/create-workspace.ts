@@ -14,6 +14,7 @@ import { applyChecklistTemplates } from "../../lib/checklist-templates.js";
 import { seedBoardMembersFromWorkspace } from "../../lib/board-membership.js";
 import { badRequest, notFound } from "../../lib/errors.js";
 import { allocateCardKeys, reserveCardKeyPrefix } from "../../lib/card-keys.js";
+import { insertSeedCardChecklists, resolveSeedAutomationTrigger } from "./workspace-seed.js";
 import { withSignedMedia } from "../../lib/media-keys.js";
 import { ANALYTICS_EVENT_VERSION, analyticsPlanCode, capturePremiumFeatureUsed, productAnalytics } from "../../lib/product-analytics.js";
 import { assertBoardLimit, shouldEnableSeededAutomations } from "../../lib/tier-limits.js";
@@ -102,6 +103,7 @@ export async function createWorkspace({ auth, body }: CreateWorkspaceParams) {
           icon: field.icon,
           type: field.type,
           allowMultiple: "allowMultiple" in field ? field.allowMultiple : false,
+          showOnCard: "showOnCard" in field ? field.showOnCard ?? true : true,
           position: positionAtIndex(index),
         })),
       ).returning()
@@ -172,24 +174,18 @@ export async function createWorkspace({ auth, body }: CreateWorkspaceParams) {
       // subset. Paid, trial, and self-hosted workspaces can use the complete preset immediately.
       const enabled = await shouldEnableSeededAutomations(auth.cid, tx);
       for (const [automationIndex, recipe] of body.automations.entries()) {
-        const triggerList = recipe.trigger.type === "card_enters_list"
-          ? listByName.get(normalizeSeedName(recipe.trigger.listName))
-          : null;
-        const triggerLabel = recipe.trigger.type === "card_label_set"
-          ? labelByName.get(normalizeSeedName(recipe.trigger.labelName))
-          : null;
-        if (recipe.trigger.type === "card_enters_list" && !triggerList) throw badRequest(`automation trigger list not found: ${recipe.trigger.listName}`);
-        if (recipe.trigger.type === "card_label_set" && !triggerLabel) throw badRequest(`automation trigger label not found: ${recipe.trigger.labelName}`);
-
+        const trigger = resolveSeedAutomationTrigger(recipe.trigger, {
+          list: (name) => listByName.get(normalizeSeedName(name))?.id,
+          label: (name) => labelByName.get(normalizeSeedName(name))?.id,
+          field: (name) => customFieldByName.get(normalizeSeedName(name))?.id,
+          option: (fieldId, label) => customFieldOptionsByFieldId.get(fieldId)?.get(normalizeSeedName(label))?.id,
+        });
         const [automation] = await tx.insert(automations).values({
           workspaceId: workspace!.id,
-          enabled,
+          // A rule saved into a template while switched off arrives off, whatever the plan allows.
+          enabled: enabled && recipe.enabled !== false,
           position: String((automationIndex + 1) * 1000),
-          triggerType: recipe.trigger.type,
-          triggerListId: triggerList?.id ?? null,
-          triggerLabelId: triggerLabel?.id ?? null,
-          applyOnCreate: recipe.trigger.type === "card_enters_list" ? recipe.trigger.applyOnCreate : true,
-          applyOnMove: recipe.trigger.type === "card_enters_list" ? recipe.trigger.applyOnMove : true,
+          ...trigger,
         }).returning();
 
         const actionRows = recipe.actions.map((action, actionIndex) => {
@@ -214,6 +210,8 @@ export async function createWorkspace({ auth, body }: CreateWorkspaceParams) {
             config = { offsetDays: action.offsetDays, slot: action.slot };
           } else if (action.type === "set_completion") {
             config = { completed: action.completed };
+          } else if (action.type === "post_comment") {
+            config = { template: action.template };
           } else if (action.type === "move_to_list") {
             const list = listByName.get(normalizeSeedName(action.listName));
             if (!list) throw badRequest(`automation action list not found: ${action.listName}`);
@@ -221,7 +219,11 @@ export async function createWorkspace({ auth, body }: CreateWorkspaceParams) {
           } else if (action.type === "populate_custom_field") {
             const field = customFieldByName.get(normalizeSeedName(action.fieldName));
             if (!field) throw badRequest(`automation action custom field not found: ${action.fieldName}`);
-            if (action.value.kind === "select") {
+            if (action.value.kind === "field") {
+              const source = customFieldByName.get(normalizeSeedName(action.value.sourceFieldName));
+              if (!source) throw badRequest(`automation action custom field not found: ${action.value.sourceFieldName}`);
+              config = { fieldId: field.id, onlyIfEmpty: action.onlyIfEmpty, value: { kind: "field", sourceFieldId: source.id } };
+            } else if (action.value.kind === "select") {
               const fieldOptions = customFieldOptionsByFieldId.get(field.id)
                 ?? new Map<string, (typeof initialCustomFieldOptionRows)[number]>();
               config = {
@@ -346,6 +348,9 @@ export async function createWorkspace({ auth, body }: CreateWorkspaceParams) {
               actorId: auth.sub,
               templateIds: checklistTemplateIds,
             });
+          }
+          if (starterCard.checklists?.length) {
+            await insertSeedCardChecklists(tx, { cardId: card!.id, checklists: starterCard.checklists, startIndex: checklistTemplateIds.length });
           }
         }
       }

@@ -2736,6 +2736,23 @@ button.checklist-hide-toggle {
   font-weight: 400;
 }
 
+/* A repeat rule is a sentence, so it wraps where a date never needs to. */
+.recurrence-wrap {
+  max-width: 100%;
+  min-width: 0;
+}
+
+.recurrence-badge {
+  max-width: 100%;
+  min-width: 0;
+  white-space: normal;
+  text-align: start;
+  line-height: 1.3;
+
+  > i { flex: none; }
+  > span { min-width: 0; }
+}
+
 .due-arrow {
   color: var(--text-muted);
   font-size: var(--text-sm);
@@ -3985,6 +4002,12 @@ button.checklist-hide-toggle {
     align-items: center;
     padding-top: 0;
     padding-bottom: 0;
+  }
+
+  // A long repeat rule takes a second line on a phone, so this badge may grow past the row's height.
+  .recurrence-badge {
+    height: auto;
+    padding-block: var(--space-1);
   }
 }
 

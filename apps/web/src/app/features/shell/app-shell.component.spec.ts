@@ -256,6 +256,7 @@ describe("AppShellComponent board search", () => {
       maxBoards: options.maxBoards ?? null,
       maxOrgMembers: null,
       maxEnabledAutomations: null,
+      maxRepeatingCards: null,
       maxAutomationExecutionsPerMonth: null,
       guestsAllowed: true,
       serviceAgentsAllowed: true,

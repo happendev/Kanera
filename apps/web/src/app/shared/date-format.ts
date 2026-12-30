@@ -35,7 +35,9 @@ export type DateStyle =
   /** "March 2026". Calendar and picker month headers. */
   | "monthYear"
   /** "Mar". Axis ticks. */
-  | "month";
+  | "month"
+  /** "4 March". A day that recurs every year. */
+  | "dayMonth";
 
 export type DateTimeStyle =
   /** "4 Mar, 14:32", or "4 Mar 2025, 14:32" outside the current year. Feeds and last-used columns. */
@@ -63,6 +65,7 @@ const DATE_OPTIONS: Record<DateStyle, Intl.DateTimeFormatOptions> = {
   weekday: { weekday: "short", day: "numeric", month: "short" },
   monthYear: { month: "long", year: "numeric" },
   month: { month: "short" },
+  dayMonth: { day: "numeric", month: "long" },
 };
 
 const TIME_OPTIONS: Intl.DateTimeFormatOptions = { hour: "numeric", minute: "2-digit" };
@@ -263,11 +266,11 @@ export function dayFullLabel(key: string): string {
 }
 
 /**
- * Short weekday names in the interface language, Monday first ("Mon"…"Sun", "lun."…"dim.", "月"…"日").
+ * Weekday names in the interface language, Monday first ("Mon"…"Sun", "lun."…"dim.", "月"…"日").
  * Calendar grids always start on Monday (see week-start.ts), whatever the language's own first day.
  */
-export function weekdayLabels(): string[] {
-  const format = formatterFor("weekdayShort", { weekday: "short" }, null);
+export function weekdayLabels(length: "short" | "long" = "short"): string[] {
+  const format = formatterFor(`weekday-${length}`, { weekday: length }, null);
   // 1 Jan 2024 was a Monday.
   return Array.from({ length: 7 }, (_, i) => format.format(new Date(2024, 0, 1 + i)));
 }

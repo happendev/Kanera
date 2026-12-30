@@ -155,6 +155,7 @@ export class AuthService {
   readonly apiRequestsPerMinute = computed(() => this.entitlements()?.apiRequestsPerMinute ?? null);
   readonly webhooksAllowed = computed(() => this.entitlements()?.webhooksAllowed ?? true);
   readonly boardSyncAllowed = computed(() => this.entitlements()?.boardSyncAllowed ?? true);
+  readonly customTemplatesAllowed = computed(() => this.entitlements()?.customTemplatesAllowed ?? true);
   readonly maxBoards = computed(() => this.entitlements()?.maxBoards ?? null);
   readonly maxOrgMembers = computed(() => this.entitlements()?.maxOrgMembers ?? null);
   readonly maxEnabledAutomations = computed(() => this.entitlements()?.maxEnabledAutomations ?? null);

@@ -13,7 +13,7 @@ import { z } from "zod";
  * - `automationExecutions`: executions claimed this UTC calendar month; `resetsAt` is when the
  *   window rolls over. Only metered while the plan caps it, so `used` is null otherwise.
  */
-export const PLAN_USAGE_METER_KEYS = ["boards", "members", "seats", "activeAutomations", "automationExecutions"] as const;
+export const PLAN_USAGE_METER_KEYS = ["boards", "members", "seats", "activeAutomations", "automationExecutions", "repeatingCards"] as const;
 export type PlanUsageMeterKey = (typeof PLAN_USAGE_METER_KEYS)[number];
 
 export const planUsageMeter = z.object({

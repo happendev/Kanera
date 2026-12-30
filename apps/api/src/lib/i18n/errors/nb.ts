@@ -2,6 +2,14 @@ import type { ErrorCatalog } from "./source.js";
 
 export const nb: ErrorCatalog = {
   "external reference already exists": "Den eksterne referansen finnes allerede",
+  "Custom templates are not available on your plan. Upgrade to save and use your own templates.":
+    "Egne maler er ikke tilgjengelige i abonnementet ditt. Oppgrader for å lagre og bruke dine egne maler.",
+  "This template is too large to save. Leave the cards out, or shorten their descriptions.":
+    "Denne malen er for stor til å lagres. Utelat kortene, eller gjør beskrivelsene kortere.",
+  "board not in workspace":
+    "tavlen er ikke i arbeidsområdet",
+  "template not found":
+    "malen ble ikke funnet",
   "AI agent access is turned off for this organisation": "Tilgang for KI-agenter er deaktivert for denne organisasjonen",
   "Additional notification destinations are not available on your plan. Upgrade to configure ntfy, Gotify, or a personal webhook.": "Flere varslingsmål er ikke tilgjengelige med abonnementet ditt. Oppgrader for å konfigurere ntfy, Gotify eller en personlig webhook.",
   "All purchased seats are in use. Buy more seats to add this person.": "Alle kjøpte lisenser er i bruk. Kjøp flere for å legge til denne personen.",
@@ -431,6 +439,10 @@ export const nb: ErrorCatalog = {
   "{field} not found": "{field} ble ikke funnet",
   "{type} anchor not found": "Ankeret for {type} ble ikke funnet",
   "{provider} requires a webhook url": "{provider} krever en webhookadresse",
+  "This setup cannot be saved as a template: {field} {problem}":
+    "Dette oppsettet kan ikke lagres som mal: {field} {problem}",
+  "Organisations can have up to {max} saved templates. Delete or replace one first.":
+    "Organisasjoner kan ha opptil {max} lagrede maler. Slett eller erstatt en først.",
   "CSV column {column} does not exist": "CSV-kolonnen {column} finnes ikke",
   "CSV exceeds the {max} column limit": "CSV-filen overskrider grensen på {max} kolonner",
   "CSV exceeds the {max} row limit": "CSV-filen overskrider grensen på {max} rader",
@@ -556,4 +568,8 @@ export const nb: ErrorCatalog = {
     "Identitetsleverandøren støtter ikke denne autentiseringsmetoden ved tokenendepunktet.",
   "no single sign-on link for that email address":
     "Det finnes ingen kobling for enkel pålogging (SSO) for denne e-postadressen.",
+  "Your plan's repeating cards limit has been reached. Upgrade to add more.": "Grensen for gjentakende kort i abonnementet ditt er nådd. Oppgrader for å legge til flere.",
+  "the rule ends before it would create a card": "Regelen slutter før den ville opprettet et kort",
+  "list is not in this workspace": "Listen er ikke i dette arbeidsområdet",
+  "that month does not have this day": "Denne måneden har ikke denne dagen",
 };

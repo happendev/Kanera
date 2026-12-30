@@ -494,6 +494,7 @@ const es: ServerMessages = {
           board: (n) => plural(n, "tablero se archivará", "tableros se archivarán"),
           user: (n) => plural(n, "miembro se suspenderá", "miembros se suspenderán"),
           automation: (n) => plural(n, "automatización se desactivará", "automatizaciones se desactivarán"),
+          repeatingCard: (n) => plural(n, "tarjeta recurrente dejará de repetirse", "tarjetas recurrentes dejarán de repetirse"),
           webhook: (n) => plural(n, "webhook se desactivará", "webhooks se desactivarán"),
           apiKey: (n) => n === 1
             ? "1 clave de API del espacio de trabajo se revocará"
@@ -507,6 +508,7 @@ const es: ServerMessages = {
           board: (n) => plural(n, "tablero restaurado", "tableros restaurados"),
           user: (n) => plural(n, "miembro reactivado", "miembros reactivados"),
           automation: (n) => plural(n, "automatización reactivada", "automatizaciones reactivadas"),
+          repeatingCard: (n) => plural(n, "tarjeta se repite de nuevo", "tarjetas se repiten de nuevo"),
           webhook: (n) => plural(n, "webhook reactivado", "webhooks reactivados"),
           apiKey: (n) => n === 1 ? "1 clave de API restaurada" : `${n} claves de API restauradas`,
           guest: (n) => plural(n, "invitado restaurado en tus tableros", "invitados restaurados en tus tableros"),
@@ -516,6 +518,7 @@ const es: ServerMessages = {
           board: (n) => plural(n, "tablero archivado", "tableros archivados"),
           user: (n) => plural(n, "miembro suspendido", "miembros suspendidos"),
           automation: (n) => plural(n, "automatización desactivada", "automatizaciones desactivadas"),
+          repeatingCard: (n) => plural(n, "tarjeta recurrente detenida", "tarjetas recurrentes detenidas"),
           webhook: (n) => plural(n, "webhook desactivado", "webhooks desactivados"),
           apiKey: (n) => n === 1
             ? "1 clave de API del espacio de trabajo revocada"

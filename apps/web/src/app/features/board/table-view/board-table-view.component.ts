@@ -502,6 +502,7 @@ export class BoardTableViewComponent implements OnDestroy {
     showPrioritySetOnly: false,
     showReminderSetOnly: false,
     showBlockedOnly: false,
+    showRepeatingOnly: false,
   }));
 
   /** Rank of each list in board order, so manual sort can order by list before ordering within it. */

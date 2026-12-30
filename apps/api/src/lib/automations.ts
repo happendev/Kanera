@@ -28,6 +28,7 @@ import { startSweepScheduler } from "./sweep-scheduler.js";
 import { absoluteCardUrl } from "./wire-card.js";
 import { customFieldValueEquals, emptyValueColumns, type CustomFieldValueColumns } from "./custom-fields.js";
 import { clearRemindersOnCompletedCards, emitClearedCardReminders, type ClearedCardReminder } from "./card-follow.js";
+import { queueRecurrenceOnCompletion } from "./card-recurrence.js";
 import { lockCardsForWrite } from "./card-write-lock.js";
 import { blockedByCounts, captureUnblockedDependents, recordDependencyTransition, captureBlockedDependents, emitDependentsChanged, emitRelationNeighboursChanged, lockWorkspaceRelations } from "./card-relations.js";
 import { notifyDependencyHandoffs, notifyScheduleConflicts, recordBlockersCleared, recordBlockersReopened, type DependencyHandoff, type ScheduleConflictNotice } from "./dependency-notifications.js";
@@ -751,6 +752,7 @@ export type CompletionTransition<TAudit> = {
  * 2. the entry point's audit row, recorded before every row below so feeds read in causal order;
  * 3. the overdue swing: completing clears overdue notifications, reopening an overdue card re-raises them;
  * 4. completing clears every reminder on the card, and reopening does not restore them (card-follow.ts);
+ *    a "repeat when completed" card also queues its next card, and reopening takes that back (card-recurrence.ts);
  * 5. the dependency handoff: completing clears blockers (handoff row, then card_unblocked rules), and
  *    reopening re-blocks the dependents that were ready (card_blocked rules with "blocked again").
  *
@@ -787,6 +789,7 @@ export async function applyCompletionTransition<TAudit>(
   const completedAt = completed ? (opts.at ?? new Date()) : null;
   const [card] = await tx.update(cards).set({ completedAt, updatedAt: new Date() }).where(eq(cards.id, cardId)).returning();
   await requestScheduleRecheckForCards(tx, [cardId]);
+  await queueRecurrenceOnCompletion(tx, cardId, completed);
   const audit = await opts.recordAudit({ previous, card: card!, completedAt });
   if (completed) await clearOverdueNotificationsForCards(tx, [cardId]);
   else await createOverdueNotificationsForCards(tx, [cardId]);
@@ -1578,6 +1581,31 @@ export async function runCardLabelSetAutomations(
   if (rows.length === 0) return EMPTY_EFFECTS;
 
   return applyTriggeredAutomations(tx, rows, opts);
+}
+
+/**
+ * Every rule a new card can set off, in the order they apply. Values given at creation fire the same
+ * rules as setting them afterwards, so store them all first: each rule then sees the full card.
+ */
+export async function runCreatedCardAutomations(tx: Tx, { listId, fieldValues, assigneeIds, labelIds, ...opts }: {
+  cardId: string;
+  listId: string;
+  boardId: string;
+  workspaceId: string;
+  clientId: string;
+  triggerActorId: string | null;
+  fieldValues: (typeof cardCustomFieldValues.$inferSelect)[];
+  assigneeIds: string[];
+  labelIds: string[];
+}): Promise<AutomationEffects> {
+  const effects: AutomationEffect[] = [];
+  for (const value of fieldValues) {
+    effects.push(...(await runCustomFieldValueChangedAutomations(tx, { ...opts, fieldId: value.fieldId, previousValue: undefined, currentValue: value })).effects);
+  }
+  effects.push(...(await runListEntryAutomations(tx, { ...opts, listId, trigger: "create" })).effects);
+  effects.push(...(await runCardAssignedAutomations(tx, { ...opts, addedUserIds: assigneeIds })).effects);
+  effects.push(...(await runCardLabelSetAutomations(tx, { ...opts, addedLabelIds: labelIds })).effects);
+  return { effects };
 }
 
 /** Effects emit after commit, outside any request, so they queue mail on the shared pool. */

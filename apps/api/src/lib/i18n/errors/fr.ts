@@ -3,6 +3,14 @@ import type { ErrorCatalog } from "./source.js";
 // fr translations of the API error catalog. Terms and voice follow apps/web/src/locale/GLOSSARY.md.
 export const fr: ErrorCatalog = {
   "external reference already exists": "la référence externe existe déjà",
+  "Custom templates are not available on your plan. Upgrade to save and use your own templates.":
+    "Les modèles personnalisés ne sont pas disponibles avec votre forfait. Passez à un forfait supérieur pour enregistrer et utiliser les vôtres.",
+  "This template is too large to save. Leave the cards out, or shorten their descriptions.":
+    "Ce modèle est trop volumineux pour être enregistré. N'incluez pas les cartes ou raccourcissez leurs descriptions.",
+  "board not in workspace":
+    "le tableau n'est pas dans l'espace de travail",
+  "template not found":
+    "modèle introuvable",
   "AI agent access is turned off for this organisation":
     "L'accès des agents IA est désactivé pour cette organisation.",
   "Additional notification destinations are not available on your plan. Upgrade to configure ntfy, Gotify, or a personal webhook.":
@@ -852,6 +860,10 @@ export const fr: ErrorCatalog = {
     "Ancre {type} introuvable.",
   "{provider} requires a webhook url":
     "{provider} nécessite une URL de webhook.",
+  "This setup cannot be saved as a template: {field} {problem}":
+    "Cette configuration ne peut pas être enregistrée comme modèle : {field} {problem}",
+  "Organisations can have up to {max} saved templates. Delete or replace one first.":
+    "Les organisations peuvent avoir jusqu'à {max} modèles enregistrés. Supprimez-en ou remplacez-en un d'abord.",
   "CSV column {column} does not exist":
     "La colonne {column} du CSV n'existe pas.",
   "CSV exceeds the {max} column limit":
@@ -1007,4 +1019,8 @@ export const fr: ErrorCatalog = {
     "Le fournisseur d’identité ne prend pas en charge cette méthode d’authentification au point de terminaison des jetons.",
   "no single sign-on link for that email address":
     "Aucun lien d'authentification unique (SSO) pour cette adresse e-mail.",
+  "Your plan's repeating cards limit has been reached. Upgrade to add more.": "La limite de cartes récurrentes de votre forfait est atteinte. Passez à un forfait supérieur pour en ajouter.",
+  "the rule ends before it would create a card": "La règle se termine avant de créer une carte",
+  "list is not in this workspace": "La liste ne fait pas partie de cet espace de travail",
+  "that month does not have this day": "Ce mois ne comporte pas ce jour",
 };

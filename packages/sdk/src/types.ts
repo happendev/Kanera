@@ -88,16 +88,37 @@ export type WorkspaceTemplateId =
 
 export type WorkspaceSeedAutomationTrigger =
   | { type: "card_enters_list"; listName: string; applyOnCreate?: boolean; applyOnMove?: boolean }
+  | { type: "card_leaves_list"; listName: string }
   | { type: "due_date_arrives" }
+  | { type: "due_date_approaching"; daysBefore: number }
   /** Fires on the card's planned start day; takes no lead time. */
   | { type: "start_date_arrives" }
   | { type: "all_checklist_items_complete" }
   | { type: "card_marked_complete" }
   | { type: "card_unblocked" }
   | { type: "card_blocked" }
+  | { type: "scheduling_conflict_appears" }
+  | { type: "critical_path_slips" }
   | { type: "card_label_set"; labelName: string }
   | { type: "card_becomes_inactive" }
-  | { type: "card_in_progress_too_long" };
+  | {
+    type: "card_in_progress_too_long";
+    /** Defaults to the workspace's own time-in-progress alert. */
+    threshold?:
+      | { source: "workspace" }
+      | { source: "fixed"; amount: number; unit: "hours" | "days" }
+      | { source: "custom_field"; fieldName: string; unit: "hours" | "days" };
+    includeExisting?: boolean;
+  }
+  | { type: "custom_field_value_changed"; fieldName: string; value: WorkspaceSeedTriggerValue };
+
+export type WorkspaceSeedTriggerValue =
+  | { kind: "text"; text: string }
+  | { kind: "number"; number: number }
+  | { kind: "date"; date: string }
+  | { kind: "checkbox"; checked: boolean }
+  | { kind: "url"; url: string }
+  | { kind: "select"; optionLabel: string };
 
 export type WorkspaceSeedCustomFieldValue =
   | { kind: "text"; text: string }
@@ -106,7 +127,9 @@ export type WorkspaceSeedCustomFieldValue =
   | { kind: "date"; source: "fixed"; date: string }
   | { kind: "date"; source: "current" }
   | { kind: "checkbox"; checked: boolean }
-  | { kind: "select"; optionLabels: string[] };
+  | { kind: "select"; optionLabels: string[] }
+  /** Copies another field of the same type. */
+  | { kind: "field"; sourceFieldName: string };
 
 export type WorkspaceSeedAutomationAction =
   | { type: "add_labels"; labelNames: string[] }
@@ -118,7 +141,9 @@ export type WorkspaceSeedAutomationAction =
   | { type: "move_to_list"; listName: string; placement?: "top" | "bottom" }
   | { type: "move_to_top" }
   | { type: "move_to_bottom" }
-  | { type: "populate_custom_field"; fieldName: string; onlyIfEmpty?: boolean; value: WorkspaceSeedCustomFieldValue };
+  | { type: "populate_custom_field"; fieldName: string; onlyIfEmpty?: boolean; value: WorkspaceSeedCustomFieldValue }
+  /** Markdown, with placeholders such as `{{card.title}}`. */
+  | { type: "post_comment"; template: string };
 
 /**
  * One-shot workspace bootstrap. Seed content references lists, labels, fields, and checklist
@@ -134,7 +159,7 @@ export interface CreateWorkspaceInput {
   cardKeyPrefix?: string;
   icon?: string | null;
   initialBoard?: { name: string; icon?: string | null; iconColor?: ColorToken | null };
-  /** Ordered workflow lists. Empty or at least two entries. `inProgress` marks active-work lists. */
+  /** Ordered workflow lists. `inProgress` marks active-work lists. */
   lists?: { name: string; icon?: string | null; color?: ColorToken | null; inProgress?: boolean }[];
   /** Plain list names; an alternative to `lists`. */
   listNames?: string[];
@@ -143,6 +168,7 @@ export interface CreateWorkspaceInput {
     icon?: string | null;
     type: CustomFieldType;
     allowMultiple?: boolean;
+    showOnCard?: boolean;
     options?: { label: string; color?: ColorToken | null }[];
   }[];
   labels?: { name: string; color?: ColorToken | null }[];
@@ -154,8 +180,87 @@ export interface CreateWorkspaceInput {
     listName: string;
     labelNames?: string[];
     checklistTemplateTitles?: string[];
+    /** The card's own checklists, one nested level deep. */
+    checklists?: {
+      title: string;
+      items: {
+        text: string;
+        description?: string;
+        subChecklists?: { title: string; items: { text: string }[] }[];
+      }[];
+    }[];
   }[];
-  automations?: { trigger: WorkspaceSeedAutomationTrigger; actions: WorkspaceSeedAutomationAction[] }[];
+  /** `enabled: false` creates the rule switched off. Hosted Free always does. */
+  automations?: { enabled?: boolean; trigger: WorkspaceSeedAutomationTrigger; actions: WorkspaceSeedAutomationAction[] }[];
+}
+
+/** What a saved template seeds. Spread it into {@link CreateWorkspaceInput} to create from it. */
+export type WorkspaceTemplateContent = Required<Pick<
+  CreateWorkspaceInput,
+  "lists" | "customFields" | "labels" | "checklistTemplates" | "cards" | "automations"
+>>;
+
+export type WorkspaceTemplateCounts = Record<keyof WorkspaceTemplateContent, number>;
+
+/** One of the organisation's own templates. The built-in ones are not served by the API. */
+export interface WorkspaceTemplateSummary {
+  id: Uuid;
+  name: string;
+  description: string;
+  icon: string;
+  listNames: string[];
+  counts: WorkspaceTemplateCounts;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface WorkspaceTemplate extends WorkspaceTemplateSummary {
+  content: WorkspaceTemplateContent;
+}
+
+/** Names an automation by its place in the list, what starts it, and the list, label or field that names. */
+export interface TemplateOmittedAutomation {
+  number: number;
+  triggerType: string;
+  target: string | null;
+}
+
+/** Something a template does not carry over exactly. */
+export type WorkspaceTemplateOmission =
+  | { kind: "automation"; automation: TemplateOmittedAutomation; reason: "people" | "missing_item" | "no_steps" }
+  | { kind: "automation_step"; automation: TemplateOmittedAutomation; actionType: string; reason: "people" | "webhook" | "missing_item" }
+  | { kind: "mentions"; automation: TemplateOmittedAutomation }
+  | { kind: "over_limit"; section: keyof WorkspaceTemplateContent; count: number; limit: number }
+  | { kind: "renamed"; section: "lists" | "customFields" | "labels" | "checklistTemplates" | "fieldOptions"; from: string; to: string }
+  | { kind: "completed_cards"; count: number };
+
+export interface WorkspaceTemplatePreview {
+  counts: WorkspaceTemplateCounts;
+  leftOut: WorkspaceTemplateOmission[];
+}
+
+export interface SavedWorkspaceTemplate {
+  template: WorkspaceTemplateSummary;
+  leftOut: WorkspaceTemplateOmission[];
+}
+
+export interface WorkspaceTemplateSource {
+  /** A standard workspace, or a standalone board's `workspaceId`. */
+  workspaceId: Uuid;
+  /** Also save this board's open cards. */
+  cardsFromBoardId?: Uuid | null;
+}
+
+export interface CreateWorkspaceTemplateInput extends WorkspaceTemplateSource {
+  name: string;
+  description?: string;
+  icon?: string;
+}
+
+export interface UpdateWorkspaceTemplateInput {
+  name?: string;
+  description?: string;
+  icon?: string;
 }
 
 export interface CreatedWorkspace extends Workspace {
@@ -272,6 +377,63 @@ export interface AccessibleBoard extends Board {
  */
 export type DueDateSlot = "anyTime" | "morning" | "afternoon" | "endOfWorkDay";
 
+/** Which dates a card repeats on in schedule mode. Weekdays are 0 (Sunday) to 6 (Saturday). */
+export type CardRecurrencePattern =
+  | { frequency: "daily"; interval: number }
+  | { frequency: "weekly"; interval: number; weekdays: number[] }
+  | {
+    frequency: "monthly";
+    interval: number;
+    /** A day past the end of a month uses its last day; week -1 is the last one. */
+    on: { type: "day"; day: number } | { type: "weekday"; week: 1 | 2 | 3 | 4 | -1; weekday: number } | { type: "lastWorkingDay" };
+  }
+  | { frequency: "yearly"; interval: number; month: number; day: number };
+
+export type CardRecurrenceEnd = { type: "never" } | { type: "after"; count: number } | { type: "on"; date: LocalDate };
+
+/** How long after completion the next card is for, in completion mode. */
+export type CardRecurrenceInterval = { frequency: CardRecurrencePattern["frequency"]; interval: number };
+
+/** `schedule` (default) creates each card on its date; `completion` when this one is completed. */
+export type CardRecurrenceInput = CardRecurrenceOptions & (
+  | { mode?: "schedule"; pattern: CardRecurrencePattern }
+  | { mode: "completion"; pattern: CardRecurrenceInterval }
+);
+
+export interface CardRecurrenceOptions {
+  /** Move weekend dates to the following Monday. */
+  workingDaysOnly?: boolean;
+  ends?: CardRecurrenceEnd;
+  /** Schedule mode: skip a date while the current card is still open. */
+  skipIfOpen?: boolean;
+  /** List for new cards; defaults to the current rule's list, or the card's. */
+  listId?: Uuid;
+}
+
+export type CardRecurrence = Required<CardRecurrenceInput> & {
+  timezone: string;
+  /** Schedule mode: the date "every N" counts from. */
+  startsOn: LocalDate;
+  /** Next scheduled date; null in completion mode. */
+  nextDate: LocalDate | null;
+};
+
+export interface CardRecurrenceRun {
+  date: LocalDate;
+  status: string;
+  reason: string | null;
+  card: { id: Uuid; key: string; url: string } | null;
+  createdAt: Timestamp;
+}
+
+export interface CardRecurrenceDetail {
+  recurrence: (CardRecurrence & { created: number; stopped: string | null }) | null;
+  /** The card the rule now sits on, when it has moved on from this one. */
+  currentCard: { id: Uuid; key: string; url: string } | null;
+  /** Newest first, including skipped dates. */
+  runs: CardRecurrenceRun[];
+}
+
 export interface Card {
   id: Uuid;
   workspaceId: Uuid;
@@ -306,6 +468,11 @@ export interface Card {
    * `inProgressSince`.
    */
   inProgressSeconds: number;
+  /**
+   * Repeat rule, or null when the card does not repeat. It moves to each new card, so only the
+   * latest card of a series carries it.
+   */
+  recurrence: CardRecurrence | null;
   createdAt: Timestamp;
   updatedAt: Timestamp;
   /** Canonical browser link to the card. */
@@ -756,6 +923,8 @@ export interface WorkFilters {
   inProgressTooLongOnly?: boolean;
   /** Only open cards with at least one open blocker (`blockedByCount` > 0). */
   blockedOnly?: boolean;
+  /** Only cards with an active repeat rule. */
+  repeatingOnly?: boolean;
   /** Only open cards with a visible open blocker that is overdue or due after them. */
   atRiskOnly?: boolean;
   dueFrom?: LocalDate | null;

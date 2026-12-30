@@ -601,6 +601,7 @@ export class GlobalWorkPage implements OnInit, OnDestroy {
       // Board-only: Global Work's cards are filtered on the server, which never sees reminders.
       showReminderSetOnly: false,
       showBlockedOnly: filters.blockedOnly,
+      showRepeatingOnly: filters.repeatingOnly,
     };
   });
   // The completed-date range doubles as the "show completed" switch: an empty range means active
@@ -1133,6 +1134,7 @@ export class GlobalWorkPage implements OnInit, OnDestroy {
       inProgressOnly: false,
       inProgressTooLongOnly: false,
       blockedOnly: true,
+      repeatingOnly: false,
       atRiskOnly: false,
       dueSoonOnly: false,
       completedOnly: false,
@@ -1233,6 +1235,7 @@ export class GlobalWorkPage implements OnInit, OnDestroy {
       || filters.inProgressOnly
       || filters.inProgressTooLongOnly
       || filters.blockedOnly
+      || filters.repeatingOnly
       || filters.atRiskOnly
       || filters.overdueOnly
       || filters.dueSoonOnly
@@ -1460,6 +1463,7 @@ export class GlobalWorkPage implements OnInit, OnDestroy {
       inactiveOnly: value.showInactiveOnly,
       inProgressOnly: value.showInProgressOnly,
       blockedOnly: value.showBlockedOnly,
+      repeatingOnly: value.showRepeatingOnly,
       prioritySetOnly: value.showPrioritySetOnly,
       customFieldConditions,
     });
@@ -1543,6 +1547,7 @@ export class GlobalWorkPage implements OnInit, OnDestroy {
       inProgressOnly: false,
       inProgressTooLongOnly: false,
       blockedOnly: false,
+      repeatingOnly: false,
       atRiskOnly: false,
       unreadOnly: false,
       prioritySetOnly: false,

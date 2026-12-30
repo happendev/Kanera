@@ -1,0 +1,50 @@
+<div class="settings-section">
+  <h3 class="settings-section-title"><i aria-hidden="true" class="ti ti-template"></i><span i18n="Settings section heading: the organisation's saved board and workspace templates">Board and workspace templates</span></h3>
+  <p class="settings-section-help" i18n>Save a board or workspace you like as a template, then start new ones from it. Organisation owners and admins can use and manage these.</p>
+  <k-docs-link path="board-templates" label="Learn more about templates" i18n-label />
+  @if (!allowed()) {
+  <p class="account-plan-note"><i aria-hidden="true" class="ti ti-lock"></i> <span i18n>Saving and using your own templates needs the Pro plan. Templates you already have are kept.</span></p>
+  }
+  <div class="button-row">
+    <button type="button" class="sm" [disabled]="busy()" (click)="openSave()"><i aria-hidden="true" class="ti ti-plus"></i> <ng-container i18n="Button: save a board or workspace as a new template">New template</ng-container></button>
+  </div>
+  @if (error(); as message) { <p class="form-error" role="alert">{{ message }}</p> }
+
+  @if (templates(); as rows) {
+  <ul class="template-list">
+    @for (template of rows; track template.id) {
+    <li class="template-row">
+      @if (editingId() === template.id) {
+      <form class="template-edit" (submit)="$event.preventDefault(); saveEdit(template.id)" (keydown.escape)="editingId.set(null)">
+        <div class="template-edit-name">
+          <k-icon-picker [value]="icon()" (valueChange)="icon.set($event)" />
+          <input aria-label="Template name" i18n-aria-label [value]="name()" (input)="name.set($any($event.target).value)" [maxLength]="nameMaxLength" autocomplete="off" />
+        </div>
+        <input aria-label="Description" i18n-aria-label="Field label: template description" placeholder="Description (optional)" i18n-placeholder [value]="description()" (input)="description.set($any($event.target).value)" maxlength="300" autocomplete="off" />
+        <div class="template-edit-actions">
+          <button type="button" class="ghost sm" (click)="editingId.set(null)" i18n="Button: stop editing without saving">Cancel</button>
+          <button type="submit" class="sm" [disabled]="busy() || !name().trim()" i18n="Button: save changes to a template">Save</button>
+        </div>
+      </form>
+      } @else {
+      <span class="template-icon"><i aria-hidden="true" [class]="'ti ti-' + template.icon"></i></span>
+      <div class="template-copy">
+        <strong>{{ template.name }}</strong>
+        @if (template.description) { <span>{{ template.description }}</span> }
+        <small>{{ summary(template) }}</small>
+      </div>
+      <div class="template-actions">
+        <button type="button" class="ghost icon" (click)="startEdit(template)" aria-label="Rename template" i18n-aria-label kTooltip="Rename" i18n-kTooltip="Button tooltip"><i aria-hidden="true" class="ti ti-pencil"></i></button>
+        <button type="button" class="ghost icon" [disabled]="busy()" (click)="openSave(template)" aria-label="Replace template" i18n-aria-label kTooltip="Replace with another setup" i18n-kTooltip="Button tooltip"><i aria-hidden="true" class="ti ti-replace"></i></button>
+        <button type="button" class="ghost icon danger" (click)="remove(template)" aria-label="Delete template" i18n-aria-label kTooltip="Delete" i18n-kTooltip="Button tooltip"><i aria-hidden="true" class="ti ti-trash"></i></button>
+      </div>
+      }
+    </li>
+    } @empty {
+    <li><k-empty-state size="sm" icon="template" title="No templates yet" i18n-title text="Save a board or workspace to reuse its lists, fields, labels, checklists and automations." i18n-text /></li>
+    }
+  </ul>
+  } @else if (!error()) {
+  <p class="settings-section-help"><i aria-hidden="true" class="ti ti-loader-2"></i> <ng-container i18n>Loading templates…</ng-container></p>
+  }
+</div>

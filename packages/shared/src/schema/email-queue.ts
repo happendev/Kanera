@@ -307,6 +307,8 @@ export type BillingImpactSummary = {
   boardsArchived: number;
   usersSuspended: number;
   automationsDisabled: number;
+  /** Missing on emails queued before cards could repeat. */
+  repeatingCardsStopped?: number;
   webhooksDisabled: number;
   apiKeysRevoked: number;
   guestMembersRemoved: number;

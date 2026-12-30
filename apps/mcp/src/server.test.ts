@@ -417,6 +417,99 @@ void test("a standalone boards.create seeds the template's cards and rules unles
   assert.ok(body?.automations?.length, "the default template's rules are seeded");
 });
 
+const CUSTOM_TEMPLATE_ID = "55555555-5555-4555-8555-555555555555";
+
+void test("creating from a custom template seeds its saved content, and explicit lists still win", async () => {
+  const content = {
+    lists: [{ name: "Only list" }],
+    customFields: [{ name: "Size", type: "text", showOnCard: true }],
+    labels: [{ name: "Bug", color: "red" }],
+    checklistTemplates: [],
+    cards: [{ title: "First", listName: "Only list" }],
+    automations: [],
+  };
+  for (const [tool, args, expected] of [
+    ["boards.create", { name: "Solo", templateId: CUSTOM_TEMPLATE_ID }, { kind: "board", initialBoard: { name: "Solo", icon: "star" }, lists: content.lists, cards: content.cards }],
+    // Its starter cards need a board, which takes the template's name.
+    ["workspaces.create", { name: "Team", templateId: CUSTOM_TEMPLATE_ID }, { kind: "standard", initialBoard: { name: "Ours", icon: "star" }, lists: content.lists, cards: content.cards }],
+    ["boards.create", { name: "Solo", templateId: CUSTOM_TEMPLATE_ID, lists: [{ name: "Mine" }] }, { kind: "board", initialBoard: { name: "Solo", icon: "star" }, lists: [{ name: "Mine" }], cards: [] }],
+  ] as const) {
+    const requests: string[] = [];
+    let body: Record<string, unknown> = {};
+    const result = await withFetchStub(async (input, init) => {
+      const method = init?.method ?? "GET";
+      requests.push(`${method} ${new URL(fetchInputUrl(input)).pathname}`);
+      if (method === "GET") return new Response(JSON.stringify({ id: CUSTOM_TEMPLATE_ID, name: "Ours", icon: "star", content }), { status: 200 });
+      body = JSON.parse(init?.body as string) as Record<string, unknown>;
+      return new Response(JSON.stringify({ id: WORKSPACE_ID, initialBoard: { id: BOARD_ID } }), { status: 200 });
+    }, () => toolHandler(tool)(args));
+    assert.equal(result.isError, undefined, JSON.stringify(parseToolText(result)));
+    assert.deepEqual(requests, [`GET /api/v1/workspace-templates/${CUSTOM_TEMPLATE_ID}`, "POST /api/v1/workspaces"]);
+    assert.deepEqual(
+      { kind: body.kind, initialBoard: body.initialBoard, lists: body.lists, cards: body.cards },
+      expected,
+    );
+    assert.deepEqual(body.customFields, content.customFields);
+    assert.equal((parseToolText(result) as { templateId: string }).templateId, CUSTOM_TEMPLATE_ID);
+  }
+});
+
+void test("workspaces.list_templates puts custom templates first and falls back to built-in ones for non-admins", async () => {
+  const list = async (response: Response) => parseToolText(await withFetchStub(async () => response, () => toolHandler("workspaces.list_templates")({}))) as { items: Array<{ id: string; source: string; lists?: unknown }>; error?: { status: number } };
+  const summary = { id: CUSTOM_TEMPLATE_ID, name: "Ours", description: "", icon: "star", listNames: ["Todo"], counts: { lists: 1 }, createdAt: "x", updatedAt: "y" };
+  const admin = await list(new Response(JSON.stringify([summary]), { status: 200 }));
+  assert.deepEqual(admin.items[0], { id: CUSTOM_TEMPLATE_ID, source: "custom", name: "Ours", description: "", icon: "star", lists: ["Todo"], counts: { lists: 1 } });
+  assert.equal(admin.items[1]?.source, "built_in");
+
+  const member = await list(new Response(JSON.stringify({ code: "FORBIDDEN", message: "Admins only" }), { status: 403 }));
+  assert.ok(member.items.length > 1 && member.items.every((item) => item.source === "built_in"));
+  // Any other failure is reported: hiding it would read as "you have no templates".
+  const failed = await list(new Response(JSON.stringify({ code: "BAD_REQUEST", message: "no" }), { status: 400 }));
+  assert.equal(failed.error?.status, 400);
+});
+
+void test("workspaces.save_template refuses an unclear request before writing", async () => {
+  for (const [args, message] of [
+    [{ name: "Ours" }, /exactly one of workspaceId/],
+    [{ workspaceId: WORKSPACE_ID, boardId: BOARD_ID, name: "Ours" }, /exactly one of workspaceId/],
+    [{ workspaceId: WORKSPACE_ID }, /pass name for a new template/],
+    [{ workspaceId: WORKSPACE_ID, name: "Ours", replaceTemplateId: CUSTOM_TEMPLATE_ID }, /replaceTemplateId keeps the existing/],
+  ] as const) {
+    const result = await withFetchStub(async () => { throw new Error("no request expected"); }, () => toolHandler("workspaces.save_template")(args));
+    assert.equal(result.isError, true, JSON.stringify(args));
+    assert.match((parseToolText(result) as { error: { message: string } }).error.message, message);
+  }
+});
+
+void test("workspaces.save_template previews without saving, saves by default, and replaces in place", async () => {
+  const leftOut = [{ kind: "completed_cards", count: 2 }];
+  const template = { id: CUSTOM_TEMPLATE_ID, name: "Ours", description: "", icon: "star", listNames: ["Todo"], counts: { lists: 1 }, createdAt: "x", updatedAt: "y" };
+  const save = async (args: Record<string, unknown>, response: object) => {
+    const requests: { method: string; path: string; body: unknown }[] = [];
+    const result = await withFetchStub(async (url, init) => {
+      const { pathname, search } = new URL(url instanceof Request ? url.url : url);
+      requests.push({ method: init?.method ?? "GET", path: pathname + search, body: typeof init?.body === "string" ? JSON.parse(init.body) : undefined });
+      return new Response(JSON.stringify(response), { status: 200 });
+    }, () => toolHandler("workspaces.save_template")(args));
+    return { requests, result: parseToolText(result) };
+  };
+
+  const preview = await save({ workspaceId: WORKSPACE_ID, cardsFromBoardId: BOARD_ID, preview: true }, { counts: { lists: 1 }, leftOut });
+  assert.deepEqual(preview.requests, [{ method: "GET", path: `/api/v1/workspaces/${WORKSPACE_ID}/template-preview?cardsFromBoardId=${BOARD_ID}`, body: undefined }]);
+  assert.deepEqual(preview.result, { saved: false, counts: { lists: 1 }, leftOut });
+
+  const saved = await save({ workspaceId: WORKSPACE_ID, name: "Ours" }, { template, leftOut });
+  assert.deepEqual(saved.requests, [{ method: "POST", path: "/api/v1/workspace-templates", body: { workspaceId: WORKSPACE_ID, name: "Ours" } }]);
+  assert.deepEqual(saved.result, {
+    saved: true,
+    template: { id: CUSTOM_TEMPLATE_ID, source: "custom", name: "Ours", description: "", icon: "star", lists: ["Todo"], counts: { lists: 1 } },
+    leftOut,
+  });
+
+  const replaced = await save({ workspaceId: WORKSPACE_ID, replaceTemplateId: CUSTOM_TEMPLATE_ID }, { template, leftOut });
+  assert.deepEqual(replaced.requests, [{ method: "PUT", path: `/api/v1/workspace-templates/${CUSTOM_TEMPLATE_ID}/content`, body: { workspaceId: WORKSPACE_ID } }]);
+});
+
 void test("boards.create passes on errors other than a standalone workspace unchanged", async () => {
   const result = await withFetchStub(
     async () => new Response(JSON.stringify({ code: "FORBIDDEN", message: "Workspace admin required" }), { status: 403 }),

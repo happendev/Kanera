@@ -70,6 +70,21 @@ const solo = await kanera.workspaces.create({
 await kanera.boards.create(workspace.id, { name: "Events" });
 ```
 
+Save a setup you like as one of the organisation's own templates and create from it later. `leftOut`
+lists what a template does not keep, such as automation steps that name people or call webhooks:
+
+```ts
+const { template, leftOut } = await kanera.workspaceTemplates.create({
+  workspaceId: workspace.id,
+  name: "Event",
+});
+
+const { content, icon } = await kanera.workspaceTemplates.get(template.id);
+await kanera.workspaces.create({ name: "Spring fair", icon, initialBoard: { name: "Spring fair" }, ...content });
+```
+
+Templates need an organisation admin's personal credential, and Pro on Kanera Cloud.
+
 ## Board separators
 
 Separators are first-class, board-owned items in a workflow list's ordering lane. They can carry a

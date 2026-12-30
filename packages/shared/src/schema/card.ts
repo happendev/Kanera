@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { bigint, check, date, foreignKey, index, integer, numeric, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { bigint, check, date, foreignKey, index, integer, jsonb, numeric, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import { tsvector } from "./_tsvector.js";
 import { valueIn } from "./_value-check.js";
 import { boards } from "./board.js";
@@ -8,6 +8,7 @@ import { lists } from "./list.js";
 import { users } from "./user.js";
 import { workspaces } from "./workspace.js";
 import { CARD_DUE_DATE_SLOTS, type CardDueDateSlot } from "../lib/due-date-slots.js";
+import type { CardRecurrence } from "../lib/recurrence.js";
 
 // Re-exported so existing `@kanera/shared/schema` consumers are unaffected; the values live in
 // the dependency-free lib module because the web bundle and MCP server need them without drizzle.
@@ -71,6 +72,9 @@ export const cards = pgTable(
     // only lets inserts omit it. Internal: not part of the wire card.
     listEnteredAt: timestamp("list_entered_at", { withTimezone: true }).notNull().default(sql`null`),
     archivedAt: timestamp("archived_at", { withTimezone: true }),
+    // The active repeat rule sitting on this card, copied from `card_recurrence` so every card shape and
+    // event carries it. Written only by apps/api/src/lib/card-recurrence.ts; card copies start without one.
+    recurrence: jsonb("recurrence").$type<CardRecurrence>(),
     createdById: uuid("created_by_id")
       .notNull()
       .references(() => users.id, { onDelete: "restrict" }),

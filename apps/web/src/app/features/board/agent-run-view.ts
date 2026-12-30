@@ -23,6 +23,17 @@ export function openRuns(runs: readonly WireAgentRun[], cardClosed: boolean): Wi
 }
 
 /**
+ * The runs in the card's Agent runs section: the open ones, or else the latest finished one, so what an
+ * agent did is on the card without opening the Agents tab. Completing the card keeps it: that is when
+ * people look back. Only the latest, so old outcomes do not pile up above the description.
+ */
+export function sectionRuns(runs: readonly WireAgentRun[], cardClosed: boolean): WireAgentRun[] {
+  const open = openRuns(runs, cardClosed);
+  if (open.length) return open;
+  return runs.slice(0, 1).filter((run) => run.status !== "stalled");
+}
+
+/**
  * Nests subagent steps under the step they help with: the nearest earlier one without an agent. The
  * API files notes by the same rule (`milestoneStepId`), so a note always lands on a group's own step.
  */

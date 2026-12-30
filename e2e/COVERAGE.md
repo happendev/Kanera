@@ -54,6 +54,7 @@ concurrent request bursts do not replace deterministic database race tests.
 | [notification-group-read](notification-group-read.spec.ts) | Marking day and board groups read while keeping other groups unread and updating open tabs. |
 | [offline-surfaces](offline-surfaces.spec.ts) | Read-only offline reloads and reconnect recovery for Up next, Team overview and workspace notes. |
 | [offline-views](offline-views.spec.ts) | Offline Timeline, Dependencies, Work done, and reports retaining data, disabling writes, isolating history queries, and recovering on reconnect. |
+| [custom-templates](custom-templates.spec.ts) | Saving a workspace as a template, matching standalone boards and workspaces made from it (including a working copied rule), managing templates, and admin-only saving. |
 | [onboarding](onboarding.spec.ts) | Workspace and standalone signup, shared configuration, template flags/colours, and correct onboarding completion state. Onboarding checklist guidance, automatic completion, hiding, account-menu access, and removal. |
 | [performance-backend](performance-backend.spec.ts) | Permission-safe linked-item batching/revocation and child-activity timestamps. |
 | [performance-frontend](performance-frontend.spec.ts) | Complete description diffs, coalesced bounded deep-table refreshes retaining exact IDs, and offline note persistence without unrelated rewrites. |
@@ -61,7 +62,9 @@ concurrent request bursts do not replace deterministic database race tests.
 | [public-api](public-api.spec.ts) | Live public API writes and signed webhooks, invalid socket payloads, rejected-write isolation, and rich card creation through SDK, MCP and CLI. |
 | [realtime-compression](realtime-compression.spec.ts) | Configured websocket negotiation and ordered, intact small/large updates through the real outbox/Valkey path. |
 | [reconciliation](reconciliation.spec.ts) | Card move races and recovery of board, Global Work and agent updates after socket outages. |
+| [recurring-cards](recurring-cards.spec.ts) | Completing a repeating card creating the next one live on a second client with new dates and unticked checklists; a weekly rule set through MCP creating its card on the date, then being cleared. |
 | [scratchpad-capture](scratchpad-capture.spec.ts) | Empty-state typing without lost keystrokes, first-line page names, page search by text, ⌘K capture to the Inbox arriving live, and a scratchpad line opening the new-card form on and off a board. |
+| [settings-sections](settings-sections.spec.ts) | Section lists under the selected tab in workspace, standalone board and account settings: matching the page's headings, jumping by mouse and keyboard, late sections, and the phone menu. |
 | [shared-fields](shared-fields.spec.ts) | Shared field renames, transfer/filter persistence, no-op saves, and fractional values surviving creation/reload. |
 | [team-overview](team-overview.spec.ts) | Correct activity/assignment attribution, counts, drill-downs, guest visibility, focused-person queues, dragging assigned/in-progress overview cards into personal and teammate queues, ranking, and live cross-session updates. |
 | [time-tracking](time-tracking.spec.ts) | Working-hour totals, closing-time pauses, banked stints, short-total suppression, progress alerts and filtering. |

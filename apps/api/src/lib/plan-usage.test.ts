@@ -15,13 +15,14 @@ const hosted = {
   HOSTED_FREE_MAX_ORG_MEMBERS: 5,
   HOSTED_FREE_MAX_ENABLED_AUTOMATIONS: 3,
   HOSTED_FREE_MAX_AUTOMATION_EXECUTIONS_MONTHLY: 100,
+  HOSTED_FREE_MAX_REPEATING_CARDS: 3,
   HOSTED_FREE_API_RATE_LIMIT_PER_SECOND: 5,
   HOSTED_FREE_API_RATE_LIMIT_PER_MINUTE: 60,
   PUBLIC_API_KEY_RATE_LIMIT_PER_SECOND: 20,
   PUBLIC_API_KEY_RATE_LIMIT_PER_MINUTE: 600,
 };
 
-const counts = { boards: 2, members: 4, paidGuestSeats: 2, enabledAutomations: 3, automationExecutions: 42 };
+const counts = { boards: 2, members: 4, paidGuestSeats: 2, enabledAutomations: 3, automationExecutions: 42, repeatingCards: 2 };
 const meter = (usage: ReturnType<typeof projectPlanUsage>, key: string) => usage.meters.find((m) => m.key === key);
 
 void test("plan usage levels: unlimited, ok, warning at the shared threshold, and limit only at the cap", () => {

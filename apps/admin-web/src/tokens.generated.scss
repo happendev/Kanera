@@ -27,6 +27,9 @@
   // the navy hue, so it is the lightest resting fill on screen without turning grey, while
   // --surface-hover stays a clear step above it for row hover.
   --surface-overlay: #243049;
+  // Toast fill, from the opposite end of the ramp so a toast never reads as another card. Stops well
+  // short of white (and of black in the light themes), which was too stark.
+  --toast-bg: #d9e0ea;
   // Edge of floating chrome. The page hairline (--border) is tuned to divide same-hue surfaces
   // gently, which is exactly what a menu must not do; on dark it needs a clearly brighter edge.
   --overlay-border: #3d5170;

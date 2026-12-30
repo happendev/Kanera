@@ -143,6 +143,7 @@ export async function billingRoutes(app: FastifyInstance) {
     const quantity = (count: number, singular: string, plural = `${singular}s`) => `${count} ${count === 1 ? singular : plural}`;
     const features = [
       ...(impact.automationsDisabled ? [`${quantity(impact.automationsDisabled, "automation")} made read-only`] : []),
+      ...(impact.repeatingCardsStopped ? [`${quantity(impact.repeatingCardsStopped, "repeating card")} stopped; the cards stay on their boards`] : []),
       ...(impact.webhooksDisabled ? [`${quantity(impact.webhooksDisabled, "webhook")} disabled`] : []),
       ...(impact.apiKeysRevoked ? [`${quantity(impact.apiKeysRevoked, "workspace API key")} revoked; unattended agents stop until you upgrade again`] : []),
       ...(impact.guestMembersRemoved ? [`Guest collaboration for ${quantity(impact.guestMembersRemoved, "person", "people")} becomes read-only`] : []),

@@ -20,12 +20,14 @@ export type WorkspaceTemplateCustomField = {
   icon: string;
   type: "text" | "number" | "checkbox" | "select" | "date" | "url" | "user";
   allowMultiple?: boolean;
+  /** Omitted means shown. */
+  showOnCard?: boolean;
   options?: { label: string; color?: ColorToken | null }[];
 };
 
 export type WorkspaceTemplateLabel = {
   name: string;
-  color: ColorToken;
+  color?: ColorToken | null;
 };
 
 export type WorkspaceTemplateChecklist = {
@@ -39,11 +41,22 @@ export type WorkspaceTemplateCard = {
   listName: string;
   labelNames?: string[];
   checklistTemplateTitles?: string[];
+  /** Checklists of this card alone, as opposed to ones applied from a checklist template. */
+  checklists?: {
+    title: string;
+    items: {
+      text: string;
+      description?: string;
+      subChecklists?: { title: string; items: { text: string }[] }[];
+    }[];
+  }[];
 };
 
 export type WorkspaceTemplateAutomationTrigger =
   | { type: "card_enters_list"; listName: string; applyOnCreate?: boolean; applyOnMove?: boolean }
+  | { type: "card_leaves_list"; listName: string }
   | { type: "due_date_arrives" }
+  | { type: "due_date_approaching"; daysBefore: number }
   | { type: "start_date_arrives" }
   | { type: "all_checklist_items_complete" }
   | { type: "card_marked_complete" }
@@ -53,7 +66,25 @@ export type WorkspaceTemplateAutomationTrigger =
   | { type: "critical_path_slips" }
   | { type: "card_label_set"; labelName: string }
   | { type: "card_becomes_inactive" }
-  | { type: "card_in_progress_too_long" };
+  | {
+      type: "card_in_progress_too_long";
+      threshold?:
+        | { source: "workspace" }
+        | { source: "fixed"; amount: number; unit: "hours" | "days" }
+        | { source: "custom_field"; fieldName: string; unit: "hours" | "days" };
+      includeExisting?: boolean;
+    }
+  | {
+      type: "custom_field_value_changed";
+      fieldName: string;
+      value:
+        | { kind: "text"; text: string }
+        | { kind: "number"; number: number }
+        | { kind: "checkbox"; checked: boolean }
+        | { kind: "date"; date: string }
+        | { kind: "url"; url: string }
+        | { kind: "select"; optionLabel: string };
+    };
 
 export type WorkspaceTemplateAutomationAction =
   | { type: "add_labels" | "remove_labels"; labelNames: string[] }
@@ -73,31 +104,39 @@ export type WorkspaceTemplateAutomationAction =
         | { kind: "date"; source: "fixed"; date: string }
         | { kind: "date"; source: "current" }
         | { kind: "checkbox"; checked: boolean }
-        | { kind: "select"; optionLabels: string[] };
-    };
+        | { kind: "select"; optionLabels: string[] }
+        | { kind: "field"; sourceFieldName: string };
+    }
+  | { type: "post_comment"; template: string };
 
 export type WorkspaceTemplateAutomation = {
+  /** Omitted means on. */
+  enabled?: boolean;
   trigger: WorkspaceTemplateAutomationTrigger;
   actions: WorkspaceTemplateAutomationAction[];
 };
 
-export type WorkspaceTemplate = {
+/** The seed content of a template: what built-in templates and an organisation's saved ones share. */
+export type WorkspaceTemplateSeed = {
+  /**
+   * `inProgress` marks the lists where someone is actively doing the work — not queues, waiting or
+   * review hand-offs. Those drive "working on" and the time-in-progress clock across the product.
+   */
+  lists: { name: string; icon: string; color?: ColorToken | null; inProgress?: boolean }[];
+  customFields: WorkspaceTemplateCustomField[];
+  labels: WorkspaceTemplateLabel[];
+  checklistTemplates?: WorkspaceTemplateChecklist[];
+  cards?: WorkspaceTemplateCard[];
+  automations?: WorkspaceTemplateAutomation[];
+};
+
+export type WorkspaceTemplate = WorkspaceTemplateSeed & {
   id: WorkspaceTemplateId;
   name: string;
   description: string;
   icon: string;
   workspaceName: string;
   initialBoardName: string;
-  /**
-   * `inProgress` marks the lists where someone is actively doing the work — not queues, waiting or
-   * review hand-offs. Those drive "working on" and the time-in-progress clock across the product.
-   */
-  lists: { name: string; icon: string; color: ColorToken; inProgress?: boolean }[];
-  customFields: WorkspaceTemplateCustomField[];
-  labels: WorkspaceTemplateLabel[];
-  checklistTemplates?: WorkspaceTemplateChecklist[];
-  cards?: WorkspaceTemplateCard[];
-  automations?: WorkspaceTemplateAutomation[];
 };
 
 export const WORKSPACE_TEMPLATES: WorkspaceTemplate[] = [
@@ -1056,12 +1095,7 @@ export const DEFAULT_WORKSPACE_LIST_NAMES = DEFAULT_WORKSPACE_TEMPLATE.lists.map
 /** The default workflow with its in-progress flags, for workspaces created without explicit lists. */
 export const DEFAULT_WORKSPACE_LISTS = DEFAULT_WORKSPACE_TEMPLATE.lists;
 
-export type DefaultWorkspaceLabel = {
-  name: string;
-  color: ColorToken;
-};
-
-export const DEFAULT_WORKSPACE_LABELS: DefaultWorkspaceLabel[] =
+export const DEFAULT_WORKSPACE_LABELS: WorkspaceTemplateLabel[] =
   DEFAULT_WORKSPACE_TEMPLATE.labels.map((label) => ({ ...label }));
 
 export type DefaultWorkspaceCustomField = {

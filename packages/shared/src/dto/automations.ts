@@ -53,12 +53,17 @@ const postCommentActionConfig = z.object({ template: z.string().trim().min(1).ma
 const callWebhookActionConfig = z.object({ endpointId: z.uuid() });
 const emptyConfig = z.object({}).strict();
 
-export const automationTriggerCustomFieldValue = z.discriminatedUnion("kind", [
+/** The trigger values that carry no ids, so a workspace template can store them unchanged. */
+export const automationTriggerFieldValueLiterals = [
   z.object({ kind: z.literal("text").describe("Text-field value kind."), text: z.string().max(20000).describe("Exact text to match.") }),
   z.object({ kind: z.literal("number").describe("Number-field value kind."), number: z.number().describe("Exact number to match.") }),
   z.object({ kind: z.literal("checkbox").describe("Checkbox-field value kind."), checked: z.boolean().describe("Checked state to match.") }),
   z.object({ kind: z.literal("date").describe("Date-field value kind."), date: calendarDate.describe("Exact local date in YYYY-MM-DD format.") }),
   z.object({ kind: z.literal("url").describe("URL-field value kind."), url: z.url({ protocol: /^https?$/ }).max(20000).describe("Exact URL to match.") }),
+] as const;
+
+export const automationTriggerCustomFieldValue = z.discriminatedUnion("kind", [
+  ...automationTriggerFieldValueLiterals,
   z.object({ kind: z.literal("select").describe("Select-field value kind."), optionId: z.uuid().describe("Selected option UUID to match; multi-select fields match when this option is present.") }),
   z.object({ kind: z.literal("user").describe("User-field value kind."), userId: z.uuid().describe("Workspace-member UUID to match; multi-user fields match when this member is present.") }),
 ]);
@@ -88,7 +93,7 @@ export const automationInProgressThresholdSource = z.enum(AUTOMATION_IN_PROGRESS
 export const automationInProgressThresholdUnit = z.enum(AUTOMATION_IN_PROGRESS_THRESHOLD_UNITS).describe(
   "Unit of a card_in_progress_too_long limit. For fixed, calendar hours or days of the current stint; for custom_field, tracked working hours or working days (8 hours each).",
 );
-const triggerThresholdAmount = z.number().int().min(1).max(87600);
+export const inProgressThresholdAmount = z.number().int().min(1).max(87600);
 
 const triggerFields = {
   triggerType: automationTriggerType,
@@ -99,7 +104,7 @@ const triggerFields = {
   triggerCustomFieldValue: automationTriggerCustomFieldValue.nullable().optional(),
   triggerDaysBefore: z.number().int().min(1).max(3650).nullable().optional(),
   triggerThresholdSource: automationInProgressThresholdSource.nullable().optional(),
-  triggerThresholdAmount: triggerThresholdAmount.nullable().optional(),
+  triggerThresholdAmount: inProgressThresholdAmount.nullable().optional(),
   triggerThresholdUnit: automationInProgressThresholdUnit.nullable().optional(),
   triggerIncludeExisting: z.boolean().default(false),
   applyOnCreate: z.boolean().default(true),
@@ -174,7 +179,7 @@ export const updateAutomationBody = z
     triggerCustomFieldValue: automationTriggerCustomFieldValue.nullable().optional(),
     triggerDaysBefore: z.number().int().min(1).max(3650).nullable().optional(),
     triggerThresholdSource: automationInProgressThresholdSource.nullable().optional(),
-    triggerThresholdAmount: triggerThresholdAmount.nullable().optional(),
+    triggerThresholdAmount: inProgressThresholdAmount.nullable().optional(),
     triggerThresholdUnit: automationInProgressThresholdUnit.nullable().optional(),
     triggerIncludeExisting: z.boolean().optional(),
     applyOnCreate: z.boolean().optional(),

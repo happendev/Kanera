@@ -29,6 +29,7 @@ export interface StoredFilters {
   showPrioritySetOnly: boolean;
   showReminderSetOnly: boolean;
   showBlockedOnly: boolean;
+  showRepeatingOnly: boolean;
   hideCompleted: boolean;
 }
 
@@ -61,6 +62,7 @@ export function readFilters(scope: string): StoredFilters | null {
       showPrioritySetOnly: obj["showPrioritySetOnly"] === true,
       showReminderSetOnly: obj["showReminderSetOnly"] === true,
       showBlockedOnly: obj["showBlockedOnly"] === true,
+      showRepeatingOnly: obj["showRepeatingOnly"] === true,
       hideCompleted: obj["hideCompleted"] === true,
     };
     return hasAnyFilter(filters) ? filters : null;
@@ -90,6 +92,7 @@ function hasAnyFilter(f: StoredFilters): boolean {
     f.showPrioritySetOnly ||
     f.showReminderSetOnly ||
     f.showBlockedOnly ||
+    f.showRepeatingOnly ||
     f.hideCompleted
   );
 }

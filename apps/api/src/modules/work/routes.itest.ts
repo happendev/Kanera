@@ -1,6 +1,7 @@
 import "../../test/setup.integration.js";
 import { insertTestUsers } from "../../test/user-fixtures.js";
 import type { PortfolioSummary, SavedWorkView, ScheduleAttentionResponse, WorkCatalog, WorkQueryResponse } from "@kanera/shared/dto";
+import type { CardRecurrence } from "@kanera/shared/recurrence";
 import { activityEvents, boardGroups, boardMembers, boards, cardAssignees, cardChecklistItems, cardChecklists, cardCustomFieldValues, cardLabelAssignments, cardLabels, cardPriorities, cardRelations, cards, clients, customFields, globalWorkSeparators, lists, workspaceMembers, workspaces } from "@kanera/shared/schema";
 import { and, eq } from "drizzle-orm";
 import assert from "node:assert/strict";
@@ -1178,6 +1179,27 @@ void test("blockedOnly returns open cards with an open blocker, hidden blockers 
   await db.update(cards).set({ completedAt: new Date() }).where(eq(cards.id, f.mine.id));
   assert.deepEqual(await titles(), []);
   assert.deepEqual(await portfolioBlocked(), { total: 0, boards: [] });
+});
+
+void test("repeatingOnly returns the cards that carry an active repeat rule", async () => {
+  const f = await seed();
+  const titles = async () => {
+    const response = await f.app.inject({
+      method: "POST",
+      url: "/work/cards/query",
+      headers: auth(f.viewerToken),
+      payload: { lens: "my", filters: { repeatingOnly: true }, limit: 100 },
+    });
+    assert.equal(response.statusCode, 200, response.body);
+    return response.json<WorkQueryResponse>().cards.map((item) => item.title);
+  };
+  assert.deepEqual(await titles(), []);
+  const recurrence: CardRecurrence = {
+    pattern: { frequency: "daily", interval: 1 }, mode: "schedule", workingDaysOnly: false, ends: { type: "never" }, skipIfOpen: false,
+    listId: f.mine.listId, timezone: "UTC", startsOn: "2026-01-01", nextDate: "2026-01-02",
+  };
+  await db.update(cards).set({ recurrence }).where(eq(cards.id, f.mine.id));
+  assert.deepEqual(await titles(), ["My shared card"]);
 });
 
 /**

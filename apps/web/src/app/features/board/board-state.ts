@@ -1369,6 +1369,7 @@ export class BoardState {
       dueDateSlot: card.dueDateSlot,
       dueDateTimezone: card.dueDateTimezone,
       startDateLocalDate: card.startDateLocalDate,
+      recurrence: card.recurrence,
       completedAt: card.completedAt,
       archivedAt: card.archivedAt,
       coverAttachmentId: card.coverAttachmentId,

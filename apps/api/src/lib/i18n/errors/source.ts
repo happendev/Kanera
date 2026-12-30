@@ -7,6 +7,10 @@
 // translation unchanged. catalog.test.ts fails when a literal message in src/ is missing here.
 export const ERROR_MESSAGES = [
   "external reference already exists",
+  "Custom templates are not available on your plan. Upgrade to save and use your own templates.",
+  "This template is too large to save. Leave the cards out, or shorten their descriptions.",
+  "board not in workspace",
+  "template not found",
   "AI agent access is turned off for this organisation",
   "Additional notification destinations are not available on your plan. Upgrade to configure ntfy, Gotify, or a personal webhook.",
   "All purchased seats are in use. Buy more seats to add this person.",
@@ -438,6 +442,8 @@ export const ERROR_MESSAGES = [
   "{field} not found",
   "{type} anchor not found",
   "{provider} requires a webhook url",
+  "This setup cannot be saved as a template: {field} {problem}",
+  "Organisations can have up to {max} saved templates. Delete or replace one first.",
   "CSV column {column} does not exist",
   "CSV exceeds the {max} column limit",
   "CSV exceeds the {max} row limit",
@@ -513,6 +519,10 @@ export const ERROR_MESSAGES = [
   "Your organisation requires an email address in one of its verified domains.",
   "The identity provider does not support this token endpoint authentication method.",
   "no single sign-on link for that email address",
+  "Your plan's repeating cards limit has been reached. Upgrade to add more.",
+  "the rule ends before it would create a card",
+  "list is not in this workspace",
+  "that month does not have this day",
 ] as const;
 
 export type ErrorMessageKey = (typeof ERROR_MESSAGES)[number];

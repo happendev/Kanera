@@ -79,6 +79,7 @@ Everywhere:
 | mirror (board mirror) | mirror | espejo | espelho | miroir | Spiegelung | ミラー | spiegel | speiling | 镜像 | 鏡像 |
 | automation | automation | automatización | automação | automatisation | Automatisierung | オートメーション | automatisering | automatisering | 自动化 | 自動化 |
 | template | template | plantilla | modelo | modèle | Vorlage | テンプレート | sjabloon | mal | 模板 | 模板 |
+| repeat / repeating card | repeat / repeating card | repetir / tarjeta recurrente | repetir / cartão recorrente | répéter / carte récurrente | wiederholen / wiederkehrende Karte | 繰り返し / 繰り返しカード | herhalen / terugkerende kaart | gjenta / gjentakende kort | 重复 / 重复卡片 | 重複 / 重複卡片 |
 | reminder | reminder | recordatorio | lembrete | rappel | Erinnerung | リマインダー | herinnering | påminnelse | 提醒 | 提醒 |
 | notification | notification | notificación | notificação | notification | Benachrichtigung | 通知 | melding | varsel | 通知 | 通知 |
 | daily digest | daily digest | resumen diario | resumo diário | récapitulatif quotidien | tägliche Zusammenfassung | デイリーダイジェスト | dagelijks overzicht | daglig sammendrag | 每日摘要 | 每日摘要 |

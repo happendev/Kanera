@@ -36,6 +36,21 @@ export function localizeWorkspaceTemplate(template: WorkspaceTemplate, translate
   const checklist = (title: string) => translate(title, "checklist title");
 
   const trigger = (value: WorkspaceTemplateAutomationTrigger): WorkspaceTemplateAutomationTrigger => {
+    // Only built-in templates are localized; saved ones keep the wording they were saved with. The
+    // field and leave triggers are handled anyway, so a built-in that starts using them resolves.
+    if (value.type === "card_leaves_list") return { ...value, listName: list(value.listName) };
+    if (value.type === "custom_field_value_changed") {
+      return {
+        ...value,
+        fieldName: translate(value.fieldName, "custom field name"),
+        value: value.value.kind === "select"
+          ? { ...value.value, optionLabel: translate(value.value.optionLabel, "custom field option") }
+          : value.value,
+      };
+    }
+    if (value.type === "card_in_progress_too_long" && value.threshold?.source === "custom_field") {
+      return { ...value, threshold: { ...value.threshold, fieldName: translate(value.threshold.fieldName, "custom field name") } };
+    }
     if (value.type === "card_enters_list") return { ...value, listName: list(value.listName) };
     if (value.type === "card_label_set") return { ...value, labelName: label(value.labelName) };
     return { ...value };
@@ -59,7 +74,9 @@ export function localizeWorkspaceTemplate(template: WorkspaceTemplate, translate
             ? { ...fieldValue, optionLabels: fieldValue.optionLabels.map((option) => translate(option, "custom field option")) }
             : fieldValue.kind === "text"
               ? { ...fieldValue, text: translate(fieldValue.text, "custom field value") }
-              : { ...fieldValue },
+              : fieldValue.kind === "field"
+                ? { ...fieldValue, sourceFieldName: translate(fieldValue.sourceFieldName, "custom field name") }
+                : { ...fieldValue },
         };
       }
       default:
@@ -68,6 +85,7 @@ export function localizeWorkspaceTemplate(template: WorkspaceTemplate, translate
   };
 
   const automation = (value: WorkspaceTemplateAutomation): WorkspaceTemplateAutomation => ({
+    ...value,
     trigger: trigger(value.trigger),
     actions: value.actions.map(action),
   });

@@ -129,6 +129,38 @@
         </div>
       </section>
 
+      <!-- Repeat -->
+      <section class="detail-section card-detail-section">
+        <div class="section-label card-detail-section-label">
+          <i aria-hidden="true" class="ti ti-repeat"></i>
+          &ngsp;<ng-container i18n="Card detail section heading - how often the card repeats">Repeat</ng-container>
+        </div>
+        <div class="due-picker-wrap recurrence-wrap">
+          @if (vm.recurrenceText(); as repeat) {
+          @if (vm.canEditRole()) {
+          <button type="button" class="due-badge due-badge-btn recurrence-badge" [class.is-active]="vm.recurrenceOpen()" [disabled]="!vm.canEdit()" aria-haspopup="dialog" [attr.aria-expanded]="vm.recurrenceOpen()" (click)="vm.toggleRecurrence($event)" kTooltip="Change repeat" i18n-kTooltip>
+            <i aria-hidden="true" class="ti ti-repeat"></i>
+            <span>{{ repeat.rule }}@if (repeat.next) { <span class="due-badge-kind">· {{ repeat.next }}</span> }</span>
+          </button>
+          } @else {
+          <span class="due-badge recurrence-badge">
+            <i aria-hidden="true" class="ti ti-repeat"></i>
+            <span>{{ repeat.rule }}@if (repeat.next) { <span class="due-badge-kind">· {{ repeat.next }}</span> }</span>
+          </span>
+          }
+          } @else if (vm.canEditRole()) {
+          <button type="button" class="due-add-btn" [class.is-active]="vm.recurrenceOpen()" [disabled]="!vm.canEdit()" aria-haspopup="dialog" [attr.aria-expanded]="vm.recurrenceOpen()" (click)="vm.toggleRecurrence($event)">
+            <i aria-hidden="true" class="ti ti-plus"></i>&ngsp;<ng-container i18n="Button: make the card repeat">Add repeat</ng-container>
+          </button>
+          } @else {
+          <span class="readonly-empty" i18n="Empty state: the card has no repeat rule">Does not repeat</span>
+          }
+          @if (vm.recurrenceOpen() && vm.canEditRole()) {
+          <k-recurrence-popover [card]="vm.card()" (dismissed)="vm.recurrenceOpen.set(false)" />
+          }
+        </div>
+      </section>
+
       <!-- Labels -->
       <section class="detail-section card-detail-section">
         <div class="section-label card-detail-section-label">
