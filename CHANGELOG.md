@@ -25,7 +25,6 @@ All notable changes to Kanera are documented here.
 ### Fixed
 
 - **Back closes the open drawer:** on phones, swiping back with notifications or Up next open now closes the drawer instead of leaving the page behind it.
-- **No offline message every time you come back:** returning to Kanera on your phone reconnects quietly, and the offline message only appears if that takes more than a few seconds.
 
 ## [1.13.0] - 2026-12-22
 
