@@ -210,3 +210,40 @@ test("agent badges, My Cards and Team Cards recover updates missed during one ou
   await expect(badge).toHaveCount(0, { timeout: 30_000 });
   for (const view of lenses) await expect(view.cardTitle(`${view.title} recovered`)).toBeVisible({ timeout: 30_000 });
 });
+
+test("returning to a suspended tab reconnects without an offline notice, and a lasting outage still shows one", async ({ page, context, signIn, testWorkspace }, testInfo) => {
+  const link = await SocketLink.install(context);
+  await signIn(page, "amelia");
+  await openBoard(page, testWorkspace.boardName);
+  await expect.poll(() => link.connectionCount).toBeGreaterThan(0);
+  const setVisibility = (value: DocumentVisibilityState) => page.evaluate((state) => {
+    Object.defineProperty(document, "visibilityState", { configurable: true, get: () => state });
+    document.dispatchEvent(new Event("visibilitychange"));
+  }, value);
+  const notice = page.locator(".toast").filter({ hasText: /You're offline - reconnecting|Disconnected - retrying/ });
+  // Record every appearance: a brief flash on return is the regression, and polling could miss it.
+  await page.evaluate(() => {
+    const seen = window as Window & { offlineNoticeSeen?: boolean };
+    new MutationObserver(() => {
+      if (/You're offline - reconnecting|Disconnected - retrying/.test(document.body.textContent ?? "")) seen.offlineNoticeSeen = true;
+    }).observe(document.body, { childList: true, subtree: true, characterData: true });
+  });
+  const noticeSeen = () => page.evaluate(() => (window as Window & { offlineNoticeSeen?: boolean }).offlineNoticeSeen ?? false);
+
+  await setVisibility("hidden");
+  await link.cut();
+  // Longer than the notice delay, so background time must not count towards it.
+  await page.waitForTimeout(7_500);
+  // Restore first: a refused attempt closes before the handshake, which Socket.IO does not retry, so
+  // recovery would wait for the 15s watchdog rather than the reconnect made on return.
+  link.restore();
+  await setVisibility("visible");
+  await expect.poll(() => link.connectionCount, { timeout: 20_000 }).toBeGreaterThan(0);
+  expect(await noticeSeen()).toBe(false);
+
+  await link.cut();
+  await expect(notice).toBeVisible({ timeout: 15_000 });
+  await page.screenshot({ path: testInfo.outputPath("offline-notice.png") });
+  link.restore();
+  await expect(notice).toHaveCount(0, { timeout: 30_000 });
+});
